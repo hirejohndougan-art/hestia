@@ -7,7 +7,7 @@ import { VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrCity, addrLi
 import { DENOMS, DONATION_FUNDS, DONATION_METHODS, INCOME_CATS, INKIND_CONDITIONS, INV_CATS, PLANNED_STATUSES, PLANNED_TYPES, TENDER_TYPES, backfillReceiptNumbers, hasDuesOverride, incomeRows, isCashOrCheck, isInkind, levelLabel, nextReceiptNo, seedGivingTiers, seedLevels, tierFor, visitorTotal, withReceipt } from "./lib/giving.js";
 import { DEFAULT_ENV_SETTINGS, DEFAULT_LABEL_SETTINGS, DEFAULT_LETTER_TEMPLATES, DEFAULT_ORG_INFO, DOC_CATEGORIES, ENVELOPE_SIZES, LABEL_TEMPLATES, LETTER_BODY_CSS, LETTER_PAGE_CSS, LH_CSS, PRINT_CSS, barcodeSVG, buildDoc, code128, csvCell, defaultLetterheads, docIcon, downloadText, extractFloatingImgs, floatingImgsHTML, labelAlignFor, letterBodyHTML, letterBodyPlainText, migrateFloatingImgs, orgAddressLine, printNow, renderLetterhead, stripFieldSpans, toCSV } from "./lib/print.js";
 import { DEFAULT_GRANT_CONFIG, GRANT_DEADLINES, TONE_MAP, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantChecklistStats, grantPrintHTML, grantStructure, grantToICS, stageTone } from "./lib/grants.js";
-import { CAL_COLORS, CAL_REPEAT, DOW, PRIORITIES, expandEvent, fmtReminder, nextOccurrence, priTone } from "./lib/calendar.js";
+import { CAL_COLORS, CAL_REPEAT, DOW, PRIORITIES, buildCalItems, expandEvent, fmtReminder, nextOccurrence, priTone } from "./lib/calendar.js";
 import { buildDemoData } from "./lib/demo.js";
 import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
@@ -4948,17 +4948,6 @@ function CashOut({ T, till, expectedDrawer, cashTaken, cardTotal, checkTotal, sa
 }
 
 
-// build all calendar items (synthesized + user) within [from,to]
-function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks }) {
-  const list = [];
-  // user events store start/end; the views and .ics read `time` (it was never set, so timed events showed as all-day)
-  (calEvents || []).forEach((ev) => expandEvent(ev, from, to).forEach((i) => list.push({ ...i, time: i.allDay ? "" : (i.start || i.time || ""), source: "user", color: CAL_COLORS.user })));
-  (tasks || []).forEach((t) => { if (t.due && !t.done) { const d = parseYMD(t.due); if (d >= from && d <= to) list.push({ id: "tk-" + t.id, title: t.title, date: t.due, time: t.reminder || "", allDay: !t.reminder, source: "task", refId: t.id, color: CAL_COLORS.task, notes: t.description || "" }); } });
-  (events || []).forEach((ev) => { if (ev.date) { const d = parseYMD(ev.date); if (d >= from && d <= to) list.push({ id: "ev-" + ev.id, title: ev.name, date: ev.date, time: ev.time || "", allDay: !ev.time, source: "event", refId: ev.id, color: CAL_COLORS.event, notes: ev.location || "" }); } });
-  (grants || []).forEach((g) => ((g.structure && g.structure.deadlines) || grantDeadlines || GRANT_DEADLINES).forEach((d) => { const v = g.deadlines && g.deadlines[d.key]; if (!v) return; const dt = parseYMD(v); if (dt >= from && dt <= to) list.push({ id: `gr-${g.id}-${d.key}`, title: `${d.label}: ${g.funder}`, date: v, allDay: true, source: d.key === "reportDue" ? "report" : "grant", refId: g.id, color: d.key === "reportDue" ? CAL_COLORS.report : CAL_COLORS.grant, notes: g.program || "" }); }));
-  (contacts || []).forEach((c) => { if (c.level && c.renews && !c.deceased && c.status !== "lifetime" && ((LEVELS.find((l) => l.name === c.level) || {}).term !== "lifetime") && c.level !== "Life") { const dt = parseYMD(c.renews); if (dt >= from && dt <= to) list.push({ id: "rn-" + c.id, title: `Renewal: ${fullName(c)}`, date: c.renews, allDay: true, source: "renewal", refId: c.id, color: CAL_COLORS.renewal, notes: `${c.level} membership` }); } });
-  return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.allDay === b.allDay ? (a.time || "").localeCompare(b.time || "") : a.allDay ? -1 : 1)));
-}
 
 function Calendar({ T, calEvents, setCalEvents, events, grants, contacts, grantConfig, tasks, setTasks, committees, go }) {
   const { isMobile } = useViewport();
