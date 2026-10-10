@@ -11,6 +11,7 @@ import { CAL_COLORS, CAL_REPEAT, DOW, PRIORITIES, expandEvent, fmtReminder, next
 import { buildDemoData } from "./lib/demo.js";
 import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
+import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewport } from "./ui/style.jsx";
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -409,25 +410,6 @@ const Badge = ({ T, children, tone }) => {
   const soft = { [T.green]: T.greenSoft, [T.orange]: T.orangeSoft, [T.red]: T.redSoft, [T.accent]: T.accentSoft, [T.purple]: T.purpleSoft }[c] || T.surfaceAlt;
   return <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, color: c, background: soft, border: `1px solid ${c}33`, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap" }}>{children}</span>;
 };
-const KV = ({ T, k, v, mono }) => (
-  <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "8px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13.5 }}>
-    <span style={{ color: T.textMuted }}>{k}</span>
-    <span style={{ color: T.text, fontWeight: 500, textAlign: "right", fontFamily: mono ? "ui-monospace,monospace" : "inherit", fontSize: mono ? 13 : 13.5 }}>{v}</span>
-  </div>
-);
-const btn = (T, kind = "primary", size = "md") => {
-  const sz = { sm: { padding: "6px 12px", fontSize: 13 }, md: { padding: "8px 16px", fontSize: 14 }, lg: { padding: "10px 20px", fontSize: 15 } }[size];
-  const variants = {
-    primary: { background: T.accent, color: "#fff", border: `1px solid ${T.accent}` },
-    secondary: { background: T.surface, color: T.text, border: `1px solid ${T.borderMid}` },
-    ghost: { background: "transparent", color: T.text, border: "1px solid transparent" },
-  };
-  return { ...sz, ...variants[kind], borderRadius: T.radiusMd, fontWeight: 700, fontFamily: T.fontBody };
-};
-const linkBtn = (T) => ({ background: "none", border: "none", color: T.accent, fontSize: 12.5, fontWeight: 600, padding: 0 });
-const muted2 = (T) => ({ fontSize: 11.5, color: T.textMuted, marginTop: 2 });
-const tiny = (T) => ({ fontSize: 11.5, color: T.textDim, lineHeight: 1.5, margin: "12px 0 0" });
-const lbl = (T) => ({ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 });
 
 // A password input with an eye toggle to unmask what you've typed. Long app
 // passwords from Gmail/etc. are painful to enter blind — showing them briefly
@@ -457,19 +439,6 @@ function PasswordInput({ T, value, onChange, placeholder, autoFocus, style }) {
       </button>
     </div>
   );
-}
-const two = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 };
-const statRow = { display: "flex", gap: 12, marginBottom: 18, flexWrap: "wrap" };
-// track viewport width so components can adapt to phone/tablet/desktop
-function useViewport() {
-  const [w, setW] = useState(typeof window !== "undefined" ? window.innerWidth : 1200);
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const on = () => setW(window.innerWidth);
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
-  }, []);
-  return { w, isMobile: w < 760, isTablet: w >= 760 && w < 1024, isCompact: w < 1024 };
 }
 const Th = ({ T, children }) => <th style={{ textAlign: "left", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: T.textDim, fontWeight: 700, padding: "8px 10px", borderBottom: `1px solid ${T.border}` }}>{children}</th>;
 const Td = ({ T, children, name }) => <td style={{ padding: "11px 10px", color: name ? T.text : T.textMuted, fontWeight: name ? 700 : 400 }}>{children}</td>;
@@ -4842,9 +4811,6 @@ function SalesRecords({ T, salesHistory, onRefund, tabs }) {
   );
 }
 
-const PRow = ({ T, l, v, big }) => (
-  <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", color: big ? T.text : T.textMuted, fontSize: big ? 20 : 13, fontFamily: big ? T.fontDisplay : T.fontBody, fontWeight: big ? 800 : 400, paddingTop: big ? 6 : 3 }}><span>{l}</span><span>{v}</span></div>
-);
 
 // ── Catalog manager: edit price/stock, adjust inventory, barcodes ──
 function CatalogManager({ T, stock, setStock, back }) {
@@ -5364,7 +5330,6 @@ function CalEventModal({ T, init, onSave, onClose, onDelete }) {
     </div>
   );
 }
-const lblS = (T) => ({ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 });
 
 // ── create a task straight from the Calendar (writes into the shared tasks list) ──
 function CalTaskModal({ T, init, contacts, committees, onSave, onClose }) {
