@@ -1,0 +1,75 @@
+// electron/preload.js
+// Exposes a small, safe API to the React app. The renderer can call
+// window.hestia.load() / .save() / .backup() / .restore() but cannot
+// touch the file system directly. This keeps the app secure.
+//
+// Hestia does not connect to any mailbox or send email itself. The only
+// email-related capability is handing a generated letter to the computer's
+// own default email program (window.api.openInClient) — everything else
+// about that message (composing, actually sending) happens over there.
+
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("hestia", {
+  load: () => ipcRenderer.invoke("hestia:load"),
+  save: (data) => ipcRenderer.invoke("hestia:save", data),
+  saveSync: (data) => ipcRenderer.invoke("hestia:saveSync", data),
+  getBuildInfo: () => ipcRenderer.invoke("hestia:getBuildInfo"),
+  getIconDataURL: () => ipcRenderer.invoke("hestia:getIconDataURL"),
+  backup: (payloadJson) => ipcRenderer.invoke("hestia:backup", payloadJson),
+  restore: () => ipcRenderer.invoke("hestia:restore"),
+  autoBackupNow: (keep, offsiteDir) => ipcRenderer.invoke("hestia:autoBackupNow", keep, offsiteDir),
+  backupStatus: () => ipcRenderer.invoke("hestia:backupStatus"),
+  chooseBackupFolder: () => ipcRenderer.invoke("hestia:chooseBackupFolder"),
+  // shared data folder + single-writer lock
+  retryLock: () => ipcRenderer.invoke("hestia:retryLock"),
+  getDataLocation: () => ipcRenderer.invoke("hestia:getDataLocation"),
+  chooseDataFolder: () => ipcRenderer.invoke("hestia:chooseDataFolder"),
+  setDataFolder: (dir, mode) => ipcRenderer.invoke("hestia:setDataFolder", dir, mode),
+  onLockLost: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on("hestia:lockLost", h); return () => ipcRenderer.removeListener("hestia:lockLost", h); },
+  // optional app password
+  appLockStatus: () => ipcRenderer.invoke("hestia:appLockStatus"),
+  appLockVerify: (pw) => ipcRenderer.invoke("hestia:appLockVerify", pw),
+  appLockSet: (current, next) => ipcRenderer.invoke("hestia:appLockSet", current, next),
+  listBackups: () => ipcRenderer.invoke("hestia:listBackups"),
+  restoreAutoBackup: (name) => ipcRenderer.invoke("hestia:restoreAutoBackup", name),
+  openBackupFolder: () => ipcRenderer.invoke("hestia:openBackupFolder"),
+  clearBackups: () => ipcRenderer.invoke("hestia:clearBackups"),
+  deleteBackup: (name) => ipcRenderer.invoke("hestia:deleteBackup", name),
+  addDocument: () => ipcRenderer.invoke("hestia:addDocument"),
+  addDocumentVersion: (forName) => ipcRenderer.invoke("hestia:addDocumentVersion", forName),
+  getDocumentsRoot: () => ipcRenderer.invoke("hestia:getDocumentsRoot"),
+  chooseDocumentsRoot: () => ipcRenderer.invoke("hestia:chooseDocumentsRoot"),
+  openDocument: (storedName) => ipcRenderer.invoke("hestia:openDocument", storedName),
+  deleteDocument: (storedName) => ipcRenderer.invoke("hestia:deleteDocument", storedName),
+  openDocumentsFolder: () => ipcRenderer.invoke("hestia:openDocumentsFolder"),
+  // Notifications
+  notifGetSettings: () => ipcRenderer.invoke("notif:getSettings"),
+  notifSaveSettings: (s) => ipcRenderer.invoke("notif:saveSettings", s),
+  notifSetSnapshot: (snap) => ipcRenderer.invoke("notif:setSnapshot", snap),
+  notifList: () => ipcRenderer.invoke("notif:list"),
+  notifSnooze: (payload) => ipcRenderer.invoke("notif:snooze", payload),
+  notifDismiss: (payload) => ipcRenderer.invoke("notif:dismiss", payload),
+  notifClearAll: () => ipcRenderer.invoke("notif:clearAll"),
+  notifRunNow: () => ipcRenderer.invoke("notif:runNow"),
+  onNotifUpdate: (cb) => { const h = () => cb(); ipcRenderer.on("notif:update", h); return () => ipcRenderer.removeListener("notif:update", h); },
+  onNotifJump: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on("notif:jump", h); return () => ipcRenderer.removeListener("notif:jump", h); },
+  isDesktop: true,
+});
+
+// Password vault + the letter-to-desktop-email handoff. These are the only
+// two things left under window.api — the rest of the old email-client bridge
+// (accounts, sync, inbox, compose, spam, templates, signatures, etc.) is gone.
+contextBridge.exposeInMainWorld("api", {
+  vaultList: () => ipcRenderer.invoke("vault:list"),
+  vaultAdd: (entry) => ipcRenderer.invoke("vault:add", entry),
+  vaultUpdate: (p) => ipcRenderer.invoke("vault:update", p),
+  vaultRemove: (p) => ipcRenderer.invoke("vault:remove", p),
+  vaultReveal: (p) => ipcRenderer.invoke("vault:reveal", p),
+  vaultGeneratePassword: (p) => ipcRenderer.invoke("vault:generatePassword", p),
+  vaultHasMasterPassword: () => ipcRenderer.invoke("vault:hasMasterPassword"),
+  vaultVerifyMasterPassword: (p) => ipcRenderer.invoke("vault:verifyMasterPassword", p),
+  vaultSetMasterPassword: (p) => ipcRenderer.invoke("vault:setMasterPassword", p),
+  vaultResetMasterPassword: () => ipcRenderer.invoke("vault:resetMasterPassword"),
+  openInClient: (p) => ipcRenderer.invoke("letters:openInClient", p),
+});

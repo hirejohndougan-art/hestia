@@ -1,0 +1,228 @@
+# HESTIA — CONTINUE HERE
+### Handoff for a fresh chat. Updated 2026-10-07 (v0.9.90). Originally written 2026-09-11 at the end of the v0.9.73 session.
+
+---
+
+## 0. READ THIS FIRST
+
+**The container filesystem resets between sessions.** Nothing in `/home/claude/` survives.
+The ONLY authoritative artifact is the latest transfer kit:
+
+> **`HESTIA-TRANSFER_2026-08-14_v0990.zip`** — version 0.9.90
+
+(The `2026-08-14` in the filename is a historical prefix; it does not change.)
+
+### First commands of a new session
+```bash
+mkdir -p /home/claude/hestia && cd /home/claude/hestia
+unzip -oq /mnt/user-data/uploads/HESTIA-TRANSFER_2026-08-14_v0990.zip   # or wherever John uploads it
+node -e "console.log(require('./package.json').version)"                 # expect 0.9.90
+```
+
+Then the dev harness (dependency thrash is real — see §5):
+```bash
+npm install --no-save @babel/core @babel/preset-react @babel/preset-env react@18.3.1 react-dom@18.3.1 jsdom
+npm install --no-save --legacy-peer-deps eslint @eslint/js eslint-plugin-react-hooks globals
+```
+
+Sanity before touching anything:
+```bash
+npx esbuild src/HestiaApp.jsx --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null   # expect ⚡ Done, no errors
+npx eslint --config eslint.audit.mjs src/HestiaApp.jsx | tail -3                      # expect 0 errors (6 harmless warnings)
+node --check electron/main.js && node --check electron/preload.js && node --check electron/crypto.js && node --check electron/vault/storage.js
+```
+
+---
+
+## 1. WHO / WHAT
+
+**John Dougan** — Executive Director, Dickinson Historical Society (Texas). Also Hitchcock Chamber of Commerce.
+Hestia is a **nonprofit CRM**: Electron 31 + React 18 + Vite 5, essentially one big file `src/HestiaApp.jsx` (~14,000 lines).
+
+**Working style — important:**
+- Windows 11 / PowerShell, terminal novice. Exact copy-paste commands, one line at a time.
+- Terse. Expects Claude to infer and act. Pushes back immediately and specifically when wrong.
+- **Values honesty over reassurance.** Say plainly what was verified and what wasn't. He has caught overstatements and appreciates corrections.
+- Prefers seeing results. One change at a time, verified.
+- Core principle he's stated: **"No silent automation — flag over fabricate; human checkpoint before any data write."** The status-review report exists BECAUSE of this (see §3).
+
+**Hard policy (stated 2026-09-05):** *"This app should not handle emails at all. The only thing it should do is hand over generated letters to the Windows desktop email client."* The entire in-app webmail client was removed in 0.9.59. Do not re-add any sending, SMTP, IMAP, or mailbox features.
+
+---
+
+## 2. CURRENT STATE — v0.9.87
+
+**Files:** `src/HestiaApp.jsx` (renderer, everything) · `electron/main.js` · `electron/preload.js` · `electron/crypto.js` (safeStorage encrypt/decrypt) · `electron/vault/storage.js` · `eslint.audit.mjs` · `index.html`
+
+**Bridges exposed by preload.js:**
+- `window.hestia.*` — load/save/backup/restore/documents/notifications (CRM)
+- `window.api.*` — ONLY: `vaultList/Add/Update/Remove/Reveal/GeneratePassword`, `vaultHasMasterPassword/Verify/Set/ResetMasterPassword`, and `openInClient` (mailto handoff → `letters:openInClient` IPC)
+
+**Deleted, do not resurrect:** `electron/mail/`, `electron/mailcore/`, npm deps `imapflow`, `mailparser`, `nodemailer`. `dompurify` STAYS (used for letter preview sanitizing).
+
+---
+
+## 2c. v0.9.90 (2026-10-07) — line sweep: Register → Calendar
+
+**Sweep resume point is now `// ════ GRANTS` (line ~6,686 of 14,921).** Swept this session: `function EndOfDay` through `function CalDetail` (≈1,260 lines). Note: code added in 0.9.88/0.9.89 above this point was written and feature-tested but not line-swept.
+
+Fixed (all verified in pos.js 11/11 and cal.js 7/7, plus every earlier suite re-run):
+- Register: `addLine` (membership/donation lines) now `taxExempt: true, kind: "nonsale"` — they were being charged sales tax.
+- Register: sales now decrement catalog stock (`productId` on lines); can't add more than on hand (`onHand`); custom amount must be > 0.
+- Sale numbers: `nextSaleNum` uses session sales AND `salesHistory` (POS now receives salesHistory) — sessions restarted at S0043. Refunds and the records detail match on `id + iso` (`saleKey`) because older data has duplicate ids; restock by productId (name fallback), skipping nonsale lines.
+- Receipts/labels: escHtml on item names, member, tender, ref, org name, refund reason; reprint shows discount and "Exempt" tax; refunded receipts say REFUNDED.
+- Sales records: Total sales net of refunds; Paid-by filter includes custom tenders; row keys unique.
+- Catalog: StockAdjust reason now saved to `product.stockLog` [{date, from, to, reason}] and shown in the item editor; adjust requires a whole number ≥ 0 and a change; category Select keeps unlisted categories; price ≥ 0; stale "scanner is a later step" text fixed.
+- Cash-out: Close drawer requires a counted amount (was saving counted $0 / variance $0); custom payment types included (`otherTotal`); note escaped; `iso` stored on close records.
+- Calendar: user events map `start` → `time` (timed events showed/exported as all-day); .ics UID per occurrence + DTEND; delete confirms (warns for series); end-before-start and repeat-until-before-date blocked; renewals skip deceased and lifetime-term levels; Agenda resets to today.
+
+Not fixed (noted): cash refunds made from Sales records aren't subtracted from the open drawer's expected cash; POS sale payments that include a donation/membership line are categorized as shop sales in income reports.
+
+## 2b. v0.9.89 (2026-10-07) — gap-report build: what changed, how verified
+
+**Architecture added**
+- `HestiaCtx` React context (root `ctxValue`): deletedBin + binPut/binRestore/binPurge/binEmpty, appeals, visitorLog, researchRequests, deposits (+ setters), contacts/donations/payments/inventory setters, contactTags/setContactTags, events, volHours, orgInfo, addActivity, openContact, setPage. New screens use `React.useContext(HestiaCtx)` instead of prop threading.
+- New root collections (in snapshot, deps, load, applyFullRestore, demo seed): `deletedBin`, `appeals`, `visitorLog`, `researchRequests`, `deposits`. applyFullRestore REPLACES these (absent = empty).
+- `GET_SNAPSHOT` module global = the exact autosave object. **Manual backup (“Create backup file”/“Save off-site copy”) now uses it** — before 0.9.89 manual backups held only contacts/catalog/inventory/levels/donations/payments.
+- `incomeRows(payments, donations)` = single income ledger. Skips donations with method "Register" (inside shop-sale payment) and in-kind-dues companions (`duesInkind` or legacy fund "In-kind"). Used by Treasurer (rewritten; now includes Giving-page gifts + event tickets and honors date filters), Bank deposits, Accounting export, Year over year, Dashboard undeposited nudge. `INCOME_CATS`.
+- Fiscal year: `orgInfo.fiscalStartMonth`; `fiscalYearRange(offset)`, `fiscalYearOf(iso)`, `fiscalStartMonth()`.
+- main.js: `dataFile` is now `let`; optional shared dir via `userData/data-location.json`; **single-writer lock** `hestia.lock` beside the data file (30 s heartbeat, 2 min stale); `readOnly` refuses writes; `hestia:load` returns `{locationUnavailable}` or data with `_meta {readOnly, lockedBy}`. IPC: retryLock, getDataLocation, chooseDataFolder, setDataFolder(dir, "copy"|"use"), appLockStatus/Verify/Set (scrypt in `userData/app-lock.json`), backupStatus, chooseBackupFolder; `autoBackupNow(keep, offsiteDir)`; scheduler uses `backupCfg.offsiteDir`; restoreAutoBackup also restores the vault. Lock released on before-quit.
+- installer.nsh: genuine uninstall ASKS before deleting %APPDATA%\Hestia (MB_DEFBUTTON2 = No; /SD IDNO for silent). Upgrades never touch data.
+
+**Features**: Recently deleted (Settings tab; contacts restore hours/shifts/regs/spouse/family/org links); Giving cash vs in-kind totals + fund list from data; event `fmvPerTicket`/`fmvDesc`, registration payment method + check #, `printTicketReceipt` (quid-pro-quo wording); Bank deposits; Accounting CSV; Giving by appeal (+ AppealsPanel, appeal picker in DonationEntryModal); Donor retention LYBUNT/SYBUNT (+ add to list); Year over year; gift memberships (payment under giver with `forContact`, member gets `giftedBy`); planned giving (`contact.planned`) + report; Visitor Log page; Research Requests page (Museum nav group); in-kind “Also add to Supplies and Equipment” (opt-in); background-check dates (`vol.bgCheckDate/bgCheckExpires`, `bgCheckState`) + report + Dashboard nudge; DataLocationPanel, AppLockPanel, LockScreen, ReadOnlyBanner, DataLocationProblem; **+ Record membership** on Membership page (non-register RecordMembership was unreachable before); check # on membership payments.
+
+**Bugs fixed**: 0.9.88 Register → Membership crashed (TDZ: `rate` read `dues` — my 0.9.88 blanket replace); RecordMembership crashed if no level named "Individual"; Annual Report volunteer count read `h.volunteerId` (field is `volId`) and mixed in-kind into donations; contact merge now moves payments/forContact, volHours, shifts, event regs/waitlist, research contactId, giftedBy, and unions orgLinks, keeps duesOverride/planned/giftedBy/spouseId; CSV import/export: duesOverride, plannedStatus, legacySociety (+ export-only plannedType, giftMembershipFrom, bgCheck dates).
+
+**Verified**: parse; eslint 0 errors (6 known warnings); browser suites f89 (35 + 1 known artifact: test init script inside sandboxed print iframe), f89b (5), merge (7), 0.9.88 suite (19); 46-screen sweep 0 errors/0 raw escapes; real Electron (18 checks): shared-folder copy, lock file, second “computer” (separate XDG_CONFIG_HOME) opens read-only and cannot write, lock released on quit, app password on restart, off-site backup copy + failure reporting, unreachable shared folder stop screen. Installer built + silent install/uninstall under wine (data kept). **Not verified on Windows hardware.**
+
+**Known limits / not built**: data file is not encrypted at rest (app password gates the UI only — decided: encryption tied to a Windows account risks unrecoverable data on profile reset/machine move); documents stay per-computer unless Document Center root is pointed at a shared folder; OneDrive/Google Drive can’t enforce the lock across machines (UI says so); code signing needs a purchased certificate (README explains); POS sale lines that are donations count as “Shop sales” in category totals (pre-existing).
+
+## 2a. v0.9.88 (2026-10-07) — what changed and how it was verified
+
+- **Volunteer checkbox** on the contact edit form (Membership & preferences). Checking adds the `Volunteer` tag + `vol.status="Active"` if no vol data; unchecking removes the tag only (hours kept). `+ Add volunteer` button now on every Volunteers tab.
+- **Dues:** `levelLabel(l)` ("Family — $60.00 / year") in the edit-form Level select and Record membership. New contact field **`duesOverride`** (blank = level price). Helpers `hasDuesOverride(c)`, `levelDues(name, levels)`, `duesForContact(c, levels)` (0 when no level). Wired into: `{dues}`/`{amount_due}` merge fields, RenewModal prefill (+ "this payment only" note, `proratedDues(level, through, fullOverride)`), Membership dashboard outstanding/potential/by-level/due list, Reports due totals, contact page Level line. Record membership: editable Dues amount (`amtStr`, null = rate); standing rate applies only when the picked contact stays on the same level.
+- **In-kind gifts:** DonationEntryModal has Money | Donated items (in-kind) toggle → `inkind:true, method:"In-kind", desc, condition, quidDesc, quidValue`; amount = donor's estimate (may be 0). `isInkind(d)`, `INKIND_CONDITIONS`, `printInkindReceipt(d, contact)` ("Receipt for Non-Cash Contribution": org + EIN, donor + address, date, description, condition, value labeled "estimated by the donor" or "to be determined by the donor", no-appraisal statement, quid-pro-quo or "no goods or services", 501(c)(3), Form 8283 note, signature line). Ack buttons on Giving page and contact Giving panel print this for in-kind gifts; "Reprint receipt" once acknowledged. New global `ORG_INFO` synced like `ORG_NAME`.
+- **Fixes:** `orgAddressLine` printed "TX, 77539"; ten JSX texts/attributes showed literal `\u2014`-style codes (JSX attribute strings and JSX text do NOT process escapes — use real characters or `{"\u2014"}`).
+- **Installer:** `build.publish: null` added — without it electron-builder 24 fails after building with `Cannot read properties of null (reading 'provider')`. Cross-building the Windows installer on Linux needs wine64 + wine32:i386 (with `/usr/lib/wine` on PATH).
+- **Verified:** esbuild parse, eslint audit 0 errors (6 known warnings), 19-step Playwright feature test (save-to-store checks), 43-screen sweep with 0 runtime errors / 0 raw escapes, real Electron run with restart confirming volunteer tag + in-kind gift persist. NOT verified on Windows hardware.
+- **Open:** John reported added volunteers "vanish right away" on his installed copy. Not reproducible on 0.9.87/0.9.88 source (clean data, 7 malformed-data shapes, real Electron + restart). His installed copy was likely older (he also couldn't find the Add volunteer button, which is prominent in 0.9.87). Re-check with him on 0.9.88; if it recurs, get Settings → About version + a screenshot/recording.
+- Contact-page donation **Edit** still uses the simple TxnEditModal (no in-kind fields); edit in-kind gifts from the Giving page.
+
+## 3. WHAT THIS SESSION DID (0.9.50 → 0.9.73), most relevant first
+
+### Architecture-level
+- **0.9.87** Spouses: mutual `spouseId` written to BOTH contacts (`SpousePanel`). Helpers `spouseOf` / `householdName` / `householdSalutation` / `dedupeHouseholds`. Merge fields need `contacts` in mergeOpts — every `mergeLetter()` call site now passes it. Group mailings dedupe households by default. Distinct from `family[]` (family membership). Both `SpousePanel` and `FamilyPanel` take `onChange` (immediate on the contact page, `setC` in the edit form's **Spouses & Family** tab). **Partner-record writes in the edit form are staged in `pendingOthers` and applied in `doSave`** — never write the other side immediately from a staged form, or Cancel leaves a one-sided link.
+- **0.9.87** Person↔org links are now many-to-many via `orgLinks: [{contactId,title}]` on the PERSON; `orgLinksOf(c)` merges the legacy single `orgLink` so all readers see one list. `OrgLinksPanel` is used in BOTH the contact page (`onChange={saveContact}`, saves at once) and the edit form's Organizations tab (`onChange={setC}`, stages until Save) — one searchable control, no second picker. **Never disable that search** — it was disabled when no Organization-type contact existed (the post-CSV-import norm) and looked broken; it now always accepts typing and offers '+ Create … as a new organization' via the `createOrg` prop. **And it searches ALL contacts, not just `type==="Organization"`** — real records are entered/imported inconsistently, so type-filtering hid the very things the user was looking for and pushed them toward creating duplicates. Connecting a non-org record converts it. Lesson: don't let a type flag decide what a user is allowed to find. `OrgPeoplePanel` (org page) edits the same links from the other side. Merge/delete cleanup handle both fields. Sweep resume point still `function EndOfDay`.
+- **0.9.87** Gap pass (not part of the line sweep): receipt numbers surfaced everywhere + `backfillReceiptNumbers()` migration at all three donation load points; reports `acksneeded` and `tributes`; Contacts Print list; proration wired into `RenewModal`; help updated for all post-0.9.69 features. **Line-by-line sweep resume point is unchanged: line 4,591** (line numbers shifted slightly by these additions; re-find `function EndOfDay` to be safe).
+- **0.9.87** Code sweep. `todayISO()` is now a hoisted LOCAL-date function; **never use `new Date().toISOString().slice(0,10)` for a calendar date** (it's UTC = tomorrow after 6–7 PM Central). `mergeLetter()` HTML-escapes merged values via `escHtml`; `letterBodyPlainText()` decodes them for email. Lint config for deep sweeps: see §5.
+- **0.9.59** Removed entire webmail client (~5,500 lines). Kept only mailto handoff. Vault encryption moved to `electron/crypto.js`.
+- **0.9.62** Removed an old startup check that verified `electron/mailcore/mailbox.js` existed — it blocked launch after the removal. **Lesson:** grep for preflight/existence checks before deleting a module.
+- **0.9.73** Donations now link to contacts by `contactId`, not name text. `donationBelongsTo(d,c)` is the read helper; `linkDonationsToContacts()` is an idempotent migration run on every load/restore/demo-seed. Merge remaps the id. **The name is still stored for display.**
+
+### Email (mailto handoff only)
+- `EmailStepper` component — **batch mode**: pick 5/10/15/20, one click opens that many `mailto:` windows in the OS client (250ms stagger), "Next batch" advances. Used by Letters → Generate → "Email in batches" and by Batch Email page.
+- Strips floating images (QR codes) via `extractFloatingImgs()` BEFORE merge, and `letterBodyPlainText()` also strips them as a safety net (a QR blob leaked into an email once).
+- `autoSchemeBareUrls()` adds `https://` to bare domains so links are clickable (Thunderbird issue). Verified it skips emails, already-schemed URLs, "Ph.D.", "v2.5".
+- Live character counter: warns >1800, red + confirm >2000 (Outlook mailto ceiling).
+- Three "reach members who can't get mail" surfaces: Dashboard nudge, "Unreachable by mail" report, callout inside Letters group-generate. All jump to Batch Email with a preset list via root `batchEmailIntent` state.
+
+### Password Vault
+- Encrypted at rest (safeStorage). **Master-password gate** added 0.9.66: scrypt hash in `Vault/master.json`, separate from entry encryption. Locks on every visit and app start. Change requires current; "Forgot" needs typed `RESET`, clears the gate only, never touches entries. **A bug was caught before ship where reset granted direct access — fixed to route back to setup.**
+- Included in unified backup zip under `vault/`. Restore announces it.
+
+### Contacts / membership / giving (0.9.70–0.9.73)
+- New contact fields: `prefix`, `preferred`, `suffix`, `deceased`. `fullName()` is the **plain matching key** (`first last` / org) — **must not include prefix/suffix** (a regression did this in 0.9.70 and detached giving history; fixed 0.9.72). `displayName()` carries prefix/suffix for headings. Letters: `{first_name}` uses `preferred`; new `{formal_name}`, `{legal_first_name}`.
+- `deceased` excluded from: `hasMailingAddress()`, all email recipient filters, Members Due, dues-due group, `{amount_due}`, Dashboard member counts, Unreachable-by-mail. Banner on contact page; no Card button.
+- Delete contact: impact dialog (counts payments/donations kept, hours/regs removed), cascades volHours/shift signups/event regs, logs activity.
+- Validation on save: blank record blocked; bad email/ZIP warns (not blocks); duplicate warning on NEW contacts (same email, or same last name + addr1).
+- Level-mismatch banner on contact page when `c.level` isn't in configured `levels` (real data had 8 such — they showed $0 dues silently).
+- **Membership status review** report: finds status ≠ renewal-date suggestion (grace period control, default 30d). Bulk apply. **Never automatic** by John's principle. Dashboard nudges when drift exists.
+- Receipt numbers `YYYY-NNNN` via `nextReceiptNo()` / `withReceipt()`, applied on ALL three donation paths (Register, Contacts page, Giving page).
+- Soft credit field on donations (`softCredit` name text). Giving tiers (`givingTiers` state, `seedGivingTiers`, `tierFor()`, editor under Settings → Membership Levels), "Donors by giving level" report.
+- Event **waitlist**: at capacity, signups go to `ev.waitlist` with no payment; "Give a place" promotes + charges. (App previously showed a banner promising a waitlist that didn't exist.)
+- Membership card print (CR80) from contact page. `proratedDues()` helper exists (not yet surfaced in UI).
+- Dedicated `checkNumber` on dues payments; Dues Paid report prefers it, falls back to `ref || note`.
+- `addressBad` flag exported/imported in CSV (was missing — a mail house could get a known-bad address).
+- Recently-viewed chips on Contacts list (root `recentContacts`, session-only).
+
+### Themes
+- 40 hue families × 2 modes = 80 themes, in one grouped dropdown. 5 base background variants per mode (`DARK_BASES`, `LIGHT_BASES`) cycled by accent index (`buildTheme(dark, accentId)`), so backgrounds genuinely vary, not just accents.
+
+### Help
+- Fully rewritten 0.9.68–0.9.69: 26 topics, all defined/indexed/attached (cross-checked programmatically). Removed stale Email topic; added Vault, Membership, Giving, Postcards, Contact lists, Cleanup, Boilerplate, Reports.
+
+### Other fixes worth knowing
+- Dead "Email reminder" options on Tasks/Committees removed (their senders called deleted functions). Old `notify:"email"` meeting reminders now go to calendar instead of vanishing.
+- Backup/restore audited: 34 snapshot categories, write/read symmetric (verified by diffing). Stale mail text removed.
+- Letters `hasAddr` now uses shared `hasMailingAddress()` (was ignoring `addressBad`).
+
+---
+
+## 4. OPEN ITEMS
+
+### 4.0 LINE-BY-LINE SWEEP IN PROGRESS — resume at line 1,061
+John asked for a full line-by-line read of `src/HestiaApp.jsx` with a running tally. Done: lines 1–4,590 (34.7%). **Next chunk starts at line 4,591** — `EndOfDay` (End of Day / drawer), then `CashOut`, then Point of Sale proper. Checklist for each component: unescaped data into HTML, UTC date parsing (`new Date(iso)` → use `dayStart`), `.sort()` on props, fields added this month (prefix/preferred/suffix/deceased/contactId/givingTiers/checkNumber/softCredit/receiptNo/waitlist) not handled, $0/blank guards on money inputs; **unescaped ${...} inside printHTML template literals** (use `escHtml`); **deletes with no appConfirm**; **`<Select>` whose value may not be in `options`** (silently rewrites on save); **dates stored unnormalized** (always `toISODate()` on input); **a button that flips a flag (ack/done/complete) without doing the thing the flag implies**; **any write path that changes a contact's displayed name — check whether donations/payments linked by contactId need their own stored display text refreshed too, not just their id link** (this is now handled centrally in `saveContact`, but a NEW field added elsewhere that snapshots a name would need the same treatment) — check whether it should also print/send/create something, per the Giving-page Send-ack gap in 0.9.87.
+
+**Known unresolved, not a confirmed bug:** `RecordMembership` (Register > Add membership) reads the module-level `LEVELS` global, not a `levels` prop. Static reasoning says the root's `LEVELS = levels` reassignment (runs during render, line ~1583) stays ahead of it via parent-before-child render order, but this was never cleanly proven with a passing DOM test — my two attempts had selector problems, not confirmed app behavior either way. If you have reason to check this for real (e.g. John reports wrong dues at the register), it's the first place to look; don't re-mark it fixed without an actual passing reproduction. Read ~180 lines per call, at width 150–170 via `python3 -c "import sys; [print(l.rstrip()[:160]) for l in sys.stdin]"` (plain `cut` breaks on emoji). Report `lines done / total / % / left` at the end of every turn. Bank fixes each turn into a new version; don't hold them.
+
+### 4a. Undo — the only remaining item from the gap analysis
+Deliberately not built. Needs real design (snapshot stack across all state, what's undoable, how long). A cheaper alternative John may accept: a "recently deleted" holding area for contacts only. **Ask before choosing an approach.**
+
+### 4b. Prorated dues — helper exists, no UI
+`proratedDues(levelName, throughISO)` in Contacts. Not surfaced in RenewModal yet.
+
+### 4c. First-open migration note
+0.9.73's donation-ID migration runs on first load with real data. John was told to back up first. It's idempotent.
+
+### 4d. Known limitation, not a bug
+Browser mockup demo data has only 10 emailable contacts, so "Next batch" never activates there. Real data will show it.
+
+---
+
+## 5. DEV HARNESS — THE RECURRING TRAP
+
+**esbuild / babel / eslint / dompurify prune each other under `--no-save`.** Symptoms:
+- A wave of render-test failures → pruned deps, not a regression. Reinstall babel line.
+- eslint shows `Cannot find module` or output looks truncated → reinstall eslint line.
+- `vite build` fails resolving `dompurify` → `npm install --no-save dompurify@^3.4.11` (it gets pruned when eslint installs).
+
+**Deep-lint sweep** (beyond eslint.audit.mjs): add no-dupe-keys, no-unreachable, no-fallthrough, use-isnan, valid-typeof, no-self-assign, no-self-compare, no-unsafe-optional-chaining, array-callback-return, no-unmodified-loop-condition (2 known false positives at the reminder-advance loop), no-unused-vars. Config must live INSIDE the project dir for plugins to resolve.
+
+**Verification pattern that works** (used every version this session):
+1. Parse: `npx esbuild src/HestiaApp.jsx --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null`
+2. Lint: `npx eslint --config eslint.audit.mjs src/HestiaApp.jsx | tail -3` — 0 errors required
+3. Render test in jsdom: mount `App`, stub `window.api` (`openInClient`, `vaultList`, `vaultHasMasterPassword`), click through nav. Nav group headers start with `▾`/`▴`; item labels are `📝Letters`-style so match with `.includes()` not `===`. Settings tabs and modal buttons match with `.trim()===`. Contact rows are `<tr class*="hrow">`.
+4. Full run-through script visits ~39–48 screens; expect 0 problems, 0 runtime errors.
+
+**Ship pipeline:**
+```bash
+# bump package.json version; update BUILD_STAMP (line ~44 of electron/main.js) with a plain-English changelog
+node --check electron/main.js && npx vite build
+npx esbuild src/main.jsx --bundle --outfile=/tmp/hb.js --loader:.jsx=jsx --jsx=automatic --minify --define:process.env.NODE_ENV='"production"'
+python3 -c "html=open('index.html',encoding='utf-8').read(); b=open('/tmp/hb.js',encoding='utf-8').read(); open('HESTIA-mockup-vNNNN-demo.html','w',encoding='utf-8').write(html.replace('<script type=\"module\" src=\"/src/main.jsx\"></script>','<script>\n'+b+'\n</script>'))"
+zip -qr /mnt/user-data/outputs/HESTIA-TRANSFER_2026-08-14_vNNNN.zip . -x "node_modules/*" -x "dist/*" -x "release/*" -x ".git/*" -x "CONTINUE_HERE_v0926.md" -x "CONTINUE_HERE_v0924_old.md"
+cp HESTIA-mockup-vNNNN-demo.html /mnt/user-data/outputs/ && chmod 644 /mnt/user-data/outputs/HESTIA-mockup-vNNNN-demo.html
+# then unzip to /tmp and re-verify version + node --check + esbuild parse BEFORE present_files
+```
+Remove the previous version's mockup from outputs when shipping a new one. Always `present_files` both the zip and the mockup.
+
+**File-editing rules:** use `str_replace` or a Python `s.replace()` with `assert old in s`. Never truncate the big file. Grep line output is often truncated by `cut` — view the exact lines before building an `old_str`. Emoji/em-dash in JSX text: use `{"\u2014"}` expressions, not bare `\u2014` in JSX text (renders literally).
+
+**Testing gotcha learned the hard way:** when mocking `window.api`/`window.hestia` in a test, mock the bridge that **preload.js actually exposes**, not whatever the renderer happens to call — a test once passed against a method that never existed.
+
+---
+
+## 6. THINGS DECIDED — DO NOT RE-PROPOSE
+- **Hestia and Polybius are fully separate (John, 2026-10-10).** No connection, no shared data, no integration — do not propose one. Polybius references were removed from README, package description and comments.
+- No email sending/receiving of any kind. mailto handoff only.
+- Statuses never change automatically. Review report + human apply.
+- Vault master-password reset clears the gate only; entries untouched.
+- `fullName()` stays plain (matching key). Titles go in `displayName()`.
+- Donations keep the name text alongside `contactId` (display + legacy).
+- Batch size capped at 20 (mail clients drop windows past that).
+- Address standardization / USPS lookup: not doing (offline-first).
+
+---
+
+## 7. NAV MAP (for test scripts)
+Dashboard · Calendar · ▾People: Contacts, Volunteers, Committees, Tasks · ▾Fundraising: Membership, Giving, Events, Grants · ▾Store: Register, Shop Catalog · ▾Reports: Membership & contacts, Financial, Sales & register, Volunteer hours, Tasks, Grants, Annual Report, Board Packet · ▾Correspondence: Letters, Envelopes, Postcards, Labels · Supplies and Equipment · Document Center · Password Vault · Settings (tabs: Organization, Import & Export, Membership Levels, Point of Sale, Letter Templates, Letterheads, Notifications, Backup & Restore, About, Custom Fields, Help) · Help

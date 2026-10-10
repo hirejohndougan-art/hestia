@@ -1,0 +1,73 @@
+{
+  "name": "hestia",
+  "version": "0.9.90",
+  "description": "Hestia \u2014 contacts, memberships, donors, payments, point of sale, inventory, and mailings for small historical societies.",
+  "author": "Dickinson Historical Society",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "electron:dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env HESTIA_DEV=1 electron .\"",
+    "electron:build": "npm run clean && vite build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win",
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env HESTIA_DEV=1 electron .\"",
+    "build:web": "vite build",
+    "start": "electron .",
+    "dist": "npm run clean && vite build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win",
+    "clean": "node -e \"const fs=require('fs');for(const p of ['release','dist']){try{fs.rmSync(p,{recursive:true,force:true})}catch(e){}}\""
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.17",
+    "dompurify": "^3.4.11",
+    "jsdom": "^29.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "electron": "^31.3.1",
+    "electron-builder": "^24.13.3",
+    "vite": "^5.4.0",
+    "wait-on": "^7.2.0"
+  },
+  "build": {
+    "appId": "org.dickinsonhistoricalsociety.hestia",
+    "productName": "Hestia",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Hestia",
+      "include": "build/installer.nsh"
+    },
+    "linux": {
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "icon": "build/icon.png"
+    },
+    "publish": null
+  }
+}
