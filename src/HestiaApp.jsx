@@ -7,6 +7,7 @@ import { VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrCity, addrLi
 import { DENOMS, DONATION_FUNDS, DONATION_METHODS, INCOME_CATS, INKIND_CONDITIONS, INV_CATS, PLANNED_STATUSES, PLANNED_TYPES, TENDER_TYPES, backfillReceiptNumbers, hasDuesOverride, incomeRows, isCashOrCheck, isInkind, levelLabel, nextReceiptNo, seedGivingTiers, seedLevels, tierFor, visitorTotal, withReceipt } from "./lib/giving.js";
 import { DEFAULT_ENV_SETTINGS, DEFAULT_LABEL_SETTINGS, DEFAULT_LETTER_TEMPLATES, DEFAULT_ORG_INFO, DOC_CATEGORIES, ENVELOPE_SIZES, LABEL_TEMPLATES, LETTER_BODY_CSS, LETTER_PAGE_CSS, LH_CSS, PRINT_CSS, barcodeSVG, buildDoc, code128, csvCell, defaultLetterheads, docIcon, downloadText, extractFloatingImgs, floatingImgsHTML, labelAlignFor, letterBodyHTML, letterBodyPlainText, migrateFloatingImgs, orgAddressLine, printNow, renderLetterhead, stripFieldSpans, toCSV } from "./lib/print.js";
 import { DEFAULT_GRANT_CONFIG, GRANT_DEADLINES, TONE_MAP, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantChecklistStats, grantPrintHTML, grantStructure, grantToICS, stageTone } from "./lib/grants.js";
+import { CAL_COLORS, CAL_REPEAT, DOW, PRIORITIES, expandEvent, fmtReminder, nextOccurrence, priTone } from "./lib/calendar.js";
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -5543,29 +5544,7 @@ function CashOut({ T, till, expectedDrawer, cashTaken, cardTotal, checkTotal, sa
   );
 }
 
-// ════ CALENDAR (aggregated deadlines/events/renewals + user events, multi-view) ════
-const CAL_COLORS = { user: "#6366f1", grant: "#f59e0b", event: "#10b981", renewal: "#3b82f6", report: "#ef4444", task: "#0d9488" };
-const CAL_REPEAT = [{ value: "none", label: "Does not repeat" }, { value: "weekly", label: "Weekly" }, { value: "biweekly", label: "Every 2 weeks" }, { value: "monthly", label: "Monthly" }, { value: "yearly", label: "Yearly" }];
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function expandEvent(ev, from, to) {
-  const out = [];
-  const start = parseYMD(ev.date);
-  const push = (d) => out.push({ ...ev, date: ymd(d), isInstance: ev.repeat && ev.repeat !== "none" });
-  if (!ev.repeat || ev.repeat === "none") { if (start >= from && start <= to) push(start); return out; }
-  const until = ev.repeatUntil ? parseYMD(ev.repeatUntil) : to;
-  let cur = new Date(start); let count = 0; const max = ev.repeatCount || 500;
-  while (cur <= to && cur <= until && count < max) {
-    if (cur >= from) push(cur);
-    count++;
-    if (ev.repeat === "weekly") cur.setDate(cur.getDate() + 7);
-    else if (ev.repeat === "biweekly") cur.setDate(cur.getDate() + 14);
-    else if (ev.repeat === "monthly") cur = addMonthsClamped(cur, 1, start.getDate());
-    else if (ev.repeat === "yearly") cur = addMonthsClamped(cur, 12, start.getDate());
-    else break;
-  }
-  return out;
-}
 // build all calendar items (synthesized + user) within [from,to]
 function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks }) {
   const list = [];
@@ -13261,24 +13240,6 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
 // Team & Task management (merged from Ponos), rebuilt in Hestia's idiom
 // ════════════════════════════════════════════════════════════════════
 
-const PRIORITIES = ["High", "Medium", "Low"];
-const priTone = (T, p) => p === "High" ? T.orange : p === "Medium" ? T.accent : T.purple;
-const fmtReminder = (r) => {
-  if (!r) return "";
-  const [h, m] = r.split(":").map(Number);
-  const ap = h >= 12 ? "PM" : "AM"; const h12 = h % 12 || 12;
-  return `${h12}:${String(m).padStart(2, "0")} ${ap}`;
-};
-// next occurrence date for a recurring task after completion
-function nextOccurrence(due, rec) {
-  if (!rec || rec.type === "none" || !due) return null;
-  const d = new Date(due + "T00:00:00");
-  if (rec.type === "weekly") d.setDate(d.getDate() + 7);
-  else if (rec.type === "monthly") d.setMonth(d.getMonth() + 1);
-  else if (rec.type === "yearly") d.setFullYear(d.getFullYear() + 1);
-  else return null;
-  return todayISO(d);
-}
 
 
 // ── Tasks ──
