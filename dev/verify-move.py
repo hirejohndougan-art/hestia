@@ -16,6 +16,8 @@ def diff(path):
         elif l.startswith("+"): add.append(l[1:])
     return rem, add
 root_rem, root_add = diff("src/HestiaApp.jsx")
+# git may shift a blank line around a removed block (shown as -"" here and +"" there); blank lines carry no code
+root_rem = [l for l in root_rem if l.strip()]; root_add = [l for l in root_add if l.strip()]
 changed = [f for f in subprocess.run(["git", "diff", "--name-only", base], capture_output=True, text=True).stdout.split() if f.startswith("src/") and f != "src/HestiaApp.jsx"]
 changed += [f for f in subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "src"], capture_output=True, text=True).stdout.split()]
 mod_add = []
@@ -23,7 +25,7 @@ for f in sorted(set(changed)):
     r, a = diff(f) if subprocess.run(["git", "cat-file", "-e", f"{base}:{f}"], capture_output=True).returncode == 0 else ([], open(f, encoding="utf-8").read().split("\n"))
     if r:
         print(f"FAIL: {f} had lines removed (a move must only add to modules)"); sys.exit(1)
-    mod_add += a
+    mod_add += [l for l in a if l.strip()]
 ALLOWED = [re.compile(r'^import \{[^}]*\} from "\./[^"]+";$'), re.compile(r'^\s*set[A-Z_][A-Za-z_]*\(.*\);.*$')]
 bad = [l for l in root_add if not any(p.match(l) for p in ALLOWED)]
 if bad:
