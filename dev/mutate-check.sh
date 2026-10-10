@@ -8,7 +8,8 @@ python3 -c "import sys; s=open(sys.argv[1],encoding='utf-8').read(); assert s.co
 python3 -c "
 html=open('index.html',encoding='utf-8').read(); b=open('/tmp/hb.js',encoding='utf-8').read()
 open('dev/tests/test.html','w',encoding='utf-8').write(html.replace('<script type=\"module\" src=\"/src/main.jsx\"></script>','<script>\n'+b+'\n</script>'))"
-res=$(timeout 300 node dev/tests/$4.js 2>&1); code=$?
+tf=dev/tests/$4.js; [ -f dev/tests/$4.mjs ] && tf=dev/tests/$4.mjs
+res=$(TZ=UTC timeout 300 node $tf 2>&1); code=$?
 res=$(echo "$res" | grep -v "agent-proxy\|connect_rejected\|^For details\|:443")
 cp /tmp/mutate.bak "$f"
 # caught = the suite exited non-zero, crashed, printed a FAIL, or the sweep saw problems/errors

@@ -63,6 +63,8 @@ const spans = moving.map((d) => {
   for (let i = lc.length - 1; i >= 0; i--) {
     const gap = src.slice(lc[i].end, start);
     if (/\n[ \t]*\n/.test(gap)) break; // blank line between -> stop
+    const ls = src.lastIndexOf("\n", lc[i].start - 1) + 1;
+    if (/\S/.test(src.slice(ls, lc[i].start))) break; // comment trails other code on its line -> not ours
     start = lc[i].start;
   }
   // extend start back to beginning of its line, and end through the newline

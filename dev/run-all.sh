@@ -9,6 +9,7 @@ echo "== bundle";  ./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/
 python3 -c "
 html=open('index.html',encoding='utf-8').read(); b=open('/tmp/hb.js',encoding='utf-8').read()
 open('dev/tests/test.html','w',encoding='utf-8').write(html.replace('<script type=\"module\" src=\"/src/main.jsx\"></script>','<script>\n'+b+'\n</script>'))"
+echo -n "== units: "; ures=$(TZ=UTC node dev/tests/units.mjs 2>&1); echo "$ures" | grep -c "^PASS" | tr -d '\n'; echo " modules match snapshot"; echo "$ures" | grep -q "^FAIL\|Error" && { echo "$ures" | grep -A5 "^FAIL\|Error"; fail=1; }
 for t in sweep2 feat3 f89 f89b merge pos cal; do
   res=$(timeout 560 node dev/tests/$t.js 2>&1 | grep -v "agent-proxy\|connect_rejected\|^For details\|:443")
   p=$(echo "$res" | grep -c "^PASS"); f=$(echo "$res" | grep -c "^FAIL\|^CRASH")
