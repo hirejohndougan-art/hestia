@@ -1,0 +1,36 @@
+import { seedLevels } from "./giving.js";
+
+// ── moved verbatim from src/HestiaApp.jsx (dev/globals-move.py). Code below is unchanged. ──
+// LEVELS is kept in sync with app state so non-React helpers (merge fields) can read it.
+let LEVELS = seedLevels.slice();
+
+// ORG_NAME is likewise kept in sync so merge fields can fill in the organization name (blank until set in Settings).
+let ORG_NAME = "";
+let ORG_INFO = null; // full org details (address, EIN) for receipts; synced from root state
+
+let GET_SNAPSHOT = null; // root sets this: () => the exact object autosave writes (every collection)
+
+// In-app confirm bridge. Native window.confirm() is a Chromium modal; after it
+// closes, Electron windows often can't focus input fields for many seconds (a
+// long-standing Electron bug — this froze the contact search after deletes).
+// appConfirm(message) resolves true/false from an in-app modal instead.
+// Wired to real state inside HestiaApp; the fallback keeps non-mounted contexts working.
+let appConfirm = (message) => Promise.resolve(typeof window !== "undefined" ? window.confirm(message) : false);
+let appAlert = (message) => { if (typeof window !== "undefined") window.alert(message); return Promise.resolve(); };
+
+// A single app-level handler can intercept print requests to show an in-app preview first.
+// If none is registered, we fall back to printing immediately.
+let _printPreviewHandler = null;
+function setPrintPreviewHandler(fn) { _printPreviewHandler = fn; }
+
+// ── added by the restructure: an imported binding can't be assigned from another module, ──
+// ── so HestiaApp calls these setters where it used to write `X = value`.               ──
+function setLEVELS(v) { LEVELS = v; }
+function setORG_NAME(v) { ORG_NAME = v; }
+function setORG_INFO(v) { ORG_INFO = v; }
+function setGET_SNAPSHOT(v) { GET_SNAPSHOT = v; }
+function setAppConfirm(v) { appConfirm = v; }
+function setAppAlert(v) { appAlert = v; }
+
+// ── exports ──
+export { LEVELS, ORG_NAME, ORG_INFO, GET_SNAPSHOT, appConfirm, appAlert, _printPreviewHandler, setPrintPreviewHandler, setLEVELS, setORG_NAME, setORG_INFO, setGET_SNAPSHOT, setAppConfirm, setAppAlert };

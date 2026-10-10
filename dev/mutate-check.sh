@@ -12,5 +12,6 @@ tf=dev/tests/$4.js; [ -f dev/tests/$4.mjs ] && tf=dev/tests/$4.mjs
 res=$(TZ=UTC timeout 300 node $tf 2>&1); code=$?
 res=$(echo "$res" | grep -v "agent-proxy\|connect_rejected\|^For details\|:443")
 cp /tmp/mutate.bak "$f"
+./dev/build-test.sh  # never leave the mutated build behind for later runs
 # caught = the suite exited non-zero, crashed, printed a FAIL, or the sweep saw problems/errors
 if [ $code -ne 0 ] || echo "$res" | grep -q "^FAIL\|^CRASH\|Error:\|problems: [1-9]\|runtime errors: \[\""; then echo "CAUGHT (exit $code): breaking it made $4 fail -- $(echo "$res" | grep -m1 "^FAIL\|^CRASH\|Error\|problems: [1-9]\|runtime errors: \[\"" | cut -c1-110)"; exit 0; else echo "NOT CAUGHT: $4 still passed with the code broken"; exit 1; fi

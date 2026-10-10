@@ -12,6 +12,7 @@ import { buildDemoData } from "./lib/demo.js";
 import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
 import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewport } from "./ui/style.jsx";
+import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -26,22 +27,9 @@ import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewp
 
 
 
-// LEVELS is kept in sync with app state so non-React helpers (merge fields) can read it.
-let LEVELS = seedLevels.slice();
-// ORG_NAME is likewise kept in sync so merge fields can fill in the organization name (blank until set in Settings).
-let ORG_NAME = "";
-let ORG_INFO = null; // full org details (address, EIN) for receipts; synced from root state
 // Shared app context for screens that need many collections without threading
 // a dozen props (recently-deleted bin, appeals, visitor log, deposits, research).
 const HestiaCtx = React.createContext({});
-let GET_SNAPSHOT = null; // root sets this: () => the exact object autosave writes (every collection)
-// In-app confirm bridge. Native window.confirm() is a Chromium modal; after it
-// closes, Electron windows often can't focus input fields for many seconds (a
-// long-standing Electron bug — this froze the contact search after deletes).
-// appConfirm(message) resolves true/false from an in-app modal instead.
-// Wired to real state inside HestiaApp; the fallback keeps non-mounted contexts working.
-let appConfirm = (message) => Promise.resolve(typeof window !== "undefined" ? window.confirm(message) : false);
-let appAlert = (message) => { if (typeof window !== "undefined") window.alert(message); return Promise.resolve(); };
 const levelDues = (name, levels) => { const l = (levels || LEVELS).find((x) => x.name === name); return l ? Number(l.dues) || 0 : 0; };
 const duesForContact = (c, levels) => !c || !c.level ? 0 : hasDuesOverride(c) ? Number(c.duesOverride) : levelDues(c.level, levels);
 // ── In-app confirm modal (used by appConfirm) — replaces native window.confirm ──
@@ -466,10 +454,6 @@ const Select = ({ T, label, value, onChange, options, w }) => (
   </div>
 );
 
-// A single app-level handler can intercept print requests to show an in-app preview first.
-// If none is registered, we fall back to printing immediately.
-let _printPreviewHandler = null;
-function setPrintPreviewHandler(fn) { _printPreviewHandler = fn; }
 // Public entry point used everywhere in the app. Shows the preview overlay when available.
 function printHTML(title, bodyHTML, headerHTML) {
   if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML }); return; }
@@ -598,7 +582,7 @@ export default function HestiaApp() {
     if (!(typeof window !== "undefined" && window.hestia && window.hestia.onLockLost)) return;
     return window.hestia.onLockLost((owner) => setReadOnlyInfo(owner || { host: "another computer" }));
   }, []);
-  LEVELS = levels; // keep the module reference in sync for all components
+  setLEVELS(levels); // keep the module reference in sync for all components
   const [confirmReq, setConfirmReq] = useState(null);
   // One-time: make sure the two requested thank-you templates exist in saved data
   React.useEffect(() => {
@@ -608,15 +592,15 @@ export default function HestiaApp() {
       return missing.length ? [...prev, ...missing] : prev;
     });
   }, [loaded]);
-  appConfirm = (message) => new Promise((resolve) => {
+  setAppConfirm((message) => new Promise((resolve) => {
     setConfirmReq({ message, resolve: (ok) => { setConfirmReq(null); resolve(ok); } });
-  });
+  }));
   const [alertReq, setAlertReq] = useState(null);
-  appAlert = (message) => new Promise((resolve) => {
+  setAppAlert((message) => new Promise((resolve) => {
     setAlertReq({ message, resolve: () => { setAlertReq(null); resolve(); } });
-  });
-  ORG_NAME = (orgInfo && orgInfo.name) || ""; // keep org name available to non-React merge-field helpers
-  ORG_INFO = orgInfo || null;
+  }));
+  setORG_NAME((orgInfo && orgInfo.name) || ""); // keep org name available to non-React merge-field helpers
+  setORG_INFO(orgInfo || null);
 
   // ── Load saved data on startup (desktop only) ──
   React.useEffect(() => {
@@ -737,7 +721,7 @@ export default function HestiaApp() {
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
-  GET_SNAPSHOT = () => snapshotRef.current();
+  setGET_SNAPSHOT(() => snapshotRef.current());
   const pendingRef = React.useRef(false);
 
   React.useEffect(() => {
