@@ -56,8 +56,15 @@ for (const d of moving) if (d.assigns && d.assigns.length) { console.error("move
 const nodes = ast.program.body;
 const spans = moving.map((d) => {
   const node = nodes.find((n) => n.loc.start.line === d.start);
+  // Attached comments: only the block that touches the declaration (no blank line between),
+  // walking upward. A banner separated by a blank line stays where it is.
   let start = node.start;
-  if (node.leadingComments && node.leadingComments.length) start = node.leadingComments[0].start;
+  const lc = node.leadingComments || [];
+  for (let i = lc.length - 1; i >= 0; i--) {
+    const gap = src.slice(lc[i].end, start);
+    if (/\n[ \t]*\n/.test(gap)) break; // blank line between -> stop
+    start = lc[i].start;
+  }
   // extend start back to beginning of its line, and end through the newline
   while (start > 0 && src[start - 1] !== "\n") start--;
   let end = node.end; while (end < src.length && src[end] !== "\n") end++; end++;

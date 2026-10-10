@@ -4,3 +4,4 @@ release/
 *.blockmap
 HESTIA-mockup-*.html
 dev/tests/test.html
+/*.png
