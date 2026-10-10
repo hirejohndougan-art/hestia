@@ -82,7 +82,18 @@ folder (USB drive, OneDrive, network folder) so copies exist off this hard drive
 
 - `electron/main.js` — the desktop window and local file storage
 - `electron/preload.js` — the safe bridge between the app and the file system
-- `src/HestiaApp.jsx` — the whole application
+- `src/HestiaApp.jsx` — the app shell: state, loading/saving, navigation (~680 lines)
+- `src/screens/` — one file per area: contacts, giving (and membership), pos,
+  inventory, calendar, grants, events, letters, mailings, vault, documents,
+  volunteers, tasks, museum, reports, settings, dashboard
+- `src/ui/` — shared building blocks (`primitives.jsx`: Page, Panel, Field,
+  Select, modals...; `shell.jsx`: top nav, lock screen, about; `style.jsx`)
+- `src/lib/` — plain helpers with no screens: formatting, contacts/households,
+  giving/receipts, dues and fiscal year, letters, printing, grants, calendar,
+  CSV import, help text, demo data, theme, and `runtime.js` (the few shared
+  values the app updates as it runs, each with a setter)
 - `src/main.jsx` — mounts the app
+- `dev/` — developer tools: `run-all.sh` (full regression), `tests/`, and the
+  restructure tools (`move.mjs`, `verify-move.py`, `do-move.sh`)
 - `index.html` — the page the app loads into
 - `build/icon.ico` — the app icon (replace with your own; see build/README.txt)

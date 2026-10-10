@@ -37,7 +37,7 @@ node --check electron/main.js && node --check electron/preload.js && node --chec
 ## 1. WHO / WHAT
 
 **John Dougan** — Executive Director, Dickinson Historical Society (Texas). Also Hitchcock Chamber of Commerce.
-Hestia is a **nonprofit CRM**: Electron 31 + React 18 + Vite 5, essentially one big file `src/HestiaApp.jsx` (~14,000 lines).
+Hestia is a **nonprofit CRM**: Electron 31 + React 18 + Vite 5. Since the 2026-10-10 restructure the code is split into modules (see §2d); `src/HestiaApp.jsx` is now the ~680-line app shell.
 
 **Working style — important:**
 - Windows 11 / PowerShell, terminal novice. Exact copy-paste commands, one line at a time.
@@ -62,9 +62,35 @@ Hestia is a **nonprofit CRM**: Electron 31 + React 18 + Vite 5, essentially one 
 
 ---
 
+## 2d. RESTRUCTURE (2026-10-10) — single file split into modules, behavior unchanged
+
+John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text removal); **no version bump and no installer built yet** — the next build (0.9.91) will be the first restructured one.
+
+**Result:** `src/HestiaApp.jsx` 14,922 → 680 lines (just `HestiaApp`, the app shell). 36 moves into 34 modules:
+- `src/lib/` (no JSX): format, contacts, giving, dues (dues + fiscal year), letters (merge fields, mergeLetter, letterDocHTML), print (letter bodies, barcode, print CSS, printNow, letterheads, label/envelope layouts, CSV), receipts (printHTML, in-kind/ticket receipts, member cards), grants, calendar, csvimport, help (NAV_GROUPS, HELP), demo, theme, **runtime.js**.
+- `src/ui/`: primitives.jsx (HestiaCtx, Page, Panel, Field, Select, modals, PrintPreview, MemberSearch…), shell.jsx (TopNav, About, HelpOverview, LockScreen, ReadOnlyBanner, DataLocationProblem), style.jsx (btn, tiny, lbl, useViewport, KV, PRow…).
+- `src/screens/`: contacts, giving (incl. Membership, RecordMembership, DonationEntryModal), pos (Register, sales, catalog, cash-out, CatalogImport), inventory, calendar, grants, events, letters, mailings, vault, documents, volunteers, tasks (+ committees), museum, reports (+ ReportsCenter), settings (+ backup, CSVImport, DataIO), dashboard.
+
+**runtime.js — the one non-verbatim change.** The 7 module-level variables the app reassigns while running (LEVELS, ORG_NAME, ORG_INFO, GET_SNAPSHOT, appConfirm, appAlert, _printPreviewHandler) live here. Other modules read them through normal imports (live bindings). An import can't be assigned, so HestiaApp's 6 assignment sites became setter calls: `setLEVELS(levels)`, `setORG_NAME`, `setORG_INFO`, `setGET_SNAPSHOT`, `setAppConfirm`, `setAppAlert` (plus the existing `setPrintPreviewHandler`). **Any new shared mutable value must follow this pattern** — assigning to an imported name is a build error.
+
+**How it was proven (git history in the repo, one commit per move):**
+- `dev/move.mjs` cuts whole declarations verbatim (with their own comments) and refuses: references left behind in the root, reassigned globals, circular imports, self-imports.
+- `dev/verify-move.py` independently checks each move against git: every removed root line reappears in order in the modules; the root only gained import lines.
+- `dev/globals-move.py` proved the runtime.js step by reversing it byte-for-byte.
+- End-to-end: all 321 original top-level declarations exist exactly once in the new tree; 320 byte-identical, HestiaApp differs only by the 6 setter lines.
+- `dev/run-all.sh` after every move: parse, eslint audit (now covers ALL of src/ and requires React imports — 0 errors, same 6 warnings), units, sweep2 (46 screens), feat3, f89, f89b, merge, pos, cal, rt. ALL GREEN on every commit.
+- Mutation checks: deliberately breaking moved code made the tests fail (money, fullName, isInkind, letterBodyHTML, code128, btn, every runtime setter).
+- New tests: `dev/tests/units.mjs` (calls every lib export with fixed inputs, time/randomness frozen; snapshot `units.snapshot.json`, 2,838 results) and `dev/tests/rt.js` (level list in contact editor, in-app alert, print preview + org name).
+- `vite build` OK; real Electron launch (Playwright `_electron`) shows dashboard, navigates, no page errors.
+- NOT done: Windows install of a restructured build.
+
+**Tooling for future work:** `./dev/do-move.sh "<title>" <target> names…` (move → proof → units → regression → commit). `./dev/mutate-check.sh <file> <old> <new> <suite>`. `./dev/build-test.sh` rebuilds `dev/tests/test.html`. The repo is a git repo now (`git log` shows every move). The transfer zip should include `.git` from now on (drop the `-x ".git/*"` exclusion) so the history travels.
+
+**Resolved by the restructure tests:** the §4.0 "RecordMembership/contact editor reads LEVELS" question — rt.js proves the shared LEVELS list reaches the contact editor's Level dropdown with the saved levels and prices (and fails if the setter is broken).
+
 ## 2c. v0.9.90 (2026-10-07) — line sweep: Register → Calendar
 
-**Sweep resume point is now `// ════ GRANTS` (line ~6,686 of 14,921).** Swept this session: `function EndOfDay` through `function CalDetail` (≈1,260 lines). Note: code added in 0.9.88/0.9.89 above this point was written and feature-tested but not line-swept.
+**Sweep resume point: the start of `function Grants` in `src/screens/grants.jsx`** (was `// ════ GRANTS`, line ~6,686 of the old single file; then grants → events → letters → mailings → vault → documents → reports → museum → volunteers → inventory → settings → tasks, i.e. the remaining screens files). Swept this session: `function EndOfDay` through `function CalDetail` (≈1,260 lines). Note: code added in 0.9.88/0.9.89 above this point was written and feature-tested but not line-swept.
 
 Fixed (all verified in pos.js 11/11 and cal.js 7/7, plus every earlier suite re-run):
 - Register: `addLine` (membership/donation lines) now `taxExempt: true, kind: "nonsale"` — they were being charged sales tax.
