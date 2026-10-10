@@ -1,0 +1,286 @@
+import React, { useState } from "react";
+import { code128, PRINT_CSS, buildDoc, printNow } from "../lib/print.js";
+import { btn, linkBtn } from "./style.jsx";
+import { fullName } from "../lib/contacts.js";
+
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// Shared app context for screens that need many collections without threading
+// a dozen props (recently-deleted bin, appeals, visitor log, deposits, research).
+const HestiaCtx = React.createContext({});
+// ── In-app confirm modal (used by appConfirm) — replaces native window.confirm ──
+function ConfirmModal({ T, req }) {
+  if (!req) return null;
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.55)", zIndex: 4000, display: "flex", alignItems: "center", justifyContent: "center" }}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) req.resolve(false); }}>
+      <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 12, padding: 22, width: 420, maxWidth: "92vw", boxShadow: "0 18px 50px rgba(0,0,0,0.35)" }}>
+        <div style={{ fontSize: 14, color: T.text, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{req.message}</div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 18 }}>
+          <button autoFocus onClick={() => req.resolve(false)} style={{ border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.text, borderRadius: 8, padding: "8px 16px", fontSize: 13, cursor: "pointer" }}>Cancel</button>
+          <button onClick={() => req.resolve(true)} style={{ border: "1px solid #b91c1c", background: "#dc2626", color: "#fff", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>OK</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── In-app alert modal (used by appAlert) — replaces native window.alert ──
+function AlertModal({ T, req }) {
+  if (!req) return null;
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.55)", zIndex: 4000, display: "flex", alignItems: "center", justifyContent: "center" }}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) req.resolve(); }}>
+      <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 12, padding: 22, width: 420, maxWidth: "92vw", boxShadow: "0 18px 50px rgba(0,0,0,0.35)" }}>
+        <div style={{ fontSize: 14, color: T.text, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{req.message}</div>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18 }}>
+          <button autoFocus onClick={() => req.resolve()} style={{ border: `1px solid ${T.border}`, background: T.accent, color: "#fff", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>OK</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── Error boundary: catches render crashes and shows a recovery message instead of a black screen ──
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error, info) { console.error("Hestia render error:", error, info.componentStack); }
+  render() {
+    if (this.state.error) {
+      return React.createElement("div", { style: { padding: 40, color: "#ef4444", fontFamily: "system-ui", maxWidth: 600 } },
+        React.createElement("h2", null, "Something went wrong"),
+        React.createElement("p", { style: { color: "#94a3b8", fontSize: 14, lineHeight: 1.6 } }, "An error occurred rendering this view. Press Ctrl+Shift+I to open DevTools and check the Console tab for details."),
+        React.createElement("pre", { style: { fontSize: 12, color: "#f8fafc", background: "#1e293b", padding: 16, borderRadius: 8, overflow: "auto", whiteSpace: "pre-wrap" } }, String(this.state.error)),
+        React.createElement("button", { onClick: () => this.setState({ error: null }), style: { marginTop: 16, padding: "10px 20px", background: "#3b82f6", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 14 } }, "Try again")
+      );
+    }
+    return this.props.children;
+  }
+}
+function Barcode({ value, height = 44, scale = 1.4, color = "#000", showText = true }) {
+  const pattern = code128(value);
+  let x = 0; const bars = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const w = parseInt(pattern[i], 10) * scale;
+    if (i % 2 === 0) bars.push(<rect key={i} x={x} y={0} width={w} height={height} fill={color} />);
+    x += w;
+  }
+  return (
+    <svg width={x} height={height + (showText ? 14 : 0)} viewBox={`0 0 ${x} ${height + (showText ? 14 : 0)}`} style={{ display: "block" }}>
+      <rect x={0} y={0} width={x} height={height} fill="#fff" />
+      {bars}
+      {showText && <text x={x / 2} y={height + 11} textAnchor="middle" fontSize="11" fontFamily="ui-monospace,monospace" fill={color}>{value}</text>}
+    </svg>
+  );
+}
+// ════ shared primitives ════
+const Page = ({ T, title, sub, action, back, children, help, wide }) => {
+  const [showHelp, setShowHelp] = React.useState(false);
+  return (
+  <div className="page-pad" style={{ padding: "16px 26px 32px", maxWidth: wide ? "none" : 1120, margin: wide ? 0 : "0 auto" }}>
+    <div className="page-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14, gap: 16, flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 300px", minWidth: 0 }}>
+        {back && <button onClick={back} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, color: T.text, fontSize: 13, padding: "6px 12px", marginBottom: 10, fontWeight: 600, cursor: "pointer" }}>‹ Back</button>}
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <h1 style={{ fontFamily: T.fontDisplay, fontSize: 22, fontWeight: 800, margin: 0 }}>{title}</h1>
+          {help && <button onClick={() => setShowHelp(true)} title={`Help: ${title}`} aria-label="Help for this page" style={{ width: 24, height: 24, flexShrink: 0, borderRadius: "50%", border: `1.5px solid ${T.border}`, background: T.surfaceAlt, color: T.textMuted, fontSize: 13, fontWeight: 800, cursor: "pointer", display: "grid", placeItems: "center", lineHeight: 1 }}>?</button>}
+        </div>
+        {sub && <p style={{ fontSize: 13, color: T.textMuted, margin: "5px 0 0", maxWidth: 680, lineHeight: 1.5 }}>{sub}</p>}
+      </div>
+      <div className="page-actions" style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>{action}</div>
+    </div>
+    {children}
+    {showHelp && help && <HelpModal T={T} title={title} help={help} onClose={() => setShowHelp(false)} />}
+  </div>
+  );
+};
+// ── help system: a "?" on each page opens this; content also surfaced in Settings → Help ──
+function HelpModal({ T, title, help, onClose }) {
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 26 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+          <span style={{ fontSize: 20 }}>💡</span>
+          <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800 }}>{help.title || title}</div>
+        </div>
+        {help.intro && <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 16px" }}>{help.intro}</p>}
+        {(help.sections || []).map((s, i) => (
+          <div key={i} style={{ marginBottom: 16 }}>
+            {s.heading && <div style={{ fontSize: 13, fontWeight: 800, color: T.text, marginBottom: 6 }}>{s.heading}</div>}
+            {Array.isArray(s.body) ? (
+              <ul style={{ margin: 0, paddingLeft: 18 }}>{s.body.map((b, j) => <li key={j} style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, marginBottom: 4 }}>{b}</li>)}</ul>
+            ) : <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>{s.body}</p>}
+          </div>
+        ))}
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+          <button onClick={onClose} style={btn(T)}>Got it</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── a small inline tooltip: a "?" the user hovers/taps for a one-line explanation ──
+function Tip({ T, text }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <span style={{ position: "relative", display: "inline-flex", verticalAlign: "middle" }}>
+      <button type="button" onClick={() => setOpen((v) => !v)} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+        aria-label="More info" style={{ width: 16, height: 16, marginLeft: 5, borderRadius: "50%", border: `1px solid ${T.borderMid}`, background: T.surfaceAlt, color: T.textMuted, fontSize: 10.5, fontWeight: 800, cursor: "help", display: "inline-grid", placeItems: "center", lineHeight: 1, padding: 0 }}>?</button>
+      {open && (
+        <span role="tooltip" style={{ position: "absolute", bottom: "calc(100% + 6px)", left: "50%", transform: "translateX(-50%)", width: 230, background: T.text, color: T.surface, fontSize: 12, lineHeight: 1.45, padding: "8px 10px", borderRadius: T.radiusSm, boxShadow: T.shadowMd, zIndex: 70, fontWeight: 500, textTransform: "none", letterSpacing: 0 }}>{text}</span>
+      )}
+    </span>
+  );
+}
+const Panel = ({ T, title, head, children, pad = 16 }) => (
+  <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: pad, marginBottom: 13, boxShadow: T.shadow }}>
+    {(title || head) && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 11, gap: 10, flexWrap: "wrap" }}>
+      <span style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 700, flex: "1 1 auto", minWidth: 0 }}>{title}</span>{head}</div>}
+    {children}
+  </div>
+);
+const Stat = ({ T, n, l, tone, sm, onClick }) => (
+  <button onClick={onClick} disabled={!onClick} style={{ flex: 1, minWidth: 110, textAlign: "left", background: T.surface, border: `1px solid ${tone ? tone : T.border}`, borderRadius: T.radiusMd, padding: "10px 13px", boxShadow: T.shadow, cursor: onClick ? "pointer" : "default", opacity: 1 }}>
+    <div style={{ fontFamily: T.fontDisplay, fontSize: sm ? 14 : 20, fontWeight: 800, color: tone || T.text, lineHeight: 1.1 }}>{n}</div>
+    <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 1 }}>{l}</div>
+  </button>
+);
+const Badge = ({ T, children, tone }) => {
+  const c = tone || T.textMuted;
+  const soft = { [T.green]: T.greenSoft, [T.orange]: T.orangeSoft, [T.red]: T.redSoft, [T.accent]: T.accentSoft, [T.purple]: T.purpleSoft }[c] || T.surfaceAlt;
+  return <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, color: c, background: soft, border: `1px solid ${c}33`, padding: "2px 9px", borderRadius: 99, whiteSpace: "nowrap" }}>{children}</span>;
+};
+// A password input with an eye toggle to unmask what you've typed. Long app
+// passwords from Gmail/etc. are painful to enter blind — showing them briefly
+// lets you verify before saving. The rest of the styling matches the caller's
+// existing input style so it drops in.
+function PasswordInput({ T, value, onChange, placeholder, autoFocus, style }) {
+  const [shown, setShown] = React.useState(false);
+  return (
+    <div style={{ position: "relative", width: "100%" }}>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        type={shown ? "text" : "password"}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        style={{ ...(style || {}), paddingRight: 44, boxSizing: "border-box", width: "100%" }}
+      />
+      <button
+        type="button"
+        onClick={() => setShown((s) => !s)}
+        title={shown ? "Hide password" : "Show password"}
+        aria-label={shown ? "Hide password" : "Show password"}
+        style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", color: T.textMuted, cursor: "pointer", padding: "4px 8px", fontSize: 14, lineHeight: 1 }}>
+        {shown ? "HIDE" : "SHOW"}
+      </button>
+    </div>
+  );
+}
+const Th = ({ T, children }) => <th style={{ textAlign: "left", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: T.textDim, fontWeight: 700, padding: "8px 10px", borderBottom: `1px solid ${T.border}` }}>{children}</th>;
+const Td = ({ T, children, name }) => <td style={{ padding: "11px 10px", color: name ? T.text : T.textMuted, fontWeight: name ? 700 : 400 }}>{children}</td>;
+const Field = ({ T, label, value, onChange, placeholder, type = "text", w, onBlur }) => (
+  <div style={{ flex: w || 1, minWidth: 0 }}>
+    <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{label}</label>
+    <input value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} type={type}
+      style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
+  </div>
+);
+const TextArea = ({ T, label, value, onChange, placeholder, w }) => (
+  <div style={{ flex: w || 1, minWidth: 0, marginBottom: 12 }}>
+    {label && <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{label}</label>}
+    <textarea value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} rows={3}
+      style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", lineHeight: 1.5, resize: "vertical", fontFamily: "inherit", boxSizing: "border-box" }} />
+  </div>
+);
+const Select = ({ T, label, value, onChange, options, w }) => (
+  <div style={{ flex: w || 1, minWidth: 0 }}>
+    {label && <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{label}</label>}
+    <select value={value} onChange={(e) => onChange(e.target.value)}
+      style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }}>
+      {options.map((o) => { const val = typeof o === "object" ? o.value : o; const txt = typeof o === "object" ? o.label : o; return <option key={val} value={val}>{txt}</option>; })}
+    </select>
+  </div>
+);
+// ════ PRINT PREVIEW (accurate in-app preview before the OS print dialog) ════
+function PrintPreview({ T, job, onClose }) {
+  const { title, bodyHTML, headerHTML } = job;
+  const isLabels = /class="label-sheet"/.test(bodyHTML || "");
+  // the exact HTML the printer receives, rendered onto simulated US-Letter paper.
+  // Label sheets bring their own page sizing/margins, so we render them flush (no .pp-page letter padding).
+  const docHTML = isLabels
+    ? `<style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body{margin:0;padding:0;background:transparent;}
+        .pp-page{background:#fff;margin:0 auto 18px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:inline-block;}
+      </style><div class="pp-page">${bodyHTML}</div>`
+    : `<style>${PRINT_CSS}
+    .pp-page{width:8.5in;min-height:11in;background:#fff;margin:0 auto 18px;padding:0.6in 0.75in;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.25);}
+    body{padding:0;margin:0;background:transparent;max-width:none;}
+  </style><div class="pp-page">${buildDoc(title, bodyHTML, headerHTML)}</div>`;
+  const doPrint = () => { onClose(); setTimeout(() => printNow(title, bodyHTML, headerHTML), 60); };
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(15,23,42,0.75)", display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 18px", background: T.surface, borderBottom: `1px solid ${T.border}`, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <span style={{ fontSize: 18 }}>🖨️</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Print preview</div>
+            <div style={{ fontSize: 12, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={doPrint} style={btn(T)}>Print…</button>
+        </div>
+      </div>
+      <div style={{ flex: 1, overflow: "auto", background: "#64748b", padding: "24px 16px" }}>
+        <iframe title="print preview" sandbox="" srcDoc={docHTML} style={{ width: "min(8.7in, 100%)", height: "calc(100vh - 120px)", border: "none", display: "block", margin: "0 auto", background: "transparent" }} />
+      </div>
+    </div>
+  );
+}
+// ── type-to-search member picker ──
+function MemberSearch({ T, contacts, value, onPick }) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const picked = contacts.find((c) => c.id === value);
+  const matches = q.trim() === "" ? [] : contacts.filter((c) => fullName(c).toLowerCase().includes(q.toLowerCase()) || c.email.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+  if (picked) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", border: `1px solid ${T.accent}`, borderRadius: T.radiusMd, background: T.accentSoft, padding: "9px 12px" }}>
+        <div><div style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>{fullName(picked)}</div><div style={{ fontSize: 11.5, color: T.textMuted }}>{picked.level || "No level"} · {picked.city}, {picked.state}</div></div>
+        <button onClick={() => { onPick(""); setQ(""); }} style={linkBtn(T)}>Change</button>
+      </div>
+    );
+  }
+  return (
+    <div style={{ position: "relative" }}>
+      <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder="Type a name or email…" autoFocus
+        style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
+      {open && matches.length > 0 && (
+        <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, zIndex: 10, maxHeight: 220, overflowY: "auto" }}>
+          {matches.map((c) => (
+            <button key={c.id} onClick={() => { onPick(c.id); setOpen(false); }} style={{ width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 12px", border: "none", borderBottom: `1px solid ${T.border}`, background: "transparent", color: T.text, cursor: "pointer" }}>
+              <span><span style={{ fontSize: 13.5, fontWeight: 600 }}>{fullName(c)}</span><span style={{ fontSize: 11.5, color: T.textMuted, marginLeft: 8 }}>{c.email}</span></span>
+              {c.level && <Badge T={T}>{c.level}</Badge>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── exports ──
+export { HestiaCtx, ConfirmModal, AlertModal, ErrorBoundary, Barcode, Page, HelpModal, Tip, Panel, Stat, Badge, PasswordInput, Th, Td, Field, TextArea, Select, PrintPreview, MemberSearch };
