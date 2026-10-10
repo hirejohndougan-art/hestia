@@ -1,0 +1,1199 @@
+import { appAlert, appConfirm, ORG_NAME, LEVELS } from "../lib/runtime.js";
+import { btn, lblS, tiny, linkBtn, two } from "../ui/style.jsx";
+import { fullName } from "../lib/contacts.js";
+import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
+import React, { useState } from "react";
+import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel } from "../lib/giving.js";
+import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
+import { HELP } from "../lib/help.js";
+import { printHTML, printInkindReceipt, printMemberCards } from "../lib/receipts.js";
+import { duesForContact } from "../lib/dues.js";
+
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── set/edit a recurring or campaign pledge for a contact (in-app modal; window.prompt doesn't work in Electron) ──
+function PledgeModal({ T, contact, onSave, onClose }) {
+  const p = contact.pledge || null;
+  const [amount, setAmount] = useState(p ? String(p.amount || "") : "");
+  const [frequency, setFrequency] = useState(p ? (p.frequency || "monthly") : "monthly");
+  const [total, setTotal] = useState(p && p.total ? String(p.total) : "");
+  const [start, setStart] = useState(p && p.start ? p.start : todayISO());
+  const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const save = () => {
+    const amt = Number(amount) || 0;
+    if (amt <= 0) { appAlert("Enter a pledge amount greater than zero, or use Remove to clear the pledge."); return; }
+    onSave({ amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: Number(total) || 0, start: start || todayISO() });
+  };
+  return (
+    <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{p ? "Edit pledge" : "Set pledge"}</div>
+        <div style={{ fontSize: 13, color: T.textMuted, marginBottom: 16 }}>{fullName(contact)}</div>
+
+        <label style={lblS(T)}>Amount per payment</label>
+        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="e.g. 25" autoFocus style={input} />
+
+        <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
+          <div style={{ flex: 1 }}>
+            <label style={lblS(T)}>How often</label>
+            <select value={frequency} onChange={(e) => setFrequency(e.target.value)} style={input}>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
+          <div style={{ flex: 1 }}>
+            <label style={lblS(T)}>Start date</label>
+            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} style={input} />
+          </div>
+        </div>
+
+        <label style={{ ...lblS(T), marginTop: 12 }}>Campaign / yearly total <span style={{ fontWeight: 400, color: T.textDim }}>(optional)</span></label>
+        <input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" placeholder="e.g. 300 — leave blank if open-ended" style={input} />
+        <p style={tiny(T)}>Progress counts gifts recorded on or after the start date. Record each payment as a normal donation.</p>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 18 }}>
+          <div>{p && <button onClick={() => onSave(null)} style={{ ...btn(T, "secondary"), color: T.red }}>Remove pledge</button>}</div>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+            <button onClick={save} style={btn(T)}>{p ? "Save changes" : "Set pledge"}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── Renew membership modal — proper top-level component so hooks are always called ──
+function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveContact, setPayments, addActivity, onClose }) {
+  const levelDues = hasDuesOverride(rc) ? Number(rc.duesOverride) : duesOf(rc.level);
+  const today = todayISO();
+  const newRenews = nextRenewDate(rc.level);
+  // Editable, prefilled from the level. If the level doesn't match a configured
+  // level this comes up $0 — the person must type the real amount rather than
+  // have a $0 "payment" quietly recorded.
+  const [rdAmt, setRdAmt] = React.useState(levelDues ? String(levelDues) : "");
+  const amt = Number(rdAmt) || 0;
+  const [rdDate, setRdDate] = React.useState(today);
+  const [rdNewRenews, setRdNewRenews] = React.useState(newRenews || "");
+  const [rdMethod, setRdMethod] = React.useState("Cash");
+  const [rdCheckNum, setRdCheckNum] = React.useState("");
+  const [rdNote, setRdNote] = React.useState("");
+  const commit = () => {
+    if (amt <= 0) { appAlert(levelDues ? "Enter the dues amount paid." : `\u201c${rc.level}\u201d isn\u2019t one of your configured membership levels, so no dues amount is on file. Enter the amount paid, or fix the level under Settings \u2192 Membership Levels first.`); return; }
+    saveContact({ ...rc, status: "active", renews: rdNewRenews || rc.renews });
+    if (setPayments) setPayments((prev) => [{
+      id: "pay" + Date.now() + Math.random().toString(36).slice(2,5),
+      who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
+      amt, type: rdMethod, date: rdDate, src: "dues", checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
+    }, ...prev]);
+    if (addActivity) addActivity({ kind: "renewal", who: fullName(rc), desc: `Renewed ${rc.level} membership. Dues ${money(amt)} paid by ${rdMethod} on ${rdDate}. Renews: ${rdNewRenews || "—"}.` });
+    onClose();
+  };
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 28, width: 380, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 2 }}>Renew membership</div>
+        <div style={{ fontSize: 13, color: T.textMuted, marginBottom: 18 }}>{fullName(rc)} · {rc.level}{levelDues ? ` — ${money(levelDues)}` : ""}{hasDuesOverride(rc) ? " (custom rate)" : ""}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
+          <div>{lbl("Payment date")}<input type="date" value={rdDate} onChange={(e) => setRdDate(e.target.value)} style={fs} /></div>
+          <div>{lbl("Dues amount")}<input value={rdAmt} onChange={(e) => setRdAmt(e.target.value)} inputMode="decimal" placeholder="0.00" style={{ ...fs, fontSize: 15, fontWeight: 700 }} />
+            {!levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>No dues on file for level \u201c{rc.level}\u201d \u2014 enter the amount paid.</div>}
+            {!!levelDues && amt > 0 && amt !== levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>Different from their usual {money(levelDues)} — this payment only. <button type="button" onClick={() => setRdAmt(String(levelDues))} style={{ ...linkBtn(T), fontSize: 11.5 }}>Reset</button></div>}
+            {!!levelDues && (amt === levelDues || !amt) && <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Type a different amount to override it for this payment only.</div>}
+          </div>
+          <div>{lbl("Payment method")}
+            <select value={rdMethod} onChange={(e) => setRdMethod(e.target.value)} style={fs}>
+              {["Cash","Check","Credit card","Online","In-kind","Other"].map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </div>
+          <div>{lbl("New renewal date")}
+            <input type="date" value={rdNewRenews} onChange={(e) => setRdNewRenews(e.target.value)} style={fs} />
+            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Defaults to one term from today. Edit if needed.</div>
+            {(() => {
+              // Proration is offered, never applied silently: if the renewal date
+              // is set short of a full term (a mid-cycle join on a shared renewal
+              // date), show the pro-rated figure and let the person take it.
+              const pr = proratedDues && rdNewRenews ? proratedDues(rc.level, rdNewRenews, levelDues) : null;
+              if (!pr || pr.amount === amt) return null;
+              return (
+                <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: T.textMuted }}>
+                  <span>Short of a full term \u2014 pro-rated for {pr.months} month{pr.months === 1 ? "" : "s"}: <b style={{ color: T.text }}>{money(pr.amount)}</b> (full: {money(pr.full)})</span>
+                  <button type="button" onClick={() => setRdAmt(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 11.5 }}>Use pro-rated amount</button>
+                </div>
+              );
+            })()}
+          </div>
+          <div>{lbl("Check number")}<input value={rdCheckNum} onChange={(e) => setRdCheckNum(e.target.value)} placeholder="e.g. 1042" style={fs} />
+            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Always here, no matter which payment method is picked above — so a check number entered by mistake under "Cash" is never lost.</div>
+          </div>
+          <div>{lbl("Note (optional)")}<input value={rdNote} onChange={(e) => setRdNote(e.target.value)} placeholder="Any other remarks…" style={fs} /></div>
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 22, justifyContent: "flex-end" }}>
+          <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={commit} style={btn(T)}>Confirm renewal</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── Transaction edit modal ──
+function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, onClose }) {
+  const isDonation = kind === "donation";
+  const [draft, setDraft] = React.useState({ ...rec });
+  const patch = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  const save = () => {
+    if (isDonation) {
+      if (setDonations) setDonations((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft } : x));
+      if (addActivity) addActivity({ kind: "donation_edited", who: draft.contact || "", desc: `Edited donation — ${money(Number(draft.amount))} on ${draft.date} (${draft.fund || "—"})` });
+    } else {
+      // Reports read checkNumber || ref || note. The Note box above edits `note`
+      // but may have been showing a legacy `ref`; clear ref on save so the
+      // edited text is what shows, not the stale original.
+      if (setPayments) setPayments((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft, ref: undefined } : x));
+      if (addActivity) addActivity({ kind: "dues_edited", who: draft.who || "", desc: `Edited dues payment — ${money(Number(draft.amt))} on ${draft.date} via ${draft.type || "—"}` });
+    }
+    onClose();
+  };
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 28, width: 380, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 18 }}>Edit {isDonation ? "donation" : "dues payment"}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
+          <div>{lbl("Date")}<input type="date" value={draft.date || ""} onChange={(e) => patch("date", e.target.value)} style={fs} /></div>
+          <div>{lbl("Amount")}<input type="number" step="0.01" min="0" value={isDonation ? (draft.amount ?? "") : (draft.amt ?? "")} onChange={(e) => patch(isDonation ? "amount" : "amt", parseFloat(e.target.value) || 0)} style={fs} /></div>
+          {isDonation && <div>{lbl("Fund")}<input value={draft.fund || ""} onChange={(e) => patch("fund", e.target.value)} style={fs} /></div>}
+          <div>{lbl("Payment method")}
+            <select value={isDonation ? (draft.method || "Cash") : (draft.type || "Cash")} onChange={(e) => patch(isDonation ? "method" : "type", e.target.value)} style={fs}>
+              {["Cash","Check","Credit card","Online","In-kind","Other"].map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </div>
+          {!isDonation && <div>{lbl("Check number")}<input value={draft.checkNumber || ""} onChange={(e) => patch("checkNumber", e.target.value)} placeholder="e.g. 1042" style={fs} />
+            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Always available here regardless of the payment method selected above.</div>
+          </div>}
+          <div>{lbl("Note")}<input value={draft.note || draft.ref || ""} onChange={(e) => patch("note", e.target.value)} placeholder={isDonation ? "Memo…" : "Any other remarks…"} style={fs} /></div>
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 22, justifyContent: "flex-end" }}>
+          <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={save} style={btn(T)}>Save changes</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── Record / renew a membership ──
+// NOTE: reads the module-level LEVELS variable rather than a levels prop. That
+// stays correct in practice ONLY because the root component reassigns
+// LEVELS = levels on every render, and React always finishes a parent's
+// render before descendants render, so by the time this mounts LEVELS already
+// reflects the current state. It is a fragile pattern (an implicit global
+// dependency with no compile-time link to the real data) rather than a
+// confirmed bug — flagged for a future refactor to pass levels as a prop
+// instead, not fixed here since it could not be cleanly reproduced as broken.
+function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, onAddToSale, onClose }) {
+  const registerMode = !!onAddToSale; // opened from the register: add dues as a sale line, no separate payment
+  const [mode, setMode] = useState("existing"); // existing | new
+  const [contactId, setContactId] = useState("");
+  const [newName, setNewName] = useState("");
+  // Start on the first configured level — a level named "Individual" may not exist,
+  // and the form used to crash (lvl undefined) when it didn't.
+  const [level, setLevel] = useState(() => (LEVELS.find((l) => l.name === "Individual") || LEVELS[0] || { name: "" }).name);
+  const lvl = LEVELS.find((l) => l.name === level) || { name: level, dues: 0, term: "1 year" };
+  // Dues for THIS membership: the member's standing custom rate when they're
+  // staying on the same level, otherwise the level price — and the person
+  // recording can type a one-time amount over either.
+  const pickedC = mode === "existing" && contactId ? (contacts || []).find((x) => x.id === contactId) : null;
+  const usesCustomRate = !!pickedC && pickedC.level === level && hasDuesOverride(pickedC);
+  const rate = usesCustomRate ? Number(pickedC.duesOverride) : (Number(lvl.dues) || 0); // (0.9.88 read `dues` here before it existed and crashed)
+  const [amtStr, setAmtStr] = useState(null); // null = use rate
+  React.useEffect(() => { setAmtStr(null); }, [contactId, level, mode]);
+  const dues = amtStr === null ? rate : (Number(amtStr) || 0);
+  const oneTime = amtStr !== null && dues !== rate;
+  const today = todayISO();
+  const yearOut = (() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return todayISO(d); })();
+  const [tender, setTender] = useState("Cash");
+  // Gift membership: someone else pays for this person's membership.
+  const [isGift, setIsGift] = useState(false);
+  const [giverId, setGiverId] = useState("");
+  const giver = isGift && giverId ? (contacts || []).find((x) => x.id === giverId) : null;
+  // non-cash extras
+  const [compReason, setCompReason] = useState("");
+  const [checkNo, setCheckNo] = useState("");
+  const [inkindDesc, setInkindDesc] = useState("");
+  const [inkindValue, setInkindValue] = useState("");
+  // duration applies to the non-cash types: how long the comp/in-kind/free status lasts
+  const [duration, setDuration] = useState("1 year"); // "1 year" | "Set end date" | "Permanent"
+  const [endDate, setEndDate] = useState(yearOut);
+  const [done, setDone] = useState(false);
+
+  const isCash = tender === "Cash" || tender === "Credit card" || tender === "Check";
+  const isNonCash = !isCash;
+  // Permanent non-cash membership behaves like lifetime: active, no renewal, never comes due.
+  const isPermanent = isNonCash && duration === "Permanent";
+  // The effective renewal date:
+  //  - lifetime level or permanent comp/in-kind/free → none
+  //  - non-cash with a set end date → that date
+  //  - non-cash "1 year" → a year out
+  //  - cash → a year out
+  const renew = (lvl.term === "lifetime" || isPermanent) ? ""
+    : isNonCash ? (duration === "Set end date" ? endDate : yearOut)
+    : yearOut;
+  const memberStatus = (lvl.term === "lifetime" || isPermanent) ? "lifetime" : "active";
+  const shortDate = today; // ISO — was a yearless "Aug 12" label, which broke report date filters and giving statements
+  const durationLabel = isPermanent ? "permanent" : duration === "Set end date" ? `through ${fmtDate(endDate)}` : "for one year";
+
+  const save = () => {
+    let who = newName.trim(); let whoId = "";
+    // note appended to the contact so staff can see how dues were met and for how long
+    let memberNote = "";
+    const span = isPermanent ? " (permanent)" : duration === "Set end date" ? ` through ${fmtDate(endDate)}` : " for one year";
+    if (tender === "Comp") memberNote = `Complimentary membership${compReason ? " — " + compReason : ""}${span}.`;
+    else if (tender === "In-kind") memberNote = `Dues met in-kind${inkindDesc ? " — " + inkindDesc : ""}${inkindValue ? ` (est. ${money(Number(inkindValue))})` : ""}${span}.`;
+    else if (tender === "Free period") memberNote = `Complimentary${span}.`;
+
+    if (mode === "existing" && contactId) {
+      const c = contacts.find((x) => x.id === contactId);
+      who = fullName(c); whoId = c.id;
+      saveContact({ ...c, ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
+    } else if (mode === "new" && newName.trim()) {
+      const [first, ...rest] = newName.trim().split(" ");
+      const nid = "c" + Date.now(); whoId = nid;
+      saveContact({ id: nid, first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
+    }
+
+    // Record the dues event according to how they were met:
+    if (who) {
+      if (registerMode && dues > 0) {
+        // Ring it up on the register: do the member bookkeeping (done above) but
+        // don't record a separate payment — add a line and let the sale collect it.
+        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues });
+        onClose();
+        return;
+      } else if (isCash && dues > 0) {
+        const ck = tender === "Check" && checkNo.trim() ? { checkNumber: checkNo.trim() } : {};
+        if (giver) addPayment && addPayment({ who: fullName(giver), contact: giver.id, forContact: whoId || undefined, what: `${level} gift membership for ${who}`, amt: dues, type: tender, ref: "", date: shortDate, src: "dues", ...ck });
+        else addPayment && addPayment({ who, contact: whoId || undefined, what: `${level} membership dues`, amt: dues, type: tender, ref: "", date: shortDate, src: "dues", ...ck });
+      } else if (tender === "In-kind") {
+        const val = Number(inkindValue) || 0;
+        if (val > 0) {
+          addPayment && addPayment({ who, contact: whoId || undefined, what: `${level} dues (in-kind${inkindDesc ? ": " + inkindDesc : ""})`, amt: val, type: "In-kind", ref: "", date: shortDate, noncash: true, src: "dues" });
+          addDonation && addDonation({ contact: who, contactId: whoId || undefined, amount: val, fund: "General", method: "In-kind", date: shortDate, ack: false, inkind: true, duesInkind: true, desc: inkindDesc });
+        }
+      }
+      // Comp and Free period: no payment recorded at all ($0 received).
+    }
+    setDone(true);
+  };
+  const canSave = ((mode === "existing" && contactId) || (mode === "new" && newName.trim())) && (tender !== "In-kind" || Number(inkindValue) > 0);
+
+  const summary = tender === "Comp" ? `Complimentary, ${durationLabel}`
+    : tender === "Free period" ? `Free ${durationLabel}`
+    : tender === "In-kind" ? `In-kind${inkindValue ? `, ${money(Number(inkindValue))} value (non-cash)` : ""}, ${durationLabel}`
+    : `${money(dues)} via ${tender}`;
+
+  return (
+    <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
+        {done ? (
+          <div style={{ textAlign: "center", padding: "20px 10px" }}>
+            <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 23, margin: "0 auto 12px" }}>✓</div>
+            <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Membership recorded</div>
+            <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{level} membership, {summary}.{renew && ` Renews ${fmtDate(renew)}.`}</div>
+            <button onClick={onClose} style={{ ...btn(T), marginTop: 18 }}>Done</button>
+          </div>
+        ) : (<>
+          <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add membership to sale" : "Record membership"}</div>
+          <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "The membership activates now; dues are added to the current sale and paid at the register." : "Add or renew a membership and record the dues payment."}</div>
+
+          <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+            <button onClick={() => setMode("existing")} style={{ ...btn(T, mode === "existing" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
+            <button onClick={() => setMode("new")} style={{ ...btn(T, mode === "new" ? "primary" : "secondary", "sm"), flex: 1 }}>New person</button>
+          </div>
+
+          {mode === "existing" ? (
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search for a member</label>
+              <MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} />
+            </div>
+          ) : (
+            <div style={{ marginBottom: 12 }}>
+              <Field T={T} label="Name" value={newName} onChange={setNewName} placeholder="First Last" />
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
+            <Select T={T} label="Level" value={level} onChange={setLevel} options={LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) }))} w={1.6} />
+            <div style={{ flex: 1 }}>
+              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Dues</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}><span style={{ color: T.textDim, fontWeight: 700 }}>$</span>
+                <input value={amtStr === null ? String(rate) : amtStr} onChange={(e) => setAmtStr(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" aria-label="Dues amount"
+                  style={{ width: "100%", border: `1px solid ${oneTime ? T.orange : T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "7px 10px", fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, color: T.text, outline: "none" }} />
+              </div>
+            </div>
+          </div>
+          <div style={{ fontSize: 11.5, color: oneTime ? T.orange : T.textMuted, margin: "-4px 0 12px", lineHeight: 1.5 }}>
+            {oneTime
+              ? <>One-time amount — usual {usesCustomRate ? "custom rate" : `${level} price`} is {money(rate)}. <button type="button" onClick={() => setAmtStr(null)} style={{ ...linkBtn(T), fontSize: 11.5 }}>Reset</button></>
+              : usesCustomRate
+                ? <>{fullName(pickedC)} has a custom rate of {money(rate)} (the {level} price is {money(lvl ? lvl.dues : 0)}). Type over it to change this payment only.</>
+                : <>Type a different amount to override it for this payment only. A standing custom rate is set on the contact’s Edit page.</>}
+          </div>
+
+          {!registerMode && (
+            <div style={{ marginBottom: 12, padding: "10px 12px", background: T.surfaceAlt, border: `1px solid ${isGift ? T.accent : T.border}`, borderRadius: T.radiusMd }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                <input type="checkbox" checked={isGift} onChange={(e) => { setIsGift(e.target.checked); if (!e.target.checked) setGiverId(""); }} style={{ width: 15, height: 15, accentColor: T.accent }} />
+                Gift membership — someone else is paying
+              </label>
+              {isGift && <div style={{ marginTop: 8 }}>
+                <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Paid for by</label>
+                <MemberSearch T={T} contacts={contacts} value={giverId} onPick={setGiverId} />
+                <p style={{ ...tiny(T), marginTop: 6 }}>The payment is recorded under the giver (it shows in both people’s dues history); the member’s record notes who gave it.</p>
+              </div>}
+            </div>
+          )}
+          {!registerMode && (
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Dues paid by</label>
+            <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+              {["Cash", "Credit card", "Check", "Comp", "In-kind", "Free period"].map((t) => (
+                <button key={t} onClick={() => setTender(t)} style={{ ...btn(T, tender === t ? "primary" : "secondary", "sm"), flex: "1 0 28%" }}>{t}</button>
+              ))}
+            </div>
+            {tender === "Check" && (
+              <div style={{ marginTop: 10, maxWidth: 220 }}><Field T={T} label="Check number" value={checkNo} onChange={setCheckNo} placeholder="e.g. 1042" /></div>
+            )}
+            {tender === "Comp" && (
+              <div style={{ marginTop: 10 }}>
+                <Field T={T} label="Reason (optional)" value={compReason} onChange={setCompReason} placeholder="e.g. board member, honorary, press" />
+              </div>
+            )}
+            {tender === "In-kind" && (
+              <div style={{ marginTop: 10 }}>
+                <Field T={T} label="What was given" value={inkindDesc} onChange={setInkindDesc} placeholder="e.g. printed the spring newsletter" />
+                <Field T={T} label="Estimated value" value={inkindValue} onChange={setInkindValue} type="number" placeholder="0.00" />
+              </div>
+            )}
+            {isNonCash && (
+              <div style={{ marginTop: 12 }}>
+                <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>For how long</label>
+                <div style={{ display: "flex", gap: 7 }}>
+                  {["1 year", "Set end date", "Permanent"].map((d) => (
+                    <button key={d} onClick={() => setDuration(d)} style={{ ...btn(T, duration === d ? "primary" : "secondary", "sm"), flex: 1 }}>{d}</button>
+                  ))}
+                </div>
+                {duration === "Set end date" && <div style={{ marginTop: 10 }}><Field T={T} label="Ends on" value={endDate} onChange={setEndDate} type="date" /></div>}
+                <p style={tiny(T)}>
+                  {tender === "In-kind"
+                    ? "Counts as dues met; the value is recorded in giving history and flagged non-cash, never in cash totals. "
+                    : "Membership is active with full benefits; no dues are recorded, so it never affects cash totals. "}
+                  {isPermanent ? "Permanent: no renewal date, it will never come due." : duration === "Set end date" ? "Comes due on the end date you set." : "Comes due in one year unless renewed as comp again."}
+                </p>
+              </div>
+            )}
+          </div>
+          )}
+
+          {registerMode && (
+            <div style={{ background: T.accentSoft, border: `1px solid ${T.accent}33`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16, fontSize: 13, color: T.text }}>
+              Adds <strong>{money(dues)}</strong> to the current sale for {level} dues. Payment is taken with the rest of the sale at the register.
+            </div>
+          )}
+
+          <div style={{ fontSize: 12, color: T.textDim, marginBottom: 16 }}>
+            {(lvl.term === "lifetime" || isPermanent) ? "No renewal date." : renew ? `Renews ${fmtDate(renew)}.` : "No renewal date."}
+          </div>
+
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+            <button onClick={save} disabled={!canSave || (registerMode && dues <= 0)} style={{ ...btn(T), opacity: (canSave && !(registerMode && dues <= 0)) ? 1 : 0.5 }}>{registerMode ? `Add ${money(dues)} to sale` : isCash ? `Record ${money(dues)}` : tender === "In-kind" ? "Record in-kind" : "Record membership"}</button>
+          </div>
+        </>)}
+      </div>
+    </div>
+  );
+}
+function GivingPage({ T, contacts, donations, setDonations, addActivity, payments }) {
+  const ctx = React.useContext(HestiaCtx);
+  const [showEntry, setShowEntry] = useState(false);
+  const [editRec, setEditRec] = useState(null);
+  const [q, setQ] = useState("");
+  const [fundFilter, setFundFilter] = useState("All");
+
+  const addDonation = (d) => {
+    setDonations((prev) => [withReceipt(d, prev), ...prev]);
+    if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
+    setShowEntry(false);
+  };
+  const updateDonation = (d) => {
+    setDonations((prev) => prev.map((x) => x.id === d.id ? d : x));
+    if (addActivity) addActivity({ kind: "donation_edited", who: d.contact, desc: `Edited donation ${money(d.amount)} on ${d.date}` });
+    setEditRec(null);
+  };
+  const deleteDonation = (d) => {
+    appConfirm(`Delete this ${money(d.amount)} gift to ${d.fund || "the general fund"} from ${fmtAnyDate(d.date)}?\n\nIt will be removed from giving totals and reports. You can restore it from Settings → Recently deleted.`).then((ok) => {
+      if (!ok) return;
+      if (ctx.binPut) ctx.binPut({ kind: "donation", label: `${money(d.amount)} gift from ${d.contact || "Anonymous"} (${fmtAnyDate(d.date)})`, record: d });
+      setDonations((prev) => prev.filter((x) => x.id !== d.id));
+      if (addActivity) addActivity({ kind: "donation_deleted", who: d.contact, desc: `Deleted donation ${money(d.amount)} on ${d.date}` });
+    });
+  };
+  // "Send ack" here previously just flipped the ack flag with nothing ever
+  // printed \u2014 the donor would be marked thanked without actually being
+  // thanked. Now prints the same acknowledgment letter the contact's own
+  // Giving panel produces, then marks it acknowledged.
+  const ackDonation = (d) => {
+    const e = escHtml;
+    if (isInkind(d)) {
+      printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact));
+      setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, ack: true } : x));
+      return;
+    }
+    printHTML(`Acknowledgment, ${d.contact}`, `
+      <h1>Thank you for your gift</h1><div class="sub">${new Date().toLocaleDateString()}</div>
+      <p style="font-size:14px;line-height:1.7">Dear ${e(d.contact)},</p>
+      <p style="font-size:14px;line-height:1.7">Thank you for your generous gift of <strong>${money(d.amount)}</strong> to the ${e(d.fund)} fund, received ${fmtAnyDate(d.date)}.${d.receiptNo ? ` <span style="color:#475569">Receipt #${e(d.receiptNo)}.</span>` : ""}</p>
+      <p style="font-size:14px;line-height:1.7">No goods or services were provided in exchange for this contribution. ${e(ORG_NAME || "The organization")} is a 501(c)(3) nonprofit; this letter may serve as your tax receipt.</p>
+      <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`);
+    setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, ack: true } : x));
+  };
+
+  const ds = donations || [];
+  const filtered = ds.filter((d) => {
+    if (fundFilter !== "All" && d.fund !== fundFilter) return false;
+    if (!q) return true;
+    const sq = q.toLowerCase();
+    return (d.contact || "").toLowerCase().includes(sq) || (d.fund || "").toLowerCase().includes(sq) || (d.date || "").includes(sq);
+  });
+
+  const total = filtered.reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  // Funds actually used in the data, not just the built-in list — otherwise
+  // gifts in a fund like "In-kind" (from older in-kind dues) can’t be filtered.
+  const fundList = Array.from(new Set([...DONATION_FUNDS, ...ds.map((d) => d.fund).filter(Boolean)]));
+  // Cash and donated items are reported separately: the TV someone gave is
+  // not money in the bank, and its value is the donor’s own estimate.
+  const cashGifts = ds.filter((d) => !isInkind(d));
+  const inkindGifts = ds.filter((d) => isInkind(d));
+  const cashTotal = cashGifts.reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const inkindTotal = inkindGifts.reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const byFund = fundList.map((f) => ({ fund: f, total: cashGifts.filter((d) => d.fund === f).reduce((a, d) => a + (Number(d.amount) || 0), 0) })).filter((f) => f.total > 0);
+  const unacked = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
+
+  const selStyle = { border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 10px", fontSize: 13, outline: "none" };
+
+  return (
+    <Page T={T} help={HELP.giving} title="Giving" sub="Record donations, track funds, send acknowledgments."
+      action={<button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button>}>
+
+      {/* Stats row */}
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
+        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 140px" }}>
+          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: T.fontDisplay, color: T.text }}>{money(cashTotal)}</div>
+          <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>Cash giving ({cashGifts.length} gift{cashGifts.length === 1 ? "" : "s"})</div>
+        </div>
+        {inkindGifts.length > 0 && (
+          <div title="Donated goods. Values are the donors’ own estimates and are not money received." style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 140px" }}>
+            <div style={{ fontSize: 22, fontWeight: 800, fontFamily: T.fontDisplay, color: T.textMuted }}>{money(inkindTotal)}</div>
+            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>In-kind, donor-estimated ({inkindGifts.length} gift{inkindGifts.length === 1 ? "" : "s"})</div>
+          </div>
+        )}
+        {byFund.slice(0, 4).map(({ fund, total: t }) => (
+          <div key={fund} style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 120px" }}>
+            <div style={{ fontSize: 20, fontWeight: 800, fontFamily: T.fontDisplay, color: T.text }}>{money(t)}</div>
+            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>{fund}</div>
+          </div>
+        ))}
+        {unacked > 0 && (
+          <div style={{ background: T.surface, border: `1px solid ${T.orange || "#f59e0b"}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 120px" }}>
+            <div style={{ fontSize: 20, fontWeight: 800, fontFamily: T.fontDisplay, color: T.orange || "#f59e0b" }}>{unacked}</div>
+            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>Awaiting acknowledgment</div>
+          </div>
+        )}
+      </div>
+
+      <AppealsPanel T={T} donations={ds} />
+
+      {/* Recurring donors */}
+      {(() => {
+        const recDonors = ds.filter((d) => d.recurring);
+        if (!recDonors.length) return null;
+        const byDonor = new Map();
+        recDonors.forEach((d) => {
+          const key = d.contact || "Anonymous";
+          if (!byDonor.has(key)) byDonor.set(key, { name: key, freq: d.recurFreq || "monthly", amount: d.amount, lastDate: d.date, count: 0 });
+          const r = byDonor.get(key);
+          r.count++;
+          if ((d.date || "") > (r.lastDate || "")) { r.lastDate = d.date; r.amount = d.amount; }
+        });
+        return (
+          <Panel T={T} title="Recurring donors" head={<Badge T={T} tone={T.accent}>{byDonor.size}</Badge>}>
+            {[...byDonor.values()].map((r) => (
+              <div key={r.name} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
+                <span style={{ fontWeight: 600 }}>{r.name}</span>
+                <span style={{ color: T.textMuted }}>{money(r.amount)} {r.freq} · last {fmtAnyDate(r.lastDate)} · {r.count} gift{r.count === 1 ? "" : "s"}</span>
+              </div>
+            ))}
+          </Panel>
+        );
+      })()}
+
+      {/* Filters */}
+      <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search donor, fund, date…"
+          style={{ ...selStyle, flex: "1 1 200px", minWidth: 160 }} />
+        <select value={fundFilter} onChange={(e) => setFundFilter(e.target.value)} style={selStyle}>
+          <option>All</option>
+          {fundList.map((f) => <option key={f}>{f}</option>)}
+        </select>
+        {(q || fundFilter !== "All") && (
+          <span style={{ fontSize: 12, color: T.textMuted }}>{filtered.length} of {ds.length} · {money(total)}</span>
+        )}
+      </div>
+
+      {/* Donation list */}
+      <Panel T={T} title={`Donations${fundFilter !== "All" ? ` — ${fundFilter}` : ""}`}>
+        {filtered.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "32px 0", color: T.textMuted }}>
+            <div style={{ fontSize: 32, marginBottom: 10 }}>🎁</div>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>No donations recorded yet</div>
+            <div style={{ fontSize: 12.5, marginTop: 6, marginBottom: 16 }}>Record your first donation using the button above.</div>
+            <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button>
+          </div>
+        ) : filtered.map((d) => (
+          <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "12px 0", borderBottom: `1px solid ${T.border}` }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>{isInkind(d) && !(Number(d.amount) > 0) ? "In-kind gift" : money(Number(d.amount) || 0)}</span>
+                {isInkind(d) && <span title="Donated goods or services (non-cash)" style={{ fontSize: 11, background: T.accentSoft, color: T.accent, borderRadius: 4, padding: "1px 7px", fontWeight: 700 }}>In-kind{Number(d.amount) > 0 ? " · donor's value" : ""}</span>}
+                {d.receiptNo && <span title="Receipt number" style={{ fontSize: 11, fontFamily: "monospace", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 7px", color: T.textMuted }}>#{d.receiptNo}</span>}
+                {d.softCredit && <span title="Soft credit — recognized for bringing in this gift; not counted twice" style={{ fontSize: 11, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 7px", color: T.textMuted }}>credit: {d.softCredit}</span>}
+                <span style={{ fontSize: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 7px", color: T.textMuted }}>{d.fund || "General"}</span>
+                {d.anonymous && <span style={{ fontSize: 11, background: "#fef9c3", color: "#92400e", borderRadius: 4, padding: "1px 7px" }}>Anonymous</span>}
+                {d.tribute && <span style={{ fontSize: 11, background: T.accentSoft || "#dbeafe", color: T.accent || "#1d4ed8", borderRadius: 4, padding: "1px 7px" }}>{d.tribute === "memory" ? "In memory of" : "In honor of"} {d.honoree}</span>}
+              </div>
+              <div style={{ fontSize: 13, color: T.textMuted, marginTop: 3 }}>
+                {d.anonymous ? <span style={{ fontStyle: "italic" }}>Anonymous donor</span> : <span style={{ fontWeight: 600, color: T.text }}>{d.contact}</span>}
+                <span style={{ margin: "0 6px" }}>·</span>{fmtAnyDate(d.date)}
+                {d.method && <><span style={{ margin: "0 6px" }}>·</span>{d.method}</>}
+                {(d.note || d.ref) && <><span style={{ margin: "0 6px" }}>·</span><span style={{ color: T.textMuted }}>{d.note || d.ref}</span></>}
+              </div>
+              {isInkind(d) && d.desc && <div style={{ fontSize: 12.5, color: T.text, marginTop: 3 }}>{d.desc}{d.condition ? <span style={{ color: T.textMuted }}> · {d.condition}</span> : null}</div>}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, marginLeft: 12, flexShrink: 0 }}>
+              {d.ack ? (
+                <span style={{ fontSize: 11, color: T.green || "#16a34a", fontWeight: 600 }}>✓ Acknowledged</span>
+              ) : (
+                <button onClick={() => ackDonation(d)} style={{ ...btn(T, "secondary"), padding: "3px 10px", fontSize: 11 }}>{isInkind(d) ? "Print receipt" : "Send ack"}</button>
+              )}
+              {isInkind(d) && d.ack && <button onClick={() => printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : null)} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Reprint receipt</button>}
+              <div style={{ display: "flex", gap: 6 }}>
+                <button onClick={() => setEditRec({ ...d })} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Edit</button>
+                <button onClick={() => deleteDonation(d)} style={{ background: "none", border: "none", color: T.red || "#ef4444", fontSize: 12, cursor: "pointer", padding: 0 }}>Delete</button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </Panel>
+
+      {/* Entry modal */}
+      {showEntry && <DonationEntryModal T={T} contacts={contacts} onSave={addDonation} onClose={() => setShowEntry(false)} />}
+      {editRec && <DonationEntryModal T={T} contacts={contacts} initial={editRec} onSave={updateDonation} onClose={() => setEditRec(null)} />}
+    </Page>
+  );
+}
+// ── Appeals (letters, events, campaigns) that gifts can be credited to ──
+function AppealsPanel({ T, donations }) {
+  const ctx = React.useContext(HestiaCtx);
+  const appeals = ctx.appeals || [];
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({ name: "", date: todayISO(), cost: "" });
+  const raised = (id) => (donations || []).filter((d) => d.appealId === id && !isInkind(d)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const count = (id) => (donations || []).filter((d) => d.appealId === id).length;
+  const add = () => { if (!draft.name.trim()) return; ctx.setAppeals((prev) => [...(prev || []), { id: "ap" + Date.now(), name: draft.name.trim(), date: draft.date, cost: draft.cost }]); setDraft({ name: "", date: todayISO(), cost: "" }); };
+  const edit = (id, patch) => ctx.setAppeals((prev) => prev.map((a) => a.id === id ? { ...a, ...patch } : a));
+  const remove = async (a) => {
+    const n = count(a.id);
+    if (!await appConfirm(n ? `Delete the appeal “${a.name}”? ${n} gift(s) are credited to it; they stay in Giving but will show “no appeal”.` : `Delete the appeal “${a.name}”?`)) return;
+    ctx.setAppeals((prev) => prev.filter((x) => x.id !== a.id));
+  };
+  return (
+    <Panel T={T} title="Appeals" head={<button onClick={() => setOpen(!open)} style={linkBtn(T)}>{open ? "Hide" : `Manage (${appeals.length})`}</button>}>
+      {!open ? <p style={{ fontSize: 12.5, color: T.textMuted, margin: 0 }}>Letters, events, and campaigns you credit gifts to. {appeals.length ? appeals.slice(-3).map((a) => `${a.name}: ${money(raised(a.id))}`).join(" · ") : "None yet."}</p> : (
+        <>
+          {appeals.map((a) => (
+            <div key={a.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${T.border}`, flexWrap: "wrap" }}>
+              <input value={a.name} onChange={(e) => edit(a.id, { name: e.target.value })} style={{ flex: "2 1 180px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 13 }} />
+              <input type="date" value={a.date || ""} onChange={(e) => edit(a.id, { date: e.target.value })} style={{ flex: "0 0 150px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 13 }} />
+              <input value={a.cost || ""} onChange={(e) => edit(a.id, { cost: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="cost $" style={{ flex: "0 0 90px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 13 }} />
+              <span style={{ fontSize: 12.5, color: T.textMuted, flex: "1 1 120px" }}>{count(a.id)} gifts · {money(raised(a.id))}</span>
+              <button onClick={() => remove(a)} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
+            </div>
+          ))}
+          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. 2026 year-end letter" style={{ flex: "2 1 180px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 13 }} />
+            <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} style={{ flex: "0 0 150px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 13 }} />
+            <input value={draft.cost} onChange={(e) => setDraft({ ...draft, cost: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="cost $ (optional)" style={{ flex: "0 0 120px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 13 }} />
+            <button onClick={add} disabled={!draft.name.trim()} style={btn(T, "secondary", "sm")}>Add appeal</button>
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+// ── Donation entry / edit modal ──
+function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
+  const ctx = React.useContext(HestiaCtx);
+  const editing = !!(initial && initial.id); // a prefill (contact only, no id) is a NEW donation
+  const [anonymous, setAnonymous] = useState(initial?.anonymous || false);
+  // Prefer contactId (how donations link now) over re-matching the stored
+  // name \u2014 if the donor was renamed since this gift was recorded, matching
+  // by name would fail and the edit form would open with no contact selected,
+  // even though the record is correctly linked.
+  const initialLinked = initial && initial.contactId ? (contacts || []).find((c) => c.id === initial.contactId) : null;
+  const [mode, setMode] = useState(initial ? (initial.anonymous ? "anonymous" : ((initialLinked || contacts.find((c) => fullName(c) === initial.contact)) ? "existing" : "name")) : "existing");
+  const [contactId, setContactId] = useState(() => {
+    if (!initial || initial.anonymous) return "";
+    if (initialLinked) return initialLinked.id;
+    const c = (contacts || []).find((c) => fullName(c) === initial.contact);
+    return c ? c.id : "";
+  });
+  const [donorName, setDonorName] = useState(initial?.anonymous ? "" : (initial?.contact || ""));
+  const [amount, setAmount] = useState(initial ? String(initial.amount || "") : "");
+  const [fund, setFund] = useState(initial?.fund || "General");
+  const [method, setMethod] = useState(initial?.method || "Cash");
+  const [date, setDate] = useState(initial?.date || todayISO());
+  const [tribute, setTribute] = useState(initial?.tribute || "none");
+  const [honoree, setHonoree] = useState(initial?.honoree || "");
+  const [notify, setNotify] = useState(initial?.notify || "");
+  const [note, setNote] = useState(initial?.note || "");
+  // Soft credit: the gift's money belongs to the donor above, but a second
+  // person gets recognition for it — the member who asked their employer to
+  // give, or the board member who secured a company cheque. Reporting can
+  // then thank the right people without double-counting the money.
+  const [softCredit, setSoftCredit] = useState(initial?.softCredit || "");
+  const [recurring, setRecurring] = useState(initial?.recurring || false);
+  const [recurFreq, setRecurFreq] = useState(initial?.recurFreq || "monthly");
+  // Gift of money vs donated goods (in-kind). In-kind gifts get a description
+  // and a non-cash receipt; any value is the donor's own estimate.
+  const [kind, setKind] = useState(isInkind(initial) ? "inkind" : "money");
+  const [desc, setDesc] = useState(initial?.desc || "");
+  const [condition, setCondition] = useState(initial?.condition || "");
+  const [quidDesc, setQuidDesc] = useState(initial?.quidDesc || "");
+  const [quidValue, setQuidValue] = useState(initial?.quidValue ? String(initial.quidValue) : "");
+  const inkind = kind === "inkind";
+  const [appealId, setAppealId] = useState(initial?.appealId || "");
+  const [newAppeal, setNewAppeal] = useState("");
+  const [addToSupplies, setAddToSupplies] = useState(false);
+
+  const isAnon = mode === "anonymous";
+  const donor = isAnon ? "Anonymous" : mode === "existing" ? (contactId ? fullName((contacts || []).find((c) => c.id === contactId)) || "" : "") : donorName.trim();
+  const canSave = (isAnon || donor) && (inkind ? !!desc.trim() && !(Number(amount) < 0) : Number(amount) > 0) && (tribute === "none" || honoree.trim());
+
+  const save = () => {
+    const dateStr = toISODate(date) || date; // store ISO; screens format via fmtAnyDate
+    // Opt-in: put donated equipment on the Supplies and Equipment list too.
+    if (inkind && addToSupplies && !editing && ctx.setInventory) {
+      const first = desc.trim().split(/\n/)[0].slice(0, 80);
+      ctx.setInventory((prev) => [{ id: "inv" + Date.now(), name: first || "Donated item", cat: "Donated", location: "", qty: 1, value: Number(amount) || 0, acquired: dateStr, source: "Donated", vendor: isAnon ? "Anonymous" : donor, notes: `Donated in-kind${condition ? " · condition: " + condition : ""}. ${desc.trim()}`.trim() }, ...(prev || [])]);
+    }
+    onSave({
+      id: initial?.id || ("d" + Date.now() + Math.random().toString(36).slice(2, 5)),
+      contact: isAnon ? "Anonymous" : donor,
+      contactId: (!isAnon && mode === "existing" && contactId) ? contactId : (initial?.contactId || undefined),
+      anonymous: isAnon,
+      amount: Number(amount) || 0,
+      fund, method: inkind ? "In-kind" : (method === "In-kind" ? "Other" : method), date: dateStr, note: note.trim() || undefined, ack: initial?.ack || false,
+      ...(initial?.receiptNo ? { receiptNo: initial.receiptNo } : {}),
+      ...(softCredit.trim() ? { softCredit: softCredit.trim() } : {}),
+      ...(tribute !== "none" ? { tribute, honoree: honoree.trim(), notify: notify.trim() } : {}),
+      ...(recurring && !inkind ? { recurring: true, recurFreq } : {}),
+      appealId: appealId || undefined,
+      ...(inkind ? { inkind: true, desc: desc.trim(), condition: condition || undefined, quidDesc: quidDesc.trim() || undefined, quidValue: Number(quidValue) > 0 ? Number(quidValue) : undefined } : { inkind: undefined, desc: undefined, condition: undefined, quidDesc: undefined, quidValue: undefined }),
+    });
+  };
+
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 500, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 32px rgba(0,0,0,.35)", padding: 26, maxHeight: "90vh", overflowY: "auto" }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{editing ? (inkind ? "Edit in-kind gift" : "Edit donation") : "Record donation"}</div>
+        <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>Connect to a contact, enter a name, or record as anonymous.</div>
+
+        {/* Gift type */}
+        <div style={{ display: "flex", gap: 6, marginBottom: 14, padding: 4, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
+          {[["money", "Money"], ["inkind", "Donated items (in-kind)"]].map(([v, label]) => (
+            <button key={v} type="button" onClick={() => setKind(v)} style={{ ...btn(T, kind === v ? "primary" : "secondary", "sm"), flex: 1, fontSize: 12.5, border: "none" }}>{label}</button>
+          ))}
+        </div>
+
+        {/* Donor type tabs */}
+        <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
+          {[["existing", "Existing contact"], ["name", "Enter name"], ["anonymous", "Anonymous"]].map(([v, label]) => (
+            <button key={v} type="button" onClick={() => setMode(v)}
+              style={{ ...btn(T, mode === v ? "primary" : "secondary", "sm"), flex: 1, fontSize: 12 }}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Donor picker */}
+        {mode === "existing" && (
+          <div style={{ marginBottom: 14 }}>
+            {lbl("Donor")}
+            <MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} />
+          </div>
+        )}
+        {mode === "name" && (
+          <div style={{ marginBottom: 14 }}>
+            {lbl("Donor name")}
+            <input value={donorName} onChange={(e) => setDonorName(e.target.value)} placeholder="First Last or organization name" style={fs} />
+          </div>
+        )}
+        {mode === "anonymous" && (
+          <div style={{ marginBottom: 14, padding: "10px 14px", background: "#fef9c3", borderRadius: T.radiusMd, fontSize: 13, color: "#78350f" }}>
+            This donation will be recorded as anonymous — no donor name will be associated with it.
+          </div>
+        )}
+
+        {inkind && (
+          <div style={{ marginBottom: 14 }}>
+            {lbl("What was donated")}
+            <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder={"e.g. Two glass display cases, 48\" x 24\"; one oak filing cabinet"} style={{ ...fs, resize: "vertical", fontFamily: T.fontBody }} />
+            <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+              <div style={{ flex: 1 }}>
+                {lbl("Condition (optional)")}
+                <select value={condition} onChange={(e) => setCondition(e.target.value)} style={fs}>
+                  {INKIND_CONDITIONS.map((x) => <option key={x} value={x}>{x || "—"}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }} />
+            </div>
+          </div>
+        )}
+
+        {/* Amount + Date */}
+        <div style={{ display: "flex", gap: 10, marginBottom: inkind ? 6 : 14 }}>
+          <div style={{ flex: 1 }}>
+            {lbl(inkind ? "Donor’s estimated value ($, optional)" : "Amount ($)")}
+            <input type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" style={fs} />
+          </div>
+          <div style={{ flex: 1 }}>
+            {lbl("Date")}
+            <input type="date" value={date.includes("/") ? "" : date} onChange={(e) => setDate(e.target.value)} style={fs} />
+          </div>
+        </div>
+
+        {inkind && <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>The receipt shows this as the donor’s own estimate. The society describes what it received but doesn’t appraise it. Leave blank if the donor hasn’t given a figure.</p>}
+
+        {/* Fund + Method */}
+        <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
+          <div style={{ flex: 1 }}>
+            {lbl("Fund")}
+            <select value={fund} onChange={(e) => setFund(e.target.value)} style={fs}>
+              {Array.from(new Set([...DONATION_FUNDS, ...(fund ? [fund] : [])])).map((f) => <option key={f}>{f}</option>)}
+            </select>
+          </div>
+          {!inkind && <div style={{ flex: 1 }}>
+            {lbl("Payment method")}
+            <select value={method} onChange={(e) => setMethod(e.target.value)} style={fs}>
+              {DONATION_METHODS.filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </div>}
+        </div>
+
+        {/* Appeal / source */}
+        <div style={{ marginBottom: 14 }}>
+          {lbl("Appeal / source (optional)")}
+          <div style={{ display: "flex", gap: 8 }}>
+            <select value={appealId} onChange={(e) => setAppealId(e.target.value)} style={{ ...fs, flex: 1 }}>
+              <option value="">— none —</option>
+              {(ctx.appeals || []).map((ap) => <option key={ap.id} value={ap.id}>{ap.name}</option>)}
+              {appealId && !(ctx.appeals || []).some((ap) => ap.id === appealId) && <option value={appealId}>(deleted appeal)</option>}
+            </select>
+            <input value={newAppeal} onChange={(e) => setNewAppeal(e.target.value)} placeholder="or new appeal name" style={{ ...fs, flex: 1 }} />
+            <button type="button" disabled={!newAppeal.trim()} onClick={() => { const ap = { id: "ap" + Date.now(), name: newAppeal.trim(), date: todayISO(), cost: "" }; ctx.setAppeals((prev) => [...(prev || []), ap]); setAppealId(ap.id); setNewAppeal(""); }} style={btn(T, "secondary", "sm")}>Add</button>
+          </div>
+          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0" }}>Which letter, event, or campaign brought this gift in — see Reports → Giving by appeal.</p>
+        </div>
+
+        {/* Soft credit */}
+        <div style={{ marginBottom: 14 }}>
+          {lbl("Credit to (optional)")}
+          <input value={softCredit} onChange={(e) => setSoftCredit(e.target.value)} placeholder="e.g. the member who secured this gift" style={fs} />
+          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>The money still counts to the donor above — this just records who should also be recognized for bringing it in (a matching-gift employee, or the board member who asked). It never double-counts the amount.</p>
+        </div>
+
+        {/* Note */}
+        <div style={{ marginBottom: 14 }}>
+          {lbl("Note / check number (optional)")}
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Check #1234, receipt reference, etc." style={fs} />
+        </div>
+
+        {inkind && !editing && (
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, marginBottom: 14, cursor: "pointer" }}>
+            <input type="checkbox" checked={addToSupplies} onChange={(e) => setAddToSupplies(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent, marginTop: 2 }} />
+            <span>Also add it to <strong>Supplies and Equipment</strong> <span style={{ color: T.textMuted }}>— for things the society will keep and use, like a TV or display cases</span></span>
+          </label>
+        )}
+        {inkind && (
+          <div style={{ marginBottom: 14 }}>
+            {lbl("Anything given in return? (optional)")}
+            <div style={{ display: "flex", gap: 10 }}>
+              <input value={quidDesc} onChange={(e) => setQuidDesc(e.target.value)} placeholder="Leave blank if nothing — e.g. event tickets" style={{ ...fs, flex: 2 }} />
+              <input value={quidValue} onChange={(e) => setQuidValue(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="Value $" style={{ ...fs, flex: 1 }} />
+            </div>
+            <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>If blank, the receipt states that no goods or services were provided in exchange.</p>
+          </div>
+        )}
+
+        {/* Recurring */}
+        {!inkind && <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
+            <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent }} />
+            <span style={{ color: T.text }}>Recurring donation</span>
+          </label>
+          {recurring && (
+            <select value={recurFreq} onChange={(e) => setRecurFreq(e.target.value)} style={{ ...fs, width: "auto", flex: "0 0 auto" }}>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annual">Annual</option>
+            </select>
+          )}
+        </div>}
+
+        {/* Tribute */}
+        <div style={{ marginBottom: tribute !== "none" ? 10 : 16 }}>
+          {lbl("Tribute gift")}
+          <select value={tribute} onChange={(e) => setTribute(e.target.value)} style={fs}>
+            <option value="none">Not a tribute gift</option>
+            <option value="honor">In honor of…</option>
+            <option value="memory">In memory of…</option>
+          </select>
+        </div>
+        {tribute !== "none" && (
+          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 14, marginBottom: 16 }}>
+            <div style={{ marginBottom: 10 }}>
+              {lbl(tribute === "memory" ? "In memory of" : "In honor of")}
+              <input value={honoree} onChange={(e) => setHonoree(e.target.value)} placeholder="Name of the person honored" style={fs} />
+            </div>
+            <div>
+              {lbl("Notify (family/recipient — optional)")}
+              <input value={notify} onChange={(e) => setNotify(e.target.value)} placeholder="Who to send a tribute notice to" style={fs} />
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={save} disabled={!canSave} style={{ ...btn(T), opacity: canSave ? 1 : 0.5 }}>
+            {editing ? "Save changes" : inkind ? "Record in-kind gift" : `Record ${amount ? money(Number(amount)) : "donation"}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
+  const registerMode = !!onAddToSale;
+  const [mode, setMode] = useState("existing");
+  const [contactId, setContactId] = useState("");
+  const [newName, setNewName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [fund, setFund] = useState("General");
+  const [method, setMethod] = useState("Cash");
+  const [date, setDate] = useState(todayISO());
+  const [tribute, setTribute] = useState("none"); // none | honor | memory
+  const [honoree, setHonoree] = useState("");
+  const [notify, setNotify] = useState(""); // family/notify name
+  const donor = mode === "existing" ? (contactId ? fullName(contacts.find((c) => c.id === contactId)) : "") : newName.trim();
+  const canSave = donor && Number(amount) > 0 && (tribute === "none" || honoree.trim());
+  const tributeFields = tribute === "none" ? {} : { tribute, honoree: honoree.trim(), notify: notify.trim() };
+  const save = () => {
+    const dateLabel = toISODate(date) || date; // store ISO; screens format via fmtAnyDate
+    if (registerMode) {
+      // record the gift to giving history (paid via the register), and add a sale line
+      onSave({ id: "d" + Date.now(), contact: donor, contactId: (mode === "existing" && contactId) ? contactId : undefined, amount: Number(amount), date: dateLabel, fund, method: "Register", ack: false, standalone: true, ...tributeFields });
+      onAddToSale({ name: `${fund} fund donation — ${donor}`, price: Number(amount) });
+      onClose();
+      return;
+    }
+    // (This branch is currently unreachable — the one call site always passes
+    // onAddToSale, so registerMode is always true — but kept correct in case a
+    // second, non-register call site is ever added.)
+    onSave({ id: "d" + Date.now(), contact: donor, contactId: (mode === "existing" && contactId) ? contactId : undefined, amount: Number(amount), date: dateLabel, fund, method, ack: false, standalone: true, ...tributeFields });
+  };
+  return (
+    <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add donation to sale" : "Record donation"}</div>
+        <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "A one-time gift, added to the current sale and paid at the register." : "A one-time gift, separate from membership dues."}</div>
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+          <button onClick={() => setMode("existing")} style={{ ...btn(T, mode === "existing" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
+          <button onClick={() => setMode("new")} style={{ ...btn(T, mode === "new" ? "primary" : "secondary", "sm"), flex: 1 }}>New donor</button>
+        </div>
+        {mode === "existing" ? (
+          <div style={{ marginBottom: 12 }}>
+            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search for a donor</label>
+            <MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} />
+          </div>
+        ) : (
+          <div style={{ marginBottom: 12 }}><Field T={T} label="Donor name" value={newName} onChange={setNewName} placeholder="First Last or organization" /></div>
+        )}
+        <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
+          <Field T={T} label="Amount ($)" value={amount} onChange={setAmount} type="number" placeholder="0.00" />
+          <Field T={T} label="Date" value={date} onChange={setDate} type="date" />
+        </div>
+        <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
+          <Select T={T} label="Fund" value={fund} onChange={setFund} options={["General", "Building", "Acquisitions", "Education", "Endowment"]} />
+          {!registerMode && <Select T={T} label="Paid by" value={method} onChange={setMethod} options={["Cash", "Credit card", "Check", "Stripe", "PayPal"]} />}
+        </div>
+        <div style={{ marginBottom: tribute === "none" ? 16 : 12 }}>
+          <Select T={T} label="Tribute gift" value={tribute} onChange={setTribute} options={[{ value: "none", label: "Not a tribute gift" }, { value: "honor", label: "In honor of…" }, { value: "memory", label: "In memory of…" }]} />
+        </div>
+        {tribute !== "none" && (
+          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 14, marginBottom: 16 }}>
+            <Field T={T} label={tribute === "memory" ? "In memory of" : "In honor of"} value={honoree} onChange={setHonoree} placeholder="Name of the person honored" />
+            <div style={{ marginTop: 10 }}><Field T={T} label="Notify (family/recipient, optional)" value={notify} onChange={setNotify} placeholder="Who to send a tribute notice to" /></div>
+            <p style={tiny(T)}>The tribute is saved with the gift. If you named someone to notify, you can print a tribute notice from the donor's Giving panel.</p>
+          </div>
+        )}
+        {registerMode && Number(amount) > 0 && (
+          <div style={{ background: T.accentSoft, border: `1px solid ${T.accent}33`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16, fontSize: 13, color: T.text }}>
+            Adds <strong>{money(Number(amount))}</strong> to the current sale for a {fund} fund gift. Paid with the rest of the sale at the register.
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={save} disabled={!canSave} style={{ ...btn(T), opacity: canSave ? 1 : 0.5 }}>{registerMode ? `Add ${amount ? money(Number(amount)) : "gift"} to sale` : `Record ${amount ? money(Number(amount)) : "donation"}`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+function Membership({ T, contacts, setContacts, saveContact, addPayment, addDonation, payments, levels, setPage, setSel, startRenewals, addActivity, orgInfo }) {
+  const [recording, setRecording] = useState(false);
+  const LV = (levels && levels.length ? levels : LEVELS);
+  const members = (contacts || []).filter((c) => c.level);
+  const duesOf = (name) => { const l = LV.find((x) => x.name === name); return l ? Number(l.dues) || 0 : 0; };
+
+  // --- member search + filters (members only — contacts without a level are excluded) ---
+  const [q, setQ] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState("All");
+  const [levelFilter, setLevelFilter] = React.useState("All");
+  const [renewFilter, setRenewFilter] = React.useState("All"); // All | 30 | 60 | 90 | overdue
+  const found = React.useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    const now0 = new Date(); const day = 864e5;
+    return members.filter((c) => {
+      if (ql && !(fullName(c).toLowerCase().includes(ql) || (c.email || "").toLowerCase().includes(ql) || (c.level || "").toLowerCase().includes(ql))) return false;
+      if (statusFilter !== "All") {
+        if (statusFilter === "Current" && !(c.status === "active" || c.status === "lifetime")) return false;
+        if (statusFilter === "Renewal due" && c.status !== "due") return false;
+        if (statusFilter === "Lapsed" && c.status !== "lapsed") return false;
+        if (statusFilter === "Lifetime" && !(c.status === "lifetime" || c.level === "Life")) return false;
+      }
+      if (levelFilter !== "All" && c.level !== levelFilter) return false;
+      if (renewFilter !== "All") {
+        const r0 = dayStart(c.renews);
+        if (!r0) return false;
+        const days = (r0 - now0) / day;
+        if (renewFilter === "overdue" && days >= 0) return false;
+        if (renewFilter !== "overdue" && !(days >= 0 && days <= Number(renewFilter))) return false;
+      }
+      return true;
+    }).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  }, [members, q, statusFilter, levelFilter, renewFilter]);
+  const filtersActive = q.trim() !== "" || statusFilter !== "All" || levelFilter !== "All" || renewFilter !== "All";
+  const clearFilters = () => { setQ(""); setStatusFilter("All"); setLevelFilter("All"); setRenewFilter("All"); };
+
+  const current = members.filter((c) => c.status === "active").length;
+  const lifetime = members.filter((c) => c.status === "lifetime" || c.level === "Life").length;
+  const due = members.filter((c) => c.status === "due").length;
+  const lapsed = members.filter((c) => c.status === "lapsed").length;
+
+  const now = new Date();
+  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const in30 = new Date(today0.getTime() + 30 * 864e5);
+  const renewingSoon = members
+    .filter((c) => { const r = dayStart(c.renews); return r && r >= today0 && r <= in30; })
+    .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
+
+  // ── Flagged for review: active members whose renewal date has passed. ──
+  // House rule: nothing flips a status automatically — staff confirm each change.
+  const overdueActive = members
+    .filter((c) => c.status === "active" && c.level !== "Life" && dayStart(c.renews) && dayStart(c.renews) < today0)
+    .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
+  const markDue = (c) => {
+    setContacts && setContacts((prev) => prev.map((x) => x.id === c.id ? { ...x, status: "due" } : x));
+    addActivity && addActivity({ kind: "status_change", who: fullName(c), desc: `Marked "renewal due" — renewal date ${fmtDate(c.renews)} passed.` });
+  };
+  const markAllDue = () => {
+    if (!overdueActive.length) return;
+    appConfirm(`Mark all ${overdueActive.length} member${overdueActive.length === 1 ? "" : "s"} as "renewal due"? Their renewal dates have passed. This only changes status — no letters or emails are sent.`).then((ok) => {
+      if (!ok) return;
+      const ids = new Set(overdueActive.map((c) => c.id));
+      setContacts && setContacts((prev) => prev.map((x) => ids.has(x.id) ? { ...x, status: "due" } : x));
+      overdueActive.forEach((c) => addActivity && addActivity({ kind: "status_change", who: fullName(c), desc: `Marked "renewal due" — renewal date ${fmtDate(c.renews)} passed.` }));
+    });
+  };
+
+  const yr = now.getFullYear();
+  const duesPayments = (payments || []).filter((p) => p.src === "dues");
+  const ytdDues = duesPayments.reduce((s, p) => s + (Number(p.amt) || 0), 0);
+
+  const outstanding = members
+    .filter((c) => !c.deceased && (c.status === "due" || c.status === "lapsed"))
+    .reduce((s, c) => s + duesForContact(c, LV), 0);
+
+  const annualPotential = members
+    .filter((c) => duesForContact(c, LV) > 0 && (LV.find((x) => x.name === c.level) || {}).term !== "lifetime")
+    .reduce((s, c) => s + duesForContact(c, LV), 0);
+
+  const byLevel = LV.map((l) => {
+    const inLevel = members.filter((c) => c.level === l.name);
+    const paid = inLevel.filter((c) => c.status === "active" || c.status === "lifetime").length;
+    return { name: l.name, dues: Number(l.dues) || 0, term: l.term, count: inLevel.length, paid, potential: inLevel.reduce((a, c) => a + duesForContact(c, LV), 0) };
+  }).filter((r) => r.count > 0).sort((a, b) => b.potential - a.potential);
+
+  const stat = (label, value, tone, sub) => (
+    <div style={{ flex: "1 1 130px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px" }}>
+      <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 2 }}>{label}</div>
+      <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, color: tone || T.text, lineHeight: 1.1 }}>{value}</div>
+      {sub && <div style={{ fontSize: 11, color: T.textMuted, marginTop: 1 }}>{sub}</div>}
+    </div>
+  );
+  const openMember = (c) => { if (setSel) setSel(c.id); setPage("contacts"); };
+
+  return (
+    <Page T={T} help={HELP.membership} title="Membership" sub="How your membership program is doing — dues revenue, who's current, and renewals coming due. Member records live under People."
+      action={<><button onClick={() => printMemberCards(members, (orgInfo || {}).name)} disabled={!members.length} style={{ ...btn(T, "secondary"), opacity: members.length ? 1 : 0.5 }}>Print cards</button>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
+      {recording && <RecordMembership T={T} contacts={contacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} onClose={() => setRecording(false)} />}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        {stat("Dues revenue (" + yr + ")", money(ytdDues), T.green, duesPayments.length + " payment" + (duesPayments.length === 1 ? "" : "s"))}
+        {stat("Outstanding", money(outstanding), outstanding > 0 ? T.orange : T.text, (due + lapsed) + " member" + (due + lapsed === 1 ? "" : "s") + " owe dues")}
+        {stat("Annual potential", money(annualPotential), T.accent, "full roster, one term")}
+        {stat("Members", String(members.length), T.text, lifetime + " lifetime")}
+      </div>
+
+      {overdueActive.length > 0 && (
+        <Panel T={T} title={`Renewals past due — needs review (${overdueActive.length})`} head={<button onClick={markAllDue} style={btn(T, "secondary", "sm")}>Mark all as due</button>}>
+          <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>These members are still marked <strong>active</strong> but their renewal date has passed. Hestia never changes a status on its own — confirm each one (or all at once) and they'll show as “Renewal due” everywhere.</p>
+          {overdueActive.slice(0, 12).map((c) => (
+            <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}` }}>
+              <div style={{ flex: 1, minWidth: 0 }}><span style={{ fontSize: 13.5, fontWeight: 600, cursor: "pointer" }} onClick={() => { setSel(c.id); setPage("contacts"); }}>{fullName(c)}</span><span style={{ fontSize: 12, color: T.textMuted }}> · {c.level} · renewal was {fmtDate(c.renews)}</span></div>
+              <button onClick={() => markDue(c)} style={btn(T, "secondary", "sm")}>Mark due</button>
+            </div>
+          ))}
+          {overdueActive.length > 12 && <div style={{ fontSize: 12, color: T.textMuted, marginTop: 8 }}>…and {overdueActive.length - 12} more — use “Mark all as due”, or filter below with “Renews within → Overdue”.</div>}
+        </Panel>
+      )}
+
+      <Panel T={T} title="Membership status">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {[["Current", current, T.green], ["Renewal due", due, T.orange], ["Lapsed", lapsed, T.red], ["Lifetime", lifetime, T.purple]].map(([label, n, tone]) => (
+            <div key={label} style={{ flex: "1 1 100px", display: "flex", alignItems: "baseline", gap: 8, padding: "8px 12px", background: T.surfaceAlt, borderRadius: T.radiusMd }}>
+              <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, color: tone }}>{n}</div>
+              <div style={{ fontSize: 12, color: T.textMuted }}>{label}</div>
+            </div>
+          ))}
+        </div>
+        {(due > 0 || lapsed > 0) && (
+          <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 14 }}>
+            <button onClick={() => startRenewals ? startRenewals() : setPage("letters")} style={btn(T)}>Send renewal letters</button>
+            <button onClick={() => setPage("contacts")} style={btn(T, "secondary")}>View member list</button>
+          </div>
+        )}
+      </Panel>
+
+      <Panel T={T} title="Find members" head={filtersActive ? <button onClick={clearFilters} style={linkBtn(T)}>Clear filters</button> : null}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
+          <div style={{ flex: "2 1 240px", minWidth: 0 }}>
+            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search members</label>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email, or level" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+          </div>
+          <Select T={T} label="Status" value={statusFilter} onChange={setStatusFilter} options={["All", "Current", "Renewal due", "Lapsed", "Lifetime"]} w="1 1 130px" />
+          <Select T={T} label="Level" value={levelFilter} onChange={setLevelFilter} options={["All", ...LV.map((l) => l.name)]} w="1 1 130px" />
+          <Select T={T} label="Renews within" value={renewFilter} onChange={setRenewFilter} options={[{ value: "All", label: "Any time" }, { value: "30", label: "30 days" }, { value: "60", label: "60 days" }, { value: "90", label: "90 days" }, { value: "overdue", label: "Overdue" }]} w="1 1 130px" />
+        </div>
+        <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 10 }}>{found.length} of {members.length} member{members.length === 1 ? "" : "s"}{filtersActive ? " match" : ""}.</div>
+        {found.length === 0 ? (
+          <div style={{ fontSize: 13.5, color: T.textMuted, padding: "10px 0" }}>No members match those filters.</div>
+        ) : (
+          <div style={{ maxHeight: 360, overflow: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr>{["Member", "Level", "Status", "Renews", "Dues", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+              <tbody>
+                {found.map((c) => {
+                  const isLife = c.status === "lifetime" || c.level === "Life";
+                  const tone = isLife ? T.purple : c.status === "active" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.textMuted;
+                  const label = isLife ? "Lifetime" : c.status === "active" ? "Current" : c.status === "due" ? "Renewal due" : c.status === "lapsed" ? "Lapsed" : (c.status || "—");
+                  return (
+                    <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+                      <Td T={T} name>{fullName(c)}{c.email && <span style={{ display: "block", fontSize: 11, color: T.textMuted }}>{c.email}</span>}</Td>
+                      <Td T={T}>{c.level}</Td>
+                      <Td T={T}><Badge T={T} tone={tone}>{label}</Badge></Td>
+                      <Td T={T}>{c.renews ? fmtDate(c.renews) : "—"}</Td>
+                      <Td T={T}>{money(duesForContact(c, LV))}{hasDuesOverride(c) && <span title="Custom rate" style={{ color: T.orange }}> *</span>}</Td>
+                      <Td T={T}><button onClick={() => { if (setSel) setSel(c.id); setPage("contacts"); }} style={linkBtn(T)}>Open</button></Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <div className="two-col" style={two}>
+        <Panel T={T} title={`Renewals — next 30 days (${renewingSoon.length})`}>
+          {renewingSoon.length === 0 ? (
+            <div style={{ fontSize: 13.5, color: T.textMuted, padding: "6px 0" }}>No renewals due in the next 30 days.</div>
+          ) : (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr>{["Member", "Level", "Renews", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+              <tbody>
+                {renewingSoon.slice(0, 12).map((c) => (
+                  <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+                    <Td T={T} name>{fullName(c)}</Td>
+                    <Td T={T}>{c.level}</Td>
+                    <Td T={T}>{fmtDate(c.renews)}</Td>
+                    <Td T={T}><button onClick={() => openMember(c)} style={linkBtn(T)}>Open</button></Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {renewingSoon.length > 12 && <p style={tiny(T)}>Showing first 12 of {renewingSoon.length}. The full list is on the People page, sortable by renewal date.</p>}
+        </Panel>
+
+        <Panel T={T} title="By level">
+          {byLevel.length === 0 ? (
+            <div style={{ fontSize: 13.5, color: T.textMuted, padding: "6px 0" }}>No members with an assigned level yet.</div>
+          ) : (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr>{["Level", "Dues", "Members", "Potential"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+              <tbody>
+                {byLevel.map((r) => (
+                  <tr key={r.name} style={{ borderBottom: `1px solid ${T.border}` }}>
+                    <Td T={T} name>{r.name}{r.term === "lifetime" && <span style={{ fontSize: 11, color: T.textMuted, marginLeft: 6 }}>lifetime</span>}</Td>
+                    <Td T={T}>{money(r.dues)}</Td>
+                    <Td T={T}>{r.count}</Td>
+                    <Td T={T}>{money(r.potential)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p style={tiny(T)}>"Potential" is every member at that level paying once. Lifetime levels are one-time, not annual.</p>
+        </Panel>
+      </div>
+    </Page>
+  );
+}
+
+// ── exports ──
+export { PledgeModal, RenewModal, TxnEditModal, DonationEntryModal, AppealsPanel, GivingPage, RecordDonation, RecordMembership, Membership };
