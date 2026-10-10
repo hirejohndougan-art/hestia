@@ -97,9 +97,19 @@ if (existing) {
   const fi = existing.lastIndexOf(FOOT_MARK); if (fi < 0) { console.error("target exists but has no export footer"); process.exit(1); }
   const before = existing.slice(0, fi); const expLine = existing.slice(fi + FOOT_MARK.length);
   const oldExp = (expLine.match(/export \{([^}]*)\}/) || [, ""])[1].split(",").map((s) => s.trim()).filter(Boolean);
-  const newHdr = hdr.filter((h) => !before.includes(h));
-  const hi = before.indexOf(HEAD_MARK);
-  modText = before.slice(0, hi) + newHdr.map((h) => h + "\n").join("") + before.slice(hi) + body + FOOT_MARK + `export { ${[...oldExp, ...exportedNames].join(", ")} };\n`;
+  // merge named imports into an existing `import { ... } from "s";` line instead of adding a duplicate
+  let merged = before; const newHdr = [];
+  for (const h of hdr) {
+    if (merged.includes(h)) continue;
+    const m = h.match(/^import \{ (.*) \} from "([^"]+)";$/);
+    const esc = m && m[2].replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+    const re = m && new RegExp(`^import \\{ ?([^}]*?) ?\\} from "${esc}";$`, "m");
+    const em = re && merged.match(re);
+    if (em) { const all = new Set([...em[1].split(",").map((s) => s.trim()).filter(Boolean), ...m[1].split(",").map((s) => s.trim())]); merged = merged.replace(re, `import { ${[...all].sort().join(", ")} } from "${m[2]}";`); }
+    else newHdr.push(h);
+  }
+  const hi = merged.indexOf(HEAD_MARK);
+  modText = merged.slice(0, hi) + newHdr.map((h) => h + "\n").join("") + merged.slice(hi) + body + FOOT_MARK + `export { ${[...oldExp, ...exportedNames].join(", ")} };\n`;
 } else {
   modText = (hdr.length ? hdr.join("\n") + "\n\n" : "") + HEAD_MARK + body + FOOT_MARK + `export { ${exportedNames.join(", ")} };\n`;
 }

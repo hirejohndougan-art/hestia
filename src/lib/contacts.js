@@ -1,4 +1,4 @@
-import { isStdPhone, looksLikeEmail, phoneNormalizable, todayISO } from "./format.js";
+import { dayStart, isStdPhone, looksLikeEmail, phoneNormalizable, todayISO } from "./format.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── Donation ↔ contact linking ─────────────────────────────────────────────
@@ -208,6 +208,15 @@ function addrZip(c) { return c.zip || c.zipcode || c.zipCode || c.postal || c.po
 function hasMailingAddress(c) { return !!addrLine1(c).trim() && !c.addressBad && !c.deceased; }
 function teamMemberName(contacts, id) { const p = (contacts || []).find((x) => x.id === id); return p ? fullName(p) : ""; }
 function committeeName(committees, id) { const c = (committees || []).find((x) => x.id === id); return c ? c.name : ""; }
+// ── Volunteer background checks ──
+const bgCheckState = (v) => {
+  if (!v || !v.bgCheck) return { state: "none" };
+  if (!v.bgCheckExpires) return { state: "ok-noexpiry" };
+  const exp = dayStart(v.bgCheckExpires); const t0 = dayStart(todayISO());
+  if (!exp || !t0) return { state: "ok-noexpiry" };
+  const days = Math.round((exp - t0) / 864e5);
+  return { state: days < 0 ? "expired" : days <= 30 ? "soon" : "ok", days };
+};
 
 // ── exports ──
-export { fullName, displayName, greetName, formalName, sortKey, byLastName, spouseOf, householdName, householdSalutation, dedupeHouseholds, orgLinksOf, addrLine1, addrLine2, addrCity, addrState, addrZip, hasMailingAddress, findHouseholds, contactIssues, normName, splitName, VOL_FIELDS, pickVolFields, migrateVolunteers, VOL_ROLES, VOL_SKILLS, VOL_DAYS, VOL_FREQ, VOL_STATUS, teamMemberName, committeeName, donationBelongsTo, linkDonationsToContacts };
+export { fullName, displayName, greetName, formalName, sortKey, byLastName, spouseOf, householdName, householdSalutation, dedupeHouseholds, orgLinksOf, addrLine1, addrLine2, addrCity, addrState, addrZip, hasMailingAddress, findHouseholds, contactIssues, normName, splitName, VOL_FIELDS, pickVolFields, migrateVolunteers, VOL_ROLES, VOL_SKILLS, VOL_DAYS, VOL_FREQ, VOL_STATUS, teamMemberName, committeeName, donationBelongsTo, linkDonationsToContacts, bgCheckState };
