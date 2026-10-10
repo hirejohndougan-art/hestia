@@ -1,0 +1,228 @@
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// Sidebar is grouped into collapsible sections. Dashboard and
+// Settings stand alone; everything else lives under a section heading.
+const NAV_GROUPS = [
+  { id: "overview", label: null, items: [{ id: "dash", label: "Dashboard", icon: "🏛️" }] },
+  { id: "calendar", label: null, items: [{ id: "calendar", label: "Calendar", icon: "🗓️" }] },
+  { id: "people", label: "People", items: [
+    { id: "contacts", label: "Contacts", icon: "🗂️" },
+    { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
+    { id: "committees", label: "Committees", icon: "🏛" },
+    { id: "tasks", label: "Tasks", icon: "☑️" },
+  ] },
+  { id: "fundraising", label: "Fundraising", items: [
+    { id: "membership", label: "Membership", icon: "🎟️" },
+    { id: "giving", label: "Giving", icon: "🎁" },
+    { id: "events", label: "Events", icon: "📅" },
+    { id: "grants", label: "Grants", icon: "📜" },
+  ] },
+  { id: "store", label: "Store", items: [
+    { id: "pos", label: "Register", icon: "🧾" },
+    { id: "catalog", label: "Shop Catalog", icon: "🏷️" },
+  ] },
+  { id: "reportsgroup", label: "Reports", items: [
+    { id: "reports-contact", label: "Membership & contacts", icon: "\uD83C\uDF9F\uFE0F" },
+    { id: "reports-financial", label: "Financial", icon: "\uD83D\uDCB0" },
+    { id: "reports-pos", label: "Sales & register", icon: "\uD83E\uDDFE" },
+    { id: "reports-volunteers", label: "Volunteer hours", icon: "\uD83D\uDE4B" },
+    { id: "reports-tasks", label: "Tasks", icon: "\u2611\uFE0F" },
+    { id: "reports-grants", label: "Grants", icon: "\uD83D\uDCDC" },
+    { id: "reports-annual", label: "Annual Report", icon: "\uD83D\uDCCA" },
+    { id: "reports-board", label: "Board Packet", icon: "\uD83D\uDCCB" },
+  ] },
+  { id: "correspondence", label: "Correspondence", items: [
+    { id: "letters", label: "Letters", icon: "📝" },
+    { id: "envelopes", label: "Envelopes", icon: "✉️" },
+    { id: "postcards", label: "Postcards", icon: "📬" },
+    { id: "mailings", label: "Labels", icon: "🏷️" },
+  ] },
+  { id: "museum", label: "Museum", items: [
+    { id: "visitors", label: "Visitor Log", icon: "🚪" },
+    { id: "research", label: "Research Requests", icon: "🔎" },
+  ] },
+  { id: "supplies", label: null, items: [
+    { id: "inventory", label: "Supplies and Equipment", icon: "📦" },
+  ] },
+  { id: "docs", label: null, items: [
+    { id: "documents", label: "Document Center", icon: "📄" },
+  ] },
+  { id: "vaultnav", label: null, items: [
+    { id: "vault", label: "Password Vault", icon: "🔐" },
+  ] },
+  { id: "system", label: null, items: [{ id: "settings", label: "Settings", icon: "⚙️" }] },
+  { id: "helpnav", label: null, items: [{ id: "help", label: "Help", icon: "❓" }] },
+];
+// Per-page help content. Keyed by page id; also rendered in Settings → Help.
+const HELP = {
+  dash: { title: "Dashboard", intro: "Your at-a-glance summary: membership counts, giving, and what needs attention.", sections: [
+    { heading: "What you're seeing", body: "The cards show active members, money raised, and members who are due or lapsed. Numbers update as you work elsewhere in Hestia." },
+    { heading: "Tips", body: ["Click a stat to jump to the related list.", "If a number looks off, it usually means a contact's status or level needs updating on their page."] },
+  ] },
+  calendar: { title: "Calendar", intro: "One place for deadlines, society events, membership renewals, and your own events — plus open tasks by due date.", sections: [
+    { heading: "Adding things", body: ["Click any day to add an event.", "Use “+ Task” to create a task with its due date set to the day you're viewing.", "Open tasks show as teal chips; click one to jump to it."] },
+    { heading: "Colors", body: "The legend below the toolbar tells you what each color means — your events, tasks, society events, grant deadlines, grant reports, and renewals." },
+    { heading: "Export", body: "“Export” downloads an .ics file you can import into Google Calendar, Outlook, or Apple Calendar." },
+  ] },
+  pos: { title: "Register", intro: "Ring up shop sales, memberships, and donations, and take payment.", sections: [
+    { heading: "Starting the day", body: "Open the drawer with a starting cash amount under Start & End Day. At the end, count the drawer and Hestia shows you over/short." },
+    { heading: "Tips", body: ["Scan a barcode or click an item to add it to the sale.", "You can add a membership or donation to the same sale.", "Receipts print through the same preview as everything else."] },
+    { heading: "Memberships rung up here", body: "Selling a membership at the register records the payment and updates that contact\u2019s status and renewal date, the same as renewing them from their contact page." },
+  ] },
+  contacts: { title: "Contacts", intro: "Everyone the Society deals with \u2014 members, donors, volunteers, vendors, and anyone else \u2014 in one list.", sections: [
+    { heading: "Adding someone", body: "\u201c+ New contact\u201d. A first name, last name, or organization is required; nothing else is. If the email or ZIP looks malformed you\u2019ll be warned, not blocked. If someone with the same email, or the same surname at the same address, already exists, you\u2019ll be asked whether to add a separate record anyway." },
+    { heading: "Names", body: "Title (Dr., Rev.), Goes by, and Suffix (Jr., III) are optional. \u201cGoes by\u201d is what letters open with \u2014 a Robert who goes by Bob gets \u201cDear Bob\u201d. The title and suffix appear in headings and on labels, but never change how the record links to their gifts." },
+    { heading: "Deceased", body: "Tick this rather than deleting the record. It keeps their full giving history and removes them from every mailing, label, envelope, postcard, batch email, dues reminder, and membership count. Their page shows a banner so it\u2019s never missed." },
+    { heading: "Flags that control mailings", body: "\u201cAddress is bad\u201d removes them from printed mailings until fixed. \u201cExclude from email sends\u201d keeps them out of batch email. \u201cNo contact\u201d as the contact preference does both. These are how you stop a mailing to one person without losing them." },
+    { heading: "Level doesn\u2019t match", body: "If a contact\u2019s membership level isn\u2019t one you\u2019ve configured \u2014 common after an import \u2014 an orange banner says so. Until it\u2019s fixed their dues read $0 and level-filtered reports miss them. Editing keeps the odd value in the list so it\u2019s never silently overwritten." },
+    { heading: "Deleting", body: "Deleting shows exactly what\u2019s attached first: gifts and payments are kept under the name (they belong in your financial totals), volunteer hours and event sign-ups are removed. If you only want to stop mailing them, use Deceased or a contact-preference flag instead." },
+    { heading: "Couples", body: "Link a spouse or partner from the Spouses & Family tab when editing a contact, or from either person\u2019s page \u2014 the link is mutual, so it shows on both records. Letters can then address them together with {household_name} (\u201cJohn and Jane Smith\u201d) or {household_salutation} (\u201cMr. and Mrs. Smith\u201d), and group mailings default to one letter per household so a couple doesn\u2019t get two copies at the same address. This is separate from a family membership, which is about who shares one paid membership." },
+    { heading: "People and organizations", body: "An organization (a museum, business, agency) is its own contact with type \u201cOrganization\u201d. Connect a person to it from EITHER record \u2014 \u201c+ Connect\u201d on the person\u2019s page, or \u201c+ Connect a person\u201d on the organization\u2019s \u2014 with an optional role like Board Member. The connection shows on both sides, and a person can be connected to as many organizations as needed." },
+    { heading: "Recent", body: "The last few people you opened this session appear above the list for a quick way back." },
+  ] },
+  volunteers: { title: "Volunteers", intro: "Your volunteer roster, scheduling, and hours. Volunteers are contacts tagged “Volunteer.”", sections: [
+    { heading: "How volunteers work now", body: "A volunteer is simply a contact with the “Volunteer” tag. Tap “Add volunteer” here to tag an existing contact, or tag anyone from their contact page. Their roles, skills, availability, and emergency contact live on the contact's page under “Volunteer details.”" },
+    { heading: "One list, everywhere", body: "Because volunteers are contacts, the same person can be assigned to tasks, committees, and events — adding someone to a committee or event tags them as a volunteer automatically." },
+    { heading: "Tips", body: ["Log hours on the Hours tab to build reports for grants and recognition.", "“Remove from volunteers” clears the tag and volunteer details but keeps the contact record."] },
+  ] },
+  committees: { title: "Committees", intro: "Group your volunteers into committees and track each committee's work.", sections: [
+    { heading: "Members", body: "Add members from your contacts. Anyone you add is automatically tagged as a Volunteer, so committees are part of your volunteer pool." },
+    { heading: "Tasks", body: "Assign a task to a committee from the Tasks page; that committee's tasks show on its detail page." },
+  ] },
+  tasks: { title: "Tasks", intro: "Track work, assign it to volunteers and committees, and check it off.", sections: [
+    { heading: "Assigning", body: "Tasks can go to a volunteer (a contact with the Volunteer tag) or to a committee. If someone isn't in the “Assign to person” list, give them the Volunteer tag on their contact." },
+    { heading: "Priorities & filters", body: "Use the priority tabs and the person/committee filters to focus. Toggle “Show completed” to review finished work." },
+    { heading: "Repeating tasks", body: "Set a task to repeat weekly, monthly, or yearly. Completing it automatically creates the next one." },
+    { heading: "Reports", body: "“Print report” prints whatever the current filters show — by person, by committee, open or completed." },
+  ] },
+  events: { title: "Events", intro: "Lectures, tours, and fundraisers — track registration, attendance, ticket revenue, and who's running each one.", sections: [
+    { heading: "Registrations vs. assignments", body: "“Register someone” is for attendees. “Assigned to this event” is for the committees and volunteers running it — those are separate." },
+    { heading: "Tips", body: ["If there's a ticket price, registering someone records the payment.", "Check people off as they arrive to track attendance.", "\u201cPrint roster\u201d includes the attendee list, who's assigned, and the waitlist."] },
+    { heading: "Capacity & waitlist", body: "Set a capacity and, once it\u2019s reached, new sign-ups go on a waitlist with no payment taken. When a place opens, \u201cGive a place\u201d moves someone off the waitlist, registers them, and takes payment then if there\u2019s a ticket price." },
+    { heading: "Ticket value and receipts", body: "For a fundraiser, enter what each attendee receives (dinner, drinks) under Edit. Each paid registration gets a Receipt that states the deductible portion — the IRS requires that statement for payments over $75 that are partly a gift. Choose how each ticket was paid (cash, check, card) when registering, so deposits come out right." },
+  ] },
+  grants: { title: "Grants", intro: "Track grant applications from prospect to report — stages, deadlines, narrative, budget, and a checklist.", sections: [
+    { heading: "Working a grant", body: "Each grant has tabs for Overview, Narrative, Budget, Checklist, and Notes. Deadlines feed the calendar and the .ics export." },
+    { heading: "Boilerplate", body: "Reusable text (mission, EIN, history) lives in one place so you don't retype it for every application." },
+  ] },
+  catalog: { title: "Shop Catalog", intro: "The items you sell in the shop, with prices and stock counts.", sections: [
+    { heading: "Tips", body: ["Set a barcode/SKU so items scan at the Register.", "Stock counts go down as you sell and can be imported or adjusted here.", "Photos stay in Hestia; they're not part of CSV export."] },
+  ] },
+  endofday: { title: "Start & End Day", intro: "Open the cash drawer at the start of the day and reconcile it at the end.", sections: [
+    { heading: "How it works", body: "Open with a starting amount. At close, count the drawer; Hestia compares it to expected cash from sales and shows over/short." },
+  ] },
+  inventory: { title: "Supplies and Equipment", intro: "The society's owned assets — equipment, furniture, technology — for insurance, audits, and grant reporting.", sections: [
+    { heading: "Tips", body: ["Record value, location, and acquisition details for each item.", "Photos and receipts stay in Hestia; the CSV export holds the details and quantities."] },
+  ] },
+  mailings: { title: "Labels", intro: "Print address labels for a group of contacts on Avery, Office Depot, or custom sheets.", sections: [
+    { heading: "How it works", body: ["Pick a group on the left, a template on the right, then “Print labels.”", "Contacts with no mailing address are skipped automatically.", "Arriving from a contact's page, you'll see a “Just this person” group preselected."] },
+    { heading: "Partly-used sheets", body: "Already peeled some labels off the top? Set “Skip first” or click the first blank spot in the preview so printing starts there." },
+  ] },
+  envelopes: { title: "Envelopes", intro: "Print envelopes for a group of contacts — your return address and each contact's mailing address — in standard sizes or a custom size.", sections: [
+    { heading: "How it works", body: ["Pick a group on the left, then a size on the right (No. 10 business is the common one).", "Each envelope prints on its own page with the return address top-left and the recipient centered.", "Contacts with no mailing address are skipped automatically."] },
+    { heading: "Return address", body: "It's pulled from Settings → Organization (name and address). Untick “Print return address” if you use pre-printed envelopes." },
+    { heading: "Printing tips", body: "Load envelopes in your printer's manual feed and set the printer's paper size to match the envelope. Print one as a test before running the whole batch." },
+    { heading: "Lining it up on your printer", body: ["Every printer feeds envelopes differently, so the text may not land where you expect on the first try.", "Open “Printer alignment” under the preview, print the test page, and see where the addresses land against the inch grid.", "Nudge the return address and recipient blocks with the arrow pads until they're right — each tap moves 1/20 inch. The setting is saved, so you only do this once per printer.", "If your printer pulls envelopes short-edge first, turn on “Portrait feed.”"] },
+  ] },
+  letters: { title: "Letters", intro: "Write reusable letter templates with merge fields, then print them for a group or hand them to your email program.", sections: [
+    { heading: "Merge fields", body: "Click a field to drop it in and it fills from each contact \u2014 {first_name}, {level}, {dues}, {amount_due}, {renews}, {full_address}, and more. {amount_due} only shows a figure for someone who actually owes; it\u2019s $0 otherwise." },
+    { heading: "Generate", body: "\u201cGenerate\u201d picks who the letter goes to: one contact, a saved group like \u201cMembers with dues due\u201d, or a custom list. You\u2019ll see a count of who\u2019s included and who\u2019s being skipped before you print or email." },
+    { heading: "Printing vs. emailing", body: "\u201cPrint\u201d gives you the full designed letter with letterhead and any QR code. \u201cEmail in batches\u201d hands plain-text copies to your email program instead \u2014 no letterhead or QR code, so make sure any web address is also typed out in the text." },
+    { heading: "Who gets skipped", body: "Anyone with no street address, or an address flagged bad, is left out of printing automatically \u2014 the same rule Labels, Envelopes, and Postcards use. If some of those people have email, a prompt offers to email them instead." },
+    { heading: "Duplicate", body: "\u201cDuplicate\u201d copies a template \u2014 body, letterhead, images and all \u2014 under a new name, so you can make a variant without retyping or risking the original." },
+    { heading: "Letterheads & QR codes", body: "Letterheads are managed under Settings \u2192 Letterheads and picked per template. A QR code can be dropped onto a letter and positioned for print; it will not appear in an emailed copy." },
+  ] },
+  recordsreports: { title: "Reports", intro: "Every report in Hestia, grouped by what it covers. Pick a category, then a report \u2014 each is built from your current data.", sections: [
+    { heading: "The categories", body: ["Membership & contacts \u2014 rosters, members due, dues paid, bad addresses, unreachable by mail, donor history, lists.", "Financial \u2014 giving, dues, sales, tax, payments, treasurer summaries.", "Sales & register \u2014 sales records, refunds, receipts.", "Volunteer hours \u2014 by period, task, volunteer, or role.", "Tasks and Grants \u2014 open or completed work, and grant portfolio detail.", "Annual Report and Board Packet \u2014 ready-made year-end and meeting-prep summaries."] },
+    { heading: "Members due", body: "Counts everyone whose status is \u201cdue\u201d or \u201clapsed\u201d, with the amount owed and a total outstanding. If someone\u2019s membership level doesn\u2019t match one of your configured levels, their dues read $0 \u2014 fix the level on their contact page." },
+    { heading: "Acknowledgments needed & Tribute gifts", body: "\u201cAcknowledgments needed\u201d is the week\u2019s thank-you list \u2014 every gift not yet acknowledged, oldest first, with receipt numbers. \u201cTribute gifts\u201d groups in-honor and in-memory gifts by honoree for the newsletter and for notifying families." },
+    { heading: "Membership status review & Donors by giving level", body: "Status review finds members whose status disagrees with their renewal date so you can update them in one pass (Hestia never does it for you). Donors by giving level is your donor wall \u2014 everyone who gave in a year, grouped into the recognition tiers you set." },
+    { heading: "Unreachable by mail", body: "Everyone a mailing would skip \u2014 no address, or one flagged bad \u2014 split into those you can still reach by email and those you can\u2019t reach at all. \u201cEmail these\u201d jumps straight into a batch email to the first group." },
+    { heading: "Printing & exporting", body: "Reports print through the same preview as the rest of the app. Some, like Dues paid, also export to CSV for a spreadsheet." },
+    { heading: "Added in 0.9.89", body: ["Financial: Bank deposits (group cash and checks, print the slip), Accounting export (CSV for QuickBooks or a bookkeeper), Year over year.", "Membership & contacts: Giving by appeal, Donor retention (LYBUNT / SYBUNT, with Add to list), Planned giving, Volunteer background checks.", "The Treasurer’s report now includes Giving-page donations and event tickets, and follows the date filters.", "This year / Last year buttons fill in the dates for your fiscal year."] },
+  ] },
+  email: { title: "Emailing members", intro: "Hestia never sends email itself. It writes each message for you and hands it to your computer's own email program \u2014 Outlook, Thunderbird, Mail \u2014 where you press send.", sections: [
+    { heading: "From a letter", body: "Open a letter template on the Letters page, click Generate, choose who it goes to, then click \u201cEmail in batches\u201d. Each person's copy is merged with their own name, level, and dues before it opens." },
+    { heading: "A one-off message", body: "Letters \u2192 Batch email lets you write a message once for a group without making a template. Use {first_name}, {full_name}, or {org_name} and each copy is personalized." },
+    { heading: "How batches work", body: "Pick a batch size (5, 10, 15, or 20). One click opens that many messages in your email program at once. Send them over there, come back, and click \u201cNext batch\u201d until you reach the end. Nothing is lost if you stop partway." },
+    { heading: "What it can't carry", body: "These are plain-text messages \u2014 no letterhead, no attachments, and QR codes don't come through (the web address printed beside them does). Very long letters can get cut off by some email programs; a counter warns you before that happens." },
+    { heading: "Who gets left out", body: "Contacts with no email address, or marked \u201cexclude from email sends\u201d on their contact card, are skipped automatically and the count is shown before you start." },
+  ] },
+  vault: { title: "Password Vault", intro: "A place to keep logins for things the Society uses outside Hestia \u2014 the hosting control panel, social media, the bank's online portal, the domain registrar.", sections: [
+    { heading: "Opening it", body: "The first time, you choose a vault password. After that the vault is locked every time you come back to it, and on every app restart. \u201cLock now\u201d locks it immediately and hides anything showing on screen." },
+    { heading: "Is it encrypted?", body: "Yes. Every stored password is encrypted by Windows' own secure storage, tied to this computer and Windows account. The vault password is a second layer on top of that \u2014 it stops someone opening the vault just because Hestia happens to be open." },
+    { heading: "Adding a login", body: "\u201c+ Add login\u201d saves a name, username, password, website, category, and notes. \u201cGenerate\u201d makes a strong random password for you. Passwords stay hidden until you press SHOW or COPY on that one entry." },
+    { heading: "Editing", body: "Leaving the password field blank when editing keeps the existing password \u2014 it only changes if you type a new one." },
+    { heading: "If you forget the vault password", body: "There's a reset option on the lock screen that needs you to type RESET to confirm. It clears the lock so you can set a new one; your saved logins are not deleted or altered." },
+    { heading: "Backups & moving computers", body: "The vault travels with your regular backup. Because the encryption is tied to this computer and Windows account, restoring onto a different machine (or after a Windows reinstall) may mean re-entering the passwords \u2014 nothing else is affected." },
+  ] },
+  membership: { title: "Membership", intro: "How your membership program is doing \u2014 dues revenue, who\u2019s current, and renewals coming due. The member records themselves live under People \u2192 Contacts.", sections: [
+    { heading: "Statuses", body: ["Active \u2014 paid and current.", "Due \u2014 renewal date has arrived or is close.", "Lapsed \u2014 past due and not renewed.", "Lifetime \u2014 never comes up for renewal."] },
+    { heading: "Statuses never change on their own", body: "A renewal date passing might mean someone lapsed \u2014 or that they paid cash at an event and it hasn\u2019t been entered yet. So Hestia never flips a status automatically. Instead the \u201cMembership status review\u201d report shows everyone whose status disagrees with their renewal date (with a grace period you set), and you apply the changes. The Dashboard nudges you when there\u2019s something to review." },
+    { heading: "Levels", body: "Levels and their dues are set under Settings \u2192 Membership Levels. A contact whose level doesn\u2019t match one on that list shows $0 dues everywhere and slips out of level-filtered reports \u2014 their page warns you." },
+    { heading: "Renewing someone", body: "\u201cRenew\u201d or \u201cMark dues paid\u201d records the payment, advances the renewal date, and sets them back to Active. The amount is prefilled from their level but you can change it; a $0 renewal is blocked so an unrecognized level can\u2019t quietly record nothing. There\u2019s a dedicated Check number field that\u2019s always available." },
+    { heading: "Membership cards", body: "\u201cCard\u201d on a member\u2019s page prints a wallet-sized card (standard 3.375\u2033 \u00d7 2.125\u2033) with your name, theirs, their level, member-since date, and expiry." },
+    { heading: "Chasing renewals", body: "Use the Members due report to see who owes and how much, then Letters \u2192 Generate \u2192 \u201cMembers with dues due\u201d to print reminders or email them in batches." },
+    { heading: "Families", body: "Family memberships can link two contacts to one membership, so each person keeps their own record and contact details while sharing the renewal." },
+  ] },
+  giving: { title: "Giving", intro: "Record donations, track what each fund has raised, and keep acknowledgements up to date.", sections: [
+    { heading: "Recording a donation", body: "Log the amount, date, fund, and payment method. Donations are separate from membership dues \u2014 dues are recorded by renewing a member, not here." },
+    { heading: "Receipt numbers", body: "Every donation gets a number like 2026-0041 automatically \u2014 sequential within each year, never reused even after a deletion. It shows on the Giving list, on acknowledgement letters, on year-end statements, and in reports, so a donor can quote it and you can find the gift." },
+    { heading: "Acknowledging a gift", body: "\u201cSend ack\u201d prints a thank-you letter with the amount, fund, date, receipt number, and the no-goods-or-services line donors need for taxes \u2014 then marks the gift acknowledged. The \u201cAcknowledgments needed\u201d report lists everything still waiting, oldest first." },
+    { heading: "Tributes", body: "A gift can be marked in honor of or in memory of someone, with a person to notify. Print the tribute notice from the donor\u2019s Giving panel (it never discloses the amount). The \u201cTribute gifts\u201d report groups them by honoree for the newsletter." },
+    { heading: "Soft credits", body: "\u201cCredit to\u201d records who should also be recognized for a gift \u2014 the member who asked their employer, the board member who secured a cheque. The money still counts once, to the actual donor; the credited person appears separately in the giving-level report." },
+    { heading: "Giving levels", body: "Recognition tiers by total given in a year \u2014 Friend, Supporter, Benefactor, and so on \u2014 set under Settings \u2192 Membership Levels. Separate from membership levels, which are about dues. The \u201cDonors by giving level\u201d report is your donor wall." },
+    { heading: "Year-end statements", body: "Letters \u2192 \u201cYear-end statements\u201d builds each donor\u2019s giving summary for the year, with receipt numbers, in one run." },
+    { heading: "Getting donations out of Hestia", body: "Donations aren\u2019t part of a CSV export \u2014 only a full backup holds them. Use the Financial reports to print or review giving figures." },
+    { heading: "Donated items (in-kind)", body: "Record donation → Donated items (in-kind): describe what was given, its condition, and the donor’s own estimate of its value (optional). Print receipt gives a Receipt for Non-Cash Contribution. Tick “Also add it to Supplies and Equipment” for things the society will keep and use. In-kind gifts are totaled separately from cash everywhere." },
+    { heading: "Appeals", body: "Pick an appeal (a letter, event, or campaign) when you record a gift, or add a new one right there. Manage appeals and their costs in the Appeals panel; Reports → Giving by appeal shows what each raised." },
+  ] },
+  postcards: { title: "Postcards", intro: "Print postcards for a group of contacts \u2014 your message on one side, their address on the other.", sections: [
+    { heading: "How it works", body: "Pick a group, set your message, and print. Contacts with no mailing address, or one flagged bad, are skipped automatically \u2014 the same rule Letters, Labels, and Envelopes use." },
+    { heading: "Printing tips", body: "Set your printer\u2019s paper size to match the postcard stock and run one as a test before the whole batch. Card stock usually wants the manual feed tray." },
+  ] },
+  contactlists: { title: "Manage contact lists", intro: "Add, rename, and remove the lists (tags) you sort contacts into \u2014 Member, Donor, Volunteer, or anything you invent.", sections: [
+    { heading: "What lists are for", body: "A contact can be on as many lists as you like. Lists drive the group pickers used by Letters, Labels, Envelopes, Postcards, and Batch Email." },
+    { heading: "Renaming", body: "Renaming a list updates it on every contact that carries it \u2014 you don\u2019t have to re-tag anyone." },
+  ] },
+  cleanup: { title: "Contact cleanup", intro: "Find and fix duplicate or incomplete contact records.", sections: [
+    { heading: "Compare & merge", body: "When two records look like the same person, compare them side by side and merge. Merging keeps one record and folds the other\u2019s details into it." },
+    { heading: "Before you merge", body: "Merging can\u2019t be undone, so check you\u2019re looking at the same person and not, say, a parent and child sharing an address. Back up first if you\u2019re working through a long list." },
+  ] },
+  boilerplate: { title: "Grant boilerplate", intro: "The text you reuse in every grant application \u2014 mission statement, EIN, history, board list \u2014 kept in one place.", sections: [
+    { heading: "Why it\u2019s here", body: "Write it once and pull it into any application instead of retyping or hunting through old files for the current wording." },
+    { heading: "Keeping it current", body: "Review it when your board, budget, or programs change \u2014 stale boilerplate has a way of reaching a funder." },
+  ] },
+  documents: { title: "Documents", intro: "A central library for your files — grants, financials, programs, legal records, and board materials.", sections: [
+    { heading: "How files are stored", body: "Files are copied into a documents folder on this computer (next to your data). The app keeps only a small record of each, so backups and autosave stay fast. Use “Open folder” to see the actual files." },
+    { heading: "Adding & opening", body: "“Add document” opens a file picker — choose one or more files and they're copied in. Click a row to open the file in its normal program." },
+    { heading: "Categories", body: "Tag each document with a category and filter the list by it. Change a document's category anytime from its row." },
+    { heading: "Removing", body: "The ✕ on a row deletes the stored file from this computer, which can't be undone. Keep backups of important originals elsewhere." },
+  ] },
+  visitors: { title: "Visitor Log", intro: "Daily museum attendance — the numbers grant applications and annual reports ask for.", sections: [
+    { heading: "Recording", body: "Enter the date and how many adults, children, and seniors came in. A school or tour group goes in the group fields with its size. Several entries on one day are fine — morning and afternoon counts, or one line per group." },
+    { heading: "Where the numbers show up", body: ["This year and last year totals at the top of the page (fiscal year, if you set one under Settings → Organization).", "Print summary gives a month-by-month table.", "The Annual Report and Reports → Year over year include visitor totals."] },
+  ] },
+  research: { title: "Research Requests", intro: "Questions from the public, genealogists, and researchers — who asked, what they need, and what you sent back.", sections: [
+    { heading: "Working a request", body: "Add who asked (pick an existing contact or type a name), the topic, and details. Move the status along as you work it; set it to Answered when done and note what you found and sent." },
+    { heading: "Fees", body: "“Fee paid” is a note on the request only. To count a research fee in your financial reports, also record it as a payment or gift." },
+    { heading: "Reminders", body: "The Dashboard flags requests still open after two weeks. Answered requests are counted in the Annual Report." },
+  ] },
+  settings: { title: "Settings", intro: "Organization info, membership levels, point-of-sale options, letter templates, letterheads, notifications, import/export, backups, recently deleted, custom fields, and this help.", sections: [
+    { heading: "Recently deleted", body: "Deleted contacts, gifts, and dues payments wait in Settings → Recently deleted until you restore them or empty the list. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse, family, and organization links." },
+    { heading: "Second backup location", body: "Automatic backups are saved on this computer and, if you choose a second folder (USB drive, OneDrive, network folder), copied there too — so a failed hard drive doesn’t take the backups with it. Settings → Backup & Restore shows when the last copy succeeded." },
+    { heading: "Using Hestia on two computers", body: "Backup & Restore → Where your data lives can move the data to a shared folder both computers can reach. Only one computer can make changes at a time; the other opens read-only and says who has it open. A network share works best; with OneDrive or Google Drive, close Hestia on one computer and let it finish syncing first." },
+    { heading: "Password to open Hestia", body: "Optional. When it’s on, Hestia asks for the password at start-up and whenever someone clicks Lock in the menu. It screens the app on a shared computer; it is separate from the Password Vault’s own password." },
+    { heading: "Fiscal year", body: "Settings → Organization → Fiscal year starts. Reports’ This/Last year buttons, Year over year, donor retention, and the Visitor Log totals all follow it." },
+    { heading: "Backups", body: "Back up regularly. A backup is the complete, lossless copy of everything \u2014 contacts, donations, payments, documents, your password vault, and settings. It holds relationships and files that a CSV export can\u2019t." },
+    { heading: "Backup vs. CSV export", body: "Import & Export handles plain CSV for contacts, memberships, catalog, and inventory \u2014 good for spreadsheets and mail houses. Donations, payments, and everything else only travel in a full backup. Use CSV to move lists; use Backup to protect your data." },
+    { heading: "Organization info", body: "Your name and address here feed letterhead, envelope return addresses, receipts, and the {org_name} merge field \u2014 so it\u2019s worth filling in completely." },
+    { heading: "Notifications", body: "Choose what raises a desktop alert and the bell badge: renewals coming due, task deadlines, document review dates, committee meetings, donations needing a thank-you." },
+    { heading: "Appearance", body: "80 themes \u2014 40 dark and 40 light \u2014 grouped in one dropdown. Each pairs a colour with a background style, from dim and low-glare to true black, or warm cream to bright daylight. Picking one sets both the colour and light/dark mode." },
+    { heading: "Email", body: "There is no email setup. Hestia never sends mail itself \u2014 Email in batches (on Letters) and Batch Email hand each message to your computer\u2019s own email program, already addressed and filled in, and you press send there." },
+  ] },
+};
+// ── Research requests ──
+const RESEARCH_STATUSES = ["New", "In progress", "Waiting on requester", "Answered", "Closed"];
+
+// ── exports ──
+export { NAV_GROUPS, HELP, RESEARCH_STATUSES };
