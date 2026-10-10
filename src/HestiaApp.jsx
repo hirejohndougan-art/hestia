@@ -13,6 +13,7 @@ import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
 import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewport } from "./ui/style.jsx";
 import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
+import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -30,8 +31,6 @@ import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAler
 // Shared app context for screens that need many collections without threading
 // a dozen props (recently-deleted bin, appeals, visitor log, deposits, research).
 const HestiaCtx = React.createContext({});
-const levelDues = (name, levels) => { const l = (levels || LEVELS).find((x) => x.name === name); return l ? Number(l.dues) || 0 : 0; };
-const duesForContact = (c, levels) => !c || !c.level ? 0 : hasDuesOverride(c) ? Number(c.duesOverride) : levelDues(c.level, levels);
 // ── In-app confirm modal (used by appConfirm) — replaces native window.confirm ──
 function ConfirmModal({ T, req }) {
   if (!req) return null;
@@ -3522,15 +3521,6 @@ function MemberSearch({ T, contacts, value, onPick }) {
 
 
 
-// ── Fiscal year ──  Settings → Organization → "Fiscal year starts" (1 = January).
-const fiscalStartMonth = () => Math.min(12, Math.max(1, Number((ORG_INFO || {}).fiscalStartMonth) || 1));
-function fiscalYearRange(offset = 0, ref = new Date()) {
-  const sm = fiscalStartMonth();
-  let y = ref.getFullYear(); if (ref.getMonth() + 1 < sm) y -= 1; y += offset;
-  const start = new Date(y, sm - 1, 1); const end = new Date(y + 1, sm - 1, 0);
-  return { from: todayISO(start), to: todayISO(end), year: y, label: sm === 1 ? String(y) : `FY ${y}–${String(y + 1).slice(2)}` };
-}
-const fiscalYearOf = (iso) => { const d = dayStart(iso); if (!d) return null; const sm = fiscalStartMonth(); return d.getMonth() + 1 < sm ? d.getFullYear() - 1 : d.getFullYear(); };
 
 function printInkindReceipt(d, contact) {
   const e = escHtml;

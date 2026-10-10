@@ -81,6 +81,17 @@ let rest = ""; let pos = 0; for (const s of spans) { rest += src.slice(pos, s.st
 const rel = (to) => { let r = path.relative(path.dirname(target), to).replace(/\\/g, "/"); if (!r.startsWith(".")) r = "./" + r; return r; };
 const hdr = [];
 const extBySrc = new Map(); for (const n of needExternal) { const i = rootImports.get(n); const s = i.source.startsWith(".") ? rel(path.join(path.dirname(ROOT), i.source)) : i.source; if (!extBySrc.has(s)) extBySrc.set(s, []); extBySrc.get(s).push({ n, ...i }); }
+// never import from the module we're writing into (appending case)
+for (const [s] of [...extBySrc]) if (s.startsWith(".") && path.resolve(path.dirname(target), s) === path.resolve(target)) extBySrc.delete(s);
+// refuse circular imports: no module we import may (transitively) import the target
+{
+  const seen = new Set();
+  const deps = (f) => { if (seen.has(f) || !fs.existsSync(f)) return; seen.add(f);
+    for (const m of fs.readFileSync(f, "utf8").matchAll(/^import [^;]*? from "(\.[^"]+)";/gm)) deps(path.resolve(path.dirname(f), m[1])); };
+  for (const [s] of extBySrc) if (s.startsWith(".")) deps(path.resolve(path.dirname(target), s));
+  for (const [, f] of needFromModules) deps(path.resolve(f));
+  if (seen.has(path.resolve(target))) { console.error("Cannot move: this would create a circular import with " + target); process.exit(1); }
+}
 for (const [s, list] of extBySrc) {
   const def = list.find((x) => x.kind === "ImportDefaultSpecifier"); const named = list.filter((x) => x.kind === "ImportSpecifier").map((x) => x.imported === x.n ? x.n : `${x.imported} as ${x.n}`);
   hdr.push(`import ${[def ? def.n : null, named.length ? `{ ${named.join(", ")} }` : null].filter(Boolean).join(", ")} from "${s}";`);
