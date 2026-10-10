@@ -4,12 +4,12 @@ import globals from "globals";
 
 export default [
   {
-    files: ["src/HestiaApp.jsx"],
+    files: ["src/**/*.js", "src/**/*.jsx"],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "module",
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: { ...globals.browser, ...globals.node, React: "readonly" },
+      globals: { ...globals.browser, ...globals.node }, // React must be imported, not assumed
     },
     plugins: { "react-hooks": reactHooks },
     rules: {
