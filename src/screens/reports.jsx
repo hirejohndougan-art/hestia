@@ -609,12 +609,14 @@ function TaskReport({ T, tasks, contacts, committees }) {
   const [person, setPerson] = useState("");
   const [committee, setCommittee] = useState("");
   const assignable = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  const assignedLabel = (t) => t.assignedTo ? teamMemberName(contacts, t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "Unassigned";
+  // older committee tasks stored the assignee's NAME instead of the contact id: resolve either
+  const aid = (v) => { if (!v) return ""; if ((contacts || []).some((c) => c.id === v)) return v; const c = (contacts || []).find((x) => fullName(x) === v); return c ? c.id : v; };
+  const assignedLabel = (t) => t.assignedTo ? (teamMemberName(contacts, aid(t.assignedTo)) || t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "Unassigned";
   const rows = (tasks || []).filter((t) => {
     if (status === "open" && t.done) return false;
     if (status === "done" && !t.done) return false;
     if (pri !== "All" && t.priority !== pri) return false;
-    if (person && t.assignedTo !== person) return false;
+    if (person && aid(t.assignedTo) !== person) return false;
     if (committee && t.assignedToCommittee !== committee) return false;
     return true;
   }).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));

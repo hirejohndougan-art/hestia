@@ -4,12 +4,30 @@ import { KV, btn, lblS, tiny } from "../ui/style.jsx";
 import { PRIORITIES, fmtReminder, nextOccurrence, priTone } from "../lib/calendar.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { committeeName, fullName, teamMemberName } from "../lib/contacts.js";
-import { fmtDate, todayISO } from "../lib/format.js";
+import { fmtDate, todayISO, escHtml } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import React, { useState } from "react";
 import { renderLetterhead } from "../lib/print.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+const E = escHtml;
+// Complete / reopen a task, reading its CURRENT state (not a stale copy). Completing a repeating
+// task creates the next occurrence once per series+date: before 0.9.91 clicking "Mark complete"
+// twice on the (stale) task page, or reopen + complete, created duplicate next occurrences.
+const toggleTaskIn = (prev, id) => {
+  const cur = prev.find((x) => x.id === id); if (!cur) return prev;
+  const nowDone = !cur.done;
+  let next = prev.map((x) => x.id === id ? { ...x, done: nowDone } : x);
+  if (nowDone && cur.recurrence && cur.recurrence.type !== "none") {
+    const nd = nextOccurrence(cur.due, cur.recurrence);
+    const series = cur.seriesId || cur.id;
+    if (nd && !prev.some((x) => (x.seriesId || x.id) === series && x.due === nd)) next = [{ ...cur, id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), seriesId: series, due: nd, done: false, completionNotes: "" }, ...next];
+  }
+  return next;
+};
+// Assignee is a contact id. Older committee tasks stored the person's NAME; resolve either.
+const assigneeId = (contacts, v) => { if (!v) return ""; if ((contacts || []).some((c) => c.id === v)) return v; const c = (contacts || []).find((x) => fullName(x) === v); return c ? c.id : v; };
+const assigneeName = (contacts, v) => teamMemberName(contacts, assigneeId(contacts, v)) || v || "";
 // ── Tasks ──
 function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goReports }) {
   const [editing, setEditing] = useState(null);   // task being edited (or "new")
@@ -30,31 +48,23 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
   };
   const remove = (id) => { appConfirm("Delete this task?").then((ok) => { if (ok) { setTasks((prev) => prev.filter((x) => x.id !== id)); setDetail(null); } }); };
   const toggleDone = (t) => {
-    const nowDone = !t.done;
-    setTasks((prev) => {
-      let next = prev.map((x) => x.id === t.id ? { ...x, done: nowDone } : x);
-      // recurring: completing spawns the next occurrence
-      if (nowDone && t.recurrence && t.recurrence.type !== "none") {
-        const nd = nextOccurrence(t.due, t.recurrence);
-        if (nd) next = [{ ...t, id: "t" + Date.now(), due: nd, done: false, completionNotes: "" }, ...next];
-      }
-      return next;
-    });
+    setTasks((prev) => toggleTaskIn(prev, t.id));
+    if (detail && detail.id === t.id) setDetail({ ...detail, done: !t.done }); // keep the open task page current
   };
 
   const filtered = (tasks || []).filter((t) => {
     if (!showDone && t.done) return false;
     if (showDone && !t.done) return false;
     if (priTab !== "All" && t.priority !== priTab) return false;
-    if (personFilter && t.assignedTo !== personFilter) return false;
+    if (personFilter && assigneeId(contacts, t.assignedTo) !== personFilter) return false;
     if (committeeFilter && t.assignedToCommittee !== committeeFilter) return false;
     return true;
   }).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
 
   // printable report respecting the current filters
   const printReport = () => {
-    const assignedLabel = (t) => t.assignedTo ? teamMemberName(contacts, t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "Unassigned";
-    const rows = filtered.map((t) => `<tr${t.done ? ' style="opacity:.55"' : ""}><td><strong>${t.title}</strong>${t.description ? `<br><span style="color:#888;font-size:12px">${t.description}</span>` : ""}</td><td>${t.priority}</td><td>${t.due ? fmtDate(t.due) : "—"}</td><td>${assignedLabel(t)}</td><td>${t.done ? "✓ Done" : "Pending"}</td></tr>`).join("");
+    const assignedLabel = (t) => t.assignedTo ? assigneeName(contacts, t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "Unassigned";
+    const rows = filtered.map((t) => `<tr${t.done ? ' style="opacity:.55"' : ""}><td><strong>${E(t.title)}</strong>${t.description ? `<br><span style="color:#888;font-size:12px">${E(t.description)}</span>` : ""}</td><td>${E(t.priority)}</td><td>${t.due ? fmtDate(t.due) : "—"}</td><td>${assignedLabel(t)}</td><td>${t.done ? "✓ Done" : "Pending"}</td></tr>`).join("");
     const parts = [showDone ? "Completed" : "Open", priTab !== "All" ? priTab + " priority" : "", personFilter ? teamMemberName(contacts, personFilter) : "", committeeFilter ? committeeName(committees, committeeFilter) : ""].filter(Boolean).join(" · ");
     printHTML(`Task report — ${parts}`, `<h1>Task report</h1><p style="color:#666;font-size:13px">${parts} · ${filtered.length} task${filtered.length === 1 ? "" : "s"} · ${fmtDate(todayISO())}</p><table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th>Task</th><th>Priority</th><th>Due</th><th>Assigned</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`);
   };
@@ -83,9 +93,10 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
             <div style={{ flex: "1 1 180px" }}><label style={lblS(T)}>Assign to person<Tip T={T} text="Only contacts tagged as volunteers appear here. Add the Volunteer tag on a contact (or put them on a committee) to make them assignable." /></label>
-              <select value={t.assignedTo} onChange={(e) => set("assignedTo", e.target.value)} style={inputBase}>
+              <select value={assigneeId(contacts, t.assignedTo)} onChange={(e) => set("assignedTo", e.target.value)} style={inputBase}>
                 <option value="">— none —</option>
                 {assignable.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
+                {t.assignedTo && !assignable.some((p) => p.id === assigneeId(contacts, t.assignedTo)) && <option value={assigneeId(contacts, t.assignedTo)}>{assigneeName(contacts, t.assignedTo) || "(removed contact)"} (not a volunteer)</option>}
               </select></div>
             <div style={{ flex: "1 1 180px" }}><label style={lblS(T)}>Assign to committee</label>
               <select value={t.assignedToCommittee} onChange={(e) => set("assignedToCommittee", e.target.value)} style={inputBase}>
@@ -127,7 +138,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
           {t.contact && <KV T={T} k="Contact" v={t.contact} />}
           {t.due && <KV T={T} k="Due" v={fmtDate(t.due)} />}
           {t.reminder && <KV T={T} k="Due time" v={fmtReminder(t.reminder)} />}
-          {t.assignedTo && <KV T={T} k="Assigned to" v={teamMemberName(contacts, t.assignedTo)} />}
+          {t.assignedTo && <KV T={T} k="Assigned to" v={assigneeName(contacts, t.assignedTo)} />}
           {t.assignedToCommittee && <KV T={T} k="Committee" v={committeeName(committees, t.assignedToCommittee)} />}
           {t.recurrence && t.recurrence.type !== "none" && <KV T={T} k="Repeats" v={t.recurrence.type} />}
         </Panel>
@@ -176,7 +187,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
                   <Td T={T} name><span style={{ textDecoration: t.done ? "line-through" : "none", opacity: t.done ? 0.6 : 1 }}>{t.title}</span></Td>
                   <Td T={T}><Badge T={T} tone={priTone(T, t.priority)}>{t.priority}</Badge></Td>
                   <Td T={T}>{t.due ? fmtDate(t.due) : "—"}</Td>
-                  <Td T={T}>{t.assignedTo ? teamMemberName(contacts, t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "—"}</Td>
+                  <Td T={T}>{t.assignedTo ? assigneeName(contacts, t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "—"}</Td>
                   <Td T={T}><button onClick={(e) => { e.stopPropagation(); toggleDone(t); }} style={{ ...btn(T, "secondary", "sm") }}>{t.done ? "Reopen" : "Done"}</button></Td>
                 </tr>
               ))}
@@ -257,7 +268,8 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
   // Delete is confirmed through an in-app modal (window.confirm has been unreliable
   // in packaged Electron — same class of bug as window.prompt was for the QR
   // generator). setDeleteConfirm opens the modal; doDelete completes it.
-  const doDelete = (id) => { setCommittees((prev) => prev.filter((x) => x.id !== id)); setDetail(null); setDeleteConfirm(null); };
+  // the dialog promises tasks "lose their committee link" — actually clear it
+  const doDelete = (id) => { setCommittees((prev) => prev.filter((x) => x.id !== id)); if (setTasks) setTasks((prev) => prev.map((t) => t.assignedToCommittee === id ? { ...t, assignedToCommittee: "" } : t)); setDetail(null); setDeleteConfirm(null); };
   const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
 
   // ── task helpers ──
@@ -271,7 +283,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     if (!setTasks) return;
     appConfirm("Delete this task?").then((ok) => { if (ok) setTasks((prev) => prev.filter((t) => t.id !== id)); });
   };
-  const toggleDone = (id) => setTasks && setTasks((prev) => prev.map((t) => t.id === id ? { ...t, done: !t.done } : t));
+  const toggleDone = (id) => setTasks && setTasks((prev) => toggleTaskIn(prev, id));
 
   // Add a task to the calendar as a scheduled event (a meeting-style entry), NOT
   // just a due-date dot. The dot for the due date is already automatic when the
@@ -298,22 +310,22 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     const rows = list.map((t) => `
       <tr>
         <td style="padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top">
-          <div style="font-weight:600">${(t.title || "(untitled)").replace(/</g, "&lt;")}</div>
-          ${t.description ? `<div style="font-size:11.5px;color:#555;margin-top:2px">${t.description.replace(/</g, "&lt;")}</div>` : ""}
+          <div style="font-weight:600">${E(t.title || "(untitled)")}</div>
+          ${t.description ? `<div style="font-size:11.5px;color:#555;margin-top:2px">${E(t.description)}</div>` : ""}
         </td>
-        <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px">${t.priority || "—"}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px">${E(t.priority || "—")}</td>
         <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px">${t.due ? fmtDate(t.due) : "—"}</td>
         <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px">${t.done ? "✓ Done" : "Open"}</td>
-        <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px">${t.assignedTo || "—"}</td>
+        <td style="padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px">${t.assignedTo ? E(assigneeName(contacts, t.assignedTo)) : "Whole committee"}</td>
       </tr>
     `).join("");
     const chair = committee.chairId ? (contacts || []).find((p) => p.id === committee.chairId) : null;
     const members = (committee.memberIds || []).map((id) => (contacts || []).find((p) => p.id === id)).filter(Boolean);
     const body = `
-      <h2 style="font-size:20px;margin:0 0 4px">${(committee.name || "Committee").replace(/</g, "&lt;")}</h2>
+      <h2 style="font-size:20px;margin:0 0 4px">${E(committee.name || "Committee")}</h2>
       <div style="color:#555;font-size:12px;margin-bottom:12px">Task list — printed ${new Date().toLocaleDateString()}</div>
-      ${chair ? `<div style="font-size:12.5px;margin-bottom:4px"><strong>Chair:</strong> ${fullName(chair)}</div>` : ""}
-      ${members.length ? `<div style="font-size:12.5px;margin-bottom:14px"><strong>Members:</strong> ${members.map((p) => fullName(p)).join(", ")}</div>` : ""}
+      ${chair ? `<div style="font-size:12.5px;margin-bottom:4px"><strong>Chair:</strong> ${E(fullName(chair))}</div>` : ""}
+      ${members.length ? `<div style="font-size:12.5px;margin-bottom:14px"><strong>Members:</strong> ${E(members.map((p) => fullName(p)).join(", "))}</div>` : ""}
       ${list.length === 0
         ? `<p style="color:#666;font-style:italic">No tasks assigned to this committee yet.</p>`
         : `<table style="width:100%;border-collapse:collapse;font-size:13px">
@@ -345,7 +357,12 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     const matches = q ? (contacts || []).filter((p) => !memberIds.includes(p.id) && fullName(p).toLowerCase().includes(q)).slice(0, 8) : [];
     return (
       <Page T={T} title={committees.some((x) => x.id === c.id) ? "Edit committee" : "New committee"} back={() => setEditing(null)}
-        action={<button onClick={() => { if (c.name.trim()) save(c); else appAlert("Name the committee."); }} style={btn(T)}>Save</button>}>
+        action={<button onClick={() => {
+          if (!c.name.trim()) { appAlert("Name the committee."); return; }
+          const undated = (c.reminders || []).filter((r) => r.enabled && !r.nextDate);
+          if (undated.length) { appAlert(`Give ${undated.length === 1 ? "the reminder" : "each reminder"} “${undated.map((r) => r.title || "Untitled").join("”, “")}” a date — without one it never reaches the calendar. (Or untick it to pause it.)`); return; }
+          save(c);
+        }} style={btn(T)}>Save</button>}>
         <Panel T={T}>
           <label style={lblS(T)}>Name</label>
           <input value={c.name} onChange={(e) => set("name", e.target.value)} autoFocus style={inputBase} />
@@ -538,8 +555,9 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
         {taskEditing && (
           <CommitteeTaskModal
             T={T}
-            task={taskEditing.task}
+            task={{ ...taskEditing.task, assignedTo: assigneeId(contacts, taskEditing.task.assignedTo) }}
             contacts={contacts}
+            memberIds={c.memberIds || []}
             onSave={saveTask}
             onCancel={() => setTaskEditing(null)}
             inputBase={inputBase}
@@ -608,7 +626,12 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
 }
 // Task editor for the committee page — a stripped-down version of the full Tasks
 // modal, because when you're on a committee you already know the committee.
-function CommitteeTaskModal({ T, task, contacts, onSave, onCancel, inputBase }) {
+function CommitteeTaskModal({ T, task, contacts, memberIds, onSave, onCancel, inputBase }) {
+  // Assignee is stored as a contact id (as on the Tasks page). Committee members first, then
+  // other volunteers; the current assignee is always listed. (Was: names, first 200 contacts.)
+  const byId = new Map((contacts || []).map((c) => [c.id, c]));
+  const members = (memberIds || []).map((id) => byId.get(id)).filter(Boolean);
+  const others = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !(memberIds || []).includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
   const [t, setT] = React.useState(task);
   const set = (k, v) => setT({ ...t, [k]: v });
   const canSave = t.title && t.title.trim();
@@ -641,7 +664,9 @@ function CommitteeTaskModal({ T, task, contacts, onSave, onCancel, inputBase }) 
           <label style={lblS(T)}>Assigned to (person, optional)</label>
           <select value={t.assignedTo || ""} onChange={(e) => set("assignedTo", e.target.value)} style={inputBase}>
             <option value="">— Whole committee —</option>
-            {(contacts || []).slice(0, 200).map((c) => <option key={c.id} value={fullName(c)}>{fullName(c)}</option>)}
+            {members.length > 0 && <optgroup label="Committee members">{members.map((c) => <option key={c.id} value={c.id}>{fullName(c)}</option>)}</optgroup>}
+            {others.length > 0 && <optgroup label="Other volunteers">{others.map((c) => <option key={c.id} value={c.id}>{fullName(c)}</option>)}</optgroup>}
+            {t.assignedTo && !members.some((c) => c.id === t.assignedTo) && !others.some((c) => c.id === t.assignedTo) && <option value={t.assignedTo}>{byId.get(t.assignedTo) ? fullName(byId.get(t.assignedTo)) : t.assignedTo}</option>}
           </select>
         </div>
         <p style={{ ...tiny(T), marginTop: 10 }}>Adding a due date puts the task on the Calendar automatically.</p>
