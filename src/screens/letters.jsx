@@ -3,14 +3,21 @@ import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
 import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th } from "../ui/primitives.jsx";
 import React, { useState, useMemo } from "react";
 import { btn, linkBtn, tiny, lblS } from "../ui/style.jsx";
-import { escHtml, fmtAnyDate, money, toISODate, dayStart } from "../lib/format.js";
+import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML, extractFloatingImgs, letterBodyPlainText, LETTER_BODY_CSS, LH_CSS, migrateFloatingImgs } from "../lib/print.js";
 import { LETTER_FIELDS, mergeLetter, letterDocHTML } from "../lib/letters.js";
-import { byLastName, fullName, dedupeHouseholds, hasMailingAddress } from "../lib/contacts.js";
+import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress } from "../lib/contacts.js";
+import { isInkind } from "../lib/giving.js";
 import qrcode from "../vendor/qrcode.mjs";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+// A short readable preview of a template body for lists: no tags, no hidden
+// floating-image data (which is a long encoded blob), entities decoded.
+const bodySnippet = (body, n) => { const t = decodeEntities(extractFloatingImgs(body || "").html.replace(/<br\s*\/?>|<\/(p|div|li|h[1-6])>/gi, " ").replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "…" : t; };
+// one message per email address: spouses or family members who share an inbox
+// would otherwise get the same email twice
+const onePerEmail = (list) => { const seen = new Set(); return list.filter((c) => { const k = (c.email || "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
 // ════ LETTERS (mail-merge templates: build, edit, delete, generate, print) ════
 function Letters({ T, contacts, donations, templates, setTemplates, logo, setLogo, orgInfo, levels, letterheads, setLetterheads, intent, clearIntent, goLabels, goEnvelopes, goBatchEmail }) {
   const mergeOpts = { orgInfo, levels: (levels && levels.length ? levels : LEVELS), contacts };
@@ -61,36 +68,58 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
     const promptDefault = yearsWithGifts.includes(defaultYear) ? defaultYear : (yearsWithGifts[0] || defaultYear);
     setStmtYearDlg({ years: yearsWithGifts, value: String(promptDefault) });
   };
+  // Rewritten in the 0.9.91 review. Before: gifts were grouped by the donor's NAME TEXT (two
+  // people with the same name shared one statement), in-kind items were added into the cash
+  // total under a "no goods or services" line, undated gifts landed in every year, anonymous
+  // gifts printed "Dear undefined", names weren't escaped, and the table had 3 headers over
+  // 4 columns (amounts sat under no heading).
   const runYearEndStatements = (yearStr) => {
     setStmtYearDlg(null);
     const ds = donations || [];
     const year = parseInt(yearStr, 10);
     if (!year || year < 1900 || year > 2200) { appAlert("Please enter a valid four-digit year."); return; }
-    const byDonor = {};
+    const byDonor = {}; let anon = 0;
     ds.forEach((d) => {
       const iso = toISODate(d.date);
-      if (iso && Number(iso.slice(0, 4)) !== year) return;
-      if (!iso && d.date) return; // yearless legacy date — year unknowable; excluded (fix-up tool in Settings → Import & Export reports these)
-      (byDonor[d.contact] = byDonor[d.contact] || []).push(d);
+      if (!iso || Number(iso.slice(0, 4)) !== year) return; // undated / yearless legacy dates can't be placed in a year (Settings → Import & Export fix-up reports these)
+      const c = d.contactId ? (contacts || []).find((x) => x.id === d.contactId) : null;
+      const nm = (d.contact || "").trim();
+      const key = c ? "id:" + c.id : nm ? "name:" + nm.toLowerCase() : "";
+      if (!key) { anon++; return; }
+      (byDonor[key] = byDonor[key] || { c, name: c ? (displayName(c) || fullName(c)) : nm, gifts: [] }).gifts.push(d);
     });
-    const donors = Object.entries(byDonor);
-    if (donors.length === 0) { appAlert(`No donations recorded for ${year}.`); return; }
-    const body = donors.map(([name, gifts]) => {
-      const total = gifts.reduce((a, g) => a + g.amount, 0);
-      const rows = gifts.map((g) => `<tr><td>${fmtAnyDate(g.date)}</td><td>${escHtml(g.fund)} fund</td><td style="font-family:monospace;color:#64748b">${g.receiptNo ? "#" + escHtml(g.receiptNo) : ""}</td><td style="text-align:right">${money(g.amount)}</td></tr>`).join("");
+    const donors = Object.values(byDonor).sort((a, b) => (a.c ? sortKey(a.c) : a.name.toLowerCase()).localeCompare(b.c ? sortKey(b.c) : b.name.toLowerCase()));
+    if (donors.length === 0) { appAlert(`No donations with a donor recorded for ${year}.${anon ? ` (${anon} anonymous gift${anon === 1 ? "" : "s"} can't get a statement.)` : ""}`); return; }
+    const org = escHtml((orgInfo && orgInfo.name) || "");
+    const P = 'style="font-size:14px;line-height:1.7"';
+    const body = donors.map(({ c, name, gifts }) => {
+      const byDate = gifts.slice().sort((a, b) => String(toISODate(a.date)).localeCompare(String(toISODate(b.date))));
+      const cash = byDate.filter((g) => !isInkind(g));
+      const items = byDate.filter(isInkind);
+      const total = cash.reduce((a, g) => a + (Number(g.amount) || 0), 0);
+      const rcpt = (g) => g.receiptNo ? "#" + escHtml(g.receiptNo) : "";
+      const cashTable = cash.length ? `<table><thead><tr><th>Date</th><th>Fund</th><th>Receipt</th><th style="text-align:right">Amount</th></tr></thead><tbody>${cash.map((g) => `<tr><td>${fmtAnyDate(g.date)}</td><td>${escHtml(g.fund || "General")} fund</td><td style="font-family:monospace;color:#64748b">${rcpt(g)}</td><td style="text-align:right">${money(g.amount)}</td></tr>`).join("")}</tbody></table>
+        <div class="row tot"><span>Total ${year} cash contributions</span><span>${money(total)}</span></div>` : "";
+      const itemTable = items.length ? `<h2 style="font-size:15px;margin:18px 0 6px">Donated items (non-cash)</h2>
+        <table><thead><tr><th>Date</th><th>Description</th><th>Receipt</th><th style="text-align:right">Your estimate</th></tr></thead><tbody>${items.map((g) => `<tr><td>${fmtAnyDate(g.date)}</td><td>${escHtml(g.desc || "Donated items")}</td><td style="font-family:monospace;color:#64748b">${rcpt(g)}</td><td style="text-align:right">${Number(g.amount) > 0 ? money(g.amount) : "not stated"}</td></tr>`).join("")}</tbody></table>
+        <p style="font-size:12.5px;line-height:1.6;color:#475569">${org || "The organization"} does not place a value on donated items. Any value shown is your own estimate; determining the deductible value is your responsibility.</p>` : "";
+      const quid = items.filter((g) => Number(g.quidValue) > 0);
+      const quidText = quid.length
+        ? `In exchange for ${quid.length === 1 ? "one of these contributions" : "some of these contributions"} you received ${quid.map((g) => `${escHtml(g.quidDesc || "goods or services")} valued at ${money(g.quidValue)}`).join("; ")}. No other goods or services were provided.`
+        : "No goods or services were provided in exchange for these contributions.";
       return `<div style="page-break-after:always">
         ${renderLetterhead(defaultHead, orgInfo, logo)}
         <h1>${year} Giving Statement</h1>
-        <div class="sub">${(orgInfo && orgInfo.name) || ""} · prepared ${new Date().toLocaleDateString()}</div>
-        <p style="font-size:14px;line-height:1.7">Dear ${name},</p>
-        <p style="font-size:14px;line-height:1.7">Thank you for your generous support during ${year}. For your tax records, here is a summary of your contributions:</p>
-        <table><thead><tr><th>Date</th><th>Fund</th><th style="text-align:right">Amount</th></tr></thead><tbody>${rows}</tbody></table>
-        <div class="row tot"><span>Total ${year} giving</span><span>${money(total)}</span></div>
-        <p style="font-size:13px;line-height:1.7;margin-top:16px">No goods or services were provided in exchange for these contributions. ${(orgInfo && orgInfo.name) || "The organization"} is a 501(c)(3) tax-exempt organization; please retain this statement for your records.</p>
-        <p style="font-size:14px;line-height:1.7;margin-top:20px">With gratitude,<br>${(orgInfo && orgInfo.name) || ""}</p>
+        <div class="sub">${escHtml(name)}${org ? " · " + org : ""} · prepared ${new Date().toLocaleDateString()}</div>
+        <p ${P}>Dear ${escHtml(c ? formalName(c) || name : name)},</p>
+        <p ${P}>Thank you for your generous support during ${year}. For your tax records, here is a summary of your contributions:</p>
+        ${cashTable}${itemTable}
+        <p style="font-size:13px;line-height:1.7;margin-top:16px">${quidText} ${org || "The organization"} is a 501(c)(3) tax-exempt organization; please retain this statement for your records.</p>
+        <p style="font-size:14px;line-height:1.7;margin-top:20px">With gratitude,<br>${org}</p>
       </div>`;
     }).join("");
     printHTML(`${year} Giving Statements`, body);
+    if (anon) appAlert(`${anon} anonymous gift${anon === 1 ? " was" : "s were"} left out — there's no donor to send a statement to.`);
   };
 
   const removeTemplate = (id) => { appConfirm("Delete this template? This cannot be undone.").then((ok) => { if (ok) setTemplates(templates.filter((t) => t.id !== id)); }); };
@@ -115,7 +144,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       <span style={{ fontSize: 20 }}>{t.kind === "invoice" ? "🧾" : "📝"}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>{t.name}</div>
-        <div style={{ fontSize: 12, color: T.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(t.body || "").replace(/\n+/g, " ").slice(0, 70)}…</div>
+        <div style={{ fontSize: 12, color: T.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bodySnippet(t.body, 70)}</div>
       </div>
       <button onClick={() => { setGenFor(t); setView("generate"); }} style={btn(T, "primary", "sm")}>Generate</button>
       <button onClick={() => { setEditing(t); setView("edit"); }} style={btn(T, "secondary", "sm")}>Edit</button>
@@ -251,90 +280,6 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
     </>
   );
 }
-// ── template editor with clickable merge-field insertion, live preview, and page count ──
-function LetterTplEditor({ T, template, mergeOpts, headers, headerHTMLFor, onSave, onCancel }) {
-  const [t, setT] = useState(template);
-  const taRef = React.useRef(null);
-  const previewRef = React.useRef(null);
-  const [pages, setPages] = useState(1);
-  const set = (k, v) => setT({ ...t, [k]: v });
-  const heads = headers || [];
-  // a representative contact so the preview shows realistic merged text
-  const sampleContact = { first: "Jane", last: "Sample", org: "", email: "jane@example.com", cell: "(409) 555-0142", addr1: "123 Main St", addr2: "", city: "Galveston", state: "TX", zip: "77550", level: "Patron", status: "active", renews: "2027-03-14", joined: "2014-03-12" };
-  const headerHTML = headerHTMLFor ? headerHTMLFor(t) : "";
-  // Debounce the preview source: re-merging and re-parsing the whole body on
-  // EVERY keystroke lagged badly once bodies carry embedded images. The preview
-  // refreshes about a third of a second after you pause typing.
-  const [previewSrc, setPreviewSrc] = useState(template.body || "");
-  React.useEffect(() => { const h = setTimeout(() => setPreviewSrc(t.body || ""), 350); return () => clearTimeout(h); }, [t.body]);
-  const previewBody = mergeLetter(previewSrc, sampleContact, mergeOpts);
-  // US Letter at 96dpi ≈ 816×1056px; printable height with ~0.5in margins ≈ 960px
-  const PAGE_H = 960;
-  React.useEffect(() => {
-    const el = previewRef.current;
-    if (!el) return;
-    const h = el.scrollHeight;
-    setPages(Math.max(1, Math.ceil(h / PAGE_H)));
-  }, [t.body, t.headerId, headerHTML]);
-  // insert {key} at the cursor position in the body textarea
-  const insertField = (key) => {
-    const ta = taRef.current;
-    const token = `{${key}}`;
-    if (!ta) { set("body", (t.body || "") + token); return; }
-    const start = ta.selectionStart ?? (t.body || "").length;
-    const end = ta.selectionEnd ?? start;
-    const next = (t.body || "").slice(0, start) + token + (t.body || "").slice(end);
-    set("body", next);
-    requestAnimationFrame(() => { ta.focus(); const pos = start + token.length; ta.setSelectionRange(pos, pos); });
-  };
-  return (
-    <Page T={T} title={template.name ? `Edit ${template.name}` : "New template"} sub="Edit on the left, see a live preview on the right. Click a field to insert it where your cursor is." back={onCancel}>
-      <div className="two-col" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <div>
-          <Panel T={T} title="Template">
-            <div style={{ display: "flex", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-              <Field T={T} label="Template name" value={t.name} onChange={(v) => set("name", v)} placeholder="e.g. Renewal reminder" />
-              <Select T={T} label="Type" value={t.kind || "letter"} onChange={(v) => set("kind", v)} options={[{ value: "letter", label: "Letter" }, { value: "invoice", label: "Invoice" }]} />
-            </div>
-            <div style={{ marginBottom: 12 }}>
-              <Select T={T} label="Letterhead" value={t.headerId || (heads.find((h) => h.isDefault) || {}).id || ""}
-                onChange={(v) => set("headerId", v)}
-                options={heads.map((h) => ({ value: h.id, label: h.name + (h.isDefault ? " (default)" : "") }))} />
-            </div>
-            <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Body</label>
-            <textarea ref={taRef} value={t.body} onChange={(e) => set("body", e.target.value)} rows={14}
-              style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 13.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-              {LETTER_FIELDS.map((f) => (
-                <button key={f.key} onClick={() => insertField(f.key)} title={`{${f.key}}`}
-                  style={{ border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.text, borderRadius: T.radiusSm, padding: "5px 9px", fontSize: 12, cursor: "pointer" }}>{f.label}</button>
-              ))}
-            </div>
-            <p style={tiny(T)}>Click a field to insert a merge tag like {"{first_name}"}. Unknown tags stay visible so typos are easy to spot.</p>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 12 }}>
-              <button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button>
-              <button onClick={() => onSave(t)} disabled={!t.name.trim()} style={{ ...btn(T), opacity: t.name.trim() ? 1 : 0.5 }}>Save template</button>
-            </div>
-          </Panel>
-        </div>
-        <div>
-          <Panel T={T} title={<span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}><span>Live preview</span><Badge T={T} tone={pages > 1 ? T.orange : T.green}>{pages} page{pages === 1 ? "" : "s"}</Badge></span>}>
-            <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 10px" }}>Filled in with a sample contact. The page count is an estimate based on this content.</p>
-            <div style={{ maxHeight: "62vh", overflow: "auto", background: "#e2e8f0", padding: 16, borderRadius: T.radiusMd }}>
-              <div ref={previewRef} style={{ width: 612, minHeight: PAGE_H, margin: "0 auto", background: "#fff", color: "#0f172a", boxShadow: "0 1px 4px rgba(0,0,0,.15)", padding: "48px 54px", boxSizing: "border-box" }}>
-                <div dangerouslySetInnerHTML={{ __html: `<style>
-                  .lh{margin-bottom:22px;padding-bottom:14px;border-bottom:2px solid #0f172a;}
-                  .lh-name{font-size:20px;font-weight:800;margin:0;} .lh-line{font-size:12px;color:#475569;margin:2px 0 0;}
-                  .lh img{max-height:80px;max-width:300px;object-fit:contain;display:inline-block;}
-                </style>${headerHTML}${letterBodyHTML(previewBody)}` }} />
-              </div>
-            </div>
-          </Panel>
-        </div>
-      </div>
-    </Page>
-  );
-}
 // ── generate a template for one contact or a batch, preview + print ──
 // ── Progress dialog shown while Mail Merge sends ──
 // ── Batch Email: compose and send a plain email to a group of contacts ──
@@ -369,14 +314,14 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
   const recipients = useMemo(() => {
     if (group === "custom" && presetIds) {
       const idSet = new Set(presetIds);
-      return contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased).sort(byLastName);
+      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased).sort(byLastName));
     }
     let list = contacts.filter((c) => c.email && !c.emailOptOut && !c.deceased);
     if (group === "members") list = list.filter((c) => c.level);
     else if (group === "donors") list = list.filter((c) => (c.tags || []).includes("Donor"));
     else if (group === "volunteers") list = list.filter((c) => (c.tags || []).includes("Volunteer"));
     else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || c.status === "lifetime"));
-    return list.sort(byLastName);
+    return onePerEmail(list.sort(byLastName));
   }, [contacts, group, presetIds]);
 
   return (
@@ -597,7 +542,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // Everyone in the current group/queue/one selection who has an email — a
   // street address isn't relevant here, so this is computed from groupMatches
   // (before the mailing address filter), same population BatchEmail would use.
-  const emailRecipients = groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact");
+  const emailRecipients = onePerEmail(groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact"));
   // One-at-a-time email stepper: opens each message in the OS default mail app
   // (Outlook, Mail, Thunderbird, etc.) via mailto:, instead of sending through
   // Hestia's own SMTP config. Session-only progress — not persisted, so leaving
@@ -631,7 +576,11 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // "Print all" = a paper copy for everyone with a mailing address (email is
   // irrelevant here), sorted alphabetically so the stack matches the labels.
   const printAllMailable = recipients.filter(hasMailingAddress).slice().sort(byLastName);
-  const printAll = () => printList(printAllMailable);
+  // A group prints only people with a usable mailing address. A single contact or a
+  // hand-picked batch prints exactly who you chose (was: Print stayed at 0 for anyone
+  // without an address, e.g. a letter to hand over in person).
+  const printTargets = scope === "group" ? printAllMailable : recipients;
+  const printAll = () => printList(printTargets);
 
   return (
     <Page T={T} title={`Generate: ${template.name}`} sub="Choose one contact or a group. Each copy fills in that person's details, then prints or emails." back={onBack}
@@ -639,7 +588,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
         {goLabels && <button onClick={() => goLabels(printAllMailable.map((c) => c.id), `From letters: ${template.name} (${printAllMailable.length})`)} disabled={!printAllMailable.length} style={{ ...btn(T, "secondary"), opacity: printAllMailable.length ? 1 : 0.5 }}>Labels</button>}
         {goEnvelopes && <button onClick={() => goEnvelopes(printAllMailable.map((c) => c.id), `From letters: ${template.name} (${printAllMailable.length})`)} disabled={!printAllMailable.length} style={{ ...btn(T, "secondary"), opacity: printAllMailable.length ? 1 : 0.5 }}>Envelopes</button>}
         <button onClick={() => setEmailStep({ start: 0, batchSize: 10, subject: template.name, opened: new Set() })} disabled={!emailRecipients.length} title="Opens messages in your computer's default email program in batches, so you review and send each yourself" style={{ ...btn(T, "secondary"), opacity: emailRecipients.length ? 1 : 0.5 }}>Email in batches ({emailRecipients.length})</button>
-        <button onClick={printAll} disabled={!printAllMailable.length} title="Print a letter for everyone with a mailing address, in alphabetical order" style={{ ...btn(T), opacity: printAllMailable.length ? 1 : 0.5 }}>Print {printAllMailable.length}{printAllMailable.length === 1 ? " letter" : " letters"}</button>
+        <button onClick={printAll} disabled={!printTargets.length} title={scope === "group" ? "Print a letter for everyone with a mailing address, in alphabetical order" : "Print a letter for the contact(s) you picked"} style={{ ...btn(T), opacity: printTargets.length ? 1 : 0.5 }}>Print {printTargets.length}{printAllMailable.length === 1 ? " letter" : " letters"}</button>
       </div>}>
       {emailStep && <EmailStepper T={T} recipients={emailRecipients} contacts={contacts} template={template} orgInfo={{ name: orgInfoName }} step={emailStep} setStep={setEmailStep} onClose={() => setEmailStep(null)} />}
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
@@ -669,7 +618,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
                       <input type="checkbox" checked={x.checked} onChange={() => queueToggle(x.id)} style={{ width: 16, height: 16, accentColor: T.accent, flexShrink: 0 }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: x.checked ? T.text : T.textDim }}>{fullName(qc)}</div>
-                        <div style={{ fontSize: 11.5, color: T.textDim }}>{[qc.level, qc.addr1 ? null : "no street address"].filter(Boolean).join(" · ")}</div>
+                        <div style={{ fontSize: 11.5, color: T.textDim }}>{[qc.level, hasMailingAddress(qc) ? null : "no usable mailing address"].filter(Boolean).join(" · ")}</div>
                       </div>
                       <button onClick={() => queueRemove(x.id)} style={{ ...linkBtn(T), color: T.red, fontSize: 11, flexShrink: 0 }}>Remove</button>
                     </div>
@@ -759,7 +708,9 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
   const [name, setName] = React.useState(initial?.name || "");
   const [headerId, setHeaderId] = React.useState(initial?.headerId || (headers && headers.find((h) => h.isDefault) || {}).id || "");
   const [kind, setKind] = React.useState(initial?.kind || "letter");
+  const initialHeaderId = React.useRef(headerId);
   const edRef = React.useRef(null);
+  const baseRef = React.useRef(null); // body as loaded, to detect unsaved changes
   const savedRange = React.useRef(null);
   const [rev, setRev] = React.useState(0);
   const [pages, setPages] = React.useState(1);
@@ -803,7 +754,10 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch { /* not supported — harmless */ }
     const { html, imgs } = extractFloatingImgs(initial?.body || "");
     if (edRef.current) edRef.current.innerHTML = toHtml(html);
-    if (imgs.length) setFloatingImgs(migrateFloatingImgs(imgs));
+    const migrated = imgs.length ? migrateFloatingImgs(imgs) : [];
+    if (imgs.length) setFloatingImgs(migrated);
+    // baseline in exactly the form getHtml() produces, so "changed?" compares like with like
+    baseRef.current = (edRef.current ? edRef.current.innerHTML : "") + (migrated.length ? `<div data-floating-imgs style="display:none">${encodeURIComponent(JSON.stringify(migrated))}</div>` : "");
     setRev((n) => n + 1);
     // eslint-disable-next-line
   }, []);
@@ -1005,7 +959,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
     <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: T.bg || T.surface, overflow: "hidden" }}>
       {/* ── Top meta bar ── */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", borderBottom: `1px solid ${T.border}`, background: T.surface, flexShrink: 0, flexWrap: "wrap" }}>
-        <button onMouseDown={(e) => { e.preventDefault(); onCancel(); }} style={{ ...btn(T, "secondary"), padding: "5px 12px", fontSize: 12 }}>← Back</button>
+        <button onMouseDown={(e) => { e.preventDefault(); const changed = (baseRef.current !== null && getHtml() !== baseRef.current) || name !== (initial?.name || "") || kind !== (initial?.kind || "letter") || headerId !== initialHeaderId.current; if (!changed) { onCancel(); return; } appConfirm("Leave without saving? Your changes to this template will be lost.").then((ok) => { if (ok) onCancel(); }); }} style={{ ...btn(T, "secondary"), padding: "5px 12px", fontSize: 12 }}>← Back</button>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Template name…"
           style={{ flex: "1 1 180px", minWidth: 120, height: 30, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, padding: "0 10px", fontSize: 13.5, outline: "none" }} />
         {heads.length > 0 && (
@@ -1289,7 +1243,7 @@ function LetterTemplates({ T, templates, setTemplates }) {
             {templates.map((t) => (
               <tr key={t.id} style={{ borderBottom: `1px solid ${T.border}` }}>
                 <Td T={T} name>{t.name}</Td>
-                <Td T={T}><span style={{ color: T.textMuted }}>{t.body.replace(/\s+/g, " ").slice(0, 60)}{t.body.length > 60 ? "…" : ""}</span></Td>
+                <Td T={T}><span style={{ color: T.textMuted }}>{bodySnippet(t.body, 60)}</span></Td>
                 <Td T={T}>
                   <button onClick={() => setEditing(t)} style={linkBtn(T)}>Edit</button>
                   <button onClick={() => duplicate(t)} style={{ ...linkBtn(T), marginLeft: 12 }}>Duplicate</button>
@@ -1305,4 +1259,4 @@ function LetterTemplates({ T, templates, setTemplates }) {
 }
 
 // ── exports ──
-export { Letters, LetterheadManager, LetterTplEditor, BatchEmail, EmailStepper, LetterGenerate, LetterEditor, LetterTemplates };
+export { Letters, LetterheadManager, BatchEmail, EmailStepper, LetterGenerate, LetterEditor, LetterTemplates };
