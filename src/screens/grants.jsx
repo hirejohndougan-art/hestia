@@ -3,12 +3,28 @@ import { DEFAULT_GRANT_CONFIG, blankGrantFrom, grantBudgetSpent, grantBudgetTota
 import { HELP } from "../lib/help.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { btn, muted2, statRow, KV, linkBtn, two, tiny, lblS } from "../ui/style.jsx";
-import { money, fmtDate } from "../lib/format.js";
+import { money, fmtDate, dayStart } from "../lib/format.js";
 import { useState } from "react";
 import { downloadText } from "../lib/print.js";
 import { printHTML } from "../lib/receipts.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+// After a grant's stage changes, offer to record the award as income once. Used by the Status
+// buttons, Edit details and the Wizard (before 0.9.91 only the Status buttons asked, so a grant
+// marked Awarded any other way never reached income).
+function offerAwardIncome(g, stage, C, addPayment, patch) {
+  const awardedStages = (C && C.awardedStages) || [];
+  const triggersIncome = stage === "Awarded" || (awardedStages.length && stage === awardedStages[0]);
+  if (!(triggersIncome && (g.amountAwarded > 0 || g.amount > 0) && addPayment && !g.recorded)) return;
+  const amt = g.amountAwarded > 0 ? g.amountAwarded : g.amount;
+  appConfirm(`Record the ${money(amt)} award from ${g.funder} as income?`).then((ok) => {
+    if (!ok) return;
+    addPayment({ who: g.funder, what: `Grant: ${g.program || g.funder}`, amt, type: "Check", ref: "", src: "grant" });
+    patch({ recorded: true, amountAwarded: amt });
+  });
+}
+// a Select's current value must be one of its options, or the box shows (and later saves) the first option
+const withCurrent = (opts, cur, note) => (cur && !opts.some((o) => (typeof o === "object" ? o.value : o) === cur)) ? [...opts, { value: cur, label: `${cur} (${note})` }] : opts;
 function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayment }) {
   const [sel, setSel] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -17,7 +33,11 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const [view, setView] = useState("list"); // "list" | "budget"
   const C = cfg || DEFAULT_GRANT_CONFIG;
   const gs = grants || [];
-  const saveGrant = (g) => { setGrants((xs) => xs.some((x) => x.id === g.id) ? xs.map((x) => x.id === g.id ? g : x) : [g, ...xs]); setEditing(null); setSel(g.id); };
+  const saveGrant = (g) => {
+    const prev = gs.find((x) => x.id === g.id);
+    setGrants((xs) => xs.some((x) => x.id === g.id) ? xs.map((x) => x.id === g.id ? g : x) : [g, ...xs]); setEditing(null); setSel(g.id);
+    if (!prev || prev.stage !== g.stage) offerAwardIncome(g, g.stage, grantStructure(g, C), addPayment, (p) => setGrants((xs) => xs.map((x) => x.id === g.id ? { ...x, ...p } : x)));
+  };
   const blank = () => blankGrantFrom(C);
 
   if (editing) return <GrantEdit T={T} init={editing} cfg={C} onSave={saveGrant} onCancel={() => setEditing(null)} />;
@@ -36,10 +56,10 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const sOf = (g) => grantStructure(g, C); // this grant's structure
   // soonest future deadline across the grant's own deadline keys
   const nextDeadline = (g) => {
-    const ds = (sOf(g).deadlines || []).map((d) => ({ label: d.label, val: g.deadlines && g.deadlines[d.key] })).filter((d) => d.val && new Date(d.val) >= today).sort((a, b) => new Date(a.val) - new Date(b.val));
+    const ds = (sOf(g).deadlines || []).map((d) => ({ label: d.label, val: g.deadlines && g.deadlines[d.key] })).filter((d) => d.val && dayStart(d.val) && dayStart(d.val) >= today).sort((a, b) => dayStart(a.val) - dayStart(b.val));
     return ds[0] || null;
   };
-  const daysUntil = (val) => Math.round((new Date(val) - today) / 864e5);
+  const daysUntil = (val) => Math.round(((dayStart(val) || today) - today) / 864e5);
   const isClosed = (g) => (sOf(g).closedStages || []).includes(g.stage);
   const isAwarded = (g) => (sOf(g).awardedStages || []).includes(g.stage);
   const active = gs.filter((g) => !isClosed(g));
@@ -76,7 +96,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
         }
       }
     }
-    return out.sort((a, b) => new Date(a.due) - new Date(b.due)).slice(0, 5);
+    return out.sort((a, b) => (dayStart(a.due) || 0) - (dayStart(b.due) || 0)).slice(0, 5);
   })();
   const dotColor = (d) => d < 0 ? T.red : d <= 7 ? T.orange : T.green;
 
@@ -161,27 +181,17 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
 }
 function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onBack, onDelete }) {
   const C = grantStructure(g, cfg);
-  const DL = C.deadlines || []; const NAR = C.narrative || []; const STAGES = (C.stages || []).map((s) => s.name); const awardedStages = C.awardedStages || [];
+  const DL = C.deadlines || []; const NAR = C.narrative || []; const STAGES = (C.stages || []).map((s) => s.name);
   const [tab, setTab] = useState("overview");
   const [wizard, setWizard] = useState(false);
   const [structEdit, setStructEdit] = useState(false);
   const cstats = grantChecklistStats(g);
   const setStage = (stage) => {
-    const triggersIncome = stage === "Awarded" || (awardedStages.length && stage === awardedStages[0]);
-    if (triggersIncome && (g.amountAwarded > 0 || g.amount > 0) && addPayment && !g.recorded) {
-      const amt = g.amountAwarded > 0 ? g.amountAwarded : g.amount;
-      appConfirm(`Record the ${money(amt)} award from ${g.funder} as income?`).then((ok) => {
-        if (ok) {
-          addPayment({ who: g.funder, what: `Grant: ${g.program || g.funder}`, amt, type: "Check", ref: "", date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }), src: "grant" });
-          update({ stage, recorded: true, amountAwarded: amt });
-        } else {
-          update({ stage });
-        }
-      });
-      return;
-    }
-    update({ stage });
+    update({ stage }); // clicking the current stage again re-offers recording an award that was declined earlier
+    offerAwardIncome(g, stage, C, addPayment, update);
   };
+  // the wizard edits the grant directly; route its stage changes through setStage so awards reach income
+  const wizUpdate = (p) => { if (p.stage !== undefined && p.stage !== g.stage) { const { stage, ...rest } = p; if (Object.keys(rest).length) update(rest); setStage(stage); } else update(p); };
   const exportICS = () => {
     const has = DL.some((d) => g.deadlines && g.deadlines[d.key]);
     if (!has) { appAlert("No deadlines set yet. Add deadlines on the Overview tab first."); return; }
@@ -189,8 +199,8 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
   };
   const printSummary = () => printHTML(`Grant — ${g.funder}`, grantPrintHTML(g, C));
 
-  if (wizard) return <GrantWizard T={T} grant={g} update={update} boiler={boiler} cfg={C} onExit={() => setWizard(false)} onFinish={() => { setWizard(false); setTab("overview"); }} />;
-  if (structEdit) return <GrantStructureEdit T={T} grant={g} update={update} onBack={() => setStructEdit(false)} />;
+  if (wizard) return <GrantWizard T={T} grant={g} update={wizUpdate} boiler={boiler} cfg={C} onExit={() => setWizard(false)} onFinish={() => { setWizard(false); setTab("overview"); }} />;
+  if (structEdit) return <GrantStructureEdit T={T} grant={g} cfg={C} update={update} onBack={() => setStructEdit(false)} />;
 
   const tabs = [["overview", "Overview"], ["narrative", "Narrative"], ["budget", "Budget"], ["checklist", "Checklist"], ["notes", "Notes"]];
   return (
@@ -313,7 +323,7 @@ function GrantBudget({ T, g, update }) {
                     <Td T={T}><input type="number" value={l.amount} onChange={(e) => editItem(l.id, { amount: Number(e.target.value) || 0 })} style={numInp} /></Td>
                     <Td T={T}><input type="number" value={l.spent || 0} onChange={(e) => editItem(l.id, { spent: Number(e.target.value) || 0 })} style={numInp} /></Td>
                     <Td T={T}><span style={{ fontFamily: "ui-monospace,monospace", color: remColor(rem) }}>{money(rem)}</span></Td>
-                    <Td T={T}><button onClick={() => setItems(items.filter((x) => x.id !== l.id))} style={{ ...linkBtn(T), color: T.red }}>✕</button></Td>
+                    <Td T={T}><button onClick={() => { const drop = () => setItems(items.filter((x) => x.id !== l.id)); if (l.category || l.desc || Number(l.amount) || Number(l.spent)) appConfirm(`Remove the budget line “${l.category || l.desc || "untitled"}” (${money(Number(l.amount) || 0)} approved, ${money(Number(l.spent) || 0)} spent)?`).then((ok) => { if (ok) drop(); }); else drop(); }} style={{ ...linkBtn(T), color: T.red }}>✕</button></Td>
                   </tr>
                 );
               })}
@@ -345,9 +355,9 @@ function GrantChecklist({ T, g, update, onlySection }) {
   const cl = g.checklist || {};
   const [adds, setAdds] = useState({});
   const sections = onlySection ? [onlySection] : Object.keys(cl);
-  const toggle = (sec, idx) => update({ checklist: { ...cl, [sec]: cl[sec].map((it, i) => i === idx ? { ...it, done: !it.done } : it) } });
-  const addItem = (sec) => { const v = (adds[sec] || "").trim(); if (!v) return; update({ checklist: { ...cl, [sec]: [...cl[sec], { label: v, done: false, custom: true }] } }); setAdds({ ...adds, [sec]: "" }); };
-  const removeItem = (sec, idx) => update({ checklist: { ...cl, [sec]: cl[sec].filter((_, i) => i !== idx) } });
+  const toggle = (sec, idx) => update({ checklist: { ...cl, [sec]: (cl[sec] || []).map((it, i) => i === idx ? { ...it, done: !it.done } : it) } });
+  const addItem = (sec) => { const v = (adds[sec] || "").trim(); if (!v) return; update({ checklist: { ...cl, [sec]: [...(cl[sec] || []), { label: v, done: false, custom: true }] } }); setAdds({ ...adds, [sec]: "" }); };
+  const removeItem = (sec, idx) => update({ checklist: { ...cl, [sec]: (cl[sec] || []).filter((_, i) => i !== idx) } });
   return (
     <>
       {sections.map((sec) => {
@@ -356,7 +366,7 @@ function GrantChecklist({ T, g, update, onlySection }) {
           <Panel T={T} key={sec} title={sec} head={<span style={{ fontSize: 12, color: T.textMuted }}>{done} / {items.length}</span>}>
             {items.map((it, idx) => (
               <div key={idx} className="hrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}` }}>
-                <input type="checkbox" checked={it.done} onChange={() => toggle(sec, idx)} style={{ width: 16, height: 16, accentColor: T.green }} />
+                <input type="checkbox" checked={!!it.done} onChange={() => toggle(sec, idx)} style={{ width: 16, height: 16, accentColor: T.green }} />
                 <span style={{ flex: 1, fontSize: 13.5, color: it.done ? T.textDim : T.text, textDecoration: it.done ? "line-through" : "none" }}>{it.label}</span>
                 {it.custom && <button onClick={() => removeItem(sec, idx)} style={{ ...linkBtn(T), color: T.red }}>✕</button>}
               </div>
@@ -405,8 +415,8 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
         <Field T={T} label="Program / project" value={g.program} onChange={(v) => set("program", v)} w={2} />
       </div>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
-        <Select T={T} label="Funder type" value={g.funderType} onChange={(v) => set("funderType", v)} options={C.funderTypes || []} />
-        <Select T={T} label="Stage" value={g.stage} onChange={(v) => set("stage", v)} options={STAGES} />
+        <Select T={T} label="Funder type" value={g.funderType} onChange={(v) => set("funderType", v)} options={withCurrent(C.funderTypes || [], g.funderType, "not in the list")} />
+        <Select T={T} label="Stage" value={g.stage} onChange={(v) => set("stage", v)} options={withCurrent(STAGES, g.stage, "not in this grant’s stages")} />
         <Field T={T} label="Amount requested ($)" value={String(g.amount)} onChange={(v) => set("amount", Number(v) || 0)} type="number" />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginTop: 12 }}>
@@ -468,8 +478,8 @@ function GrantEdit({ T, init, cfg, onSave, onCancel }) {
           <Field T={T} label="Program / project" value={g.program} onChange={(v) => set("program", v)} placeholder="e.g. Archive digitization" w={2} />
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
-          <Select T={T} label="Funder type" value={g.funderType} onChange={(v) => set("funderType", v)} options={C.funderTypes || []} />
-          <Select T={T} label="Stage" value={g.stage} onChange={(v) => set("stage", v)} options={(C.stages || []).map((s) => s.name)} />
+          <Select T={T} label="Funder type" value={g.funderType} onChange={(v) => set("funderType", v)} options={withCurrent(C.funderTypes || [], g.funderType, "not in the list")} />
+          <Select T={T} label="Stage" value={g.stage} onChange={(v) => set("stage", v)} options={withCurrent((C.stages || []).map((s) => s.name), g.stage, "not in this grant’s stages")} />
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
           <Field T={T} label="Amount requested ($)" value={String(g.amount)} onChange={(v) => set("amount", Number(v) || 0)} type="number" />
@@ -520,7 +530,9 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
   // ── stages ──
   const stages = C.stages || [];
   const moveStage = (i, dir) => { const a = [...stages]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; update({ stages: a }); };
-  const editStage = (i, patch) => update({ stages: stages.map((s, k) => k === i ? { ...s, ...patch } : s) });
+  const renameIn = (list, from, to) => (list || []).map((x) => x === from ? to : x);
+  const editStage = (i, patch) => { const old = stages[i].name; const ren = patch.name !== undefined && patch.name !== old;
+    update({ stages: stages.map((s, k) => k === i ? { ...s, ...patch } : s), ...(ren ? { awardedStages: renameIn(C.awardedStages, old, patch.name), closedStages: renameIn(C.closedStages, old, patch.name) } : {}) }); };
   const addStage = () => update({ stages: [...stages, { name: "New stage", tone: "orange" }] });
   const removeStage = (i) => { if (stages.length <= 1) { appAlert("Keep at least one stage."); return; } update({ stages: stages.filter((_, k) => k !== i) }); };
 
@@ -538,7 +550,8 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
 
   // ── checklist template ──
   const checklist = C.checklist || [];
-  const addSection = () => update({ checklist: [...checklist, { section: "New section", items: [] }] });
+  const uniqueSection = (base) => { let n = base, k = 2; while (checklist.some((s) => s.section === n)) n = `${base} ${k++}`; return n; };
+  const addSection = () => update({ checklist: [...checklist, { section: uniqueSection("New section"), items: [] }] });
   const editSection = (i, section) => update({ checklist: checklist.map((s, k) => k === i ? { ...s, section } : s) });
   const removeSection = (i) => { appConfirm("Remove this checklist section and its items?").then((ok) => { if (ok) update({ checklist: checklist.filter((_, k) => k !== i) }); }); };
   const addItem = (si) => update({ checklist: checklist.map((s, k) => k === si ? { ...s, items: [...s.items, "New item"] } : s) });
@@ -656,9 +669,9 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
   );
 }
 // ── per-grant structure editor: edits THIS grant's structure + reconciles its data ──
-function GrantStructureEdit({ T, grant: g, update, onBack }) {
+function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
   const [tab, setTab] = useState("stages");
-  const S = grantStructure(g, DEFAULT_GRANT_CONFIG);
+  const S = grantStructure(g, cfg || DEFAULT_GRANT_CONFIG); // an older grant without its own copy starts from YOUR default template (was: built-in defaults)
   const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const TONES = ["orange", "green", "red", "accent", "purple", "muted"];
   const toneColor = (t) => TONE_MAP(T)[t] || T.orange;
@@ -668,7 +681,10 @@ function GrantStructureEdit({ T, grant: g, update, onBack }) {
   // ── stages ──
   const stages = S.stages || [];
   const moveStage = (i, dir) => { const a = [...stages]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; setStruct({ stages: a }); };
-  const editStage = (i, p) => setStruct({ stages: stages.map((s, k) => k === i ? { ...s, ...p } : s) });
+  const renameIn = (list, from, to) => (list || []).map((x) => x === from ? to : x);
+  const editStage = (i, p) => { const old = stages[i].name; const ren = p.name !== undefined && p.name !== old;
+    setStruct({ stages: stages.map((s, k) => k === i ? { ...s, ...p } : s), ...(ren ? { awardedStages: renameIn(S.awardedStages, old, p.name), closedStages: renameIn(S.closedStages, old, p.name) } : {}) },
+      ren && g.stage === old ? { stage: p.name } : {}); };
   const addStage = () => setStruct({ stages: [...stages, { name: "New stage", tone: "orange" }] });
   const removeStage = (i) => { if (stages.length <= 1) { appAlert("Keep at least one stage."); return; } setStruct({ stages: stages.filter((_, k) => k !== i) }); };
 
@@ -687,9 +703,11 @@ function GrantStructureEdit({ T, grant: g, update, onBack }) {
   // ── checklist (reconcile g.checklist) ──
   const checklist = S.checklist || [];
   const cl = g.checklist || {};
-  const addSection = () => { const name = "New section"; setStruct({ checklist: [...checklist, { section: name, items: [] }] }, { checklist: { ...cl, [name]: [] } }); };
+  const uniqueSection = (base) => { let n = base, k = 2; while (checklist.some((s) => s.section === n) || n in cl) n = `${base} ${k++}`; return n; };
+  const addSection = () => { const name = uniqueSection("New section"); setStruct({ checklist: [...checklist, { section: name, items: [] }] }, { checklist: { ...cl, [name]: [] } }); };
   const renameSection = (i, name) => {
     const old = checklist[i].section;
+    if (name !== old && (checklist.some((s, k) => k !== i && s.section === name) || name in cl)) return; // would merge into (and overwrite) another section
     const newCl = { ...cl }; if (old in newCl) { newCl[name] = newCl[old]; delete newCl[old]; }
     setStruct({ checklist: checklist.map((s, k) => k === i ? { ...s, section: name } : s) }, { checklist: newCl });
   };
