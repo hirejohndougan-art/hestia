@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, linkBtn } from "../ui/style.jsx";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // ════ DOCUMENT CENTER ════
 // Real files stored on disk (userData/documents) via the Electron bridge; only
 // metadata lives in app state. Add → native file picker copies the file in;
@@ -37,8 +37,10 @@ function PasswordVault({ T }) {
   React.useEffect(() => {
     (async () => {
       if (!hasApi || !window.api.vaultHasMasterPassword) { setGate("unlocked"); return; } // browser preview
-      const r = await window.api.vaultHasMasterPassword();
-      setGate(r && r.ok && r.data ? "locked" : "setup");
+      const r = await window.api.vaultHasMasterPassword().catch(() => null);
+      // Fail CLOSED: if the check itself errors, stay locked. (Before 0.9.91 an error showed the
+      // "set a new password" screen, which let anyone set their own password and open the vault.)
+      setGate(r && r.ok ? (r.data ? "locked" : "setup") : "locked");
     })();
   }, []);
 
@@ -66,7 +68,14 @@ function PasswordVault({ T }) {
   const copyPassword = async (id) => {
     if (!hasApi) return;
     const r = await window.api.vaultReveal({ id });
-    if (r && r.ok && navigator.clipboard) { navigator.clipboard.writeText(r.data); appAlert("Password copied to the clipboard."); }
+    if (r && r.ok && navigator.clipboard) {
+      const secret = r.data;
+      await navigator.clipboard.writeText(secret);
+      // don't leave the password sitting on the clipboard: clear it after 30 seconds,
+      // unless something else has been copied since
+      setTimeout(async () => { try { if ((await navigator.clipboard.readText()) === secret) await navigator.clipboard.writeText(""); } catch { /* clipboard not readable — leave it */ } }, 30000);
+      appAlert("Password copied. It will be cleared from the clipboard in 30 seconds.");
+    }
     else if (!(r && r.ok)) appAlert("Could not copy that password: " + ((r && r.error) || "unknown error"));
   };
   const doDelete = (e) => {
@@ -168,10 +177,11 @@ function VaultLockScreen({ T, mode, onUnlocked, onReset }) {
       else setErr((r && r.error) || "Could not set the password.");
     } else {
       setBusy(true);
-      const r = await window.api.vaultVerifyMasterPassword({ password });
+      const r = await window.api.vaultVerifyMasterPassword({ password }).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
       setBusy(false);
       if (r && r.ok && r.data) onUnlocked();
-      else setErr("Incorrect password.");
+      else if (r && r.ok) setErr("Incorrect password.");
+      else setErr("Couldn't check the password: " + ((r && r.error) || "unknown error"));
     }
   };
   const onKeyDown = (e) => { if (e.key === "Enter") submit(); };
@@ -205,8 +215,9 @@ function VaultForgotPassword({ T, onReset }) {
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const doReset = async () => {
-    const r = await window.api.vaultResetMasterPassword();
+    const r = await window.api.vaultResetMasterPassword().catch((e) => ({ ok: false, error: String(e && e.message || e) }));
     if (r && r.ok) onReset();
+    else appAlert("Couldn't reset the vault password: " + ((r && r.error) || "unknown error"));
   };
   if (!open) return <button onClick={() => setOpen(true)} style={{ ...linkBtn(T), fontSize: 12, marginTop: 14 }}>Forgot your password?</button>;
   return (
