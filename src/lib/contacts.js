@@ -46,7 +46,7 @@ function spouseOf(c, contacts) {
 // when they don't. Falls back to the single person when there's no spouse.
 function householdName(c, contacts) {
   const sp = spouseOf(c, contacts);
-  if (!sp) return displayName(c);
+  if (!sp || sp.deceased) return displayName(c); // a widow(er)'s mail shouldn't still name the late spouse (0.9.91)
   const aF = (c.preferred || c.first || "").trim(), bF = (sp.preferred || sp.first || "").trim();
   const aL = (c.last || "").trim(), bL = (sp.last || "").trim();
   if (!aF || !bF) return `${displayName(c)} and ${displayName(sp)}`;
@@ -56,7 +56,7 @@ function householdName(c, contacts) {
 // and a shared surname, otherwise the plain household name.
 function householdSalutation(c, contacts) {
   const sp = spouseOf(c, contacts);
-  if (!sp) return formalName(c);
+  if (!sp || sp.deceased) return formalName(c);
   const aT = (c.prefix || "").trim(), bT = (sp.prefix || "").trim();
   const aL = (c.last || "").trim(), bL = (sp.last || "").trim();
   if (aT && bT && aL && aL === bL) return `${aT} and ${bT} ${aL}`;
