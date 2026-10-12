@@ -9,7 +9,7 @@ import { printHTML } from "../lib/receipts.js";
 import { visitorTotal } from "../lib/giving.js";
 import { fullName } from "../lib/contacts.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function VisitorLog({ T }) {
   const ctx = React.useContext(HestiaCtx);
   const log = (ctx.visitorLog || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -18,8 +18,13 @@ function VisitorLog({ T }) {
   const set = (k, v) => setF((p) => ({ ...p, [k]: k === "date" || k === "groupName" || k === "notes" ? v : v.replace(/[^0-9]/g, "") }));
   const n = (x) => Number(x) || 0;
   const entryTotal = visitorTotal(f);
-  const save = () => {
+  const save = async () => {
     if (!f.date || entryTotal <= 0) { appAlert("Enter the date and at least one visitor."); return; }
+    // Group size is ADDED to adults/children/seniors. Entering the same students in both doubles them.
+    if (n(f.groupSize) > 0 && (n(f.adults) + n(f.children) + n(f.seniors)) > 0) {
+      const ok = await appConfirm(`This counts ${n(f.adults) + n(f.children) + n(f.seniors)} individual visitor(s) PLUS a group of ${n(f.groupSize)} — ${entryTotal} in all. If the group's people are already in Adults/Children/Seniors, Cancel and clear one of them so they aren't counted twice.`);
+      if (!ok) return;
+    }
     ctx.setVisitorLog((prev) => [{ id: "vis" + Date.now(), ...f, adults: n(f.adults), children: n(f.children), seniors: n(f.seniors), groupSize: n(f.groupSize) }, ...(prev || [])]);
     setF({ ...blank, date: f.date });
   };
@@ -28,8 +33,8 @@ function VisitorLog({ T }) {
   const sumRange = (r) => (ctx.visitorLog || []).filter((v) => v.date >= r.from && v.date <= r.to).reduce((a, v) => a + visitorTotal(v), 0);
   const monthKey = (d) => (d || "").slice(0, 7);
   const months = Array.from(new Set(log.map((v) => monthKey(v.date)))).slice(0, 12);
-  const print = () => printHTML("Visitor log", `<h1>Museum visitors</h1><div class="sub">${escHtml(ORG_NAME || "")} · ${fy.label}: ${sumRange(fy)} visitors</div>
-    <table><thead><tr><th>Month</th><th style="text-align:right">Adults</th><th style="text-align:right">Children</th><th style="text-align:right">Seniors</th><th style="text-align:right">Groups</th><th style="text-align:right">Total</th></tr></thead><tbody>
+  const print = () => printHTML("Visitor log", `<h1>Museum visitors</h1><div class="sub">${escHtml(ORG_NAME || "")} · ${fy.label}: ${sumRange(fy)} visitors · table: the ${months.length} most recent month${months.length === 1 ? "" : "s"} with visits</div>
+    <table><thead><tr><th>Month</th><th style="text-align:right">Adults</th><th style="text-align:right">Children</th><th style="text-align:right">Seniors</th><th style="text-align:right">Group visitors</th><th style="text-align:right">Total</th></tr></thead><tbody>
     ${months.map((m) => { const vs = log.filter((v) => monthKey(v.date) === m); const s = (k) => vs.reduce((a, v) => a + (Number(v[k]) || 0), 0); return `<tr><td>${m}</td><td style="text-align:right">${s("adults")}</td><td style="text-align:right">${s("children")}</td><td style="text-align:right">${s("seniors")}</td><td style="text-align:right">${s("groupSize")}</td><td style="text-align:right">${vs.reduce((a, v) => a + visitorTotal(v), 0)}</td></tr>`; }).join("")}</tbody></table>`);
   return (
     <Page T={T} title="Visitor Log" help={HELP.visitors} sub="Daily museum attendance — the numbers grant applications and annual reports ask for." action={<button onClick={print} style={btn(T, "secondary")}>Print summary</button>}>
@@ -49,7 +54,7 @@ function VisitorLog({ T }) {
           <div style={{ flex: "1 1 260px" }}><Field T={T} label="Notes (optional)" value={f.notes} onChange={(v) => set("notes", v)} placeholder="e.g. Heritage Day open house" /></div>
           <button onClick={save} style={btn(T)}>Add {entryTotal > 0 ? entryTotal + " visitor" + (entryTotal === 1 ? "" : "s") : ""}</button>
         </div>
-        <p style={tiny(T)}>Several entries on the same day are fine (morning and afternoon counts, or a separate line per group) — totals add them up.</p>
+        <p style={tiny(T)}>Several entries on the same day are fine (morning and afternoon counts, or a separate line per group) — totals add them up. Group size is added to the other counts: record a school group either as its size or under Adults/Children, not both.</p>
       </Panel>
       <Panel T={T} title="Recent entries">
         {log.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No visitors recorded yet.</p> : (

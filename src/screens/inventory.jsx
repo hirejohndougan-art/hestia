@@ -2,34 +2,43 @@ import { Badge, Page, Panel, Stat, Field, Select } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { INV_CATS } from "../lib/giving.js";
 import { KV, btn, linkBtn, statRow, tiny, two } from "../ui/style.jsx";
-import { fmtDate, money, todayISO } from "../lib/format.js";
+import { fmtDate, money, todayISO, escHtml } from "../lib/format.js";
+import { appConfirm } from "../lib/runtime.js";
 import { printHTML } from "../lib/receipts.js";
 import { useState } from "react";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+const nz = (v) => Number(v) || 0;
+const isPdf = (src) => /^data:application\/pdf/i.test(src || "");
 // ════ INVENTORY (owned assets: photo, details, receipt, quantity) ════
 function Inventory({ T, inventory, setInventory }) {
   const [editing, setEditing] = useState(null);
   const [sel, setSel] = useState(null);
   const [q, setQ] = useState(""); const [cat, setCat] = useState("All");
-  const cats = ["All", ...INV_CATS];
-  const rows = inventory.filter((it) => (cat === "All" || it.cat === cat) && it.name.toLowerCase().includes(q.toLowerCase()));
-  const totalValue = inventory.reduce((a, it) => a + it.value * it.qty, 0);
+  // categories in use too (donated items arrive as "Donated", which wasn't a filter button)
+  const cats = ["All", ...INV_CATS, ...Array.from(new Set(inventory.map((it) => it.cat).filter((c) => c && !INV_CATS.includes(c))))];
+  const rows = inventory.filter((it) => (cat === "All" || it.cat === cat) && (it.name || "").toLowerCase().includes(q.toLowerCase()));
+  const totalValue = inventory.reduce((a, it) => a + nz(it.value) * nz(it.qty), 0);
   const save = (it) => { setInventory((prev) => prev.some((x) => x.id === it.id) ? prev.map((x) => x.id === it.id ? it : x) : [...prev, it]); setEditing(null); setSel(it.id); };
-  const remove = (id) => { setInventory((prev) => prev.filter((x) => x.id !== id)); setSel(null); };
+  const remove = async (id) => {
+    const it = inventory.find((x) => x.id === id);
+    if (!await appConfirm(`Remove \u201c${(it && it.name) || "this item"}\u201d from Supplies and Equipment? Its photo and receipt are removed too. This can't be undone.`)) return;
+    setInventory((prev) => prev.filter((x) => x.id !== id)); setSel(null);
+  };
 
   if (editing) return <InventoryEdit T={T} init={editing} onSave={save} onCancel={() => setEditing(null)} />;
 
   if (sel) {
     const it = inventory.find((x) => x.id === sel); if (!it) { queueMicrotask(() => setSel(null)); return null; }
-    const printTag = () => printHTML(`Inventory, ${it.name}`, `
-      <h1>${it.name}</h1><div class="sub">${it.cat} · ${it.location}</div>
-      <div class="row"><span class="k">Quantity</span><span>${it.qty}</span></div>
+    const e = escHtml;
+    const printTag = () => printHTML(`Inventory, ${it.name || "item"}`, `
+      <h1>${e(it.name || "Item")}</h1><div class="sub">${e([it.cat, it.location].filter(Boolean).join(" · "))}</div>
+      <div class="row"><span class="k">Quantity</span><span>${nz(it.qty)}</span></div>
       <div class="row"><span class="k">Value each</span><span>${money(it.value)}</span></div>
-      <div class="row tot"><span>Total value</span><span>${money(it.value * it.qty)}</span></div>
-      <div class="row"><span class="k">Acquired</span><span>${fmtDate(it.acquired)} · ${it.source}${it.vendor ? " · " + it.vendor : ""}</span></div>
+      <div class="row tot"><span>Total value</span><span>${money(nz(it.value) * nz(it.qty))}</span></div>
+      <div class="row"><span class="k">Acquired</span><span>${e([it.acquired ? fmtDate(it.acquired) : "", it.source, it.vendor].filter(Boolean).join(" · ") || "—")}</span></div>
       <div class="row"><span class="k">Receipt on file</span><span>${it.receipt ? "Yes" : "No"}</span></div>
-      ${it.notes ? `<div class="row"><span class="k">Notes</span><span>${it.notes}</span></div>` : ""}`);
+      ${it.notes ? `<div class="row"><span class="k">Notes</span><span>${e(it.notes)}</span></div>` : ""}`);
     return (
       <Page T={T} title={it.name} sub={`${it.cat} · ${it.location}`} back={() => setSel(null)}
         action={<><button onClick={() => setEditing(it)} style={btn(T, "secondary")}>Edit</button><button onClick={printTag} style={btn(T)}>Print</button></>}>
@@ -43,7 +52,7 @@ function Inventory({ T, inventory, setInventory }) {
               <KV T={T} k="Category" v={it.cat} /><KV T={T} k="Location" v={it.location} />
               <KV T={T} k="Quantity" v={<strong style={{ color: T.text }}>{it.qty}</strong>} />
               <KV T={T} k="Value each" v={money(it.value)} />
-              <KV T={T} k="Total value" v={<strong style={{ color: T.text }}>{money(it.value * it.qty)}</strong>} />
+              <KV T={T} k="Total value" v={<strong style={{ color: T.text }}>{money(nz(it.value) * nz(it.qty))}</strong>} />
             </Panel>
             <Panel T={T} title="Acquisition & receipt">
               <KV T={T} k="Acquired" v={fmtDate(it.acquired)} /><KV T={T} k="Source" v={it.source} />
@@ -64,7 +73,7 @@ function Inventory({ T, inventory, setInventory }) {
       action={<button onClick={() => setEditing(blank)} style={btn(T)}>+ Add item</button>}>
       <div className="stat-row" style={statRow}>
         <Stat T={T} n={inventory.length} l="Items tracked" />
-        <Stat T={T} n={inventory.reduce((a, it) => a + it.qty, 0)} l="Total units" />
+        <Stat T={T} n={inventory.reduce((a, it) => a + nz(it.qty), 0)} l="Total units" />
         <Stat T={T} n={money(totalValue)} l="Estimated value" />
         <Stat T={T} n={inventory.filter((it) => !it.receipt).length} l="Missing a receipt" tone={inventory.some((it) => !it.receipt) ? T.orange : undefined} />
       </div>
@@ -88,7 +97,7 @@ function Inventory({ T, inventory, setInventory }) {
               <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>{it.cat} · {it.location}</div>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 12.5 }}>
                 <span style={{ color: T.textMuted }}>Qty <strong style={{ color: T.text }}>{it.qty}</strong></span>
-                <span style={{ fontFamily: T.fontDisplay, fontWeight: 800 }}>{money(it.value * it.qty)}</span>
+                <span style={{ fontFamily: T.fontDisplay, fontWeight: 800 }}>{money(nz(it.value) * nz(it.qty))}</span>
               </div>
             </div>
           </button>
@@ -127,12 +136,12 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
           <Panel T={T} title="Details">
             <div style={{ marginBottom: 12 }}><Field T={T} label="Item name" value={it.name} onChange={(v) => set("name", v)} placeholder="What is it?" /></div>
             <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
-              <Select T={T} label="Category" value={it.cat} onChange={(v) => set("cat", v)} options={INV_CATS} />
+              <Select T={T} label="Category" value={it.cat} onChange={(v) => set("cat", v)} options={it.cat && !INV_CATS.includes(it.cat) ? [...INV_CATS, it.cat] : INV_CATS} />
               <Field T={T} label="Location" value={it.location} onChange={(v) => set("location", v)} placeholder="Where it lives" />
             </div>
             <div style={{ display: "flex", gap: 12 }}>
-              <Field T={T} label="Quantity" value={it.qty} onChange={(v) => set("qty", Number(v))} type="number" />
-              <Field T={T} label="Value each ($)" value={it.value} onChange={(v) => set("value", Number(v))} type="number" />
+              <Field T={T} label="Quantity" value={it.qty} onChange={(v) => set("qty", Math.max(0, Number(v) || 0))} type="number" />
+              <Field T={T} label="Value each ($)" value={it.value} onChange={(v) => set("value", Math.max(0, Number(v) || 0))} type="number" />
             </div>
           </Panel>
           <Panel T={T} title="Acquisition">
@@ -149,7 +158,7 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <div style={{ width: 160, flexShrink: 0 }}>
             <div style={{ aspectRatio: "3/4", borderRadius: T.radiusMd, border: `1px ${it.receiptImg ? "solid" : "dashed"} ${it.receiptImg ? T.border : T.borderMid}`, overflow: "hidden", display: "grid", placeItems: "center", background: T.surfaceAlt }}>
-              {it.receiptImg ? <img src={it.receiptImg} alt="receipt" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 12 }}>No receipt</span>}
+              {it.receiptImg ? (isPdf(it.receiptImg) ? <span style={{ color: T.text, fontSize: 12.5, textAlign: "center", padding: 8 }}>📄 PDF receipt attached</span> : <img src={it.receiptImg} alt="receipt" style={{ width: "100%", height: "100%", objectFit: "cover" }} />) : <span style={{ color: T.textDim, fontSize: 12 }}>No receipt</span>}
             </div>
           </div>
           <div style={{ flex: 1 }}>
@@ -169,7 +178,7 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
 
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
         <button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button>
-        <button onClick={() => onSave(it)} disabled={!it.name.trim()} style={{ ...btn(T), opacity: it.name.trim() ? 1 : 0.5 }}>Save item</button>
+        <button onClick={() => onSave(it)} disabled={!(it.name || "").trim()} style={{ ...btn(T), opacity: (it.name || "").trim() ? 1 : 0.5 }}>Save item</button>
       </div>
     </Page>
   );
