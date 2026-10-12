@@ -13,7 +13,7 @@ import { appAlert, appConfirm, GET_SNAPSHOT } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
 import { guessField, parseCSV } from "../lib/csvimport.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags, saveContact, done }) {
   const isContacts = mode === "contacts";
   const [step, setStep] = useState(1);
@@ -346,11 +346,11 @@ function CustomFieldsEditor({ T, fields, setFields }) {
   const blank = () => ({ id: "cf" + Date.now(), label: "", type: "text", options: [] });
   const save = () => {
     if (!editing || !editing.label.trim()) return;
-    const f = { ...editing, label: editing.label.trim() };
+    const f = { ...editing, label: editing.label.trim(), options: (editing.options || []).map((o) => o.trim()).filter(Boolean) }; // no blank dropdown choices
     setFields((prev) => prev.some((x) => x.id === f.id) ? prev.map((x) => x.id === f.id ? f : x) : [...prev, f]);
     setEditing(null);
   };
-  const remove = (id) => setFields((prev) => prev.filter((x) => x.id !== id));
+  const remove = (id) => { const f = (fields || []).find((x) => x.id === id); appConfirm(`Delete the custom field \u201c${f ? f.label : ""}\u201d? It disappears from every contact's form. Values already entered stay in your data (and come back if you recreate the field), but they won't show.`).then((ok) => { if (ok) setFields((prev) => prev.filter((x) => x.id !== id)); }); };
   return (
     <Panel T={T} title="Custom Fields" head={<button onClick={() => setEditing(blank())} style={linkBtn(T)}>+ New field</button>}>
       <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>Define extra fields that appear on every contact. Changes apply immediately to the contact edit form.</p>
@@ -432,7 +432,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
         <DataIO T={T} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} contactTags={contactTags} setContactTags={setContactTags} />
         <DateFixups T={T} payments={payments} setPayments={setPayments} donations={donations} setDonations={setDonations} addActivity={addActivity} />
       </>}
-      {tab === "levels" && <><LevelsEditor T={T} levels={levels} setLevels={setLevels} /><GivingTiersEditor T={T} tiers={givingTiers} setTiers={setGivingTiers} /></>}
+      {tab === "levels" && <><LevelsEditor T={T} levels={levels} setLevels={setLevels} contacts={contacts} setContacts={setContacts} /><GivingTiersEditor T={T} tiers={givingTiers} setTiers={setGivingTiers} /></>}
       {tab === "pos" && <POSSettings T={T} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} />}
       {tab === "letters" && <LetterTemplates T={T} templates={letterTemplates} setTemplates={setLetterTemplates} />}
       {tab === "letterheads" && (
@@ -572,7 +572,7 @@ function NotificationsSettings({ T }) {
         {cat("documentsExpiring", "Documents at or near their expiry / review date", "From the Document Center's expiry field.", true)}
         {cat("tasksDue", "Tasks due soon", "Any open task with a due date approaching.", true)}
         {cat("donationsAckNeeded", "Donations awaiting a thank-you letter", "One reminder while there are unacknowledged donations.", false)}
-        {cat("committeeReminders", "Committee meeting reminders", "Desktop alerts and email reminders configured on each committee.", false)}
+        {cat("committeeReminders", "Committee meeting reminders", "Desktop alerts for the meeting reminders set on each committee.", false)}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
           <button onClick={runNow} style={btn(T, "secondary", "sm")}>Check now</button>
           {msg && <span style={{ fontSize: 12, color: T.textMuted }}>{msg}</span>}
@@ -588,10 +588,31 @@ function NotificationsSettings({ T }) {
   );
 }
 // ── edit membership levels and dues ──
-function LevelsEditor({ T, levels, setLevels }) {
+function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
+  // Members carry their level by NAME, so renaming a level moves its members with it (before
+  // 0.9.91 a rename left every member on a level that no longer existed: $0 dues, missing from
+  // level reports). Applied when you leave the name box, so typing through an intermediate name
+  // ("Individual" on the way to "Individual Plus") is fine. A final name that duplicates
+  // another level is refused and the old name restored.
   const edit = (i, patch) => setLevels(levels.map((l, idx) => idx === i ? { ...l, ...patch } : l));
-  const add = () => setLevels([...levels, { name: "New level", dues: 0, term: "1 year" }]);
-  const remove = (i) => setLevels(levels.filter((_, idx) => idx !== i));
+  const startName = React.useRef({});
+  const onNameFocus = (i) => { startName.current[i] = levels[i].name; };
+  const onNameBlur = (i) => {
+    const from = startName.current[i]; const to = (levels[i].name || "").trim(); delete startName.current[i];
+    if (from === undefined || to === from) return;
+    if (!to || levels.some((l, idx) => idx !== i && l.name === to)) {
+      appAlert(to ? `There is already a level named \u201c${to}\u201d. The name was put back to \u201c${from}\u201d.` : "A level needs a name.");
+      edit(i, { name: from }); return;
+    }
+    if (to !== levels[i].name) edit(i, { name: to });
+    if (setContacts) setContacts((prev) => (prev || []).map((c) => c.level === from ? { ...c, level: to } : c));
+  };
+  const uniqueName = () => { let n = "New level", k = 2; while (levels.some((l) => l.name === n)) n = `New level ${k++}`; return n; };
+  const add = () => setLevels([...levels, { name: uniqueName(), dues: 0, term: "1 year" }]);
+  const remove = (i) => {
+    const n = (contacts || []).filter((c) => c.level === levels[i].name).length;
+    appConfirm(`Remove the \u201c${levels[i].name}\u201d level?${n ? ` ${n} member${n === 1 ? " is" : "s are"} on it and will keep it, but it won't be a configured level any more \u2014 their dues will show as $0 until you move them to another level.` : ""}`).then((ok) => { if (ok) setLevels(levels.filter((_, idx) => idx !== i)); });
+  };
   return (
     <>
       <Panel T={T} title="Membership levels" head={<button onClick={add} style={btn(T, "primary", "sm")}>+ Add level</button>}>
@@ -601,7 +622,7 @@ function LevelsEditor({ T, levels, setLevels }) {
           <tbody>
             {levels.map((l, i) => (
               <tr key={i} style={{ borderBottom: `1px solid ${T.border}` }}>
-                <td style={{ padding: "8px 10px" }}><input value={l.name} onChange={(e) => edit(i, { name: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></td>
+                <td style={{ padding: "8px 10px" }}><input value={l.name} onFocus={() => onNameFocus(i)} onBlur={() => onNameBlur(i)} onChange={(e) => edit(i, { name: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></td>
                 <td style={{ padding: "8px 10px", width: 130 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" value={l.dues} onChange={(e) => edit(i, { dues: Number(e.target.value) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></span></td>
                 <td style={{ padding: "8px 10px", width: 150 }}>
                   <select value={l.term} onChange={(e) => edit(i, { term: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text }}>
@@ -614,7 +635,7 @@ function LevelsEditor({ T, levels, setLevels }) {
           </tbody>
         </table>
       </Panel>
-      <p style={tiny(T)}>Removing a level does not change members already on it; they keep their current level until you renew them onto a different one.</p>
+      <p style={tiny(T)}>Renaming a level moves its members with it. Removing a level does not change members already on it; they keep their current level until you renew them onto a different one.</p>
     </>
   );
 }
@@ -782,7 +803,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
 
   const makeBackup = async () => {
     const json = buildPayload();
-    if (desktop && window.hestia.backup) { const res = await window.hestia.backup(json); if (res && res.ok) setMsg("Backup file saved."); }
+    if (desktop && window.hestia.backup) { const res = await window.hestia.backup(json); if (res && res.ok) setMsg("Backup file saved."); else if (res && res.error) appAlert("The backup file was NOT saved: " + res.error); }
     else downloadText(`hestia-backup-${todayISO()}.json`, json, "application/json");
   };
   // On the desktop the save dialog lets you pick a USB drive or cloud folder,
@@ -805,8 +826,18 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
       else setMsg("Could not back up: " + (res.error || "unknown error"));
     } finally { setBusy(false); }
   };
+  // Before replacing everything, save what's here now as an automatic backup, so restoring the
+  // wrong file can itself be undone from the list below. (Was: replaced with no copy kept.)
+  const safetyBackup = async () => {
+    if (!desktop || !window.hestia.autoBackupNow) return true;
+    if (GET_SNAPSHOT && window.hestia.saveSync) { try { await window.hestia.saveSync(GET_SNAPSHOT()); } catch { /* backup below still copies the last saved file */ } } // flush unsaved edits first
+    const r = await window.hestia.autoBackupNow(Number(c.keep) || 30, null).catch((e) => ({ ok: false, error: String(e) }));
+    if (r && r.ok) { await refresh(); return true; }
+    return appConfirm(`Hestia couldn't save a copy of your current data first (${(r && r.error) || "unknown error"}). Restore anyway? Anything entered since that backup will be lost.`);
+  };
   const restoreOne = async (name) => {
-    if (!desktop || !await appConfirm("Restore from this backup? It replaces everything currently in Hestia.")) return;
+    if (!desktop || !await appConfirm("Restore from this backup? It replaces everything currently in Hestia. Your current data is saved as an automatic backup first, so you can go back.")) return;
+    if (!await safetyBackup()) return;
     const res = await window.hestia.restoreAutoBackup(name);
     if (res.ok && res.data && applyFullRestore) { applyFullRestore(res.data); setMsg(res.vaultRestored ? "Restored, including the password vault." : "Restored."); }
     else setMsg("Could not restore that backup.");
@@ -868,7 +899,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     }
     fileRef.current && fileRef.current.click();
   };
-  const applyPreview = () => { const d = preview.data; if (applyFullRestore) applyFullRestore(d); setPreview(null); };
+  const applyPreview = async () => { const d = preview.data; setPreview(null); if (!await safetyBackup()) return; if (applyFullRestore) applyFullRestore(d); setMsg("Restored. Your data from just before the restore is saved in Recent automatic backups."); };
 
   const toggle = (
     <button onClick={() => set({ enabled: !on })} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", cursor: "pointer" }}>
@@ -968,7 +999,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
                 </div>
               ))}
             </div>
-            <p style={{ fontSize: 13, color: T.red, lineHeight: 1.55, margin: "0 0 18px", fontWeight: 500 }}>Restoring replaces everything currently in Hestia with the contents above. This cannot be undone.</p>
+            <p style={{ fontSize: 13, color: T.red, lineHeight: 1.55, margin: "0 0 18px", fontWeight: 500 }}>Restoring replaces everything currently in Hestia with the contents above. {desktop ? "Your current data is saved as an automatic backup first, so you can go back if this was the wrong file." : "This cannot be undone."}</p>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setPreview(null)} style={btn(T, "secondary")}>Cancel</button>
               <button onClick={applyPreview} style={{ ...btn(T), background: T.red, border: `1px solid ${T.red}` }}>Replace and restore</button>
