@@ -570,7 +570,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
         )}
         {c.level && (levels || []).length > 0 && !(levels || []).some((l) => l.name === c.level) && (
           <div style={{ background: (T.orange || "#c2410c") + "1a", border: `1px solid ${(T.orange || "#c2410c")}55`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 12.5, color: T.text, marginBottom: 12, lineHeight: 1.5 }}>
-            This contact's membership level is <b>\u201c{c.level}\u201d</b>, which isn't one of your configured levels. Their dues will show as $0 everywhere and they'll be missed by level-filtered reports. Edit them to pick a real level, or add \u201c{c.level}\u201d under Settings \u2192 Membership Levels.
+            This contact's membership level is <b>“{c.level}”</b>, which isn't one of your configured levels. Their dues will show as $0 everywhere and they'll be missed by level-filtered reports. Edit them to pick a real level, or add “{c.level}” under Settings → Membership Levels.
           </div>
         )}
         <div className="two-col" style={two}>

@@ -98,7 +98,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
         <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
           <div>{lbl("Payment date")}<input type="date" value={rdDate} onChange={(e) => setRdDate(e.target.value)} style={fs} /></div>
           <div>{lbl("Dues amount")}<input value={rdAmt} onChange={(e) => setRdAmt(e.target.value)} inputMode="decimal" placeholder="0.00" style={{ ...fs, fontSize: 15, fontWeight: 700 }} />
-            {!levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>No dues on file for level \u201c{rc.level}\u201d \u2014 enter the amount paid.</div>}
+            {!levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>No dues on file for level “{rc.level}” — enter the amount paid.</div>}
             {!!levelDues && amt > 0 && amt !== levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>Different from their usual {money(levelDues)} — this payment only. <button type="button" onClick={() => setRdAmt(String(levelDues))} style={{ ...linkBtn(T), fontSize: 11.5 }}>Reset</button></div>}
             {!!levelDues && (amt === levelDues || !amt) && <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Type a different amount to override it for this payment only.</div>}
           </div>
@@ -118,7 +118,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
               if (!pr || pr.amount === amt) return null;
               return (
                 <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: T.textMuted }}>
-                  <span>Short of a full term \u2014 pro-rated for {pr.months} month{pr.months === 1 ? "" : "s"}: <b style={{ color: T.text }}>{money(pr.amount)}</b> (full: {money(pr.full)})</span>
+                  <span>Short of a full term — pro-rated for {pr.months} month{pr.months === 1 ? "" : "s"}: <b style={{ color: T.text }}>{money(pr.amount)}</b> (full: {money(pr.full)})</span>
                   <button type="button" onClick={() => setRdAmt(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 11.5 }}>Use pro-rated amount</button>
                 </div>
               );

@@ -252,7 +252,7 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
           </Panel>
           {waitlist.length > 0 && (
             <Panel T={T} title={`Waitlist (${waitlist.length})`}>
-              <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>These people signed up after the event filled. No ticket payment has been taken. If a place opens, use \u201cGive a place\u201d \u2014 that registers them and takes payment if there's a ticket price.</p>
+              <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>These people signed up after the event filled. No ticket payment has been taken. If a place opens, use “Give a place” — that registers them and takes payment if there's a ticket price.</p>
               {waitlist.map((w, i) => (
                 <div key={w.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: i < waitlist.length - 1 ? `1px solid ${T.border}` : "none" }}>
                   <div style={{ minWidth: 0 }}>
