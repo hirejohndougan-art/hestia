@@ -4,10 +4,10 @@ import { HELP } from "../lib/help.js";
 import React, { useMemo, useState } from "react";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, lbl, linkBtn } from "../ui/style.jsx";
-import { fmtDate, humanBytes } from "../lib/format.js";
-import { fullName } from "../lib/contacts.js";
+import { fmtDate, humanBytes, dayStart } from "../lib/format.js";
+import { fullName, byLastName } from "../lib/contacts.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, grants, contacts, events, activityLog }) {
   const [q, setQ] = useState("");
   const [activeFolder, setActiveFolder] = useState("all"); // "all" | "unfiled" | folderId
@@ -40,6 +40,9 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const docs = documents || [];
   const folderName = (id) => { const f = FOLDERS.find((x) => x.id === id); return f ? f.name : null; };
   const childFolders = (parent) => FOLDERS.filter((f) => (f.parent || null) === parent);
+  // "Parent / Child" so same-named sub-folders can be told apart in pickers; tree order
+  const folderPath = (id) => { const parts = []; let f = FOLDERS.find((x) => x.id === id); const seen = new Set(); while (f && !seen.has(f.id)) { seen.add(f.id); parts.unshift(f.name); f = FOLDERS.find((x) => x.id === f.parent); } return parts.join(" / "); };
+  const folderOptions = () => { const out = []; const walk = (p) => childFolders(p).forEach((f) => { out.push(f); walk(f.id); }); walk(null); return out; };
   // descendant folder ids (so a parent folder shows files in its subfolders too)
   const descendants = (id) => { const out = [id]; const walk = (p) => childFolders(p).forEach((c) => { out.push(c.id); walk(c.id); }); walk(id); return out; };
 
@@ -72,7 +75,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
 
   const totalBytes = docs.reduce((a, d) => a + (Number(d.size) || 0), 0);
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const expirySoon = docs.filter((d) => d.expiry && (new Date(d.expiry) - today) / 864e5 <= 30).length;
+  const daysTo = (iso) => { const d = dayStart(iso); return d ? Math.round((d - today) / 864e5) : null; };
+  const expirySoon = docs.filter((d) => { const n = daysTo(d.expiry); return n != null && n <= 30; }).length;
 
   // ---- file operations ----
   const addDocs = async () => {
@@ -108,10 +112,13 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     if (r && !r.ok) setErr(r.error || "Couldn't open that file.");
   };
   const patchDoc = (id, patch) => setDocuments((prev) => prev.map((d) => d.id === id ? { ...d, ...patch } : d));
+  // The library entry is removed either way; if the file itself couldn't be deleted
+  // (open in another program, permissions), say so instead of silently leaving it on disk.
+  const reportDeleteFailure = (r) => { if (r && r.ok === false) setErr(`Removed from the library, but a file couldn't be deleted from this computer (${r.error || "unknown error"}). It may be open in another program — use "📂 Open folder" to delete it yourself.`); };
   const removeDoc = async (d) => {
     if (!await appConfirm(`Remove "${d.name}"? This deletes the stored file (and earlier versions) from this computer.`)) return;
     const names = [d.storedName, ...((d.history || []).map((h) => h.storedName))].filter(Boolean);
-    if (hasBridge) { try { await window.hestia.deleteDocument(names); } catch {} }
+    if (hasBridge) reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
     setDocuments((prev) => prev.filter((x) => x.id !== d.id));
     setSel((s) => { const n = new Set(s); n.delete(d.id); return n; });
   };
@@ -119,7 +126,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     const chosen = docs.filter((d) => sel.has(d.id));
     if (chosen.length === 0 || !await appConfirm(`Remove ${chosen.length} document(s)? This deletes the stored files.`)) return;
     const names = chosen.flatMap((d) => [d.storedName, ...((d.history || []).map((h) => h.storedName))]).filter(Boolean);
-    if (hasBridge) { try { await window.hestia.deleteDocument(names); } catch {} }
+    if (hasBridge) reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
     setDocuments((prev) => prev.filter((x) => !sel.has(x.id)));
     setSel(new Set());
   };
@@ -280,7 +287,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <select onChange={(e) => { if (e.target.value === "__unfiled") bulkMove(null); else if (e.target.value) bulkMove(e.target.value); e.target.value = ""; }} defaultValue="" style={{ ...selStyle, padding: "5px 8px", fontSize: 12.5 }}>
                 <option value="">Choose folder…</option>
                 <option value="__unfiled">Unfiled</option>
-                {FOLDERS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
               <button onClick={bulkRemove} style={{ ...btn(T, "secondary", "sm"), color: T.red, borderColor: T.red }}>Delete</button>
               <button onClick={() => setSel(new Set())} style={linkBtn(T)}>Clear</button>
@@ -303,7 +310,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 {filtered.map((d) => {
                   const vers = d.version || 1;
                   const hasHistory = (d.history || []).length > 0;
-                  const exp = d.expiry ? Math.round((new Date(d.expiry) - today) / 864e5) : null;
+                  const exp = daysTo(d.expiry);
                   const expTone = exp == null ? null : exp < 0 ? T.red : exp <= 30 ? T.orange : T.textMuted;
                   return (
                     <div key={d.id} style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 14px", borderTop: `1px solid ${T.border}`, background: sel.has(d.id) ? T.accentSoft : "transparent" }}>
@@ -350,7 +357,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <label style={lbl(T)}>Folder</label>
               <select value={d.folderId || ""} onChange={(e) => set({ folderId: e.target.value || null })} style={{ ...selStyle, width: "100%", marginBottom: 12 }}>
                 <option value="">Unfiled</option>
-                {FOLDERS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
               <label style={lbl(T)}>Tags (comma-separated)</label>
               <input value={tagsStr} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })} placeholder="e.g. 2026, audit, urgent" style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
@@ -362,7 +369,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                   <select value={d.linkRef ? d.linkRef.type + ":" + d.linkRef.id : ""} onChange={(e) => { const v = e.target.value; set({ linkRef: v ? { type: v.split(":")[0], id: v.split(":").slice(1).join(":") } : null }); }} style={{ ...selStyle, width: "100%" }}>
                     <option value="">Nothing</option>
                     <optgroup label="Grants">{(grants || []).map((g) => <option key={g.id} value={"grant:" + g.id}>{g.funder}{g.program ? " — " + g.program : ""}</option>)}</optgroup>
-                    <optgroup label="Contacts">{(contacts || []).slice(0, 200).map((c) => <option key={c.id} value={"contact:" + c.id}>{fullName(c)}</option>)}</optgroup>
+                    <optgroup label="Contacts">{(contacts || []).slice().sort(byLastName).map((c) => <option key={c.id} value={"contact:" + c.id}>{fullName(c)}</option>)}</optgroup>
                     <optgroup label="Events">{(events || []).map((ev) => <option key={ev.id} value={"event:" + ev.id}>{ev.name || ev.title}</option>)}</optgroup>
                   </select>
                 </div>
