@@ -1,13 +1,13 @@
-import { Badge, Field, Page, Panel, Stat, MemberSearch, Select } from "../ui/primitives.jsx";
+import { Badge, Field, Page, Panel, Stat, MemberSearch, Select, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
-import { appAlert } from "../lib/runtime.js";
+import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, linkBtn, muted2, statRow, tiny, two, lblS } from "../ui/style.jsx";
 import { dayStart, escHtml, fmtDate, money, todayISO, fmtAnyDate } from "../lib/format.js";
-import { fullName, addrCity, addrLine1, addrZip, byLastName, hasMailingAddress } from "../lib/contacts.js";
+import { fullName, addrCity, addrLine1, addrState, addrZip, byLastName, hasMailingAddress } from "../lib/contacts.js";
 import { printHTML, printTicketReceipt } from "../lib/receipts.js";
-import { useState } from "react";
+import { useState, useContext } from "react";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // ════ EVENT CHECK-IN (tablet-friendly tap screen) ════
 function EventCheckIn({ T, event, contacts, onToggle, onBack }) {
   const [q, setQ] = useState("");
@@ -111,8 +111,8 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
     const w = size === "4x6" ? "6in" : "7in";
     const h = size === "4x6" ? "4in" : "5in";
     const cards = mailable.map((c) => {
-      const front = '<div class="pc-front"><div class="pc-heading">' + (heading || "") + '</div><div class="pc-msg">' + (msg || "").replace(/\n/g, "<br>") + '</div></div>';
-      const back = '<div class="pc-back"><div class="pc-addr"><div>' + fullName(c) + '</div><div>' + (addrLine1(c) || "") + '</div><div>' + (addrCity(c) || "") + (c.state ? ", " + c.state : "") + " " + (addrZip(c) || "") + '</div></div></div>';
+      const front = '<div class="pc-front"><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
+      const back = '<div class="pc-back"><div class="pc-addr"><div>' + escHtml(fullName(c)) + '</div><div>' + escHtml(addrLine1(c) || "") + '</div><div>' + escHtml(addrCity(c) || "") + (addrState(c) ? ", " + escHtml(addrState(c)) : "") + " " + escHtml(addrZip(c) || "") + '</div></div></div>';
       return front + back;
     });
     const css = '<style>' +
@@ -145,6 +145,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
   );
 }
 function Events({ T, events, setEvents, contacts, setContacts, contactTags, setContactTags, committees, addPayment }) {
+  const ctx = useContext(HestiaCtx) || {};
   const [sel, setSel] = useState(null);
   const [editing, setEditing] = useState(null);
   const [checkInId, setCheckInId] = useState(null);
@@ -196,24 +197,35 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
       if (ev.ticket > 0 && addPayment) { addPayment({ who: w.name, contact: w.contactId || undefined, regId: r.id, what: `Event: ${ev.name}`, amt: ev.ticket, type: "Cash", ref: "", date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }), src: "event" }); r.paid = ev.ticket; }
       update({ regs: [...regs, r], waitlist: waitlist.filter((x) => x.id !== wid) });
     };
-    const removeFromWaitlist = (wid) => update({ waitlist: waitlist.filter((x) => x.id !== wid) });
+    const removeFromWaitlist = (wid) => { const w = waitlist.find((x) => x.id === wid); appConfirm(`Take ${w ? w.name : "this person"} off the waitlist?`).then((ok) => { if (ok) update({ waitlist: waitlist.filter((x) => x.id !== wid) }); }); };
     const toggleAttend = (id) => update({ regs: regs.map((r) => r.id === id ? { ...r, attended: !r.attended } : r) });
     const expenses = ev.expenses || [];
     const ticketRevenue = regs.reduce((a, r) => a + (Number(r.paid) || 0), 0);
     const totalExpenses = expenses.reduce((a, e) => a + (Number(e.amount) || 0), 0);
     const netEvent = ticketRevenue - totalExpenses;
     const addExpense = () => {
-      if (!newExp.desc.trim() || !Number(newExp.amount)) return;
+      if (!newExp.desc.trim() || !(Number(newExp.amount) > 0)) return;
       update({ expenses: [...expenses, { id: "exp" + Date.now(), desc: newExp.desc.trim(), amount: Number(newExp.amount), date: todayISO() }] });
       setNewExp({ desc: "", amount: "" });
     };
-    const removeExpense = (id) => update({ expenses: expenses.filter((e) => e.id !== id) });
-    const removeReg = (id) => update({ regs: regs.filter((r) => r.id !== id) });
+    const removeExpense = (id) => { const x = expenses.find((e) => e.id === id); appConfirm(`Remove the expense \u201c${x ? x.desc : ""}\u201d (${money(x ? x.amount : 0)})?`).then((ok) => { if (ok) update({ expenses: expenses.filter((e) => e.id !== id) }); }); };
+    const removeReg = (id) => {
+      const r = regs.find((x) => x.id === id); if (!r) return;
+      appConfirm(`Remove ${r.name}'s registration?${r.paid > 0 ? ` Their ${money(r.paid)} ticket payment stays in income \u2014 if you gave the money back, record the refund separately.` : ""}`).then((ok) => { if (ok) update({ regs: regs.filter((x) => x.id !== id) }); });
+    };
+    const deleteEvent = () => {
+      const paidN = regs.filter((r) => r.paid > 0).length;
+      appConfirm(`Delete \u201c${ev.name}\u201d with its ${regs.length} registration${regs.length === 1 ? "" : "s"}${waitlist.length ? ` and ${waitlist.length} on the waitlist` : ""}?${paidN ? ` The ${paidN} ticket payment${paidN === 1 ? "" : "s"} already recorded ${paidN === 1 ? "stays" : "stay"} in income.` : ""} You can bring it back from Settings \u2192 Recently deleted.`).then((ok) => {
+        if (!ok) return;
+        if (ctx.binPut) ctx.binPut({ kind: "event", label: `${ev.name} (${fmtDate(ev.date)})`, record: ev });
+        setSel(null); setEvents((es) => es.filter((x) => x.id !== ev.id));
+      });
+    };
     const assignedCommittees = (ev.committeeIds || []).map((id) => (committees || []).find((c) => c.id === id)).filter(Boolean).map((c) => c.name);
     const assignedVols = (ev.volunteerIds || []).map((id) => (contacts || []).find((c) => c.id === id)).filter(Boolean).map((c) => fullName(c));
     const printRoster = () => printHTML(`${ev.name} — roster`, `
       <h1>${escHtml(ev.name)}</h1><div class="sub">${fmtDate(ev.date)}${ev.time ? " · " + escHtml(ev.time) : ""}${ev.location ? " · " + escHtml(ev.location) : ""}</div>
-      ${assignedCommittees.length || assignedVols.length ? `<div class="row"><span class="k">Assigned</span><span>${[...assignedCommittees, ...assignedVols].join(", ")}</span></div>` : ""}
+      ${assignedCommittees.length || assignedVols.length ? `<div class="row"><span class="k">Assigned</span><span>${escHtml([...assignedCommittees, ...assignedVols].join(", "))}</span></div>` : ""}
       <table><thead><tr><th>Registered</th><th>Paid</th><th>Attended</th></tr></thead><tbody>
       ${regs.map(r => `<tr><td>${escHtml(r.name)}</td><td>${r.paid ? money(r.paid) : "—"}</td><td>${r.attended ? "Yes" : ""}</td></tr>`).join("")}
       </tbody></table>
@@ -221,7 +233,7 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
       ${(ev.waitlist || []).length ? `<h2 style="margin:18px 0 6px;font-size:14px">Waitlist (${ev.waitlist.length})</h2><table><thead><tr><th>#</th><th>Name</th><th>Added</th></tr></thead><tbody>${ev.waitlist.map((w, i) => `<tr><td>${i + 1}</td><td>${escHtml(w.name)}</td><td>${fmtDate(w.added)}</td></tr>`).join("")}</tbody></table>` : ""}`);
     return (
       <Page T={T} title={ev.name} sub={`${fmtDate(ev.date)}${ev.time ? " · " + ev.time : ""}${ev.location ? " · " + ev.location : ""}`} back={() => setSel(null)}
-        action={<><button onClick={() => setCheckInId(ev.id)} style={btn(T, "secondary")} disabled={!regs.length}>Check-in</button><button onClick={printRoster} style={btn(T, "secondary")} disabled={!regs.length}>Print roster</button><button onClick={() => setEditing(ev)} style={btn(T, "secondary")}>Edit</button></>}>
+        action={<><button onClick={() => setCheckInId(ev.id)} style={btn(T, "secondary")} disabled={!regs.length}>Check-in</button><button onClick={printRoster} style={btn(T, "secondary")} disabled={!regs.length}>Print roster</button><button onClick={() => setEditing(ev)} style={btn(T, "secondary")}>Edit</button><button onClick={deleteEvent} style={{ ...btn(T, "secondary"), color: T.red, borderColor: T.red + "55" }}>Delete</button></>}>
         <div className="stat-row" style={statRow}>
           <Stat T={T} n={regs.length} l="Registered" />
           {ev.capacity > 0 && <Stat T={T} n={Math.max(0, ev.capacity - regs.length)} l="Spots left" tone={regs.length >= ev.capacity ? T.orange : undefined} />}
@@ -281,7 +293,7 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
           <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "flex-end" }}>
             <Field T={T} label="Expense description" value={newExp.desc} onChange={(v) => setNewExp({ ...newExp, desc: v })} w={2} />
             <Field T={T} label="Amount" value={newExp.amount} onChange={(v) => setNewExp({ ...newExp, amount: v })} w={1} />
-            <button onClick={addExpense} disabled={!newExp.desc.trim() || !Number(newExp.amount)} style={{ ...btn(T, "secondary", "sm"), opacity: newExp.desc.trim() && Number(newExp.amount) ? 1 : 0.5, whiteSpace: "nowrap" }}>+ Add</button>
+            <button onClick={addExpense} disabled={!newExp.desc.trim() || !(Number(newExp.amount) > 0)} style={{ ...btn(T, "secondary", "sm"), opacity: newExp.desc.trim() && Number(newExp.amount) > 0 ? 1 : 0.5, whiteSpace: "nowrap" }}>+ Add</button>
           </div>
         </Panel>
         <EventAssignments T={T} ev={ev} update={update} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} />

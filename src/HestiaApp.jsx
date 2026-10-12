@@ -470,6 +470,9 @@ export default function HestiaApp() {
     } else if (e.kind === "payment") {
       if ((payments || []).some((p) => p.id === r.id)) return { ok: false, msg: "That payment is already back." };
       setPayments((prev) => [r, ...prev]);
+    } else if (e.kind === "event") {
+      if ((events || []).some((x) => x.id === r.id)) return { ok: false, msg: "That event is already back in Events." };
+      setEvents((prev) => [r, ...(prev || [])]);
     }
     setDeletedBin((prev) => prev.filter((x) => x.id !== entryId));
     addActivity({ kind: "restored", who: e.label || "", desc: `Restored ${e.kind} from Recently deleted: ${e.label || ""}` });
