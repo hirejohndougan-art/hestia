@@ -165,8 +165,9 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, stock, se
   };
 
   // volunteer-hours report wants the same helpers the Volunteers page builds.
-  const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).map((c) => ({ id: c.id, name: fullName(c), status: (c.vol && c.vol.status) || "Active" })).sort((a, b) => a.name.localeCompare(b.name));
-  const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); return v ? v.name : "Unknown"; };
+  const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map((c) => ({ id: c.id, name: fullName(c), status: (c.vol && c.vol.status) || "Active" })).sort((a, b) => a.name.localeCompare(b.name));
+  // past hours can belong to someone no longer tagged a volunteer: name them from their contact
+  const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); if (v) return v.name; const c = (contacts || []).find((x) => x.id === id); return c ? fullName(c) : "Unknown"; };
   const taskTitleFor = (id) => { if (!id) return ""; const t = (tasks || []).find((x) => x.id === id); return t ? t.title : "(deleted task)"; };
 
   const railBtn = (c) => (

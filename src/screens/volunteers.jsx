@@ -1,14 +1,15 @@
 import { Badge, Page, Panel, Stat, Td, Th, Field, Select } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, statRow, two, linkBtn, muted2 } from "../ui/style.jsx";
-import { appConfirm } from "../lib/runtime.js";
-import { fmtDate, todayISO } from "../lib/format.js";
+import { appConfirm, appAlert } from "../lib/runtime.js";
+import { fmtDate, todayISO, escHtml } from "../lib/format.js";
 import { fullName, VOL_ROLES } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { useState } from "react";
 import { downloadText } from "../lib/print.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+const E = escHtml;
 // ════ VOLUNTEERS (contact-backed: roster, scheduling, hours) ════
 // Volunteers are now contacts tagged "Volunteer". Each carries a `.vol` detail
 // object (roles, skills, availability, etc.). This page is a filtered view over
@@ -21,17 +22,20 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
   // Flatten a contact into the {name, status, roles, ...} shape the rest of the
   // page (and VolSchedule/VolHoursLog) expects.
   const toVol = (c) => ({ id: c.id, name: fullName(c), email: c.email || "", phone: c.cell || c.work || c.landline || "", ...(c.vol || {}), status: (c.vol && c.vol.status) || "Active", _contact: c });
-  const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).map(toVol).sort((a, b) => a.name.localeCompare(b.name));
+  const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map(toVol).sort((a, b) => a.name.localeCompare(b.name));
 
   const removeVol = (id) => {
-    // Demote: drop the Volunteer tag + vol data and unlink hours/shifts. Keep the contact.
+    // Demote: drop the Volunteer tag + vol details and take them off UPCOMING shifts. Their past
+    // hours and past shifts stay — they're history that reports and the Annual Report count.
+    // (Before 0.9.91 this deleted every hour they had ever logged.)
+    const today = todayISO();
     setContacts((prev) => prev.map((c) => c.id === id ? { ...c, tags: (c.tags || []).filter((t) => t !== "Volunteer"), vol: undefined } : c));
-    setVolHours((prev) => prev.filter((h) => h.volId !== id));
-    setShifts((prev) => prev.map((s) => ({ ...s, signups: (s.signups || []).filter((sid) => sid !== id) })));
+    setShifts((prev) => prev.map((s) => (s.date || "") >= today ? { ...s, signups: (s.signups || []).filter((sid) => sid !== id) } : s));
     setSel(null);
   };
   const hoursFor = (id) => volHours.filter((h) => h.volId === id).reduce((a, h) => a + (Number(h.hours) || 0), 0);
-  const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); return v ? v.name : "Unknown"; };
+  // hours can belong to someone no longer tagged a volunteer: fall back to their contact record
+  const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); if (v) return v.name; const c = (contacts || []).find((x) => x.id === id); return c ? fullName(c) : "Unknown"; };
   const taskTitleFor = (id) => { if (!id) return ""; const t = (tasks || []).find((x) => x.id === id); return t ? t.title : "(deleted task)"; };
 
   // ---- detail view ----
@@ -40,20 +44,20 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
     const myHours = volHours.filter((h) => h.volId === v.id).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     const myShifts = shifts.filter((s) => (s.signups || []).includes(v.id)).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
     const printProfile = () => printHTML(`Volunteer, ${v.name}`, `
-      <h1>${v.name}</h1><div class="sub">${v.status} · ${(v.roles || []).join(", ") || "no roles set"}</div>
-      ${v.email ? `<div class="row"><span class="k">Email</span><span>${v.email}</span></div>` : ""}
-      ${v.phone ? `<div class="row"><span class="k">Phone</span><span>${v.phone}</span></div>` : ""}
-      <div class="row"><span class="k">Skills</span><span>${(v.skills || []).join(", ") || "—"}</span></div>
-      <div class="row"><span class="k">Availability</span><span>${(v.days || []).join(", ")}${v.freq ? " · " + v.freq : ""}</span></div>
+      <h1>${E(v.name)}</h1><div class="sub">${E(v.status)} · ${E((v.roles || []).join(", ") || "no roles set")}</div>
+      ${v.email ? `<div class="row"><span class="k">Email</span><span>${E(v.email)}</span></div>` : ""}
+      ${v.phone ? `<div class="row"><span class="k">Phone</span><span>${E(v.phone)}</span></div>` : ""}
+      <div class="row"><span class="k">Skills</span><span>${E((v.skills || []).join(", ") || "—")}</span></div>
+      <div class="row"><span class="k">Availability</span><span>${E((v.days || []).join(", "))}${v.freq ? " · " + E(v.freq) : ""}</span></div>
       <div class="row"><span class="k">Start date</span><span>${fmtDate(v.startDate) || "—"}</span></div>
       <div class="row"><span class="k">Total hours</span><span>${hoursFor(v.id).toFixed(1)}</span></div>
-      ${v.emergencyName ? `<div class="row"><span class="k">Emergency contact</span><span>${v.emergencyName}${v.emergencyPhone ? " · " + v.emergencyPhone : ""}</span></div>` : ""}
+      ${v.emergencyName ? `<div class="row"><span class="k">Emergency contact</span><span>${E(v.emergencyName)}${v.emergencyPhone ? " · " + E(v.emergencyPhone) : ""}</span></div>` : ""}
       ${v.bgCheck ? `<div class="row"><span class="k">Background check</span><span>On file</span></div>` : ""}
-      ${v.causes ? `<div class="row"><span class="k">Causes they care about</span><span>${v.causes}</span></div>` : ""}
-      ${v.notes ? `<div class="row"><span class="k">Notes</span><span>${v.notes}</span></div>` : ""}`);
+      ${v.causes ? `<div class="row"><span class="k">Causes they care about</span><span>${E(v.causes)}</span></div>` : ""}
+      ${v.notes ? `<div class="row"><span class="k">Notes</span><span>${E(v.notes)}</span></div>` : ""}`);
     return (
       <Page T={T} title={v.name} sub={`${v.status} · ${hoursFor(v.id).toFixed(1)} hours logged`} back={() => setSel(null)}
-        action={<><button onClick={() => { appConfirm(`Remove ${v.name} from volunteers? This clears their volunteer details, hours, and shift sign-ups. Their contact record stays.`).then((ok) => { if (ok) removeVol(v.id); }); }} style={{ ...btn(T, "secondary"), color: T.red, borderColor: T.red + "55" }}>Remove from volunteers</button><button onClick={() => go && go("contacts", v.id)} style={btn(T, "secondary")}>Edit on contact page</button><button onClick={printProfile} style={btn(T)}>Print</button></>}>
+        action={<><button onClick={() => { appConfirm(`Remove ${v.name} from volunteers? This clears their volunteer details and takes them off upcoming shifts. Their past hours stay in your reports, and their contact record stays.`).then((ok) => { if (ok) removeVol(v.id); }); }} style={{ ...btn(T, "secondary"), color: T.red, borderColor: T.red + "55" }}>Remove from volunteers</button><button onClick={() => go && go("contacts", v.id)} style={btn(T, "secondary")}>Edit on contact page</button><button onClick={printProfile} style={btn(T)}>Print</button></>}>
         <div className="two-col" style={two}>
           <Panel T={T} title="Profile">
             {v.email && <KV T={T} k="Email" v={v.email} />}
@@ -188,7 +192,7 @@ function VolSchedule({ T, volunteers, shifts, setShifts, nameFor }) {
   const [creating, setCreating] = useState(false);
   const [s, setS] = useState({ date: "", start: "09:00", end: "12:00", role: VOL_ROLES[0], slots: 2, notes: "" });
   const [assignTo, setAssignTo] = useState({}); // shiftId -> volunteerId pending pick
-  const addShift = () => { setShifts((prev) => [...prev, { id: "sh" + Date.now(), ...s, slots: Number(s.slots) || 1, signups: [] }]); setCreating(false); setS({ date: "", start: "09:00", end: "12:00", role: VOL_ROLES[0], slots: 2, notes: "" }); };
+  const addShift = () => { if (s.start && s.end && s.end <= s.start) { appAlert("The shift has to end after it starts."); return; } setShifts((prev) => [...prev, { id: "sh" + Date.now(), ...s, slots: Number(s.slots) || 1, signups: [] }]); setCreating(false); setS({ date: "", start: "09:00", end: "12:00", role: VOL_ROLES[0], slots: 2, notes: "" }); };
   const removeShift = (id) => { appConfirm("Delete this shift?").then((ok) => { if (ok) setShifts((prev) => prev.filter((x) => x.id !== id)); }); };
   const signUp = (shiftId, volId) => { if (!volId) return; setShifts((prev) => prev.map((x) => x.id === shiftId && !(x.signups || []).includes(volId) && (x.signups || []).length < x.slots ? { ...x, signups: [...(x.signups || []), volId] } : x)); setAssignTo({ ...assignTo, [shiftId]: "" }); };
   const dropOut = (shiftId, volId) => setShifts((prev) => prev.map((x) => x.id === shiftId ? { ...x, signups: (x.signups || []).filter((id) => id !== volId) } : x));
@@ -314,16 +318,16 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
 
   const groupLabelText = { volunteer: "volunteer", task: "task", role: "role", none: "" }[groupBy];
   const printReport = () => {
-    const head = `<h1>Volunteer hours report</h1><div class="sub">${rangeLabel}${volFilter ? " · " + nameFor(volFilter) : ""}${taskFilter && taskFilter !== "__none__" ? " · " + taskTitleFor(taskFilter) : taskFilter === "__none__" ? " · no task" : ""} · ${total.toFixed(1)} hours total</div>`;
+    const head = `<h1>Volunteer hours report</h1><div class="sub">${rangeLabel}${volFilter ? " · " + E(nameFor(volFilter)) : ""}${taskFilter && taskFilter !== "__none__" ? " · " + E(taskTitleFor(taskFilter)) : taskFilter === "__none__" ? " · no task" : ""} · ${total.toFixed(1)} hours total</div>`;
     let body = "";
     if (groups) {
       body = `<table><thead><tr><th>${groupLabelText[0].toUpperCase() + groupLabelText.slice(1)}</th><th>Entries</th><th>Hours</th></tr></thead><tbody>` +
-        groups.map((g) => `<tr><td>${g.label}</td><td>${g.count}</td><td>${g.hours.toFixed(1)}</td></tr>`).join("") +
+        groups.map((g) => `<tr><td>${E(g.label)}</td><td>${g.count}</td><td>${g.hours.toFixed(1)}</td></tr>`).join("") +
         `</tbody></table><div class="row tot"><span>Total</span><span>${total.toFixed(1)} hours</span></div>`;
     } else {
       const sorted = [...rows].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
       body = `<table><thead><tr><th>Date</th><th>Volunteer</th><th>Task</th><th>Role</th><th>Hours</th></tr></thead><tbody>` +
-        sorted.map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${nameFor(h.volId)}</td><td>${h.taskId ? taskTitleFor(h.taskId) : "—"}</td><td>${h.role || "—"}</td><td>${Number(h.hours).toFixed(1)}</td></tr>`).join("") +
+        sorted.map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${E(nameFor(h.volId))}</td><td>${h.taskId ? E(taskTitleFor(h.taskId)) : "—"}</td><td>${E(h.role || "—")}</td><td>${Number(h.hours).toFixed(1)}</td></tr>`).join("") +
         `</tbody></table><div class="row tot"><span>Total</span><span>${total.toFixed(1)} hours</span></div>`;
     }
     printHTML("Volunteer hours report", head + body);
@@ -433,14 +437,14 @@ function VolHoursLog({ T, volunteers, volHours, setVolHours, tasks, nameFor, hou
   // you can still log hours against something already finished.
   const openTasks = (tasks || []).filter((t) => !t.done);
   const doneTasks = (tasks || []).filter((t) => t.done);
-  const addHours = () => { if (!h.volId || !h.hours) return; setVolHours((prev) => [{ id: "h" + Date.now() + Math.random().toString(36).slice(2, 5), ...h, taskId: h.taskId || undefined, hours: Number(h.hours) }, ...prev]); setAdding(false); setH(blankH()); };
-  const remove = (id) => setVolHours((prev) => prev.filter((x) => x.id !== id));
+  const addHours = () => { if (!h.volId || !h.hours) return; if (!(Number(h.hours) > 0)) { appAlert("Enter the hours worked — a number greater than zero."); return; } setVolHours((prev) => [{ id: "h" + Date.now() + Math.random().toString(36).slice(2, 5), ...h, taskId: h.taskId || undefined, hours: Number(h.hours) }, ...prev]); setAdding(false); setH(blankH()); };
+  const remove = (id) => { const x = volHours.find((y) => y.id === id); appConfirm(`Delete ${x ? Number(x.hours).toFixed(1) + " hours on " + fmtDate(x.date) + " for " + nameFor(x.volId) : "this entry"}?`).then((ok) => { if (ok) setVolHours((prev) => prev.filter((y) => y.id !== id)); }); };
   const sorted = [...volHours].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   const total = volHours.reduce((a, x) => a + (Number(x.hours) || 0), 0);
   const printLog = () => printHTML("Volunteer hours", `
     <h1>Volunteer hours</h1><div class="sub">${volHours.length} entries · ${total.toFixed(1)} total hours</div>
     <table><thead><tr><th>Date</th><th>Volunteer</th><th>Role</th><th>Task</th><th>Hours</th></tr></thead><tbody>
-    ${sorted.map(x => `<tr><td>${fmtDate(x.date)}</td><td>${nameFor(x.volId)}</td><td>${x.role || "—"}</td><td>${x.taskId ? (taskTitleFor ? taskTitleFor(x.taskId) : "") : "—"}</td><td>${Number(x.hours).toFixed(1)}</td></tr>`).join("")}
+    ${sorted.map(x => `<tr><td>${fmtDate(x.date)}</td><td>${E(nameFor(x.volId))}</td><td>${E(x.role || "—")}</td><td>${x.taskId ? E(taskTitleFor ? taskTitleFor(x.taskId) : "") : "—"}</td><td>${Number(x.hours).toFixed(1)}</td></tr>`).join("")}
     </tbody></table>
     <div class="row tot"><span>Total hours</span><span>${total.toFixed(1)}</span></div>`);
   return (

@@ -82,7 +82,7 @@ const HELP = {
   volunteers: { title: "Volunteers", intro: "Your volunteer roster, scheduling, and hours. Volunteers are contacts tagged “Volunteer.”", sections: [
     { heading: "How volunteers work now", body: "A volunteer is simply a contact with the “Volunteer” tag. Tap “Add volunteer” here to tag an existing contact, or tag anyone from their contact page. Their roles, skills, availability, and emergency contact live on the contact's page under “Volunteer details.”" },
     { heading: "One list, everywhere", body: "Because volunteers are contacts, the same person can be assigned to tasks, committees, and events — adding someone to a committee or event tags them as a volunteer automatically." },
-    { heading: "Tips", body: ["Log hours on the Hours tab to build reports for grants and recognition.", "“Remove from volunteers” clears the tag and volunteer details but keeps the contact record."] },
+    { heading: "Tips", body: ["Log hours on the Hours tab to build reports for grants and recognition.", "“Remove from volunteers” clears the tag and volunteer details and takes them off upcoming shifts. Their past hours stay in your reports, and the contact record stays."] },
   ] },
   committees: { title: "Committees", intro: "Group your volunteers into committees and track each committee's work.", sections: [
     { heading: "Members", body: "Add members from your contacts. Anyone you add is automatically tagged as a Volunteer, so committees are part of your volunteer pool." },
