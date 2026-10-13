@@ -897,7 +897,7 @@ function POSSettings({ T, posSettings, setPosSettings, discounts, setDiscounts }
         <div style={{ display: "flex", gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ width: 160 }}>
             <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Tax rate (%)</label>
-            <input type="number" step="0.01" value={posSettings.taxRate} onChange={(e) => set("taxRate", Number(e.target.value) || 0)}
+            <input type="number" step="0.01" min="0" max="25" value={posSettings.taxRate} onChange={(e) => set("taxRate", Math.min(25, Math.max(0, Number(e.target.value) || 0)))}
               style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" }} />
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", paddingBottom: 10 }}>
@@ -928,7 +928,7 @@ function POSSettings({ T, posSettings, setPosSettings, discounts, setDiscounts }
                   <Td T={T}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
                       {d.kind === "fixed" && <span style={{ color: T.textDim }}>$</span>}
-                      <input type="number" value={d.amount} onChange={(e) => editD(d.id, { amount: Number(e.target.value) || 0 })} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13.5, color: T.text, outline: "none" }} />
+                      <input type="number" min="0" value={d.amount} onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); editD(d.id, { amount: d.kind === "percent" ? Math.min(100, v) : v }); }} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13.5, color: T.text, outline: "none" }} />
                       {d.kind === "percent" && <span style={{ color: T.textDim }}>%</span>}
                     </span>
                   </Td>
@@ -980,11 +980,18 @@ function CatalogImport({ T, stock, setStock, done }) {
   };
 
   const hasCode = (r) => r.code && r.code.trim() !== "";
-  const isDup = (r) => hasCode(r) && stock.some((p) => p.code.toLowerCase() === r.code.toLowerCase());
-  const dups = parsed.filter(isDup); const fresh = parsed.filter((r) => !isDup(r));
+  const lc = (v) => String(v || "").toLowerCase(); // products without a code used to crash this
+  const isDup = (r) => hasCode(r) && stock.some((p) => lc(p.code) === lc(r.code));
+  const dups = parsed.filter(isDup);
+  // a code repeated inside the file keeps only its first row (duplicate codes break barcode scanning)
+  const seenCodes = new Set(); let repeatedInFile = 0;
+  const fresh = parsed.filter((r) => { if (isDup(r)) return false; if (hasCode(r)) { if (seenCodes.has(lc(r.code))) { repeatedInFile++; return false; } seenCodes.add(lc(r.code)); } return true; });
   const doImport = () => {
-    fresh.forEach((r) => setStock((s) => [...s, { id: "p" + Date.now() + Math.random().toString(36).slice(2, 5), code: r.code || ("SKU-" + Math.floor(1000 + Math.random() * 9000)), name: r.name, cat: r.cat, price: r.price, stock: r.stock }]));
-    dups.forEach((r, i) => { if (decisions[i] === "update") setStock((s) => s.map((p) => p.code.toLowerCase() === r.code.toLowerCase() ? { ...p, name: r.name, cat: r.cat, price: r.price, stock: r.stock } : p)); });
+    const used = new Set([...stock.map((p) => lc(p.code)), ...fresh.map((r) => lc(r.code)).filter(Boolean)]);
+    const newCode = () => { let c; do { c = "SKU-" + Math.floor(1000 + Math.random() * 9000); } while (used.has(lc(c))); used.add(lc(c)); return c; };
+    const adds = fresh.map((r) => ({ id: "p" + Date.now() + Math.random().toString(36).slice(2, 7), code: r.code || newCode(), name: r.name, cat: r.cat, price: r.price, stock: r.stock }));
+    setStock((s) => [...s, ...adds]);
+    dups.forEach((r, i) => { if (decisions[i] === "update") setStock((s) => s.map((p) => lc(p.code) === lc(r.code) ? { ...p, name: r.name, cat: r.cat, price: r.price, stock: r.stock } : p)); });
     setStep(2);
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "update").length;
@@ -1008,6 +1015,7 @@ function CatalogImport({ T, stock, setStock, done }) {
           <Stat T={T} n={dups.length} l="Already in catalog" tone={dups.length ? T.orange : undefined} />
           <Stat T={T} n={parsed.length} l={`Rows in ${fileName}`} />
         </div>
+        {repeatedInFile > 0 && <p style={{ fontSize: 12.5, color: T.orange, margin: "0 0 12px" }}>{repeatedInFile} row{repeatedInFile === 1 ? " repeats" : "s repeat"} an item code used earlier in the file and {repeatedInFile === 1 ? "is" : "are"} skipped — each code must be unique for barcode scanning.</p>}
         {dups.length > 0 && (
           <div style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Matches by item code, your decision:</div>

@@ -209,7 +209,7 @@ function AboutContent({ T, iconURL, buildInfo }) {
       {!buildInfo && (
         <p style={{ ...tiny(T), marginTop: 12 }}>Build info is populated by the installed desktop app. In the browser mockup these fields stay empty.</p>
       )}
-      <p style={{ ...tiny(T), marginTop: 12 }}>Data lives on this computer only. Hestia never uploads your records to a server. See Backup &amp; Restore for how to protect your data.</p>
+      <p style={{ ...tiny(T), marginTop: 12 }}>Data lives on this computer, or in the shared folder you chose under Backup &amp; Restore. Hestia never uploads your records to a server. See Backup &amp; Restore for how to protect your data.</p>
     </>
   );
 }
@@ -328,7 +328,8 @@ function LockScreen({ T, orgName, onUnlock }) {
   const go = async (e) => {
     if (e) e.preventDefault();
     setBusy(true); setErr("");
-    try { const r = await window.hestia.appLockVerify(pw); if (r && r.ok) { setPw(""); onUnlock(); } else setErr("That password isn’t right."); }
+    try { const r = await window.hestia.appLockVerify(pw); if (r && r.ok) { setPw(""); onUnlock(); } else setErr(r && r.error ? "Couldn’t check the password: " + r.error : "That password isn’t right."); }
+    catch (ex) { setErr("Couldn’t check the password: " + String(ex && ex.message || ex)); }
     finally { setBusy(false); }
   };
   return (

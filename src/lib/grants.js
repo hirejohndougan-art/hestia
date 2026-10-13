@@ -1,6 +1,6 @@
-import { fmtDate, money } from "./format.js";
+import { fmtDate, money, escHtml } from "./format.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // ════ GRANTS (tracking + checklist + narrative drafting + reusable boilerplate) ════
 // ── Grant framework defaults (customizable via grantConfig) ──
 // stages carry a tone key so custom stages still get sensible colors
@@ -75,7 +75,7 @@ function grantToICS(g, deadlines) {
   let out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hestia//Grants//EN", "CALSCALE:GREGORIAN"];
   DL.forEach((d) => {
     const val = g.deadlines && g.deadlines[d.key];
-    if (!val) return;
+    if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return; // a malformed date used to crash the whole export
     const next = new Date(new Date(val).getTime() + 864e5).toISOString().slice(0, 10); // DTEND exclusive
     out.push("BEGIN:VEVENT", `UID:grant-${g.id}-${d.key}@hestia`, `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${dt(val)}`, `DTEND;VALUE=DATE:${dt(next)}`,
@@ -94,20 +94,22 @@ function grantBudgetTotal(g) { return (g.budget?.lineItems || []).reduce((a, l) 
 function grantBudgetSpent(g) { return (g.budget?.lineItems || []).reduce((a, l) => a + (Number(l.spent) || 0), 0); }
 // single-grant printout
 function grantPrintHTML(g, cfg) {
+  // everything typed by a person is escaped (a funder like "Brown & Root" or a narrative with "<" printed wrong)
+  const e = escHtml;
   const C = cfg || DEFAULT_GRANT_CONFIG;
-  const nar = (C.narrative || []).filter((n) => (g.narrative || {})[n.key]).map((n) => `<h2 style="margin-top:18px">${n.label}</h2><p style="white-space:pre-line;font-size:14px;line-height:1.7">${(g.narrative)[n.key]}</p>`).join("");
-  const dls = (C.deadlines || []).filter((d) => (g.deadlines || {})[d.key]).map((d) => `<div class="row"><span class="k">${d.label}</span><span>${fmtDate(g.deadlines[d.key])}</span></div>`).join("");
+  const nar = (C.narrative || []).filter((n) => (g.narrative || {})[n.key]).map((n) => `<h2 style="margin-top:18px">${e(n.label)}</h2><p style="white-space:pre-line;font-size:14px;line-height:1.7">${e((g.narrative)[n.key])}</p>`).join("");
+  const dls = (C.deadlines || []).filter((d) => (g.deadlines || {})[d.key]).map((d) => `<div class="row"><span class="k">${e(d.label)}</span><span>${fmtDate(g.deadlines[d.key])}</span></div>`).join("");
   const li = (g.budget?.lineItems || []);
-  const budget = li.length ? `<h2 style="margin-top:18px">Budget</h2><table><thead><tr><th>Category</th><th>Description</th><th style="text-align:right">Amount</th></tr></thead><tbody>${li.map((l) => `<tr><td>${l.category || ""}</td><td>${l.desc || ""}</td><td style="text-align:right">${money(l.amount || 0)}</td></tr>`).join("")}</tbody></table><div class="row tot"><span>Total</span><span>${money(grantBudgetTotal(g))}</span></div>` : "";
+  const budget = li.length ? `<h2 style="margin-top:18px">Budget</h2><table><thead><tr><th>Category</th><th>Description</th><th style="text-align:right">Amount</th></tr></thead><tbody>${li.map((l) => `<tr><td>${e(l.category || "")}</td><td>${e(l.desc || "")}</td><td style="text-align:right">${money(l.amount || 0)}</td></tr>`).join("")}</tbody></table><div class="row tot"><span>Total</span><span>${money(grantBudgetTotal(g))}</span></div>` : "";
   const cs = grantChecklistStats(g);
-  return `<h1>${g.funder}${g.program ? " — " + g.program : ""}</h1><div class="sub">${g.stage} · ${g.amount > 0 ? money(g.amount) + " requested" : "Amount TBD"}${g.amountAwarded > 0 ? " · " + money(g.amountAwarded) + " awarded" : ""}</div>
-    ${g.funderType ? `<div class="row"><span class="k">Funder type</span><span>${g.funderType}</span></div>` : ""}
-    ${g.contact ? `<div class="row"><span class="k">Program officer</span><span>${g.contact}</span></div>` : ""}
+  return `<h1>${e(g.funder)}${g.program ? " — " + e(g.program) : ""}</h1><div class="sub">${e(g.stage)} · ${g.amount > 0 ? money(g.amount) + " requested" : "Amount TBD"}${g.amountAwarded > 0 ? " · " + money(g.amountAwarded) + " awarded" : ""}</div>
+    ${g.funderType ? `<div class="row"><span class="k">Funder type</span><span>${e(g.funderType)}</span></div>` : ""}
+    ${g.contact ? `<div class="row"><span class="k">Program officer</span><span>${e(g.contact)}</span></div>` : ""}
     ${dls}
     ${nar}
     ${budget}
     <div class="row tot"><span>Checklist</span><span>${cs.done} / ${cs.total} complete</span></div>
-    ${g.notes ? `<h2 style="margin-top:18px">Notes</h2><p style="white-space:pre-line;font-size:14px;line-height:1.7">${g.notes}</p>` : ""}`;
+    ${g.notes ? `<h2 style="margin-top:18px">Notes</h2><p style="white-space:pre-line;font-size:14px;line-height:1.7">${e(g.notes)}</p>` : ""}`;
 }
 
 // ── exports ──

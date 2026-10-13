@@ -1,9 +1,11 @@
 import { _printPreviewHandler, ORG_INFO, ORG_NAME } from "./runtime.js";
 import { printNow, orgAddressLine } from "./print.js";
-import { displayName, fullName, hasMailingAddress } from "./contacts.js";
+import { displayName, fullName, hasMailingAddress, addrLine1, addrLine2, addrCity, addrState, addrZip } from "./contacts.js";
 import { escHtml, fmtAnyDate, money, todayISO } from "./format.js";
 
-// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+// ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+// donor address lines for receipts, through the shared helpers (records store addresses several ways)
+const addrLines = (c) => (c && hasMailingAddress(c)) ? [addrLine1(c), addrLine2(c), [[addrCity(c), addrState(c)].filter(Boolean).join(", "), addrZip(c)].filter(Boolean).join(" ")].filter(Boolean) : [];
 // Public entry point used everywhere in the app. Shows the preview overlay when available.
 function printHTML(title, bodyHTML, headerHTML) {
   if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML }); return; }
@@ -15,8 +17,10 @@ function printInkindReceipt(d, contact) {
   const org = o.name || ORG_NAME || "The organization";
   const orgAddr = orgAddressLine(o);
   const val = Number(d.amount) || 0;
-  const donorName = d.anonymous ? "Anonymous" : (contact ? (displayName ? displayName(contact) : fullName(contact)) : d.contact) || d.contact || "";
-  const donorAddr = contact && hasMailingAddress(contact) ? [contact.addr1, contact.addr2, [contact.city, contact.state].filter(Boolean).join(", ") + (contact.zip ? " " + contact.zip : "")].filter(Boolean).map(e).join("<br>") : "";
+  // A tax receipt must name the donor. "Anonymous" only keeps a gift out of public recognition,
+  // so the receipt still goes in the donor's own name when we know it (was: "Anonymous").
+  const donorName = (contact ? (displayName(contact) || fullName(contact)) : (d.contact && d.contact !== "Anonymous" ? d.contact : "")) || "Anonymous";
+  const donorAddr = addrLines(contact).map(e).join("<br>");
   const quid = (d.quidDesc || "").trim();
   const quidVal = Number(d.quidValue) || 0;
   const row = (k, v) => `<tr><td style="padding:6px 10px 6px 0;color:#475569;vertical-align:top;white-space:nowrap;width:190px">${k}</td><td style="padding:6px 0;vertical-align:top">${v}</td></tr>`;
@@ -61,7 +65,7 @@ function printTicketReceipt(ev, reg, contact) {
   const hasFmv = ev.fmvPerTicket !== undefined && ev.fmvPerTicket !== null && String(ev.fmvPerTicket) !== "";
   const fmv = Number(ev.fmvPerTicket) || 0;
   const deductible = Math.max(0, paid - fmv);
-  const donorAddr = contact && hasMailingAddress(contact) ? `<br>${e(contact.addr1)}${contact.addr2 ? ", " + e(contact.addr2) : ""}<br>${e(contact.city || "")}${contact.state ? ", " + e(contact.state) : ""} ${e(contact.zip || "")}` : "";
+  const donorAddr = addrLines(contact).length ? "<br>" + addrLines(contact).map(e).join("<br>") : "";
   const row = (k, v) => `<tr><td style="padding:6px 10px 6px 0;color:#475569;width:210px">${k}</td><td style="padding:6px 0">${v}</td></tr>`;
   printHTML(`Event receipt, ${reg.name}`, `
     <div style="text-align:center;margin-bottom:14px">
@@ -94,13 +98,14 @@ function printTicketReceipt(ev, reg, contact) {
 // ════════════════════════════════════════════════════════════════════
 // ── Membership Cards: print business-card-size member cards (10 per sheet) ──
 function printMemberCards(members, orgName) {
-  const cards = members.filter((c) => c.level).map((c) => {
-    const exp = c.level === "Life" || c.status === "lifetime" ? "Lifetime" : (c.renews ? "Exp: " + c.renews : "");
+  // no cards for the deceased; dates printed readably ("Dec 31, 2026", not "2026-12-31"); text escaped
+  const cards = members.filter((c) => c.level && !c.deceased).map((c) => {
+    const exp = c.level === "Life" || c.status === "lifetime" ? "Lifetime" : (c.renews ? "Exp: " + fmtAnyDate(c.renews) : "");
     return '<div class="mcard">' +
-      '<div class="mc-org">' + (orgName || "") + '</div>' +
-      '<div class="mc-name">' + fullName(c) + '</div>' +
-      '<div class="mc-level">' + (c.level || "") + ' Member</div>' +
-      '<div class="mc-since">Since ' + (c.joined || "\u2014") + '</div>' +
+      '<div class="mc-org">' + escHtml(orgName || "") + '</div>' +
+      '<div class="mc-name">' + escHtml(fullName(c)) + '</div>' +
+      '<div class="mc-level">' + escHtml(c.level || "") + ' Member</div>' +
+      '<div class="mc-since">Since ' + (c.joined ? fmtAnyDate(c.joined) : "\u2014") + '</div>' +
       '<div class="mc-exp">' + exp + '</div>' +
       '<div class="mc-id">ID: ' + (c.id || "").slice(-6) + '</div>' +
       '</div>';

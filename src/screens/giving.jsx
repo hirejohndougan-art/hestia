@@ -7,7 +7,7 @@ import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, i
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards } from "../lib/receipts.js";
-import { duesForContact } from "../lib/dues.js";
+import { duesForContact, fiscalYearRange } from "../lib/dues.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── set/edit a recurring or campaign pledge for a contact (in-app modal; window.prompt doesn't work in Electron) ──
@@ -587,7 +587,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
               ) : (
                 <button onClick={() => ackDonation(d)} style={{ ...btn(T, "secondary"), padding: "3px 10px", fontSize: 11 }}>{isInkind(d) ? "Print receipt" : "Send ack"}</button>
               )}
-              {isInkind(d) && d.ack && <button onClick={() => printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : null)} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Reprint receipt</button>}
+              {isInkind(d) && d.ack && <button onClick={() => printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact))} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Reprint receipt</button>}
               <div style={{ display: "flex", gap: 6 }}>
                 <button onClick={() => setEditRec({ ...d })} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Edit</button>
                 <button onClick={() => deleteDonation(d)} style={{ background: "none", border: "none", color: T.red || "#ef4444", fontSize: 12, cursor: "pointer", padding: 0 }}>Delete</button>
@@ -977,7 +977,7 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
 function Membership({ T, contacts, setContacts, saveContact, addPayment, addDonation, payments, levels, setPage, setSel, startRenewals, addActivity, orgInfo }) {
   const [recording, setRecording] = useState(false);
   const LV = (levels && levels.length ? levels : LEVELS);
-  const members = (contacts || []).filter((c) => c.level);
+  const members = (contacts || []).filter((c) => c.level && !c.deceased); // the deceased aren't counted, renewed, flagged or carded
   const duesOf = (name) => { const l = LV.find((x) => x.name === name); return l ? Number(l.dues) || 0 : 0; };
 
   // --- member search + filters (members only — contacts without a level are excluded) ---
@@ -1041,8 +1041,10 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
     });
   };
 
-  const yr = now.getFullYear();
-  const duesPayments = (payments || []).filter((p) => p.src === "dues");
+  // "Dues revenue (year)" really is this year's: before 0.9.91 it summed every dues payment ever.
+  const fy = fiscalYearRange(0);
+  const yr = fy.label;
+  const duesPayments = (payments || []).filter((p) => { const iso = toISODate(p.date); return p.src === "dues" && iso && iso >= fy.from && iso <= fy.to; });
   const ytdDues = duesPayments.reduce((s, p) => s + (Number(p.amt) || 0), 0);
 
   const outstanding = members
@@ -1070,7 +1072,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 
   return (
     <Page T={T} help={HELP.membership} title="Membership" sub="How your membership program is doing — dues revenue, who's current, and renewals coming due. Member records live under People."
-      action={<><button onClick={() => printMemberCards(members, (orgInfo || {}).name)} disabled={!members.length} style={{ ...btn(T, "secondary"), opacity: members.length ? 1 : 0.5 }}>Print cards</button>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
+      action={<><button onClick={() => printMemberCards(members.filter((c) => c.status !== "lapsed"), (orgInfo || {}).name)} disabled={!members.some((c) => c.status !== "lapsed")} title="A card for each member who isn't lapsed" style={{ ...btn(T, "secondary"), opacity: members.some((c) => c.status !== "lapsed") ? 1 : 0.5 }}>Print cards</button>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
       {recording && <RecordMembership T={T} contacts={contacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} onClose={() => setRecording(false)} />}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         {stat("Dues revenue (" + yr + ")", money(ytdDues), T.green, duesPayments.length + " payment" + (duesPayments.length === 1 ? "" : "s"))}

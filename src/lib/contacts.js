@@ -194,18 +194,25 @@ function contactIssues(c) {
 // ════ LABELS (address labels for a chosen segment) ════
 // Resolve a contact's mailing address from any of the common field names that
 // imports may produce, so labels work regardless of exactly how data came in.
+// Every helper returns TEXT. Some imported records carry the address as an object
+// ({ line1, city, state, zip }) instead of separate fields; that used to make
+// hasMailingAddress() crash, taking down every mailing screen (0.9.91).
+const txt = (v) => typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
+const firstTxt = (...vals) => { for (const v of vals) { const t = txt(v); if (t) return t; } return ""; };
+const addrObj = (c) => (c && c.address && typeof c.address === "object") ? c.address : {};
 function addrLine1(c) {
-  return c.addr1 || c.address1 || c.address || c.addressLine1 || c.street || c.streetAddress || c.mailingAddress || "";
+  const o = addrObj(c);
+  return firstTxt(c.addr1, c.address1, c.address, c.addressLine1, c.street, c.streetAddress, c.mailingAddress, o.line1, o.addr1, o.street);
 }
-function addrLine2(c) { return c.addr2 || c.address2 || c.addressLine2 || c.unit || c.suite || c.apt || ""; }
-function addrCity(c) { return c.city || c.town || c.municipality || ""; }
-function addrState(c) { return c.state || c.province || c.region || ""; }
-function addrZip(c) { return c.zip || c.zipcode || c.zipCode || c.postal || c.postalCode || c.postcode || ""; }
+function addrLine2(c) { const o = addrObj(c); return firstTxt(c.addr2, c.address2, c.addressLine2, c.unit, c.suite, c.apt, o.line2, o.addr2); }
+function addrCity(c) { const o = addrObj(c); return firstTxt(c.city, c.town, c.municipality, o.city); }
+function addrState(c) { const o = addrObj(c); return firstTxt(c.state, c.province, c.region, o.state); }
+function addrZip(c) { const o = addrObj(c); return firstTxt(c.zip, c.zipcode, c.zipCode, c.postal, c.postalCode, c.postcode, o.zip, o.postalCode); }
 // A contact is mailable if we can find at least a street line (the minimum to address an envelope)
 // AND the address hasn't been flagged as bad — mail returned undeliverable, etc.
 // This single function gates every mailing list (letters, labels, envelopes, postcards),
 // so one flag on the contact card keeps them out of ALL of those until it's corrected.
-function hasMailingAddress(c) { return !!addrLine1(c).trim() && !c.addressBad && !c.deceased; }
+function hasMailingAddress(c) { return !!c && !!addrLine1(c).trim() && !c.addressBad && !c.deceased; }
 function teamMemberName(contacts, id) { const p = (contacts || []).find((x) => x.id === id); return p ? fullName(p) : ""; }
 function committeeName(committees, id) { const c = (committees || []).find((x) => x.id === id); return c ? c.name : ""; }
 // ── Volunteer background checks ──
