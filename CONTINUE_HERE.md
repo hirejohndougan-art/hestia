@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### Handoff for a fresh chat. Updated 2026-10-07 (v0.9.90). Originally written 2026-09-11 at the end of the v0.9.73 session.
+### Handoff for a fresh chat. Updated 2026-10-13 (v0.9.91 built and delivered: release/Hestia Setup 0.9.91.exe, sha256 41e6f748…4154, git tag v0.9.91). Originally written 2026-09-11 at the end of the v0.9.73 session.
 
 ---
 
@@ -104,7 +104,7 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 **Review COMPLETE (2026-10-12): every file has now been line-read.** The last pieces — Membership page, POSSettings/CatalogImport, member cards/in-kind/ticket receipts, lib/grants, lib/contacts address helpers, lib/dues, incomeRows, shell screens, the HestiaApp shell (load/save/restore/bin/ctx), and the whole desktop side (electron/main.js, preload.js, crypto.js, vault/storage.js) — were reviewed in commits 27b72f9 (test: membership.js) and 0cbd8c7 (tests: desktop.js, mainproc.js). Highlights of 0cbd8c7: a damaged data file used to open as EMPTY and be overwritten by the next autosave (now: untouched copy kept, recovery screen, "Use this backup"); failed autosaves were only logged (now a banner); opening a backup .zip replaced the vault/documents before Cancel (now written only after confirm + safety backup, from memory so pruning can't delete the backup); a damaged vault file read as empty and the next add wiped every login (now an error, atomic writes); a damaged vault master file opened the gate (now stays locked). Verified with a real Electron launch too.
 `dev/tests/mainproc.js` runs the real electron/main.js in Node with a stubbed `electron` module (temp userData) and calls the IPC handlers — use it for any main-process change.
 **Left as-is (by decision/design):** the vault gate lives in the renderer (main's vault:reveal doesn't check it) — the "forgot password" reset clears the gate anyway, per the standing decision, so a main-side check adds nothing.
-Fixes are unreleased (next build 0.9.91; the 2026-10-13 follow-ups in §2e are in it too — BUILD_STAMP in electron/main.js still says 0.9.90; update it with a plain-English changelog when building). All previously noted not-fixed items were fixed on 2026-10-13 — see §2e.
+Released in 0.9.91 (built 2026-10-13, includes the §2e follow-ups — BUILD_STAMP in electron/main.js still says 0.9.90; update it with a plain-English changelog when building). All previously noted not-fixed items were fixed on 2026-10-13 — see §2e.
 Previous sweep pointer: the start of `function Grants` in `src/screens/grants.jsx` (was `// ════ GRANTS`, line ~6,686 of the old single file; then grants → events → letters → mailings → vault → documents → reports → museum → volunteers → inventory → settings → tasks, i.e. the remaining screens files). Swept this session: `function EndOfDay` through `function CalDetail` (≈1,260 lines). Note: code added in 0.9.88/0.9.89 above this point was written and feature-tested but not line-swept.
 
 Fixed (all verified in pos.js 11/11 and cal.js 7/7, plus every earlier suite re-run):
@@ -267,3 +267,5 @@ Remove the previous version's mockup from outputs when shipping a new one. Alway
 
 ## 7. NAV MAP (for test scripts)
 Dashboard · Calendar · ▾People: Contacts, Volunteers, Committees, Tasks · ▾Fundraising: Membership, Giving, Events, Grants · ▾Store: Register, Shop Catalog · ▾Reports: Membership & contacts, Financial, Sales & register, Volunteer hours, Tasks, Grants, Annual Report, Board Packet · ▾Correspondence: Letters, Envelopes, Postcards, Labels · Supplies and Equipment · Document Center · Password Vault · Settings (tabs: Organization, Import & Export, Membership Levels, Point of Sale, Letter Templates, Letterheads, Notifications, Backup & Restore, About, Custom Fields, Help) · Help
+
+**Delivering the installer (2026-10-13):** the .exe (~78 MB) is over the 30 MB chat/commit limit. What worked: `split -b 20m` into /mnt/user-data/outputs/<dir>/partN, device_commit_files each (27 MB pieces were rejected), then device_bash `cat part0 part1 … > "Hestia Setup X.exe"` in Downloads and compare sha256.
