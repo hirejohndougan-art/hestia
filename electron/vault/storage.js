@@ -27,20 +27,29 @@ function masterFile() {
 // unlocked, unattended computer still can't see stored passwords without also
 // knowing this. Uses scrypt (deliberately slow, memory-hard) with a random
 // salt, not a fast general-purpose hash — appropriate for a real password.
+// Write via a temp file + rename so a crash mid-write can't leave half a file.
+function writeAtomic(file, text) {
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, text, "utf8");
+  fs.renameSync(tmp, file);
+}
 function readMaster() {
   try { return JSON.parse(fs.readFileSync(masterFile(), "utf8")); }
   catch { return null; }
 }
 function writeMaster(rec) {
-  fs.writeFileSync(masterFile(), JSON.stringify(rec, null, 2), "utf8");
+  writeAtomic(masterFile(), JSON.stringify(rec, null, 2));
 }
 function hashPassword(password, saltB64) {
   const salt = saltB64 ? Buffer.from(saltB64, "base64") : crypto.randomBytes(16);
   const hash = crypto.scryptSync(password, salt, 64);
   return { salt: salt.toString("base64"), hash: hash.toString("base64") };
 }
+// Fail closed: a master file that exists but can't be read still counts as a
+// password being set (it can't be verified, so the vault stays locked until the
+// "forgot password" reset). Before 0.9.91 a damaged file opened the vault.
 function hasMasterPassword() {
-  return !!readMaster();
+  return !!readMaster() || fs.existsSync(masterFile());
 }
 // Set or change the master password. If one is already set, the current one
 // must be supplied and verified first — this isn't a "forgot password" path.
@@ -57,7 +66,7 @@ function setMasterPassword(newPassword, currentPassword) {
 }
 function verifyMasterPassword(password) {
   const rec = readMaster();
-  if (!rec) return false;
+  if (!rec || !rec.salt || !rec.hash) return false;
   const { hash } = hashPassword(password || "", rec.salt);
   // Constant-time comparison so response timing can't leak whether a guess was close.
   const a = Buffer.from(hash, "base64"), b = Buffer.from(rec.hash, "base64");
@@ -75,12 +84,20 @@ function resetMasterPassword() {
 
 // Every entry on disk: { id, title, username, url, category, notes, updatedAt, secret }
 // "secret" is the encrypted password blob. Nothing else here is sensitive.
+// A missing file is an empty vault. A file that exists but can't be read is an
+// error: before 0.9.91 it read as empty, and the next add or edit wrote a new
+// file over it, wiping every stored login.
 function readEntries() {
-  try { return JSON.parse(fs.readFileSync(entriesFile(), "utf8")); }
-  catch { return []; }
+  let text;
+  try { text = fs.readFileSync(entriesFile(), "utf8"); }
+  catch (err) { if (err && err.code === "ENOENT") return []; throw new Error("The password vault file couldn't be read (" + (err && err.code || err) + ")."); }
+  let list;
+  try { list = JSON.parse(text); } catch { throw new Error("The password vault file is damaged and can't be read. Nothing was changed. Restore it from a backup (Settings \u2192 Backup & Restore)."); }
+  if (!Array.isArray(list)) throw new Error("The password vault file isn't in the expected format. Nothing was changed.");
+  return list;
 }
 function writeEntries(list) {
-  fs.writeFileSync(entriesFile(), JSON.stringify(list, null, 2), "utf8");
+  writeAtomic(entriesFile(), JSON.stringify(list, null, 2));
 }
 
 // Public list — NEVER includes the decrypted password, matching how mail

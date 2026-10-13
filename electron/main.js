@@ -133,15 +133,23 @@ function releaseLock() {
   try { if (lockTimer) clearInterval(lockTimer); lockTimer = null; const l = readLock(); if (isMine(l)) fs.unlinkSync(lockPath()); } catch {}
 }
 
+// null means "no saved data yet". A file that exists but can't be read or parsed
+// is NOT the same thing: before 0.9.91 it also returned null, so Hestia opened
+// empty and the next autosave overwrote the damaged (often recoverable) file.
+// Now it throws; hestia:load reports it and the app refuses to autosave.
 function readData() {
+  if (!fs.existsSync(dataFile)) return null;
+  return JSON.parse(fs.readFileSync(dataFile, "utf8"));
+}
+function readDataQuiet() { try { return readData(); } catch (err) { console.error("Could not read data file:", err); return null; } }
+// Keep an untouched copy of a data file Hestia couldn't read, next to it.
+function keepUnreadableCopy() {
   try {
-    if (fs.existsSync(dataFile)) {
-      return JSON.parse(fs.readFileSync(dataFile, "utf8"));
-    }
-  } catch (err) {
-    console.error("Could not read data file:", err);
-  }
-  return null; // null means "no saved data yet"; the app will use its seed data
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const dest = path.join(path.dirname(dataFile), `hestia-data.unreadable-${stamp}.json`);
+    fs.copyFileSync(dataFile, dest);
+    return dest;
+  } catch (err) { console.error("Could not copy the unreadable data file:", err); return null; }
 }
 
 let writeInFlight = false;
@@ -161,18 +169,24 @@ function writeData(data) {
     // (which, combined with antivirus scanning a multi-MB write, caused UI jank).
     const json = JSON.stringify(data);
     fs.writeFile(tmp, json, "utf8", (err) => {
-      if (err) { console.error("Could not write data file:", err); writeInFlight = false; flushPending(); return; }
+      if (err) { console.error("Could not write data file:", err); writeInFlight = false; reportSave(err); flushPending(); return; }
       fs.rename(tmp, dataFile, (err2) => {
         if (err2) console.error("Could not finalize data file:", err2);
-        writeInFlight = false; flushPending();
+        writeInFlight = false; reportSave(err2 || null); flushPending();
       });
     });
     return true;
   } catch (err) {
     console.error("Could not write data file:", err);
-    writeInFlight = false;
+    writeInFlight = false; reportSave(err);
     return false;
   }
+}
+// Tell the window whether the last autosave reached the disk. Before 0.9.91 a
+// failed write (shared folder offline, disk full, file locked) was only logged,
+// so someone could keep working for hours with nothing being saved.
+function reportSave(err) {
+  try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("hestia:saveStatus", err ? { ok: false, error: String(err && err.message || err), file: dataFile } : { ok: true }); } catch {}
 }
 function flushPending() {
   if (pendingWrite !== null) { const d = pendingWrite; pendingWrite = null; writeData(d); }
@@ -210,7 +224,7 @@ function listAutoBackups() {
 
 function pruneAutoBackups(keep) {
   const all = listAutoBackups();
-  const n = (keep === undefined || keep === null) ? 7 : Math.max(0, keep);
+  const n = (keep === undefined || keep === null) ? 7 : Math.max(1, Number(keep) || 1); // never prune the backup just made
   all.slice(n).forEach((b) => { try { fs.unlinkSync(b.path); } catch {} });
 }
 
@@ -248,7 +262,7 @@ function restoreVaultData(zip) {
 // JSON plus every stored document file, so a single backup restores everything.
 function pruneDir(dir, keep) {
   try {
-    const n = (keep === undefined || keep === null) ? 7 : Math.max(0, keep);
+    const n = (keep === undefined || keep === null) ? 7 : Math.max(1, Number(keep) || 1);
     fs.readdirSync(dir).filter((f) => f.startsWith("auto-") && f.endsWith(".zip"))
       .map((f) => ({ p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
       .sort((a, b) => b.t - a.t).slice(n).forEach((b) => { try { fs.unlinkSync(b.p); } catch {} });
@@ -312,7 +326,7 @@ function backupIsDue(cfg) {
 
 // Read the saved schedule config out of the data file (read-only; never writes it).
 function readBackupCfg() {
-  const d = readData();
+  const d = readDataQuiet();
   return (d && d.data && d.data.settings && d.data.settings.backupCfg) || null;
 }
 
@@ -395,7 +409,14 @@ ipcMain.handle("hestia:load", () => {
   const missing = dataLocationProblem();
   if (missing) return { locationUnavailable: missing };
   acquireLock();
-  const d = readData();
+  let d;
+  try { d = readData(); }
+  catch (err) {
+    console.error("Could not read data file:", err);
+    // Stop writes for this session so nothing overwrites the damaged file.
+    readOnly = true;
+    return { readError: { file: dataFile, error: String(err && err.message || err), copy: keepUnreadableCopy() } };
+  }
   const meta = { readOnly, lockedBy: readOnly ? lockInfo : null, dataFile, shared: !!sharedDir };
   return d ? { ...d, _meta: meta } : (readOnly ? { _meta: meta } : null);
 });
@@ -527,7 +548,32 @@ ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
   }
 });
 
-// ── restore: let the user pick a backup file (zip or legacy json) ──
+// ── restore ──
+// Reading a backup changes nothing on disk. Before 0.9.91, opening a .zip wrote
+// its documents and password vault straight away — before the confirm step and
+// before the safety backup — so cancelling still replaced the vault, and the
+// safety copy already held the restored vault instead of the current one.
+// Now the zip is held in memory under a token; hestia:restoreFiles(token) writes
+// its documents and vault only after the person confirms and the safety backup
+// is made. Holding it in memory also means the safety backup's pruning can't
+// delete the very backup being restored.
+const pendingRestores = new Map(); // token -> zip buffer
+function readBackupFile(p) {
+  if (p.toLowerCase().endsWith(".zip")) {
+    const AdmZip = require("adm-zip");
+    const buf = fs.readFileSync(p);
+    const zip = new AdmZip(buf);
+    const dataEntry = zip.getEntry("hestia-data.json");
+    if (!dataEntry) return { ok: false, error: "That zip isn't a Hestia backup (no data file inside)." };
+    const data = JSON.parse(zip.readAsText(dataEntry));
+    const docs = zip.getEntries().filter((e) => e.entryName.startsWith("documents/") && !e.isDirectory).length;
+    const hasVault = !!zip.getEntry("vault/entries.json");
+    const token = "r" + Date.now() + Math.random().toString(36).slice(2, 8);
+    pendingRestores.clear(); pendingRestores.set(token, buf);
+    return { ok: true, data, token, docs, hasVault };
+  }
+  return { ok: true, data: JSON.parse(fs.readFileSync(p, "utf8")) }; // legacy plain-JSON backup: data only
+}
 ipcMain.handle("hestia:restore", async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({
     title: "Choose a Hestia backup to restore",
@@ -535,33 +581,27 @@ ipcMain.handle("hestia:restore", async () => {
     filters: [{ name: "Hestia backup", extensions: ["zip", "json"] }],
   });
   if (canceled || !filePaths || !filePaths[0]) return { ok: false };
+  try { return readBackupFile(filePaths[0]); }
+  catch (err) { return { ok: false, error: String(err) }; }
+});
+// Write a read backup's document files and password vault (after confirm).
+ipcMain.handle("hestia:restoreFiles", (_evt, token) => {
+  const buf = pendingRestores.get(token);
+  if (!buf) return { ok: false, error: "That backup is no longer open — choose it again." };
+  pendingRestores.delete(token);
   try {
-    const p = filePaths[0];
-    if (p.toLowerCase().endsWith(".zip")) {
-      const AdmZip = require("adm-zip");
-      const zip = new AdmZip(p);
-      const dataEntry = zip.getEntry("hestia-data.json");
-      if (!dataEntry) {
-        return { ok: false, error: "That zip isn't a Hestia backup (no data file inside)." };
+    const AdmZip = require("adm-zip");
+    const zip = new AdmZip(buf);
+    const dir = docsRoot(); fs.mkdirSync(dir, { recursive: true });
+    let docsRestored = 0, docsFailed = 0;
+    for (const e of zip.getEntries()) {
+      if (e.entryName.startsWith("documents/") && !e.isDirectory) {
+        try { fs.writeFileSync(path.join(dir, path.basename(e.entryName)), e.getData()); docsRestored++; } catch { docsFailed++; }
       }
-      let data = null, docsRestored = 0;
-      if (dataEntry) {
-        data = JSON.parse(zip.readAsText(dataEntry));
-        const dir = docsRoot(); fs.mkdirSync(dir, { recursive: true });
-        for (const e of zip.getEntries()) {
-          if (e.entryName.startsWith("documents/") && !e.isDirectory) {
-            try { fs.writeFileSync(path.join(dir, path.basename(e.entryName)), e.getData()); docsRestored++; } catch {}
-          }
-        }
-      }
-      let vaultRestored = false;
-      try { vaultRestored = restoreVaultData(zip); } catch { vaultRestored = false; }
-      return { ok: true, data, docsRestored, vaultRestored };
     }
-    return { ok: true, data: JSON.parse(fs.readFileSync(p, "utf8")) };
-  } catch (err) {
-    return { ok: false, error: String(err) };
-  }
+    const vaultRestored = restoreVaultData(zip);
+    return { ok: true, docsRestored, docsFailed, vaultRestored };
+  } catch (err) { return { ok: false, error: String(err) }; }
 });
 
 // ── scheduled / automatic backups ──
@@ -578,36 +618,27 @@ ipcMain.handle("hestia:chooseBackupFolder", async () => {
 });
 // List the automatic backups on disk (name + timestamp), newest first.
 ipcMain.handle("hestia:listBackups", () => listAutoBackups().map((b) => ({ name: b.name, time: b.time })));
-// Restore from one of the automatic backups by file name. Handles both the new
-// .zip bundles (data JSON + document files) and legacy .json backups.
+// Read one of the automatic backups by file name (nothing is written; see hestia:restoreFiles).
 ipcMain.handle("hestia:restoreAutoBackup", (_evt, name) => {
   try {
     const p = path.join(backupDir, path.basename(name));
     if (!fs.existsSync(p)) return { ok: false, error: "not found" };
-    if (p.toLowerCase().endsWith(".zip")) {
-      const AdmZip = require("adm-zip");
-      const zip = new AdmZip(p);
-      const dataEntry = zip.getEntry("hestia-data.json");
-      if (!dataEntry) return { ok: false, error: "Backup is missing its data file." };
-      const data = JSON.parse(zip.readAsText(dataEntry));
-      // Restore document files into the current documents folder.
-      const dir = docsRoot();
-      fs.mkdirSync(dir, { recursive: true });
-      let restored = 0;
-      for (const e of zip.getEntries()) {
-        if (e.entryName.startsWith("documents/") && !e.isDirectory) {
-          try { fs.writeFileSync(path.join(dir, path.basename(e.entryName)), e.getData()); restored++; } catch {}
-        }
-      }
-      let vaultRestored = false;
-      try { vaultRestored = restoreVaultData(zip); } catch { vaultRestored = false; }
-      return { ok: true, data, docsRestored: restored, vaultRestored };
-    }
-    // legacy plain-JSON backup
-    return { ok: true, data: JSON.parse(fs.readFileSync(p, "utf8")) };
-  } catch (err) {
-    return { ok: false, error: String(err) };
-  }
+    return readBackupFile(p);
+  } catch (err) { return { ok: false, error: String(err) }; }
+});
+// Recovery from an unreadable data file (the app hasn't opened): put an automatic
+// backup's data file in its place. The unreadable file was already copied aside.
+ipcMain.handle("hestia:replaceDataFromBackup", (_evt, name) => {
+  try {
+    const p = path.join(backupDir, path.basename(name));
+    if (!fs.existsSync(p)) return { ok: false, error: "That backup isn't there any more." };
+    const r = readBackupFile(p); pendingRestores.clear();
+    if (!r.ok) return r;
+    if (fs.existsSync(dataFile)) keepUnreadableCopy();
+    readOnly = false; // this window holds the lock; hestia:load re-checks it on reload
+    if (!writeDataSync(r.data)) return { ok: false, error: "Couldn't write the data file." };
+    return { ok: true };
+  } catch (err) { return { ok: false, error: String(err) }; }
 });
 // Open the backups folder in Windows Explorer.
 ipcMain.handle("hestia:openBackupFolder", () => {
@@ -731,8 +762,10 @@ ipcMain.handle("hestia:openDocument", (_evt, storedName) => {
 ipcMain.handle("hestia:deleteDocument", (_evt, storedNames) => {
   try {
     const list = Array.isArray(storedNames) ? storedNames : [storedNames];
-    for (const sn of list) { const p = path.join(docsRoot(), path.basename(sn || "")); if (fs.existsSync(p)) fs.unlinkSync(p); }
-    return { ok: true };
+    // try every file (one locked file used to stop the rest from being deleted)
+    const failed = [];
+    for (const sn of list) { const p = path.join(docsRoot(), path.basename(sn || "")); try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (err) { failed.push(path.basename(sn || "") + ": " + (err && err.code || err)); } }
+    return failed.length ? { ok: false, error: failed.length + " file" + (failed.length === 1 ? "" : "s") + " not deleted (" + failed.join("; ") + ")" } : { ok: true };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 ipcMain.handle("hestia:openDocumentsFolder", () => {
@@ -881,7 +914,7 @@ function computeCandidates(snap, settings) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = (iso) => { const d = dayStartLocal(iso); return d ? Math.round((d - now) / 864e5) : null; };
   const out = [];
-  const members = (snap.contacts || []).filter((c) => c.level);
+  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased);
   if (settings.renewalsSoon && settings.renewalsSoon.on) {
     const lead = Number(settings.renewalsSoon.days) || 30;
     for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${(c.first || "") + " " + (c.last || "")} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }

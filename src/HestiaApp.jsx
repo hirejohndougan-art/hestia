@@ -17,7 +17,7 @@ import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelD
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
 import { printHTML, printInkindReceipt, printMemberCards, printTicketReceipt } from "./lib/receipts.js";
 import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip } from "./ui/primitives.jsx";
-import { AboutModal, AboutPanel, DataLocationProblem, HelpOverview, LockScreen, ReadOnlyBanner, TopNav } from "./ui/shell.jsx";
+import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav } from "./ui/shell.jsx";
 import { Dashboard } from "./screens/dashboard.jsx";
 import { DonationEntryModal, GivingPage, Membership, PledgeModal, RecordDonation, RecordMembership, RenewModal, TxnEditModal } from "./screens/giving.jsx";
 import { Calendar } from "./screens/calendar.jsx";
@@ -155,6 +155,13 @@ export default function HestiaApp() {
   // data file, or the configured shared folder may be unreachable.
   const [readOnlyInfo, setReadOnlyInfo] = useState(null);   // lock owner when read-only
   const [locationProblem, setLocationProblem] = useState(null); // unreachable shared folder path
+  const [readProblem, setReadProblem] = useState(null);   // data file exists but couldn't be read
+  const [loadError, setLoadError] = useState(null);       // loading threw partway; autosave stays off
+  const [saveFailed, setSaveFailed] = useState(null);     // last autosave didn't reach the disk
+  React.useEffect(() => {
+    if (!(typeof window !== "undefined" && window.hestia && window.hestia.onSaveStatus)) return;
+    return window.hestia.onSaveStatus((st) => setSaveFailed(st && st.ok === false ? st : null));
+  }, []);
   // Optional app password: null = still checking, true = show lock screen.
   const [appLocked, setAppLocked] = useState(() => (typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus) ? null : false);
   const [appLockOn, setAppLockOn] = useState(false);
@@ -217,6 +224,12 @@ export default function HestiaApp() {
       if (typeof window !== "undefined" && window.hestia && window.hestia.load) {
         try {
           const saved = await window.hestia.load();
+          if (saved && saved.readError) {
+            // The file is there but damaged — never open empty and autosave over it.
+            if (!cancelled) setReadProblem(saved.readError);
+            loadFailed = true;
+            return;
+          }
           if (saved && saved.locationUnavailable) {
             // Never fall back to an older local copy silently — stop and ask.
             if (!cancelled) setLocationProblem(saved.locationUnavailable);
@@ -288,7 +301,7 @@ export default function HestiaApp() {
               if (d.settings.navMode) setNavMode(d.settings.navMode);
             }
           }
-        } catch (e) { console.error(e); loadFailed = true; }
+        } catch (e) { console.error(e); loadFailed = true; if (!cancelled) setLoadError(String(e && e.message || e)); }
       }
       // Only enable autosave if load did NOT error. If load threw partway, state
       // may be incomplete; writing it back would overwrite the good saved file.
@@ -341,7 +354,7 @@ export default function HestiaApp() {
     if (!loaded || typeof window === "undefined" || !window.hestia || !window.hestia.notifSetSnapshot) return;
     const handle = setTimeout(() => {
       const snap = {
-        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews })),
+        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased })),
         grants: (grants || []).map((g) => ({ id: g.id, funder: g.funder, reportDue: g.reportDue, checklist: g.checklist })),
         documents: (documents || []).map((d) => ({ id: d.id, name: d.name, expiry: d.expiry })),
         tasks: (tasks || []).map((t) => ({ id: t.id, title: t.title || t.label, done: t.done, due: t.due, assignedTo: t.assignedTo, assignedToCommittee: t.assignedToCommittee })),
@@ -487,6 +500,7 @@ export default function HestiaApp() {
     openContact: (id) => { setSel(id); setPage("contacts"); }, setPage,
   };
 
+  if (readProblem) return <><DataReadProblem T={T} info={readProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (locationProblem) return <><DataLocationProblem T={T} dir={locationProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (appLocked === null) return <div style={{ minHeight: "100vh", background: T.bg }} />;
   if (appLocked) return <LockScreen T={T} orgName={orgInfo && orgInfo.name} onUnlock={() => setAppLocked(false)} />;
@@ -644,6 +658,8 @@ export default function HestiaApp() {
         </div>
       </nav>}
       {readOnlyInfo && <ReadOnlyBanner T={T} owner={readOnlyInfo} />}
+      {saveFailed && !readOnlyInfo && <SaveFailedBanner T={T} info={saveFailed} />}
+      {loadError && <SaveFailedBanner T={T} info={{ error: "loading stopped partway: " + loadError + ". To protect the saved file, nothing is saved until Hestia is restarted" }} />}
 
       <ConfirmModal T={T} req={confirmReq} />
       <AlertModal T={T} req={alertReq} />

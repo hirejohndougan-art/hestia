@@ -4,7 +4,7 @@ import { KV, btn, lblS, tiny } from "../ui/style.jsx";
 import { PRIORITIES, fmtReminder, nextOccurrence, priTone } from "../lib/calendar.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { committeeName, fullName, teamMemberName } from "../lib/contacts.js";
-import { fmtDate, todayISO, escHtml } from "../lib/format.js";
+import { fmtDate, todayISO, escHtml, dayStart } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import React, { useState } from "react";
 import { renderLetterhead } from "../lib/print.js";
@@ -417,6 +417,13 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
             <p style={tiny(T)}>No reminders yet. Add one to schedule meeting alerts by email, calendar, or both.</p>
           ) : (c.reminders || []).map((rem, ri) => {
             const setRem = (k, v) => set("reminders", (c.reminders || []).map((r, i) => i === ri ? { ...r, [k]: v } : r));
+            // The weekday and the next date must agree (before 0.9.91 the weekday was stored but never used,
+            // so a "Tuesday" meeting could be scheduled on a Thursday). Picking a date sets the weekday;
+            // picking a weekday moves the next date forward to that day.
+            const remPatch = (patch) => set("reminders", (c.reminders || []).map((r, i) => i === ri ? { ...r, ...patch } : r));
+            const dowOf = (iso) => { const d = dayStart(iso); return d ? String(d.getDay()) : null; };
+            const setRemDate = (v) => { const w = dowOf(v); remPatch(w != null ? { nextDate: v, dayOfWeek: w } : { nextDate: v }); };
+            const setRemDow = (w) => { const d = dayStart(rem.nextDate); if (!d) { remPatch({ dayOfWeek: w }); return; } d.setDate(d.getDate() + ((Number(w) - d.getDay() + 7) % 7)); remPatch({ dayOfWeek: w, nextDate: todayISO(d) }); };
             const removeRem = () => set("reminders", (c.reminders || []).filter((_, i) => i !== ri));
             return (
               <div key={rem.id} style={{ padding: "14px 0", borderBottom: ri < (c.reminders || []).length - 1 ? `1px solid ${T.border}` : "none" }}>
@@ -438,14 +445,14 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
                   {rem.frequency !== "once" && (
                     <div>
                       <label style={{ ...lblS(T), marginBottom: 3 }}>Day of week</label>
-                      <select value={rem.dayOfWeek || "1"} onChange={(e) => setRem("dayOfWeek", e.target.value)} style={inputBase}>
+                      <select value={dowOf(rem.nextDate) || rem.dayOfWeek || "1"} onChange={(e) => setRemDow(e.target.value)} style={inputBase}>
                         {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => <option key={i} value={String(i)}>{d}</option>)}
                       </select>
                     </div>
                   )}
                   <div>
                     <label style={{ ...lblS(T), marginBottom: 3 }}>{rem.frequency === "once" ? "Date" : "Next occurrence"}</label>
-                    <input type="date" value={rem.nextDate || ""} onChange={(e) => setRem("nextDate", e.target.value)} style={inputBase} />
+                    <input type="date" value={rem.nextDate || ""} onChange={(e) => setRemDate(e.target.value)} style={inputBase} />
                   </div>
                   <div>
                     <label style={{ ...lblS(T), marginBottom: 3 }}>Time</label>
@@ -539,7 +546,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
                     {!rem.enabled && <Badge T={T} tone={T.textDim}>Paused</Badge>}
                   </div>
                   <div style={{ fontSize: 12, color: T.textMuted }}>
-                    {freqLabel}{rem.frequency !== "once" && rem.dayOfWeek ? ` (${dayNames[Number(rem.dayOfWeek)] || ""})` : ""} · {rem.time || "—"} · 📅 Calendar
+                    {freqLabel}{rem.frequency !== "once" && (rem.nextDate || rem.dayOfWeek) ? ` (${dayNames[dayStart(rem.nextDate) ? dayStart(rem.nextDate).getDay() : Number(rem.dayOfWeek)] || ""})` : ""} · {rem.time || "—"} · 📅 Calendar
                     {rem.nextDate ? ` · Next: ${fmtDate(rem.nextDate)}` : ""}
                   </div>
                 </div>

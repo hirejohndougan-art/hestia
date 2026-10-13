@@ -835,12 +835,22 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     if (r && r.ok) { await refresh(); return true; }
     return appConfirm(`Hestia couldn't save a copy of your current data first (${(r && r.error) || "unknown error"}). Restore anyway? Anything entered since that backup will be lost.`);
   };
+  // Document files and the password vault inside a .zip are written only now, after the
+  // confirm and the safety backup (opening a backup used to write them immediately).
+  const restoreFilesOf = async (res) => {
+    if (!res || !res.token || !window.hestia.restoreFiles) return "";
+    const f = await window.hestia.restoreFiles(res.token).catch((e) => ({ ok: false, error: String(e) }));
+    if (!f || !f.ok) return " The documents and password vault in it could NOT be restored: " + ((f && f.error) || "unknown error") + ".";
+    return (f.vaultRestored ? " The password vault was restored too." : "") + (f.docsFailed ? ` ${f.docsFailed} document file(s) couldn't be written.` : "");
+  };
   const restoreOne = async (name) => {
-    if (!desktop || !await appConfirm("Restore from this backup? It replaces everything currently in Hestia. Your current data is saved as an automatic backup first, so you can go back.")) return;
+    if (!desktop || !await appConfirm("Restore from this backup? It replaces everything currently in Hestia, including the password vault if the backup has one. Your current data is saved as an automatic backup first, so you can go back.")) return;
+    // read it first: the safety backup below may prune the oldest backup file
+    const res = await window.hestia.restoreAutoBackup(name).catch((e) => ({ ok: false, error: String(e) }));
+    if (!res || !res.ok || !res.data) { setMsg("Could not restore that backup" + (res && res.error ? ": " + res.error : ".")); return; }
     if (!await safetyBackup()) return;
-    const res = await window.hestia.restoreAutoBackup(name);
-    if (res.ok && res.data && applyFullRestore) { applyFullRestore(res.data); setMsg(res.vaultRestored ? "Restored, including the password vault." : "Restored."); }
-    else setMsg("Could not restore that backup.");
+    if (applyFullRestore) applyFullRestore(res.data);
+    setMsg("Restored." + await restoreFilesOf(res) + " Your data from just before the restore is saved in Recent automatic backups.");
   };
   const clearAll = async () => {
     if (!desktop) { setMsg("Backups live in the installed desktop app."); return; }
@@ -882,24 +892,16 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
       const res = await window.hestia.restore();
       if (res && res.error) { appAlert("Couldn't read that backup: " + res.error); return; }
       if (!res || !res.ok) return;
-      // The password vault (and document files, if this is a .zip) restore to
-      // disk as soon as the file is opened — same as documents have always
-      // worked here. Only contacts/donations/etc. wait for the confirm step
-      // below, since those replace what's currently on screen live.
-      if (res.vaultRestored) {
-        appAlert("Password vault restored from this backup.");
-      }
+      // Nothing is written yet — documents and the vault wait for the confirm step too.
       if (res.data) {
         const parsed = res.data; const d = parsed.data || parsed;
-        setPreview({ created: parsed.created, counts: countsOf(d), data: d });
-      } else if (!res.vaultRestored) {
-        appAlert("That backup didn't contain any restorable data.");
-      }
+        setPreview({ created: parsed.created, counts: countsOf(d), data: d, res, docs: res.docs || 0, hasVault: !!res.hasVault });
+      } else appAlert("That backup didn't contain any restorable data.");
       return;
     }
     fileRef.current && fileRef.current.click();
   };
-  const applyPreview = async () => { const d = preview.data; setPreview(null); if (!await safetyBackup()) return; if (applyFullRestore) applyFullRestore(d); setMsg("Restored. Your data from just before the restore is saved in Recent automatic backups."); };
+  const applyPreview = async () => { const { data: d, res } = preview; setPreview(null); if (!await safetyBackup()) return; if (applyFullRestore) applyFullRestore(d); setMsg("Restored." + await restoreFilesOf(res) + (desktop ? " Your data from just before the restore is saved in Recent automatic backups." : "")); };
 
   const toggle = (
     <button onClick={() => set({ enabled: !on })} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", cursor: "pointer" }}>
@@ -998,6 +1000,8 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
                   <span style={{ color: T.textMuted, textTransform: "capitalize" }}>{k}</span><strong style={{ color: T.text }}>{v}</strong>
                 </div>
               ))}
+              {preview.res && preview.res.token && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}><span style={{ color: T.textMuted }}>Document files</span><strong style={{ color: T.text }}>{preview.docs}</strong></div>}
+              {preview.res && preview.res.token && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}><span style={{ color: T.textMuted }}>Password vault</span><strong style={{ color: T.text }}>{preview.hasVault ? "included — replaces this computer’s vault" : "not included"}</strong></div>}
             </div>
             <p style={{ fontSize: 13, color: T.red, lineHeight: 1.55, margin: "0 0 18px", fontWeight: 500 }}>Restoring replaces everything currently in Hestia with the contents above. {desktop ? "Your current data is saved as an automatic backup first, so you can go back if this was the wrong file." : "This cannot be undone."}</p>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>

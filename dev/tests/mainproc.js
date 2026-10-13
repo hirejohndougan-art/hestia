@@ -1,0 +1,80 @@
+// dev/tests/mainproc.js — runs the real electron/main.js and vault storage in plain Node
+// against a stubbed `electron` module and a temp folder, then calls the IPC handlers.
+const fs = require('fs'); const path = require('path'); const os = require('os'); const Module = require('module');
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+const root = path.resolve(__dirname, '../..');
+const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hmain-'));
+const handlers = {}; const sent = []; let readyCb = null;
+class BW { constructor() { this.webContents = { on() {}, send: (ch, p) => sent.push([ch, p]), setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
+const electron = {
+  app: { getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, on() {}, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
+  ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on() {} },
+  dialog: {}, Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({ popup() {} }) }, MenuItem: class {}, Tray: class {}, shell: { openPath() {}, openExternal() {} },
+  nativeImage: { createFromPath: () => ({}), createEmpty: () => ({}) }, BrowserWindow: BW, globalShortcut: {},
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('enc:' + s), decryptString: (b) => b.toString().slice(4) },
+  Notification: class { static isSupported() { return false; } },
+};
+const origLoad = Module._load; Module._load = function (req, ...a) { return req === 'electron' ? electron : origLoad.call(this, req, ...a); };
+const realErr = console.error; console.error = () => {};
+require(path.join(root, 'electron/main.js'));
+readyCb && readyCb(); // creates the (stub) window so main can report save status
+const call = (ch, ...args) => handlers[ch]({}, ...args);
+const dataFile = path.join(ud, 'hestia-data.json');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
+(async () => {
+  // 1. unreadable data file: reported, copied aside, never overwritten
+  fs.writeFileSync(dataFile, '{"app":"Hestia","data":{"contacts":[{"id":"c1"'); // truncated
+  const before = fs.readFileSync(dataFile, 'utf8');
+  const r = await call('hestia:load');
+  ok(r && r.readError && /JSON|Unexpected|end/i.test(r.readError.error), 'damaged data file is reported, not treated as "no data yet"');
+  ok(r.readError.copy && fs.readFileSync(r.readError.copy, 'utf8') === before, 'an untouched copy is kept beside it');
+  const sv = await call('hestia:save', { app: 'Hestia', data: { contacts: [] } }); await wait(200);
+  ok(sv === false && fs.readFileSync(dataFile, 'utf8') === before, 'autosave refuses to overwrite the damaged file');
+  // recovery: replace from an automatic backup
+  const bdir = path.join(ud, 'backups'); fs.mkdirSync(bdir, { recursive: true });
+  const z = new AdmZip(); z.addFile('hestia-data.json', Buffer.from(JSON.stringify({ app: 'Hestia', version: 1, data: { contacts: [{ id: 'b1', first: 'Back' }] } })));
+  z.addFile('vault/entries.json', Buffer.from(JSON.stringify([{ id: 'v-from-backup', title: 'From backup', secret: '' }]))); z.addFile('documents/doc1.txt', Buffer.from('backup doc'));
+  z.writeZip(path.join(bdir, 'auto-2026-01-01T00-00-00.zip'));
+  const rr = await call('hestia:replaceDataFromBackup', 'auto-2026-01-01T00-00-00.zip');
+  const r2 = await call('hestia:load');
+  ok(rr.ok && r2 && r2.data && r2.data.contacts[0].id === 'b1', 'recovery puts an automatic backup in place and Hestia loads it');
+  // 2. a failed autosave is reported to the window, and a later good one clears it
+  fs.mkdirSync(dataFile + '.tmp'); // the temp file can't be written
+  sent.length = 0; await call('hestia:save', { app: 'Hestia', data: { contacts: [{ id: 'x' }] } }); await wait(300);
+  const st = sent.filter(([c]) => c === 'hestia:saveStatus').pop();
+  ok(st && st[1].ok === false && st[1].error, 'failed autosave reported to the window (' + (st && st[1].error) + ')');
+  fs.rmdirSync(dataFile + '.tmp');
+  sent.length = 0; await call('hestia:save', { app: 'Hestia', data: { contacts: [{ id: 'y' }] } }); await wait(300);
+  const st2 = sent.filter(([c]) => c === 'hestia:saveStatus').pop();
+  ok(st2 && st2[1].ok === true && JSON.parse(fs.readFileSync(dataFile, 'utf8')).data.contacts[0].id === 'y', 'next good save reported ok');
+  // 3. reading a backup writes nothing; files are restored only on request
+  const vault = require(path.join(root, 'electron/vault/storage.js'));
+  vault.addEntry({ title: 'Current', password: 'pw' });
+  const vfile = vault.entriesFile(); const vBefore = fs.readFileSync(vfile, 'utf8');
+  const docDir = path.join(ud, 'documents');
+  const rb = await call('hestia:restoreAutoBackup', 'auto-2026-01-01T00-00-00.zip');
+  ok(rb.ok && rb.token && rb.hasVault && rb.docs === 1, 'backup read: data, document count and vault flag returned');
+  ok(fs.readFileSync(vfile, 'utf8') === vBefore && !fs.existsSync(path.join(docDir, 'doc1.txt')), 'reading a backup changes neither the vault nor documents');
+  fs.unlinkSync(path.join(bdir, 'auto-2026-01-01T00-00-00.zip')); // e.g. pruned by the safety backup
+  const rf = await call('hestia:restoreFiles', rb.token);
+  ok(rf.ok && rf.vaultRestored && JSON.parse(fs.readFileSync(vfile, 'utf8'))[0].id === 'v-from-backup' && fs.readFileSync(path.join(docDir, 'doc1.txt'), 'utf8') === 'backup doc', 'files restored on request, even after the backup file was pruned');
+  ok((await call('hestia:restoreFiles', rb.token)).ok === false, 'a restore token works once');
+  // 4. auto backup keep=0 never deletes the backup it just made
+  const ab = await call('hestia:autoBackupNow', 0, null);
+  ok(ab.ok && fs.existsSync(ab.path), 'keep 0 still keeps the newest backup');
+  // 5. document delete keeps going past a file it can't delete
+  fs.writeFileSync(path.join(docDir, 'a.txt'), 'a'); fs.mkdirSync(path.join(docDir, 'locked.txt')); fs.writeFileSync(path.join(docDir, 'c.txt'), 'c');
+  const dd = await call('hestia:deleteDocument', ['a.txt', 'locked.txt', 'c.txt']);
+  ok(dd.ok === false && /1 file not deleted/.test(dd.error) && !fs.existsSync(path.join(docDir, 'a.txt')) && !fs.existsSync(path.join(docDir, 'c.txt')), 'delete tries every file and reports the one it couldn\'t delete');
+  // 6. vault: damaged entries file is never replaced; damaged master keeps it locked
+  fs.writeFileSync(vfile, '[{"id":"half'); const vDamaged = fs.readFileSync(vfile, 'utf8');
+  let threw = false; try { vault.addEntry({ title: 'New', password: 'x' }); } catch (e) { threw = /damaged/.test(e.message); }
+  ok(threw && fs.readFileSync(vfile, 'utf8') === vDamaged, 'adding to a damaged vault file refuses and leaves the file alone');
+  const lr = await call('vault:list', {});
+  ok(lr.ok === false && /damaged/.test(lr.error), 'listing a damaged vault reports an error instead of an empty vault');
+  fs.writeFileSync(path.join(vault.dataFolder(), 'master.json'), '{not json');
+  ok(vault.hasMasterPassword() === true && vault.verifyMasterPassword('') === false, 'damaged master password file keeps the vault locked');
+  console.error = realErr;
+  console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);
+})().catch((e) => { console.error = realErr; console.log('CRASH', e.stack.slice(0, 400)); process.exit(1); });

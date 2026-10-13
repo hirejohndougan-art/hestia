@@ -322,6 +322,56 @@ function DataLocationProblem({ T, dir }) {
     </div>
   );
 }
+// ── the data file exists but can't be read (damaged, half-written, locked) ──
+// Hestia doesn't open (it would start empty and the next save would overwrite
+// the file). An untouched copy is kept beside it; you can replace the data file
+// with one of the automatic backups, or fix/replace the file and try again.
+function DataReadProblem({ T, info }) {
+  const [backups, setBackups] = useState(null); const [busy, setBusy] = useState(false);
+  React.useEffect(() => { if (window.hestia && window.hestia.listBackups) window.hestia.listBackups().then((b) => setBackups(b || [])).catch(() => setBackups([])); else setBackups([]); }, []);
+  const useBackup = async (b) => {
+    const ok = await appConfirm(`Replace the unreadable data file with the automatic backup from ${new Date(b.time).toLocaleString()}?\n\nAnything entered after that backup won’t be there. The unreadable file stays where it is${info.copy ? " (and a copy was kept)" : ""}.`);
+    if (!ok) return;
+    setBusy(true);
+    const r = await window.hestia.replaceDataFromBackup(b.name).catch((e) => ({ ok: false, error: String(e) }));
+    if (r && r.ok) window.location.reload(); else { setBusy(false); appAlert("Couldn’t use that backup: " + ((r && r.error) || "unknown error")); }
+  };
+  const mono = { fontFamily: "monospace", fontSize: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", marginBottom: 10, wordBreak: "break-all" };
+  return (
+    <div style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
+      <div style={{ maxWidth: 560, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28 }}>
+        <div style={{ fontSize: 30, marginBottom: 6 }}>⚠️</div>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Hestia can’t read its data file</div>
+        <div style={mono}>{info.file}</div>
+        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>{info.error}</p>
+        <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>Hestia hasn’t opened anything and won’t save over this file.{info.copy ? " An untouched copy was kept here:" : ""}</p>
+        {info.copy && <div style={mono}>{info.copy}</div>}
+        <div style={{ fontSize: 13, fontWeight: 700, margin: "14px 0 6px" }}>Use an automatic backup instead</div>
+        {backups === null ? <div style={{ fontSize: 12.5, color: T.textDim }}>Looking for backups…</div>
+          : backups.length === 0 ? <div style={{ fontSize: 12.5, color: T.textDim }}>No automatic backups on this computer. If you have a backup file elsewhere, ask for help putting it in place, or try again after fixing the file.</div>
+          : <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto", marginBottom: 6 }}>
+              {backups.slice(0, 10).map((b) => (
+                <div key={b.name} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+                  <span style={{ flex: 1 }}>{new Date(b.time).toLocaleString()}</span>
+                  <button onClick={() => useBackup(b)} disabled={busy} style={{ ...btn(T, "secondary"), padding: "4px 12px", fontSize: 12 }}>Use this backup</button>
+                </div>))}
+            </div>}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+          <button onClick={() => window.location.reload()} style={btn(T)}>Try again</button>
+          {window.hestia && window.hestia.openBackupFolder && <button onClick={() => window.hestia.openBackupFolder()} style={btn(T, "secondary")}>Open backups folder</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── autosave didn't reach the disk ──
+function SaveFailedBanner({ T, info }) {
+  return (
+    <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 16, zIndex: 60, maxWidth: 640, background: T.red || "#b91c1c", color: "#fff", borderRadius: T.radiusMd, padding: "10px 16px", fontSize: 13, lineHeight: 1.5, boxShadow: T.shadowMd }}>
+      <b>Your changes aren’t being saved.</b> Hestia couldn’t write its data file ({info.error}). Keep Hestia open — it tries again with every change. If the data is on a shared folder, check the network or drive; otherwise make a backup from Settings → Backup &amp; Restore.
+    </div>
+  );
+}
 // ── app password screen ──
 function LockScreen({ T, orgName, onUnlock }) {
   const [pw, setPw] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
@@ -364,4 +414,4 @@ function ReadOnlyBanner({ T, owner }) {
 }
 
 // ── exports ──
-export { TopNav, AboutContent, AboutPanel, AboutModal, HelpOverview, DataLocationProblem, LockScreen, ReadOnlyBanner };
+export { TopNav, AboutContent, AboutPanel, AboutModal, HelpOverview, DataLocationProblem, DataReadProblem, SaveFailedBanner, LockScreen, ReadOnlyBanner };

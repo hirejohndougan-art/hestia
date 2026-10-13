@@ -46,8 +46,9 @@ function PasswordVault({ T }) {
 
   const load = async () => {
     if (!hasApi) { setLoaded(true); return; }
-    const r = await window.api.vaultList();
+    const r = await window.api.vaultList().catch((e) => ({ ok: false, error: String(e && e.message || e) }));
     if (r && r.ok) setEntries(r.data || []);
+    else appAlert("Couldn’t open the password vault: " + ((r && r.error) || "unknown error")); // was: silently shown as empty
     setLoaded(true);
   };
   React.useEffect(() => { if (gate === "unlocked") load(); }, [gate]);
