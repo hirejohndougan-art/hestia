@@ -150,6 +150,7 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
   const [editing, setEditing] = useState(null);
   const [checkInId, setCheckInId] = useState(null);
   const [newExp, setNewExp] = useState({ desc: "", amount: "" });
+  const [promoting, setPromoting] = useState(null); // { id, method, checkNumber } — waitlist "Give a place" asking how they paid
   const evs = events || [];
   const saveEvent = (ev) => { setEvents((es) => es.some((x) => x.id === ev.id) ? es.map((x) => x.id === ev.id ? ev : x) : [ev, ...es]); setEditing(null); setSel(ev.id); };
   const blank = () => ({ id: "ev" + Date.now(), name: "", date: todayISO(), time: "", location: "", capacity: 0, ticket: 0, notes: "", regs: [], waitlist: [], committeeIds: [], volunteerIds: [] });
@@ -190,12 +191,15 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
     };
     // Move someone off the waitlist into a real place (takes payment if there's
     // a ticket price, same as a normal registration).
-    const promoteFromWaitlist = (wid) => {
+    // The payment method is asked for, like a normal registration (it was always recorded as "Cash").
+    const promoteFromWaitlist = (wid, pay) => {
       const w = waitlist.find((x) => x.id === wid);
       if (!w) return;
-      const r = { id: "r" + Date.now(), name: w.name, contactId: w.contactId || "", attended: false, paid: 0, ...(ev.ticket > 0 ? { method: "Cash" } : {}) };
-      if (ev.ticket > 0 && addPayment) { addPayment({ who: w.name, contact: w.contactId || undefined, regId: r.id, what: `Event: ${ev.name}`, amt: ev.ticket, type: "Cash", ref: "", date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }), src: "event" }); r.paid = ev.ticket; }
+      const method = (pay && pay.method) || "Cash"; const checkNumber = (pay && method === "Check" && String(pay.checkNumber || "").trim()) || undefined;
+      const r = { id: "r" + Date.now(), name: w.name, contactId: w.contactId || "", attended: false, paid: 0, ...(ev.ticket > 0 ? { method, ...(checkNumber ? { checkNumber } : {}) } : {}) };
+      if (ev.ticket > 0 && addPayment) { addPayment({ who: w.name, contact: w.contactId || undefined, regId: r.id, checkNumber, what: `Event: ${ev.name}`, amt: ev.ticket, type: method, ref: "", date: todayISO(), src: "event" }); r.paid = ev.ticket; }
       update({ regs: [...regs, r], waitlist: waitlist.filter((x) => x.id !== wid) });
+      setPromoting(null);
     };
     const removeFromWaitlist = (wid) => { const w = waitlist.find((x) => x.id === wid); appConfirm(`Take ${w ? w.name : "this person"} off the waitlist?`).then((ok) => { if (ok) update({ waitlist: waitlist.filter((x) => x.id !== wid) }); }); };
     const toggleAttend = (id) => update({ regs: regs.map((r) => r.id === id ? { ...r, attended: !r.attended } : r) });
@@ -254,15 +258,23 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
             <Panel T={T} title={`Waitlist (${waitlist.length})`}>
               <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>These people signed up after the event filled. No ticket payment has been taken. If a place opens, use “Give a place” — that registers them and takes payment if there's a ticket price.</p>
               {waitlist.map((w, i) => (
-                <div key={w.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: i < waitlist.length - 1 ? `1px solid ${T.border}` : "none" }}>
+                <div key={w.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: i < waitlist.length - 1 ? `1px solid ${T.border}` : "none" }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text }}>{i + 1}. {w.name}</div>
                     <div style={{ fontSize: 11.5, color: T.textMuted }}>Added {fmtDate(w.added)}</div>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                    <button onClick={() => promoteFromWaitlist(w.id)} style={btn(T, "secondary", "sm")}>Give a place</button>
+                    <button onClick={() => ev.ticket > 0 ? setPromoting({ id: w.id, method: "Cash", checkNumber: "" }) : promoteFromWaitlist(w.id)} style={btn(T, "secondary", "sm")}>Give a place</button>
                     <button onClick={() => removeFromWaitlist(w.id)} style={{ ...linkBtn(T), color: T.red }}>Remove</button>
                   </div>
+                  {promoting && promoting.id === w.id && (
+                    <div style={{ flexBasis: "100%", display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
+                      <div style={{ width: 150 }}><Select T={T} label="Paid by" value={promoting.method} onChange={(v) => setPromoting({ ...promoting, method: v })} options={["Cash", "Check", "Credit card", "Online", "Other"]} /></div>
+                      {promoting.method === "Check" && <div style={{ width: 130 }}><Field T={T} label="Check number" value={promoting.checkNumber} onChange={(v) => setPromoting({ ...promoting, checkNumber: v })} placeholder="e.g. 1042" /></div>}
+                      <button onClick={() => promoteFromWaitlist(w.id, promoting)} style={btn(T, "primary", "sm")}>Give a place & charge {money(ev.ticket)}</button>
+                      <button onClick={() => setPromoting(null)} style={btn(T, "secondary", "sm")}>Cancel</button>
+                    </div>
+                  )}
                 </div>
               ))}
             </Panel>

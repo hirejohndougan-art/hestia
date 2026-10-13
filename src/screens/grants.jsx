@@ -1,5 +1,5 @@
 import { Badge, Page, Panel, Stat, Field, Td, Th, Select } from "../ui/primitives.jsx";
-import { DEFAULT_GRANT_CONFIG, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantStructure, stageTone, grantChecklistStats, grantPrintHTML, grantToICS, TONE_MAP } from "../lib/grants.js";
+import { DEFAULT_GRANT_CONFIG, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantStructure, stageTone, grantChecklistStats, grantPrintHTML, grantToICS, TONE_MAP, pendingStagesOf } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { btn, muted2, statRow, KV, linkBtn, two, tiny, lblS } from "../ui/style.jsx";
@@ -65,7 +65,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const active = gs.filter((g) => !isClosed(g));
   const closed = gs.filter((g) => isClosed(g));
   const awarded = gs.filter(isAwarded).reduce((a, g) => a + (g.amountAwarded || g.amount || 0), 0);
-  const pending = gs.filter((g) => g.stage === "Submitted").reduce((a, g) => a + (g.amount || 0), 0);
+  const pending = gs.filter((g) => pendingStagesOf(sOf(g)).includes(g.stage)).reduce((a, g) => a + (Number(g.amount) || 0), 0);
 
   const row = (g) => {
     const nd = nextDeadline(g);
@@ -142,7 +142,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
             <>
               <div className="stat-row" style={statRow}>
                 <Stat T={T} n={active.length} l="Active grants" />
-                <Stat T={T} n={money(pending)} l="Pending (submitted)" tone={pending ? T.accent : undefined} />
+                <Stat T={T} n={money(pending)} l="Pending (with funders)" tone={pending ? T.accent : undefined} />
                 <Stat T={T} n={money(awarded)} l="Awarded" tone={awarded ? T.green : undefined} />
               </div>
               <Panel T={T} title={`Active (${active.length})`}>{active.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No active grants.</p> : active.map(row)}</Panel>
@@ -532,7 +532,7 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
   const moveStage = (i, dir) => { const a = [...stages]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; update({ stages: a }); };
   const renameIn = (list, from, to) => (list || []).map((x) => x === from ? to : x);
   const editStage = (i, patch) => { const old = stages[i].name; const ren = patch.name !== undefined && patch.name !== old;
-    update({ stages: stages.map((s, k) => k === i ? { ...s, ...patch } : s), ...(ren ? { awardedStages: renameIn(C.awardedStages, old, patch.name), closedStages: renameIn(C.closedStages, old, patch.name) } : {}) }); };
+    update({ stages: stages.map((s, k) => k === i ? { ...s, ...patch } : s), ...(ren ? { awardedStages: renameIn(C.awardedStages, old, patch.name), closedStages: renameIn(C.closedStages, old, patch.name), pendingStages: renameIn(pendingStagesOf(C), old, patch.name) } : {}) }); };
   const addStage = () => update({ stages: [...stages, { name: "New stage", tone: "orange" }] });
   const removeStage = (i) => { if (stages.length <= 1) { appAlert("Keep at least one stage."); return; } update({ stages: stages.filter((_, k) => k !== i) }); };
 
@@ -599,6 +599,10 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
             <div>
               <label style={lblS(T)}>"Closed/declined" stages (move to closed list)</label>
               <input value={(C.closedStages || []).join(", ")} onChange={(e) => update({ closedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} />
+            </div>
+            <div>
+              <label style={lblS(T)}>"Pending" stages (waiting on the funder)</label>
+              <input value={pendingStagesOf(C).join(", ")} onChange={(e) => update({ pendingStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} />
             </div>
           </div>
         </Panel>
@@ -683,7 +687,7 @@ function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
   const moveStage = (i, dir) => { const a = [...stages]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; setStruct({ stages: a }); };
   const renameIn = (list, from, to) => (list || []).map((x) => x === from ? to : x);
   const editStage = (i, p) => { const old = stages[i].name; const ren = p.name !== undefined && p.name !== old;
-    setStruct({ stages: stages.map((s, k) => k === i ? { ...s, ...p } : s), ...(ren ? { awardedStages: renameIn(S.awardedStages, old, p.name), closedStages: renameIn(S.closedStages, old, p.name) } : {}) },
+    setStruct({ stages: stages.map((s, k) => k === i ? { ...s, ...p } : s), ...(ren ? { awardedStages: renameIn(S.awardedStages, old, p.name), closedStages: renameIn(S.closedStages, old, p.name), pendingStages: renameIn(pendingStagesOf(S), old, p.name) } : {}) },
       ren && g.stage === old ? { stage: p.name } : {}); };
   const addStage = () => setStruct({ stages: [...stages, { name: "New stage", tone: "orange" }] });
   const removeStage = (i) => { if (stages.length <= 1) { appAlert("Keep at least one stage."); return; } setStruct({ stages: stages.filter((_, k) => k !== i) }); };
@@ -713,8 +717,17 @@ function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
   };
   const removeSection = (i) => { appConfirm("Remove this checklist section from this grant?").then((ok) => { if (!ok) return; const old = checklist[i].section; const newCl = { ...cl }; delete newCl[old]; setStruct({ checklist: checklist.filter((_, k) => k !== i) }, { checklist: newCl }); }); };
   const addItem = (si) => { const sec = checklist[si].section; const newCl = { ...cl, [sec]: [...(cl[sec] || []), { label: "New item", done: false, custom: true }] }; setStruct({ checklist: checklist.map((s, k) => k === si ? { ...s, items: [...s.items, "New item"] } : s) }, { checklist: newCl }); };
-  const editItem = (si, ii, val) => { const sec = checklist[si].section; const items = [...(cl[sec] || [])]; if (items[ii]) items[ii] = { ...items[ii], label: val }; setStruct({ checklist: checklist.map((s, k) => k === si ? { ...s, items: s.items.map((it, j) => j === ii ? val : it) } : s) }, { checklist: { ...cl, [sec]: items } }); };
-  const removeItem = (si, ii) => { const sec = checklist[si].section; const items = (cl[sec] || []).filter((_, j) => j !== ii); setStruct({ checklist: checklist.map((s, k) => k === si ? { ...s, items: s.items.filter((_, j) => j !== ii) } : s) }, { checklist: { ...cl, [sec]: items } }); };
+  // A template item and this grant's checklist entry are matched by their text (and which
+  // repeat of that text it is), not by position: the grant's own list can have items added,
+  // removed or reordered from the checklist view, and matching by position used to rename,
+  // or delete, the wrong entry (losing its ticked "done" state).
+  const dataIndexFor = (si, ii) => {
+    const sec = checklist[si].section; const label = checklist[si].items[ii];
+    const nth = checklist[si].items.slice(0, ii).filter((x) => x === label).length;
+    let seen = -1; return (cl[sec] || []).findIndex((it) => it && it.label === label && ++seen === nth);
+  };
+  const editItem = (si, ii, val) => { const sec = checklist[si].section; const di = dataIndexFor(si, ii); const items = [...(cl[sec] || [])]; if (di >= 0) items[di] = { ...items[di], label: val }; setStruct({ checklist: checklist.map((s, k) => k === si ? { ...s, items: s.items.map((it, j) => j === ii ? val : it) } : s) }, { checklist: { ...cl, [sec]: items } }); };
+  const removeItem = (si, ii) => { const sec = checklist[si].section; const di = dataIndexFor(si, ii); const items = (cl[sec] || []).filter((_, j) => j !== di); setStruct({ checklist: checklist.map((s, k) => k === si ? { ...s, items: s.items.filter((_, j) => j !== ii) } : s) }, { checklist: { ...cl, [sec]: items } }); };
 
   // ── funder types ──
   const funderTypes = S.funderTypes || [];
@@ -747,6 +760,7 @@ function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
             <div><label style={lblS(T)}>"Awarded" stages</label><input value={(S.awardedStages || []).join(", ")} onChange={(e) => setStruct({ awardedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} /></div>
             <div><label style={lblS(T)}>"Closed/declined" stages</label><input value={(S.closedStages || []).join(", ")} onChange={(e) => setStruct({ closedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} /></div>
+            <div><label style={lblS(T)}>"Pending" stages</label><input value={pendingStagesOf(S).join(", ")} onChange={(e) => setStruct({ pendingStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} /></div>
           </div>
         </Panel>
       )}

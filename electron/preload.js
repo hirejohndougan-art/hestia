@@ -46,6 +46,10 @@ contextBridge.exposeInMainWorld("hestia", {
   openDocument: (storedName) => ipcRenderer.invoke("hestia:openDocument", storedName),
   deleteDocument: (storedName) => ipcRenderer.invoke("hestia:deleteDocument", storedName),
   openDocumentsFolder: () => ipcRenderer.invoke("hestia:openDocumentsFolder"),
+  saveAttachment: (p) => ipcRenderer.invoke("hestia:saveAttachment", p),
+  readAttachment: (name) => ipcRenderer.invoke("hestia:readAttachment", name),
+  openAttachment: (name) => ipcRenderer.invoke("hestia:openAttachment", name),
+  cleanAttachments: (keep) => ipcRenderer.invoke("hestia:cleanAttachments", keep),
   // Notifications
   notifGetSettings: () => ipcRenderer.invoke("notif:getSettings"),
   notifSaveSettings: (s) => ipcRenderer.invoke("notif:saveSettings", s),

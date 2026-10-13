@@ -329,7 +329,7 @@ function DataLocationProblem({ T, dir }) {
 function DataReadProblem({ T, info }) {
   const [backups, setBackups] = useState(null); const [busy, setBusy] = useState(false);
   React.useEffect(() => { if (window.hestia && window.hestia.listBackups) window.hestia.listBackups().then((b) => setBackups(b || [])).catch(() => setBackups([])); else setBackups([]); }, []);
-  const useBackup = async (b) => {
+  const takeBackup = async (b) => {
     const ok = await appConfirm(`Replace the unreadable data file with the automatic backup from ${new Date(b.time).toLocaleString()}?\n\nAnything entered after that backup won’t be there. The unreadable file stays where it is${info.copy ? " (and a copy was kept)" : ""}.`);
     if (!ok) return;
     setBusy(true);
@@ -353,7 +353,7 @@ function DataReadProblem({ T, info }) {
               {backups.slice(0, 10).map((b) => (
                 <div key={b.name} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
                   <span style={{ flex: 1 }}>{new Date(b.time).toLocaleString()}</span>
-                  <button onClick={() => useBackup(b)} disabled={busy} style={{ ...btn(T, "secondary"), padding: "4px 12px", fontSize: 12 }}>Use this backup</button>
+                  <button onClick={() => takeBackup(b)} disabled={busy} style={{ ...btn(T, "secondary"), padding: "4px 12px", fontSize: 12 }}>Use this backup</button>
                 </div>))}
             </div>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>

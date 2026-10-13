@@ -8,7 +8,8 @@ import { Page, Panel, Field, Select, HestiaCtx, Th, Badge, Td, Stat } from "../u
 import React, { useState } from "react";
 import { btn, tiny, linkBtn, two, muted2, statRow } from "../ui/style.jsx";
 import { DEFAULT_ORG_INFO, downloadText, toCSV } from "../lib/print.js";
-import { fmtPhone, toISODate, todayISO } from "../lib/format.js";
+import { fmtPhone, toISODate, todayISO, fmtDate, money } from "../lib/format.js";
+import { termMonths, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { appAlert, appConfirm, GET_SNAPSHOT } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
 import { guessField, parseCSV } from "../lib/csvimport.js";
@@ -432,7 +433,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
         <DataIO T={T} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} contactTags={contactTags} setContactTags={setContactTags} />
         <DateFixups T={T} payments={payments} setPayments={setPayments} donations={donations} setDonations={setDonations} addActivity={addActivity} />
       </>}
-      {tab === "levels" && <><LevelsEditor T={T} levels={levels} setLevels={setLevels} contacts={contacts} setContacts={setContacts} /><GivingTiersEditor T={T} tiers={givingTiers} setTiers={setGivingTiers} /></>}
+      {tab === "levels" && <><LevelsEditor T={T} levels={levels} setLevels={setLevels} contacts={contacts} setContacts={setContacts} /><RenewalDatesEditor T={T} orgInfo={orgInfo} setOrgInfo={setOrgInfo} levels={levels} /><GivingTiersEditor T={T} tiers={givingTiers} setTiers={setGivingTiers} /></>}
       {tab === "pos" && <POSSettings T={T} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} />}
       {tab === "letters" && <LetterTemplates T={T} templates={letterTemplates} setTemplates={setLetterTemplates} />}
       {tab === "letterheads" && (
@@ -637,6 +638,39 @@ function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
       </Panel>
       <p style={tiny(T)}>Renaming a level moves its members with it. Removing a level does not change members already on it; they keep their current level until you renew them onto a different one.</p>
     </>
+  );
+}
+// ── when memberships renew: each member's anniversary, or one shared date for everyone ──
+function RenewalDatesEditor({ T, orgInfo, setOrgInfo, levels }) {
+  const o = orgInfo || DEFAULT_ORG_INFO;
+  const set = (patch) => setOrgInfo({ ...o, ...patch });
+  const shared = o.renewalMode === "shared";
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const month = Math.min(12, Math.max(1, Number(o.renewalMonth) || Number(o.fiscalStartMonth) || 1));
+  const maxDay = new Date(2001, month, 0).getDate();
+  const day = Math.min(maxDay, Math.max(1, Number(o.renewalDay) || 1));
+  // a worked example with the first yearly level, as of today
+  const lv = (levels || []).find((l) => termMonths(l.term) && termMonths(l.term) >= 12);
+  const ex = lv ? (() => { const r = renewDateFor(lv.name, { levels }); const p = proratedDuesFor(lv.name, r, { levels }); return { r, p }; })() : null;
+  const radio = (on, label, sub, click) => (
+    <label onClick={click} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", border: `1px solid ${on ? T.accent : T.border}`, borderRadius: T.radiusMd, background: on ? T.accentSoft : "transparent", cursor: "pointer", marginBottom: 8 }}>
+      <input type="radio" checked={on} onChange={click} style={{ marginTop: 3, accentColor: T.accent }} />
+      <span><span style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>{label}</span><br /><span style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>{sub}</span></span>
+    </label>
+  );
+  return (
+    <Panel T={T} title="Renewal dates">
+      {radio(!shared, "Each member’s own anniversary", "A membership renews one term after it’s paid. Renewing early continues from the current renewal date, so no time is lost.", () => set({ renewalMode: "anniversary" }))}
+      {radio(shared, "Everyone renews on the same date", "New and renewing members are set to renew on the shared date. Someone joining partway through the year is offered prorated dues for the months left (it’s never applied automatically — you choose).", () => set({ renewalMode: "shared", renewalMonth: month, renewalDay: day }))}
+      {shared && (
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-end", margin: "6px 0 4px 34px", maxWidth: 360 }}>
+          <Select T={T} label="Renewal month" value={MONTHS[month - 1]} onChange={(v) => set({ renewalMonth: MONTHS.indexOf(v) + 1 })} options={MONTHS} />
+          <Select T={T} label="Day" value={String(day)} onChange={(v) => set({ renewalDay: Number(v) })} options={Array.from({ length: maxDay }, (_, i) => String(i + 1))} />
+        </div>
+      )}
+      {ex && ex.r && <p style={{ ...tiny(T), marginTop: 10 }}>Example: a {lv.name} membership paid today renews {fmtDate(ex.r)}{ex.p ? `; prorated dues offered: ${money(ex.p.amount)} for ${ex.p.months} month${ex.p.months === 1 ? "" : "s"} (full ${money(ex.p.full)})` : ""}.</p>}
+      <p style={tiny(T)}>This sets the suggested renewal date when you record or renew a membership (on a contact, the Membership page, or the register); you can always change the date before saving. Existing members’ renewal dates aren’t changed.</p>
+    </Panel>
   );
 }
 function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, inventory, contactTags, setContactTags }) {

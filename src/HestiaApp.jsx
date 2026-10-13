@@ -13,10 +13,12 @@ import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
 import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewport } from "./ui/style.jsx";
 import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
+import { attachmentRefs, applyAttachmentPatches, migrateInlineAttachments } from "./lib/attachments.js";
 import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
 import { printHTML, printInkindReceipt, printMemberCards, printTicketReceipt } from "./lib/receipts.js";
 import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip } from "./ui/primitives.jsx";
+import { useUndoHistory, UndoNote, UndoButtons } from "./ui/undo.jsx";
 import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav } from "./ui/shell.jsx";
 import { Dashboard } from "./screens/dashboard.jsx";
 import { DonationEntryModal, GivingPage, Membership, PledgeModal, RecordDonation, RecordMembership, RenewModal, TxnEditModal } from "./screens/giving.jsx";
@@ -118,6 +120,7 @@ export default function HestiaApp() {
   // POS drawer state lives at the shell so it persists across navigation
   const [till, setTill] = useState(null);            // opening till amount; null = drawer closed
   const [posSales, setPosSales] = useState([]);      // sales rung up this drawer session
+  const [drawerRefunds, setDrawerRefunds] = useState([]); // cash refunds given while this drawer is open
   const [salesHistory, setSalesHistory] = useState([]); // all completed sales, kept for Records
   const [events, setEvents] = useState([]);          // events with registrations/attendance
   const [grants, setGrants] = useState([]);          // grant applications: tracking + narrative + checklist
@@ -345,6 +348,23 @@ export default function HestiaApp() {
     return () => window.removeEventListener("beforeunload", flush);
   }, []);
 
+  // ── Attachments: once per start, move any photos/receipts still stored inside the data
+  // file out into the attachments folder, then remove attachment files nothing uses.
+  const attTidied = React.useRef(false);
+  const undoRebaseRef = React.useRef(null); // set below, once the undo history exists
+  React.useEffect(() => {
+    if (!loaded || readOnlyInfo || attTidied.current || !(typeof window !== "undefined" && window.hestia && window.hestia.saveAttachment)) return;
+    attTidied.current = true;
+    (async () => {
+      try {
+        const m = await migrateInlineAttachments(inventory, stock);
+        if (m) { undoRebaseRef.current && undoRebaseRef.current(); setInventory((prev) => applyAttachmentPatches(prev, m.inventory)); setStock((prev) => applyAttachmentPatches(prev, m.stock)); }
+        const refs = attachmentRefs(applyAttachmentPatches(inventory, m && m.inventory), applyAttachmentPatches(stock, m && m.stock));
+        if (window.hestia.cleanAttachments) await window.hestia.cleanAttachments(refs);
+      } catch (e) { console.error("attachment tidy failed", e); }
+    })();
+  }, [loaded, readOnlyInfo]); // runs once after load
+
   // ── Push a lightweight snapshot to main so its background notification check
   // has data to compare against. Debounced so it doesn't fire on every keystroke.
   // Only the fields the check reads: id/name/level/status/renews for contacts,
@@ -493,6 +513,13 @@ export default function HestiaApp() {
   };
   const binPurge = (entryId) => setDeletedBin((prev) => prev.filter((x) => x.id !== entryId));
   const binEmpty = () => setDeletedBin([]);
+  // ── Undo / redo ── everything the person edits; not the activity log (a record of what
+  // happened), display settings, or Document Center entries (their files are on disk).
+  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, till, posSales, drawerRefunds };
+  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
+  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData,
+    apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
+  undoRebaseRef.current = undo.rebase;
   const ctxValue = {
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits,
@@ -647,6 +674,7 @@ export default function HestiaApp() {
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.green }} />{orgInfo.name}
             </div>
           )}
+          <UndoButtons T={T} u={undo} compact={navCollapsed && !isMobile} />
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 11.5, fontWeight: 600, cursor: "pointer", width: "100%" }}>
             {navCollapsed && !isMobile ? (dark ? "☀" : "🌙") : (dark ? "☀ Light theme" : "🌙 Dark theme")}
@@ -675,9 +703,9 @@ export default function HestiaApp() {
         {page === "committees" && <Committees T={T} committees={committees} setCommittees={setCommittees} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} tasks={tasks} setTasks={setTasks} calEvents={calEvents} setCalEvents={setCalEvents} mainTeamUser={mainTeamUser} letterheads={letterheads} orgInfo={orgInfo} letterLogo={letterLogo} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "pos" && <POS T={T} stock={stock} setStock={setStock} addPayment={addPayment} addDonation={addDonation} saveContact={saveContact} recordSale={(s) => setSalesHistory((h) => [s, ...h])} salesHistory={salesHistory} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} goEndOfDay={() => setPage("endofday")} contacts={contacts} discounts={discounts} posSettings={posSettings} />}
         {page === "catalog" && <CatalogManager T={T} stock={stock} setStock={setStock} />}
-        {(page === "reports" || page.startsWith("reports-") || page === "recordsreports" || page === "financialreports" || page === "contactreports") && <ReportsCenter T={T} salesHistory={salesHistory} setSalesHistory={setSalesHistory} addPayment={addPayment} stock={stock} setStock={setStock} contacts={contacts} saveContact={saveContact} donations={donations} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} contactTags={contactTags} tasks={tasks} committees={committees} volHours={volHours} grants={grants} grantConfig={grantConfig} events={events} orgInfo={orgInfo} startBatchEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} initialCat={page.startsWith("reports-") ? page.slice(8) : page === "financialreports" ? "financial" : page === "recordsreports" ? "pos" : page === "contactreports" ? "contact" : "contact"} />}
+        {(page === "reports" || page.startsWith("reports-") || page === "recordsreports" || page === "financialreports" || page === "contactreports") && <ReportsCenter T={T} salesHistory={salesHistory} setSalesHistory={setSalesHistory} addPayment={addPayment} onCashRefund={till !== null ? (r) => setDrawerRefunds((prev) => [...prev, r]) : null} stock={stock} setStock={setStock} contacts={contacts} saveContact={saveContact} donations={donations} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} contactTags={contactTags} tasks={tasks} committees={committees} volHours={volHours} grants={grants} grantConfig={grantConfig} events={events} orgInfo={orgInfo} startBatchEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} initialCat={page.startsWith("reports-") ? page.slice(8) : page === "financialreports" ? "financial" : page === "recordsreports" ? "pos" : page === "contactreports" ? "contact" : "contact"} />}
         {page === "giving" && <GivingPage T={T} contacts={contacts} donations={donations} setDonations={setDonations} addActivity={addActivity} payments={payments} />}
-        {page === "endofday" && <EndOfDay T={T} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} recordDrawerClose={recordDrawerClose} />}
+        {page === "endofday" && <EndOfDay T={T} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} recordDrawerClose={recordDrawerClose} drawerRefunds={drawerRefunds} setDrawerRefunds={setDrawerRefunds} />}
         {page === "inventory" && <Inventory T={T} inventory={inventory} setInventory={setInventory} />}
         {page === "visitors" && <VisitorLog T={T} />}
         {page === "research" && <ResearchRequests T={T} />}
@@ -691,6 +719,8 @@ export default function HestiaApp() {
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
       </main>
+      {topNav && <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 57, width: 170, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 6, boxShadow: T.shadowMd }}><UndoButtons T={T} u={undo} /></div>}
+      <UndoNote T={T} u={undo} />
       {printJob && <PrintPreview T={T} job={printJob} onClose={() => setPrintJob(null)} />}
       {aboutOpen && <AboutModal T={T} iconURL={appIconURL} buildInfo={buildInfo} onClose={() => setAboutOpen(false)} />}
     </div>

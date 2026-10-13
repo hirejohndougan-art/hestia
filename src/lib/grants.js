@@ -39,7 +39,17 @@ const DEFAULT_GRANT_CONFIG = {
   // which stages count as "won" / "lost" / "closed" for stats & income recording
   awardedStages: ["Awarded", "Reporting"],
   closedStages: ["Closed", "Declined"],
+  // "waiting on the funder" — counted as Pending $
+  pendingStages: ["Submitted"],
 };
+// Stages that count as Pending. Before 0.9.91 only a stage literally named "Submitted" counted,
+// so a renamed or custom stage ("Under review", "Sent") showed $0 pending. Older saved templates
+// have no pendingStages list: then any stage that sounds like it's with the funder counts.
+function pendingStagesOf(s) {
+  if (s && Array.isArray(s.pendingStages)) return s.pendingStages;
+  const out = new Set([...((s && s.awardedStages) || []), ...((s && s.closedStages) || [])]);
+  return ((s && s.stages) || []).map((x) => x.name).filter((n) => n && !out.has(n) && /submit|pending|review|consider|sent|await/i.test(n));
+}
 // resolve a stage's color tone from config (falls back gracefully)
 const TONE_MAP = (T) => ({ orange: T.orange, green: T.green, red: T.red, accent: T.accent, muted: T.textMuted, purple: T.purple });
 const stageTone = (T, cfg, name) => { const s = (cfg.stages || []).find((x) => x.name === name); return TONE_MAP(T)[s ? s.tone : "orange"] || T.orange; };
@@ -59,7 +69,7 @@ function blankGrantFrom(cfg) {
   const structure = JSON.parse(JSON.stringify({
     stages: cfg.stages, deadlines: cfg.deadlines, narrative: cfg.narrative,
     checklist: cfg.checklist, funderTypes: cfg.funderTypes,
-    awardedStages: cfg.awardedStages, closedStages: cfg.closedStages,
+    awardedStages: cfg.awardedStages, closedStages: cfg.closedStages, pendingStages: pendingStagesOf(cfg),
   }));
   return { id: "gr" + Date.now(), funder: "", program: "", funderType: (cfg.funderTypes || [])[0] || "Foundation", website: "", appLink: "", amount: 0, amountAwarded: 0, stage: (cfg.stages[0] || {}).name || "Researching", contact: "", deadlines, narrative, budget: { lineItems: [], otherFunding: "", sustainability: "" }, metrics: "", checklist: blankGrantChecklistFrom(cfg), notes: "", structure };
 }
@@ -113,4 +123,4 @@ function grantPrintHTML(g, cfg) {
 }
 
 // ── exports ──
-export { DEFAULT_GRANT_CONFIG, TONE_MAP, stageTone, GRANT_DEADLINES, blankGrantChecklistFrom, blankGrantFrom, grantStructure, icsEscape, grantToICS, grantChecklistStats, grantBudgetTotal, grantBudgetSpent, grantPrintHTML };
+export { DEFAULT_GRANT_CONFIG, TONE_MAP, stageTone, GRANT_DEADLINES, blankGrantChecklistFrom, blankGrantFrom, grantStructure, icsEscape, grantToICS, grantChecklistStats, grantBudgetTotal, grantBudgetSpent, grantPrintHTML, pendingStagesOf };

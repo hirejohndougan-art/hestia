@@ -10,25 +10,28 @@ import { RecordDonation, RecordMembership } from "./giving.jsx";
 import { fullName } from "../lib/contacts.js";
 import { barcodeSVG } from "../lib/print.js";
 import { parseCSV } from "../lib/csvimport.js";
+import { AttImg, storeAttachment } from "../lib/attachments.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ════ END OF DAY (open the drawer in the morning, close & count at night) ════
-function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose }) {
+function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose, drawerRefunds, setDrawerRefunds }) {
   const [tillInput, setTillInput] = useState("100.00");
   const [closing, setClosing] = useState(false);
 
   const cashSales = sales.filter((s) => s.tenderId === "cash");
   const cashTaken = cashSales.reduce((a, s) => a + s.total, 0);
-  const expectedDrawer = (till || 0) + cashTaken;
+  // cash handed back for refunds while the drawer is open (from Sales records) — it left the drawer
+  const cashRefunds = (drawerRefunds || []).reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const expectedDrawer = Math.round(((till || 0) + cashTaken - cashRefunds) * 100) / 100;
   const cardTotal = sales.filter((s) => s.tenderId === "credit").reduce((a, s) => a + s.total, 0);
   const checkTotal = sales.filter((s) => s.tenderId === "check").reduce((a, s) => a + s.total, 0);
   const salesTotal = sales.reduce((a, s) => a + s.total, 0);
 
   // closing the drawer reuses the CashOut counting screen
   if (closing && till !== null) {
-    return <CashOut T={T} till={till} expectedDrawer={expectedDrawer} cashTaken={cashTaken} cardTotal={cardTotal} checkTotal={checkTotal} sales={sales}
+    return <CashOut T={T} till={till} expectedDrawer={expectedDrawer} cashTaken={cashTaken} cashRefunds={cashRefunds} cardTotal={cardTotal} checkTotal={checkTotal} sales={sales}
       recordDrawerClose={recordDrawerClose} back={() => setClosing(false)}
-      onClosed={() => { setTill(null); setSales([]); setClosing(false); }} />;
+      onClosed={() => { setTill(null); setSales([]); if (setDrawerRefunds) setDrawerRefunds([]); setClosing(false); }} />;
   }
 
   // ── drawer closed: open it ──
@@ -61,10 +64,11 @@ function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose }) {
         <Panel T={T} title="Today so far">
           <KV T={T} k="Opening till" v={money(till)} />
           <KV T={T} k="Cash sales" v={money(cashTaken)} />
+          {cashRefunds > 0 && <KV T={T} k={`Cash refunds (${(drawerRefunds || []).length})`} v={"−" + money(cashRefunds)} />}
           <KV T={T} k="Card sales" v={money(cardTotal)} />
           <KV T={T} k="Check sales" v={money(checkTotal)} />
           <KV T={T} k="Expected in drawer (cash)" v={money(expectedDrawer)} />
-          <p style={tiny(T)}>Expected drawer is the opening till plus cash sales. Card and check totals don't sit in the drawer; they're shown so your close-out report is complete.</p>
+          <p style={tiny(T)}>Expected drawer is the opening till plus cash sales, less cash refunds given while it's open. Card and check totals don't sit in the drawer; they're shown so your close-out report is complete.</p>
         </Panel>
         <Panel T={T} title="Close the drawer">
           <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>At the end of the day, count the cash in the drawer and record it. Hestia compares your count against what's expected and saves an over/short record to the cash drawer history.</p>
@@ -98,16 +102,21 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
   const lines = Object.entries(cart).map(([id, l]) => ({ ...l, id, ext: l.price * l.qty }));
   const itemCount = lines.reduce((a, l) => a + l.qty, 0); // running count of items being purchased
   const subtotal = lines.reduce((a, l) => a + l.ext, 0);
+  // Membership dues and donations rung up here aren't shop sales: a shop discount doesn't
+  // reduce them (a "Member 10%" discount used to take 10% off a donation), they're never
+  // taxed, and when the sale completes they're recorded as dues and gifts, not shop income.
+  const shopLines = lines.filter((l) => l.kind !== "nonsale");
+  const shopSub = shopLines.reduce((a, l) => a + l.ext, 0);
+  const otherSub = subtotal - shopSub;
   const disc = (discounts || []).find((d) => d.id === discountId) || null;
-  const discountAmt = !disc ? 0 : disc.kind === "fixed" ? Math.min(disc.amount, subtotal) : subtotal * (disc.amount / 100);
-  const taxable = Math.max(0, subtotal - discountAmt);
-  // tax-exempt items: only the non-exempt portion of the (discounted) subtotal is taxed
-  const exemptSub = lines.filter((l) => l.taxExempt).reduce((a, l) => a + l.ext, 0);
-  const taxableSub = subtotal - exemptSub;
-  const taxableShare = subtotal > 0 ? taxableSub / subtotal : 0; // discount spread proportionally
-  const taxBase = Math.max(0, taxable * taxableShare);
+  const discountAmt = !disc ? 0 : Math.round((disc.kind === "fixed" ? Math.min(disc.amount, shopSub) : shopSub * (disc.amount / 100)) * 100) / 100;
+  const shopAfterDisc = Math.max(0, shopSub - discountAmt);
+  // tax-exempt items: only the non-exempt portion of the (discounted) shop subtotal is taxed
+  const exemptSub = shopLines.filter((l) => l.taxExempt).reduce((a, l) => a + l.ext, 0);
+  const taxableShare = shopSub > 0 ? (shopSub - exemptSub) / shopSub : 0; // discount spread proportionally
+  const taxBase = Math.max(0, shopAfterDisc * taxableShare);
   const tax = taxOn ? Math.round(taxBase * taxRate * 100) / 100 : 0;
-  const total = Math.round((taxable + tax) * 100) / 100;
+  const total = Math.round((shopAfterDisc + tax + otherSub) * 100) / 100;
   const member = (contacts || []).find((c) => c.id === memberId) || null;
   const tt = TENDER_TYPES.find((x) => x.id === tender);
   // compare in whole cents so exact change isn't seen as a penny short (float rounding)
@@ -124,7 +133,9 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
     setCart((c) => ({ ...c, [p.id]: { name: p.name, price: p.price, qty: (c[p.id]?.qty || 0) + 1, taxExempt: !!p.taxExempt, productId: p.id } }));
   };
   // add an arbitrary priced line (used by the Membership/Donation tabs)
-  const addLine = ({ name, price }) => { const id = "ln" + Date.now() + Math.random().toString(36).slice(2, 5); setCart((c) => ({ ...c, [id]: { name, price: Number(price) || 0, qty: 1, taxExempt: true, kind: "nonsale" } })); }; // dues/donations: never sales-taxed
+  // dues/donations: never sales-taxed. `meta` says what it is ({ kind: "dues" | "donation", ... });
+  // `meta.apply` (membership bookkeeping) and the gift record run only when the sale completes.
+  const addLine = ({ name, price, meta }) => { const id = "ln" + Date.now() + Math.random().toString(36).slice(2, 5); setCart((c) => ({ ...c, [id]: { name, price: Number(price) || 0, qty: 1, taxExempt: true, kind: "nonsale", meta: meta || null } })); };
 
   // ── barcode scanner support ──
   // A USB scanner types the code fast and presses Enter. We buffer rapid
@@ -184,12 +195,28 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
     // restart at S0043, giving many sales the same number (and refunding one
     // marked them all refunded).
     const nextSaleNum = [...(sales || []), ...(salesHistory || [])].reduce((max, s) => { const n = parseInt(String(s.id || "").replace(/\D/g, ""), 10); return Number.isFinite(n) && n > max ? n : max; }, 42) + 1;
-    const sale = { id: "S" + String(nextSaleNum).padStart(4, "0"), lines: [...lines], subtotal, discountName: disc ? disc.name : "", discountAmt, taxed: taxOn, member: member ? fullName(member) : "", memberId: memberId || "", cashier: cashier || "", tax, total, tender: tt.label, tenderId: tender, ref: needsRef ? ref : "", cash: tt.builtin ? Number(tendered) : 0, change: tt.builtin ? change : 0, time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), iso: now.toISOString(), dateStr: now.toLocaleDateString() };
+    const plainLines = lines.map(({ meta, ...l }) => meta ? { ...l, lineKind: meta.kind, contactId: meta.contactId || meta.donation?.contactId || undefined, level: meta.level, fund: meta.donation?.fund } : l);
+    const sale = { id: "S" + String(nextSaleNum).padStart(4, "0"), lines: plainLines, subtotal, discountName: disc ? disc.name : "", discountAmt, taxed: taxOn, member: member ? fullName(member) : "", memberId: memberId || "", cashier: cashier || "", tax, total, tender: tt.label, tenderId: tender, ref: needsRef ? ref : "", cash: tt.builtin ? Number(tendered) : 0, change: tt.builtin ? change : 0, time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), iso: now.toISOString(), dateStr: now.toLocaleDateString() };
     setSales([sale, ...sales]); setDone(sale); setStage("done");
     if (recordSale) recordSale(sale); // persist to historical Records
     // Take sold items out of stock (sales never reduced stock before 0.9.90; refunds added it back).
     if (setStock) setStock((st) => st.map((p) => { const sold = lines.filter((l) => (l.productId || l.id) === p.id).reduce((a, l) => a + l.qty, 0); return sold && typeof p.stock === "number" ? { ...p, stock: Math.max(0, p.stock - sold) } : p; }));
-    if (addPayment) addPayment({ who: member ? fullName(member) : "Walk-in", what: `Shop sale ${sale.id}`, amt: total, type: tt.label, ref: needsRef ? ref : "", date: now.toLocaleDateString("en-US", { month: "short", day: "numeric" }), src: "sale" });
+    // Income by kind (before 0.9.91 the whole total was one "Shop sale" payment, so register
+    // dues and gifts showed as shop sales and dues never reached Membership's dues revenue).
+    const shopAmt = Math.round((total - otherSub) * 100) / 100;
+    if (addPayment && shopAmt !== 0) addPayment({ who: member ? fullName(member) : "Walk-in", what: `Shop sale ${sale.id}`, amt: shopAmt, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "sale", saleId: sale.id });
+    lines.filter((l) => l.kind === "nonsale").forEach((l) => {
+      const m = l.meta || {};
+      if (m.kind === "dues") {
+        if (m.apply) m.apply();
+        if (addPayment) addPayment({ who: m.payerName || m.who || (member ? fullName(member) : "Walk-in"), contact: m.payerId || m.contactId || undefined, forContact: m.payerId ? m.contactId : undefined, what: `${m.level || ""} membership dues${m.payerId ? " (gift for " + (m.who || "") + ")" : ""}`.trim(), amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "dues", saleId: sale.id });
+      } else if (m.kind === "donation" && m.donation) {
+        if (addDonation) addDonation({ ...m.donation, amount: l.ext, method: tt.label, date: todayISO(), saleId: sale.id });
+      } else if (addPayment) {
+        // an older/unknown non-sale line: keep it out of shop sales
+        addPayment({ who: member ? fullName(member) : "Walk-in", what: `${l.name} (sale ${sale.id})`, amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "other", saleId: sale.id });
+      }
+    });
   };
   const reset = () => { setCart({}); setTendered(""); setRef(""); setTender("cash"); setStage("sale"); setDone(null); setMemberId(""); setDiscountId(""); setTaxOn(posSettings?.taxDefaultOn ?? true); };
 
@@ -290,7 +317,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                       const low = p.stock <= 3;
                       return (
                         <button key={p.id} disabled={p.stock === 0} onClick={() => addProduct(p)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 12, textAlign: "left", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", opacity: p.stock === 0 ? 0.5 : 1, cursor: p.stock === 0 ? "not-allowed" : "pointer", width: "100%" }}>
-                          {p.photo ? <img src={p.photo} alt="" style={{ width: 40, height: 40, borderRadius: T.radiusSm, objectFit: "cover", flexShrink: 0 }} />
+                          {(p.photo || p.photoFile) ? <AttImg file={p.photoFile} inline={p.photo} style={{ width: 40, height: 40, borderRadius: T.radiusSm, objectFit: "cover", flexShrink: 0 }} />
                             : <div style={{ width: 40, height: 40, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 16, flexShrink: 0, color: T.textDim }}>🏷️</div>}
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
@@ -690,7 +717,7 @@ function CatalogManager({ T, stock, setStock, back }) {
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <Td T={T}>{p.photo ? <img src={p.photo} alt="" style={{ width: 38, height: 38, borderRadius: T.radiusSm, objectFit: "cover" }} /> : <div style={{ width: 38, height: 38, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 15, color: T.textDim }}>🏷️</div>}</Td>
+                  <Td T={T}>{(p.photo || p.photoFile) ? <AttImg file={p.photoFile} inline={p.photo} style={{ width: 38, height: 38, borderRadius: T.radiusSm, objectFit: "cover" }} /> : <div style={{ width: 38, height: 38, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 15, color: T.textDim }}>🏷️</div>}</Td>
                   <Td T={T} name>{p.name}</Td>
                   <Td T={T}>{p.code}</Td>
                   <Td T={T}>{p.cat}</Td>
@@ -720,12 +747,17 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
   const [p, setP] = useState(item);
   const set = (k, v) => setP({ ...p, [k]: v });
   const fileRef = React.useRef(null);
+  // stored as a file beside the data file on the desktop (was: inside the data file)
+  const [busy, setBusy] = useState(false);
   const onPhoto = (e) => {
-    const f = e.target.files?.[0]; if (!f) return;
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     const reader = new FileReader();
-    reader.onload = () => set("photo", String(reader.result));
+    reader.onload = async () => { setBusy(true); const a = await storeAttachment(String(reader.result), "shop"); setBusy(false);
+      if (a.error) appAlert("The photo couldn’t be saved as a file (" + a.error + "), so it’s kept inside the data file instead.");
+      setP((cur) => ({ ...cur, photo: a.inline || "", photoFile: a.file || null })); };
     reader.readAsDataURL(f);
   };
+  const hasPhoto = !!(p.photo || p.photoFile);
   const isNew = !item.name;
   return (
     <Page T={T} title={isNew ? "New shop item" : `Edit ${p.name || "item"}`} sub="Name, price, category, stock, and a photo for the register and shelf." back={onCancel}>
@@ -754,14 +786,14 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
         </Panel>
         <Panel T={T} title="Photo">
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-            {p.photo ? (
-              <img src={p.photo} alt="" style={{ width: "100%", maxWidth: 220, height: 180, objectFit: "cover", borderRadius: T.radiusMd, border: `1px solid ${T.border}` }} />
+            {busy ? <div style={{ height: 180, display: "grid", placeItems: "center", color: T.textDim, fontSize: 13 }}>Saving photo…</div> : hasPhoto ? (
+              <AttImg file={p.photoFile} inline={p.photo} style={{ width: "100%", maxWidth: 220, height: 180, objectFit: "cover", borderRadius: T.radiusMd, border: `1px solid ${T.border}` }} />
             ) : (
               <div style={{ width: "100%", maxWidth: 220, height: 180, borderRadius: T.radiusMd, background: T.surfaceAlt, border: `2px dashed ${T.borderMid}`, display: "grid", placeItems: "center", color: T.textDim, fontSize: 32 }}>🏷️</div>
             )}
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => fileRef.current && fileRef.current.click()} style={btn(T, "secondary", "sm")}>{p.photo ? "Replace photo" : "Add photo"}</button>
-              {p.photo && <button onClick={() => set("photo", "")} style={{ ...btn(T, "secondary", "sm"), color: T.red }}>Remove</button>}
+              <button onClick={() => fileRef.current && fileRef.current.click()} style={btn(T, "secondary", "sm")}>{hasPhoto ? "Replace photo" : "Add photo"}</button>
+              {hasPhoto && <button onClick={() => setP({ ...p, photo: "", photoFile: null })} style={{ ...btn(T, "secondary", "sm"), color: T.red }}>Remove</button>}
             </div>
             <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={onPhoto} style={{ display: "none" }} />
             <p style={tiny(T)}>Use a photo from this device or take one with the camera. It shows on the register tile and the shelf label.</p>
@@ -770,7 +802,7 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
         <button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button>
-        <button onClick={() => onSave(p)} disabled={!p.name.trim()} style={{ ...btn(T), opacity: p.name.trim() ? 1 : 0.5 }}>Save item</button>
+        <button onClick={() => onSave(p)} disabled={busy || !p.name.trim()} style={{ ...btn(T), opacity: !busy && p.name.trim() ? 1 : 0.5 }}>Save item</button>
       </div>
     </Page>
   );
@@ -807,7 +839,7 @@ function StockAdjust({ T, product, onSave, onClose }) {
   );
 }
 // ── end-of-day cash-out ──
-function CashOut({ T, till, expectedDrawer, cashTaken, cardTotal, checkTotal, sales, recordDrawerClose, back, onClosed }) {
+function CashOut({ T, till, expectedDrawer, cashTaken, cashRefunds = 0, cardTotal, checkTotal, sales, recordDrawerClose, back, onClosed }) {
   const [counted, setCounted] = useState("");
   const [reason, setReason] = useState("");
   const countedOk = counted !== "" && Number.isFinite(Number(counted)) && Number(counted) >= 0;
@@ -821,7 +853,7 @@ function CashOut({ T, till, expectedDrawer, cashTaken, cardTotal, checkTotal, sa
     if (recordDrawerClose) recordDrawerClose({
       date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
       time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      till: till || 0, cashSales: cashTaken, cardTotal, checkTotal, otherTotal, iso: new Date().toISOString(),
+      till: till || 0, cashSales: cashTaken, cashRefunds, cardTotal, checkTotal, otherTotal, iso: new Date().toISOString(),
       expected: expectedDrawer, counted: Number(counted) || 0,
       variance: variance === null ? 0 : variance, salesCount: sales.length, note: reason,
     });
@@ -832,6 +864,7 @@ function CashOut({ T, till, expectedDrawer, cashTaken, cardTotal, checkTotal, sa
     <h1>End-of-day cash-out</h1><div class="sub">${new Date().toLocaleDateString()} · ${sales.length} sales</div>
     <div class="row"><span class="k">Opening till</span><span>${money(till)}</span></div>
     <div class="row"><span class="k">Cash sales</span><span>${money(cashTaken)}</span></div>
+    ${cashRefunds ? `<div class="row"><span class="k">Cash refunds given</span><span>−${money(cashRefunds)}</span></div>` : ""}
     <div class="row tot"><span>Expected in drawer</span><span>${money(expectedDrawer)}</span></div>
     <div class="row"><span class="k">Counted</span><span>${money(Number(counted) || 0)}</span></div>
     <div class="row" style="font-weight:700;color:${variance < 0 ? "#dc2626" : "#16a34a"}"><span>Over / short</span><span>${variance === null ? "—" : (variance >= 0 ? "+" : "") + money(variance)}</span></div>

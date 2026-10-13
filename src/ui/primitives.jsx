@@ -255,7 +255,8 @@ function MemberSearch({ T, contacts, value, onPick }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const picked = contacts.find((c) => c.id === value);
-  const matches = q.trim() === "" ? [] : contacts.filter((c) => fullName(c).toLowerCase().includes(q.toLowerCase()) || c.email.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+  // (contacts without an email used to crash this search — c.email.toLowerCase())
+  const matches = q.trim() === "" ? [] : contacts.filter((c) => fullName(c).toLowerCase().includes(q.toLowerCase()) || String(c.email || "").toLowerCase().includes(q.toLowerCase())).slice(0, 8);
   if (picked) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", border: `1px solid ${T.accent}`, borderRadius: T.radiusMd, background: T.accentSoft, padding: "9px 12px" }}>

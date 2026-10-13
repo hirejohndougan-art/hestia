@@ -7,7 +7,7 @@ import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, i
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards } from "../lib/receipts.js";
-import { duesForContact, fiscalYearRange } from "../lib/dues.js";
+import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy } from "../lib/dues.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── set/edit a recurring or campaign pledge for a contact (in-app modal; window.prompt doesn't work in Electron) ──
@@ -66,7 +66,7 @@ function PledgeModal({ T, contact, onSave, onClose }) {
 function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveContact, setPayments, addActivity, onClose }) {
   const levelDues = hasDuesOverride(rc) ? Number(rc.duesOverride) : duesOf(rc.level);
   const today = todayISO();
-  const newRenews = nextRenewDate(rc.level);
+  const newRenews = nextRenewDate(rc.level, rc.renews); // early renewals continue from the current renewal date
   // Editable, prefilled from the level. If the level doesn't match a configured
   // level this comes up $0 — the person must type the real amount rather than
   // have a $0 "payment" quietly recorded.
@@ -109,7 +109,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
           </div>
           <div>{lbl("New renewal date")}
             <input type="date" value={rdNewRenews} onChange={(e) => setRdNewRenews(e.target.value)} style={fs} />
-            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Defaults to one term from today. Edit if needed.</div>
+            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>{renewalPolicy().shared ? "Defaults to your shared renewal date (Settings → Membership Levels)." : "Defaults to one term from today, or from their current renewal date if that’s later."} Edit if needed.</div>
             {(() => {
               // Proration is offered, never applied silently: if the renewal date
               // is set short of a full term (a mid-cycle join on a shared renewal
@@ -213,6 +213,10 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
   const oneTime = amtStr !== null && dues !== rate;
   const today = todayISO();
   const yearOut = (() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return todayISO(d); })();
+  // Paid memberships renew per the level's term and the renewal setting (one shared date, or
+  // the anniversary); an early renewal continues from the current date. (Was always a year
+  // from today — a 2-year level got one year.)
+  const paidRenew = renewDateFor(level, { currentRenews: pickedC && pickedC.level ? pickedC.renews : undefined }) || yearOut;
   const [tender, setTender] = useState("Cash");
   // Gift membership: someone else pays for this person's membership.
   const [isGift, setIsGift] = useState(false);
@@ -239,13 +243,18 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
   //  - cash → a year out
   const renew = (lvl.term === "lifetime" || isPermanent) ? ""
     : isNonCash ? (duration === "Set end date" ? endDate : yearOut)
-    : yearOut;
+    : paidRenew;
+  // joining partway through a shared membership year: offer the prorated amount (never applied silently)
+  const pr = isCash && renew && !usesCustomRate ? proratedDuesFor(level, renew, { full: rate }) : null;
   const memberStatus = (lvl.term === "lifetime" || isPermanent) ? "lifetime" : "active";
   const shortDate = today; // ISO — was a yearless "Aug 12" label, which broke report date filters and giving statements
   const durationLabel = isPermanent ? "permanent" : duration === "Set end date" ? `through ${fmtDate(endDate)}` : "for one year";
 
   const save = () => {
     let who = newName.trim(); let whoId = "";
+    // From the register, the member record is updated only when the sale is completed
+    // (an abandoned sale used to leave someone marked as a paid-up member).
+    const deferred = []; const doSave = registerMode && dues > 0 ? (c) => deferred.push(c) : saveContact;
     // note appended to the contact so staff can see how dues were met and for how long
     let memberNote = "";
     const span = isPermanent ? " (permanent)" : duration === "Set end date" ? ` through ${fmtDate(endDate)}` : " for one year";
@@ -256,11 +265,11 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     if (mode === "existing" && contactId) {
       const c = contacts.find((x) => x.id === contactId);
       who = fullName(c); whoId = c.id;
-      saveContact({ ...c, ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
+      doSave({ ...c, ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
     } else if (mode === "new" && newName.trim()) {
       const [first, ...rest] = newName.trim().split(" ");
       const nid = "c" + Date.now(); whoId = nid;
-      saveContact({ id: nid, first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
+      doSave({ id: nid, first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
     }
 
     // Record the dues event according to how they were met:
@@ -268,7 +277,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
       if (registerMode && dues > 0) {
         // Ring it up on the register: do the member bookkeeping (done above) but
         // don't record a separate payment — add a line and let the sale collect it.
-        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues });
+        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues, meta: { kind: "dues", contactId: whoId, who, level, payerId: giver ? giver.id : undefined, payerName: giver ? fullName(giver) : undefined, apply: () => deferred.forEach((c) => saveContact(c)) } });
         onClose();
         return;
       } else if (isCash && dues > 0) {
@@ -305,7 +314,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
           </div>
         ) : (<>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add membership to sale" : "Record membership"}</div>
-          <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "The membership activates now; dues are added to the current sale and paid at the register." : "Add or renew a membership and record the dues payment."}</div>
+          <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "Dues are added to the current sale; the membership is recorded when the sale is completed." : "Add or renew a membership and record the dues payment."}</div>
 
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
             <button onClick={() => setMode("existing")} style={{ ...btn(T, mode === "existing" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
@@ -340,6 +349,12 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
                 ? <>{fullName(pickedC)} has a custom rate of {money(rate)} (the {level} price is {money(lvl ? lvl.dues : 0)}). Type over it to change this payment only.</>
                 : <>Type a different amount to override it for this payment only. A standing custom rate is set on the contact’s Edit page.</>}
           </div>
+          {pr && dues !== pr.amount && (
+            <div style={{ fontSize: 12, color: T.textMuted, margin: "-6px 0 12px", lineHeight: 1.5, padding: "7px 10px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm }}>
+              Joining partway through the membership year (renews {fmtDate(renew)}) — prorated for {pr.months} month{pr.months === 1 ? "" : "s"}: <b style={{ color: T.text }}>{money(pr.amount)}</b> (full: {money(pr.full)}).{" "}
+              <button type="button" onClick={() => setAmtStr(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 12 }}>Use prorated amount</button>
+            </div>
+          )}
 
           {!registerMode && (
             <div style={{ marginBottom: 12, padding: "10px 12px", background: T.surfaceAlt, border: `1px solid ${isGift ? T.accent : T.border}`, borderRadius: T.radiusMd }}>
@@ -916,8 +931,9 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
     const dateLabel = toISODate(date) || date; // store ISO; screens format via fmtAnyDate
     if (registerMode) {
       // record the gift to giving history (paid via the register), and add a sale line
-      onSave({ id: "d" + Date.now(), contact: donor, contactId: (mode === "existing" && contactId) ? contactId : undefined, amount: Number(amount), date: dateLabel, fund, method: "Register", ack: false, standalone: true, ...tributeFields });
-      onAddToSale({ name: `${fund} fund donation — ${donor}`, price: Number(amount) });
+      // the gift is recorded when the sale completes, paid by that sale's payment type
+      // (it used to be recorded here, so an abandoned sale still left a gift on the books)
+      onAddToSale({ name: `${fund} fund donation — ${donor}`, price: Number(amount), meta: { kind: "donation", donation: { id: "d" + Date.now(), contact: donor, contactId: (mode === "existing" && contactId) ? contactId : undefined, amount: Number(amount), date: dateLabel, fund, ack: false, standalone: true, ...tributeFields } } });
       onClose();
       return;
     }

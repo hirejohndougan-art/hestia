@@ -288,6 +288,7 @@ function runAutoBackup(keep, offsiteDir) {
     }
     // 3. the password vault (encrypted entries)
     const vaultIncluded = embedVaultData(zip);
+    addAttachmentsToZip(zip);
     // 4. a small manifest so restore knows what this is
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
     zip.writeZip(dest);
@@ -540,6 +541,7 @@ ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
       }
     }
     const vaultIncluded = embedVaultData(zip);
+    addAttachmentsToZip(zip);
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
     zip.writeZip(filePath);
     return { ok: true, path: filePath, vaultIncluded };
@@ -600,7 +602,8 @@ ipcMain.handle("hestia:restoreFiles", (_evt, token) => {
       }
     }
     const vaultRestored = restoreVaultData(zip);
-    return { ok: true, docsRestored, docsFailed, vaultRestored };
+    const attachmentsRestored = restoreAttachmentsFromZip(zip);
+    return { ok: true, docsRestored, docsFailed, vaultRestored, attachmentsRestored };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 
@@ -637,6 +640,7 @@ ipcMain.handle("hestia:replaceDataFromBackup", (_evt, name) => {
     if (fs.existsSync(dataFile)) keepUnreadableCopy();
     readOnly = false; // this window holds the lock; hestia:load re-checks it on reload
     if (!writeDataSync(r.data)) return { ok: false, error: "Couldn't write the data file." };
+    try { if (p.toLowerCase().endsWith(".zip")) { const AdmZip = require("adm-zip"); restoreAttachmentsFromZip(new AdmZip(p)); } } catch {}
     return { ok: true };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -658,6 +662,61 @@ ipcMain.handle("hestia:clearBackups", () => {
 ipcMain.handle("hestia:deleteBackup", (_evt, name) => {
   try { fs.unlinkSync(path.join(backupDir, path.basename(name))); return { ok: true }; }
   catch (err) { return { ok: false, error: String(err) }; }
+});
+
+// ── Attachments (inventory photos/receipts, shop item photos) ────────────────
+// Before 0.9.91 these were stored as base64 inside hestia-data.json, so a few
+// phone photos made every autosave, backup and load several MB larger. Now each
+// is a file in an "attachments" folder NEXT TO the data file (so it moves with a
+// shared data folder) and the data keeps only the file name. Backups include it.
+const SESSION_START = Date.now();
+function attachmentsDir() { return path.join(path.dirname(dataFile), "attachments"); }
+const ATT_MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", pdf: "application/pdf" };
+function addAttachmentsToZip(zip) {
+  const dir = attachmentsDir(); let n = 0;
+  try { if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) { const fp = path.join(dir, f); try { if (fs.statSync(fp).isFile()) { zip.addLocalFile(fp, "attachments"); n++; } } catch {} } } catch {}
+  return n;
+}
+function restoreAttachmentsFromZip(zip) {
+  let n = 0; const dir = attachmentsDir();
+  for (const e of zip.getEntries()) if (e.entryName.startsWith("attachments/") && !e.isDirectory) { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, path.basename(e.entryName)), e.getData()); n++; } catch {} }
+  return n;
+}
+ipcMain.handle("hestia:saveAttachment", (_evt, { dataURL, prefix } = {}) => {
+  try {
+    if (readOnly) return { ok: false, error: "Hestia is read-only on this computer right now." };
+    const m = /^data:([\w/+.-]+);base64,(.*)$/s.exec(String(dataURL || ""));
+    if (!m) return { ok: false, error: "Not a file Hestia can store." };
+    const ext = Object.keys(ATT_MIME).find((k) => ATT_MIME[k] === m[1].toLowerCase()) || "bin";
+    const name = `att-${String(prefix || "file").replace(/[^a-z0-9]/gi, "").slice(0, 12)}-${Date.now()}${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    fs.mkdirSync(attachmentsDir(), { recursive: true });
+    fs.writeFileSync(path.join(attachmentsDir(), name), Buffer.from(m[2], "base64"));
+    return { ok: true, name };
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.handle("hestia:readAttachment", (_evt, name) => {
+  try {
+    const p = path.join(attachmentsDir(), path.basename(String(name || "")));
+    if (!fs.existsSync(p)) return { ok: false, error: "missing" };
+    const ext = path.extname(p).slice(1).toLowerCase();
+    return { ok: true, dataURL: `data:${ATT_MIME[ext] || "application/octet-stream"};base64,${fs.readFileSync(p).toString("base64")}` };
+  } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+});
+ipcMain.handle("hestia:openAttachment", (_evt, name) => {
+  try { const p = path.join(attachmentsDir(), path.basename(String(name || ""))); if (!fs.existsSync(p)) return { ok: false, error: "File not found." }; shell.openPath(p); return { ok: true }; }
+  catch (err) { return { ok: false, error: String(err) }; }
+});
+// Start-up tidy: remove attachment files nothing refers to any more (a replaced or
+// removed photo). Only "att-" files in the attachments folder are ever touched.
+ipcMain.handle("hestia:cleanAttachments", (_evt, keep) => {
+  try {
+    if (readOnly || !Array.isArray(keep)) return { ok: false, removed: 0 };
+    const dir = attachmentsDir(); if (!fs.existsSync(dir)) return { ok: true, removed: 0 };
+    const k = new Set(keep.map((x) => path.basename(String(x || "")))); let removed = 0;
+    // files written during this run are never touched (a photo added while the tidy runs)
+    for (const f of fs.readdirSync(dir)) if (f.startsWith("att-") && !k.has(f)) { try { const fp = path.join(dir, f); if (fs.statSync(fp).mtimeMs < SESSION_START) { fs.unlinkSync(fp); removed++; } } catch {} }
+    return { ok: true, removed };
+  } catch (err) { return { ok: false, error: String(err), removed: 0 }; }
 });
 
 // ── Document Center ──────────────────────────────────────────────────────────

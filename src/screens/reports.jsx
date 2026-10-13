@@ -22,7 +22,34 @@ const donorKey = (d) => d.contactId ? "id:" + d.contactId : (d.contact || "").tr
 const isAnon = (d) => !!d.anonymous || !(d.contact || "").trim() || d.contact === "Anonymous";
 // ════ SALES RECORDS (historical completed sales, searchable, reprintable) ════
 // ════ RECORDS & REPORTS (POS sales records + printable reports, tabbed) ════
-function RecordsReports({ T, salesHistory, setSalesHistory, addPayment, stock, setStock, contacts, donations, payments, levels, inventory, drawerHistory, contactTags, initialTab, focused }) {
+// Reverse a register sale. Sales from 0.9.91 on record dues and gifts separately (lines carry
+// lineKind), so the refund reverses each part the same way: shop part and dues as negative
+// payments, and the gift itself goes to Recently deleted (it was the income record). Older
+// sales were one "Shop sale" payment and are reversed as one, as before.
+function reverseSale(s, reason, { setSalesHistory, addPayment, setStock, onCashRefund, ctx }) {
+  if (!s || s.refunded) return;
+  if (setSalesHistory) setSalesHistory((h) => h.map((x) => x.id === s.id && (x.iso || "") === (s.iso || "") ? { ...x, refunded: true, refundReason: reason || "", refundedAt: new Date().toISOString() } : x)); // id alone isn't unique in older data
+  const why = reason ? " (" + reason + ")" : "";
+  const base = { type: s.tender || "Cash", ref: "", date: todayISO(), refund: true, saleId: s.id, saleIso: s.iso || "" };
+  const kinded = (s.lines || []).filter((l) => l.lineKind);
+  let other = 0;
+  if (addPayment) kinded.forEach((l) => {
+    const amt = Number(l.ext) || 0; other += amt;
+    if (l.lineKind === "dues") addPayment({ ...base, who: s.member || "Walk-in", contact: l.contactId || undefined, what: `Refund — ${l.name} (sale ${s.id})${why}`, amt: -amt, src: "dues" });
+  });
+  const gifts = kinded.filter((l) => l.lineKind === "donation");
+  if (gifts.length && ctx && ctx.setDonations) {
+    const mine = (ctx.donations || []).filter((d) => d.saleId === s.id);
+    mine.forEach((d) => { if (ctx.binPut) ctx.binPut({ kind: "donation", label: `${money(d.amount)} gift from ${d.contact || "Anonymous"} (refunded with sale ${s.id})`, record: d }); });
+    if (mine.length) ctx.setDonations((prev) => prev.filter((d) => d.saleId !== s.id));
+  }
+  if (addPayment) { const shop = Math.round(((Number(s.total) || 0) - other) * 100) / 100; if (shop) addPayment({ ...base, who: s.member || "Walk-in", what: `Refund — sale ${s.id}${why}`, amt: -shop, src: "sale" }); }
+  // cash given back while the drawer is open comes out of the drawer's expected cash (it didn't before)
+  if (onCashRefund && (s.tenderId === "cash" || (!s.tenderId && /^cash$/i.test(s.tender || "")))) onCashRefund({ saleId: s.id, amount: Number(s.total) || 0, reason: reason || "", iso: new Date().toISOString() });
+  // restock any catalog items from the sale
+  if (setStock) setStock((st) => st.map((p) => { const back = (s.lines || []).filter((l) => l.kind !== "nonsale" && ((l.productId || l.id) === p.id || (!l.productId && l.name === p.name))).reduce((a, l) => a + (Number(l.qty) || 0), 0); return back && typeof p.stock === "number" ? { ...p, stock: p.stock + back } : p; }));
+}
+function RecordsReports({ T, salesHistory, setSalesHistory, addPayment, onCashRefund, stock, setStock, contacts, donations, payments, levels, inventory, drawerHistory, contactTags, initialTab, focused }) {
   const [tab, setTab] = useState(initialTab || "posreports");
   // When opened as a focused report (Financial under Fundraising, Contact under
   // People), show only that report and hide the tab switcher — the nav is the
@@ -35,13 +62,8 @@ function RecordsReports({ T, salesHistory, setSalesHistory, addPayment, stock, s
     </div>
   );
   // refund a sale: mark it refunded, add a reversing (negative) payment, restock items
-  const refundSale = (s, reason) => {
-    if (!s || s.refunded) return;
-    setSalesHistory((h) => h.map((x) => x.id === s.id && (x.iso || "") === (s.iso || "") ? { ...x, refunded: true, refundReason: reason || "", refundedAt: new Date().toISOString() } : x)); // id alone isn't unique in older data
-    if (addPayment) addPayment({ who: s.member || "Walk-in", what: `Refund — sale ${s.id}${reason ? " (" + reason + ")" : ""}`, amt: -(s.total || 0), type: s.tender || "Cash", ref: "", date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }), src: "sale", refund: true });
-    // restock any catalog items from the sale
-    if (setStock) setStock((st) => st.map((p) => { const back = (s.lines || []).filter((l) => l.kind !== "nonsale" && ((l.productId || l.id) === p.id || (!l.productId && l.name === p.name))).reduce((a, l) => a + (Number(l.qty) || 0), 0); return back && typeof p.stock === "number" ? { ...p, stock: p.stock + back } : p; }));
-  };
+  const refundCtx = React.useContext(HestiaCtx) || {};
+  const refundSale = (s, reason) => reverseSale(s, reason, { setSalesHistory, addPayment, setStock, onCashRefund, ctx: refundCtx });
   if (tab === "posreports") return <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={tabBar} />;
   return <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category={tab} tabs={tabBar} />;
 }
@@ -140,7 +162,7 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
     </Panel>
   );
 }
-function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, stock, setStock, contacts, saveContact, donations, payments, levels, givingTiers, inventory, drawerHistory, contactTags, tasks, committees, volHours, grants, grantConfig, initialCat, events, orgInfo, startBatchEmail }) {
+function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRefund, stock, setStock, contacts, saveContact, donations, payments, levels, givingTiers, inventory, drawerHistory, contactTags, tasks, committees, volHours, grants, grantConfig, initialCat, events, orgInfo, startBatchEmail }) {
   const CATS = [
     { id: "contact", icon: "🎟️", label: "Membership & contacts", desc: "Rosters, members due, dues paid, bad addresses, donor history, lists." },
     { id: "financial", icon: "💰", label: "Financial", desc: "Giving, dues, sales, tax, payments, treasurer." },
@@ -157,12 +179,8 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, stock, se
 
   // refund handler is owned here so SalesRecords can reverse a sale (same logic
   // the old RecordsReports wrapper used).
-  const refundSale = (s, reason) => {
-    if (!s || s.refunded) return;
-    setSalesHistory && setSalesHistory((h) => h.map((x) => x.id === s.id && (x.iso || "") === (s.iso || "") ? { ...x, refunded: true, refundReason: reason || "", refundedAt: new Date().toISOString() } : x)); // id alone isn't unique in older data
-    if (addPayment) addPayment({ who: s.member || "Walk-in", what: `Refund — sale ${s.id}${reason ? " (" + reason + ")" : ""}`, amt: -(s.total || 0), type: s.tender || "Cash", ref: "", date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }), src: "sale", refund: true });
-    if (setStock) setStock((st) => st.map((p) => { const back = (s.lines || []).filter((l) => l.kind !== "nonsale" && ((l.productId || l.id) === p.id || (!l.productId && l.name === p.name))).reduce((a, l) => a + (Number(l.qty) || 0), 0); return back && typeof p.stock === "number" ? { ...p, stock: p.stock + back } : p; }));
-  };
+  const refundCtx = React.useContext(HestiaCtx) || {};
+  const refundSale = (s, reason) => reverseSale(s, reason, { setSalesHistory, addPayment, setStock, onCashRefund, ctx: refundCtx });
 
   // volunteer-hours report wants the same helpers the Volunteers page builds.
   const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map((c) => ({ id: c.id, name: fullName(c), status: (c.vol && c.vol.status) || "Active" })).sort((a, b) => a.name.localeCompare(b.name));

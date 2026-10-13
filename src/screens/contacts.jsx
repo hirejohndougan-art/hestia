@@ -6,7 +6,7 @@ import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
 import React, { useMemo, useState } from "react";
 import { bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
-import { duesForContact } from "../lib/dues.js";
+import { duesForContact, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel } from "../lib/giving.js";
 import { printHTML, printInkindReceipt } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
@@ -368,27 +368,10 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
       <div class="cut">Cut along the border. Standard wallet size (3.375&Prime; &times; 2.125&Prime;) &mdash; fits a card sleeve or laminating pouch.</div>
     `);
   };
-  const nextRenewDate = (levelName) => {
-    const term = termOf(levelName);
-    const d = new Date(); d.setHours(0,0,0,0);
-    if (term === "monthly") d.setMonth(d.getMonth() + 1);
-    else if (term === "lifetime") return null;
-    else d.setFullYear(d.getFullYear() + 1); // annual or anything else
-    return todayISO(d);
-  };
-  // Prorated dues for someone joining partway through a shared renewal cycle
-  // (societies that renew everyone on one date). Charges only the remaining
-  // whole months, never less than one month's worth, and is always offered —
-  // never applied silently.
-  const proratedDues = (levelName, throughISO, fullOverride) => {
-    const full = fullOverride !== undefined && fullOverride !== null ? Number(fullOverride) || 0 : duesOf(levelName);
-    const end = dayStart(throughISO);
-    if (!full || !end) return null;
-    const now = dayStart(todayISO());
-    const months = Math.max(1, Math.round((end - now) / 864e5 / 30.44));
-    if (months >= 12) return null; // a full term or more — no proration needed
-    return { months, amount: Math.round((full / 12) * months * 100) / 100, full };
-  };
+  // Renewal date and proration follow Settings → Membership Levels → "Renewal dates" (shared
+  // helpers in lib/dues.js). Renewing early continues from the current renewal date.
+  const nextRenewDate = (levelName, currentRenews) => renewDateFor(levelName, { levels: LV, currentRenews }) || null;
+  const proratedDues = (levelName, throughISO, fullOverride, fromISO) => proratedDuesFor(levelName, throughISO, { levels: LV, full: fullOverride, fromISO });
   const allTags = contactTags || ["Member", "Donor", "Volunteer", "Vendor"];
   const [editing, setEditing] = useState(null); // contact object being edited (or blank new)
   const [letterFor, setLetterFor] = useState(null); // contact we're writing a letter to
