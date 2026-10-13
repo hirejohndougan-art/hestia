@@ -88,13 +88,23 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 
 **Resolved by the restructure tests:** the §4.0 "RecordMembership/contact editor reads LEVELS" question — rt.js proves the shared LEVELS list reaches the contact editor's Level dropdown with the saved levels and prices (and fails if the setter is broken).
 
+## 2e. 2026-10-13 follow-ups (commit c75d319, in 0.9.91)
+- Waitlist "Give a place" asks payment method + check number (was always Cash).
+- Grants Pending: `pendingStagesOf(structure)` — editable "Pending" stages list in both Customize screens (old templates fall back to stage names like submit/review/pending).
+- Per-grant Customize: checklist edits match the grant's entry by text + repeat index (`dataIndexFor`), not position.
+- Attachments: inventory photo/receipt and shop item photos are files in `<data folder>/attachments/` (`photoFile`, `receiptFile`); shrunk to 1600 px JPEG; inline ones moved on start-up; in auto/manual backups and restore; start-up tidy deletes only `att-*` files older than the session that nothing references. Browser preview keeps them inline. lib/attachments.js; main IPC hestia:saveAttachment/readAttachment/openAttachment/cleanAttachments.
+- Drawer: cash refunds while the drawer is open (`drawerRefunds`) reduce Expected in drawer; shown on End of Day and the cash-out report.
+- Register: dues/donation lines carry `meta`; on completion the shop part is one "Shop sale" payment, dues are src "dues" payments, gifts are donations paid by the tender (no more method "Register"); membership bookkeeping and the gift happen only when the sale completes; shop discounts apply to shop items only. Refunds (`reverseSale` in reports.jsx) reverse each part; the gift goes to Recently deleted.
+- Found by tests: MemberSearch crashed on any contact without an email; run-all's lint gate had been passing on errors (fixed).
+- Tests: extras.js (16), undo.js (14), mainproc.js now 19.
+
 ## 2c. v0.9.90 (2026-10-07) — line sweep: Register → Calendar
 
 **Sweep (2026-10-12): ALL 12 remaining screen files DONE — Grants, Events, Letters, Labels/Envelopes, Password Vault, Document Center, Reports, Visitor Log/Research, Supplies & Equipment, Volunteers, Tasks/Committees, Settings (7,777 lines). One browser suite per area in dev/tests (grants, events, letters, mailings, vault, documents, reports, inventory, volunteers, tasks, settings — each fails on the old code; all in run-all) + dev/raw-escapes.mjs.**
 **Review COMPLETE (2026-10-12): every file has now been line-read.** The last pieces — Membership page, POSSettings/CatalogImport, member cards/in-kind/ticket receipts, lib/grants, lib/contacts address helpers, lib/dues, incomeRows, shell screens, the HestiaApp shell (load/save/restore/bin/ctx), and the whole desktop side (electron/main.js, preload.js, crypto.js, vault/storage.js) — were reviewed in commits 27b72f9 (test: membership.js) and 0cbd8c7 (tests: desktop.js, mainproc.js). Highlights of 0cbd8c7: a damaged data file used to open as EMPTY and be overwritten by the next autosave (now: untouched copy kept, recovery screen, "Use this backup"); failed autosaves were only logged (now a banner); opening a backup .zip replaced the vault/documents before Cancel (now written only after confirm + safety backup, from memory so pruning can't delete the backup); a damaged vault file read as empty and the next add wiped every login (now an error, atomic writes); a damaged vault master file opened the gate (now stays locked). Verified with a real Electron launch too.
 `dev/tests/mainproc.js` runs the real electron/main.js in Node with a stubbed `electron` module (temp userData) and calls the IPC handlers — use it for any main-process change.
 **Left as-is (by decision/design):** the vault gate lives in the renderer (main's vault:reveal doesn't check it) — the "forgot password" reset clears the gate anyway, per the standing decision, so a main-side check adds nothing.
-Fixes are unreleased (next build 0.9.91 — BUILD_STAMP in electron/main.js still says 0.9.90; update it with a plain-English changelog when building). Not fixed (noted): waitlist promotion always records "Cash"; Grants "Pending" counts only a stage named "Submitted"; Customize's per-item checklist edits match by position; inventory photos/receipts are stored inside the main data file (size).
+Fixes are unreleased (next build 0.9.91; the 2026-10-13 follow-ups in §2e are in it too — BUILD_STAMP in electron/main.js still says 0.9.90; update it with a plain-English changelog when building). All previously noted not-fixed items were fixed on 2026-10-13 — see §2e.
 Previous sweep pointer: the start of `function Grants` in `src/screens/grants.jsx` (was `// ════ GRANTS`, line ~6,686 of the old single file; then grants → events → letters → mailings → vault → documents → reports → museum → volunteers → inventory → settings → tasks, i.e. the remaining screens files). Swept this session: `function EndOfDay` through `function CalDetail` (≈1,260 lines). Note: code added in 0.9.88/0.9.89 above this point was written and feature-tested but not line-swept.
 
 Fixed (all verified in pos.js 11/11 and cal.js 7/7, plus every earlier suite re-run):
@@ -107,7 +117,7 @@ Fixed (all verified in pos.js 11/11 and cal.js 7/7, plus every earlier suite re-
 - Cash-out: Close drawer requires a counted amount (was saving counted $0 / variance $0); custom payment types included (`otherTotal`); note escaped; `iso` stored on close records.
 - Calendar: user events map `start` → `time` (timed events showed/exported as all-day); .ics UID per occurrence + DTEND; delete confirms (warns for series); end-before-start and repeat-until-before-date blocked; renewals skip deceased and lifetime-term levels; Agenda resets to today.
 
-Not fixed (noted): cash refunds made from Sales records aren't subtracted from the open drawer's expected cash; POS sale payments that include a donation/membership line are categorized as shop sales in income reports.
+(Both items noted here were fixed on 2026-10-13 — see §2e.)
 
 ## 2b. v0.9.89 (2026-10-07) — gap-report build: what changed, how verified
 
@@ -196,11 +206,11 @@ John asked for a full line-by-line read of `src/HestiaApp.jsx` with a running ta
 
 **Known unresolved, not a confirmed bug:** `RecordMembership` (Register > Add membership) reads the module-level `LEVELS` global, not a `levels` prop. Static reasoning says the root's `LEVELS = levels` reassignment (runs during render, line ~1583) stays ahead of it via parent-before-child render order, but this was never cleanly proven with a passing DOM test — my two attempts had selector problems, not confirmed app behavior either way. If you have reason to check this for real (e.g. John reports wrong dues at the register), it's the first place to look; don't re-mark it fixed without an actual passing reproduction. Read ~180 lines per call, at width 150–170 via `python3 -c "import sys; [print(l.rstrip()[:160]) for l in sys.stdin]"` (plain `cut` breaks on emoji). Report `lines done / total / % / left` at the end of every turn. Bank fixes each turn into a new version; don't hold them.
 
-### 4a. Undo — the only remaining item from the gap analysis
-Deliberately not built. Needs real design (snapshot stack across all state, what's undoable, how long). A cheaper alternative John may accept: a "recently deleted" holding area for contacts only. **Ask before choosing an approach.**
+### 4a. Undo — BUILT (2026-10-13, commit c75d319)
+John chose "both": Undo/Redo buttons + Ctrl+Z/Ctrl+Y history (50 steps, session only; src/ui/undo.jsx, src/lib/undo.js) AND a 10-second "Saved: … · Undo" note after changes made with a button (not while typing in a box). Steps = each ~0.7 s quiet period. Covered: every collection in `undoData` in HestiaApp.jsx (incl. till/posSales/drawerRefunds). Not covered: activityLog, display settings, documents/docFolders (files on disk), the vault. Start-up attachment migration calls `undo.rebase()` so it isn't a step. Test: dev/tests/undo.js.
 
-### 4b. Prorated dues — helper exists, no UI
-`proratedDues(levelName, throughISO)` in Contacts. Not surfaced in RenewModal yet.
+### 4b. Prorated dues — BUILT (2026-10-13)
+John chose a setting: Settings → Membership Levels → Renewal dates (`orgInfo.renewalMode` "anniversary" | "shared", `renewalMonth`, `renewalDay`). Helpers in lib/dues.js: `renewDateFor`, `proratedDuesFor`, `termMonths`, `renewalPolicy`. Used by RenewModal (contacts), RecordMembership (Membership page + register). Proration is OFFERED ("Use prorated amount"), never applied. Early renewals continue from the current renewal date. "2 years" levels now renew after two years (was one). Test: dev/tests/undo.js (second half).
 
 ### 4c. First-open migration note
 0.9.73's donation-ID migration runs on first load with real data. John was told to back up first. It's idempotent.
