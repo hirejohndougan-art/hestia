@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.91 (Full line-by-line review finished. New: Undo and Redo (menu buttons, Ctrl+Z / Ctrl+Y, and a short Undo note after each change); renewal dates \u2014 each member's anniversary or one shared date for everyone \u2014 with prorated dues offered for mid-year joiners. Data safety: a damaged data file is no longer opened empty and saved over (a copy is kept and you can use a backup instead); failed saves now show a warning; opening a backup no longer replaces the password vault before you confirm; a damaged vault file can no longer wipe your logins. Fixed: waitlist places always recorded as cash; grant Pending total; grant checklist edits hitting the wrong item; photos stored inside the data file (now separate files, included in backups); cash refunds not taken out of the open drawer; register dues and donations counted as shop sales and reduced by shop discounts; 2-year memberships renewing after one year; dues revenue counting every year; member cards and renewal alerts for deceased members; member search crashing on contacts without an email; catalog import crash; and many smaller fixes across every screen. 2026-10-13)";
+const BUILD_STAMP = "0.9.92 (Backups: daily backups are kept for 30 days; every 30 days one is also kept as a milestone for 2 years; anything older is deleted automatically, in the second backup folder too. 2026-10-14)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -211,22 +211,11 @@ function writeBackupState(state) {
   catch (err) { console.error("Could not write backup state:", err); }
 }
 
-function listAutoBackups() {
-  try {
-    if (!fs.existsSync(backupDir)) return [];
-    return fs.readdirSync(backupDir)
-      // include new .zip bundles and legacy .json backups
-      .filter((f) => f.startsWith("auto-") && (f.endsWith(".zip") || f.endsWith(".json")))
-      .map((f) => ({ name: f, path: path.join(backupDir, f), time: fs.statSync(path.join(backupDir, f)).mtimeMs }))
-      .sort((a, b) => b.time - a.time);
-  } catch { return []; }
-}
-
-function pruneAutoBackups(keep) {
-  const all = listAutoBackups();
-  const n = (keep === undefined || keep === null) ? 7 : Math.max(1, Number(keep) || 1); // never prune the backup just made
-  all.slice(n).forEach((b) => { try { fs.unlinkSync(b.path); } catch {} });
-}
+// Daily backups are kept 30 days; every 30 days one is also kept as a milestone
+// for 2 years. The rule lives in backupRetention.js (replaced "keep the last N"
+// in 0.9.92).
+const retention = require("./backupRetention");
+function listAutoBackups() { return retention.listBackupFiles(backupDir); }
 
 // Embed the password vault (encrypted entries file) into a zip under vault/.
 // Same non-portable caveat as mail passwords: the encryption is tied to the
@@ -260,15 +249,8 @@ function restoreVaultData(zip) {
 
 // Write one automatic backup now as a plain .zip bundle containing the data
 // JSON plus every stored document file, so a single backup restores everything.
-function pruneDir(dir, keep) {
-  try {
-    const n = (keep === undefined || keep === null) ? 7 : Math.max(1, Number(keep) || 1);
-    fs.readdirSync(dir).filter((f) => f.startsWith("auto-") && f.endsWith(".zip"))
-      .map((f) => ({ p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
-      .sort((a, b) => b.t - a.t).slice(n).forEach((b) => { try { fs.unlinkSync(b.p); } catch {} });
-  } catch {}
-}
-function runAutoBackup(keep, offsiteDir) {
+// (`_keep` is still passed by the window but no longer used; see backupRetention.js.)
+function runAutoBackup(_keep, offsiteDir) {
   try {
     if (!fs.existsSync(dataFile)) return { ok: false, error: "no data yet" };
     fs.mkdirSync(backupDir, { recursive: true });
@@ -292,7 +274,7 @@ function runAutoBackup(keep, offsiteDir) {
     // 4. a small manifest so restore knows what this is
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
     zip.writeZip(dest);
-    pruneAutoBackups(keep);
+    const kept = retention.applyRetention(backupDir, path.basename(dest));
     const time = Date.now();
     // Second copy somewhere else (USB drive, OneDrive folder, network share) so
     // a failed disk or lost PC doesn't take the backups with it. A missing or
@@ -302,13 +284,13 @@ function runAutoBackup(keep, offsiteDir) {
       try {
         if (!fs.existsSync(offsiteDir)) throw new Error("folder not found (drive unplugged or network offline?)");
         fs.copyFileSync(dest, path.join(offsiteDir, path.basename(dest)));
-        pruneDir(offsiteDir, keep);
-        offsite = { ok: true, dir: offsiteDir, time };
+        const k2 = retention.applyRetention(offsiteDir, path.basename(dest));
+        offsite = { ok: true, dir: offsiteDir, time, milestone: k2.milestone };
       } catch (err) { offsite = { ok: false, dir: offsiteDir, time, error: String(err && err.message || err) }; }
     }
     const prev = readBackupState();
     writeBackupState({ lastRun: new Date(time).toISOString(), lastOffsite: offsite || prev.lastOffsite || null, lastOffsiteOk: offsite && offsite.ok ? new Date(time).toISOString() : (prev.lastOffsiteOk || null) });
-    return { ok: true, path: dest, time, offsite };
+    return { ok: true, path: dest, time, offsite, milestone: kept.milestone, removed: kept.removed, milestoneError: kept.error || null };
   } catch (err) {
     return { ok: false, error: String(err) };
   }
@@ -320,9 +302,7 @@ function backupIsDue(cfg) {
   const state = readBackupState();
   const last = state.lastRun ? new Date(state.lastRun).getTime() : 0;
   const now = Date.now();
-  const day = 864e5;
-  const every = cfg.frequency === "weekly" ? 7 * day : day; // daily | weekly
-  return now - last >= every;
+  return now - last >= 864e5; // daily (the weekly option was removed in 0.9.92)
 }
 
 // Read the saved schedule config out of the data file (read-only; never writes it).
@@ -620,7 +600,7 @@ ipcMain.handle("hestia:chooseBackupFolder", async () => {
   return { ok: true, dir };
 });
 // List the automatic backups on disk (name + timestamp), newest first.
-ipcMain.handle("hestia:listBackups", () => listAutoBackups().map((b) => ({ name: b.name, time: b.time })));
+ipcMain.handle("hestia:listBackups", () => listAutoBackups().map((b) => ({ name: b.name, time: b.time, kind: b.kind })));
 // Read one of the automatic backups by file name (nothing is written; see hestia:restoreFiles).
 ipcMain.handle("hestia:restoreAutoBackup", (_evt, name) => {
   try {

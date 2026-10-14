@@ -8,7 +8,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   window.hestia = { isDesktop: true, load: async () => JSON.parse(localStorage.getItem(KEY)), save: async (d) => { localStorage.setItem(KEY, typeof d === 'string' ? d : JSON.stringify(d)); return true; }, saveSync: async (d) => { localStorage.setItem(KEY, JSON.stringify(d)); return true; }, getBuildInfo: async () => ({}), getIconDataURL: async () => null, listBackups: async () => [], autoBackupNow: async () => ({}), appLockStatus: async () => ({ enabled: false }), notifGetSettings: async () => ({}), notifSaveSettings: async () => ({}), notifSetSnapshot: async () => ({}), notifList: async () => [], onNotifUpdate: () => () => {}, onNotifJump: () => () => {}, getDocumentsRoot: async () => '' };
   window.__backups = 0; window.hestia.autoBackupNow = async () => { window.__backups++; return { ok: true, time: Date.now() }; };
   window.hestia.restoreAutoBackup = async () => ({ ok: true, data: { app: 'Hestia', version: 1, data: { contacts: [], levels: [] } } });
-  window.hestia.listBackups = async () => [{ name: 'auto-1.json', time: Date.now() - 864e5 }];
+  window.hestia.listBackups = async () => [{ name: 'auto-1.json', time: Date.now() - 864e5, kind: 'daily' }, { name: 'milestone-2026-09-20T00-00-00.zip', time: Date.now() - 20 * 864e5, kind: 'milestone' }];
   window.api = { openInClient: async () => ({}) }; };
 (async () => {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
@@ -41,6 +41,8 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await btnT(/^Cancel$/).first().click(); await p.waitForTimeout(300);
   // 5. restore saves the current data first
   await btnT(/^Backup & Restore$/).click(); await p.waitForTimeout(500);
+  ok(/Daily backups are kept for 30 days/.test(await body()) && /kept for 2 years/.test(await body()) && !/Keep last/.test(await body()), 'backup panel states the 30-day / 2-year rule (no "keep last" box)');
+  ok(/Milestone/.test(await p.locator('tr').filter({ hasText: 'milestone-2026-09-20' }).innerText()) && /Daily/.test(await p.locator('tr').filter({ hasText: 'auto-1.json' }).innerText()), 'backup list labels daily and milestone backups');
   await p.locator('tr').filter({ hasText: 'auto-1.json' }).locator('button', { hasText: 'Restore' }).click(); await p.waitForTimeout(300);
   await btnT(/^OK$/).first().click(); await p.waitForTimeout(800);
   ok(await p.evaluate(() => window.__backups) === 1, 'a backup of the current data is made before restoring');

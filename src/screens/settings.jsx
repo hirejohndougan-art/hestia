@@ -854,7 +854,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
       const res = await window.hestia.autoBackupNow(Number(c.keep) || 30, c.offsiteDir || null);
       if (res.ok) {
         set({ lastRun: new Date(res.time).toISOString() });
-        setMsg(res.offsite ? (res.offsite.ok ? "Backup saved here and copied to your second location." : "Backup saved on this computer, but the copy to your second location failed: " + res.offsite.error) : "Backup saved.");
+        setMsg((res.milestone ? "Saved as this month's milestone too. " : "") + (res.milestoneError ? res.milestoneError + " " : "") + (res.offsite ? (res.offsite.ok ? "Backup saved here and copied to your second location." : "Backup saved on this computer, but the copy to your second location failed: " + res.offsite.error) : "Backup saved."));
         await refresh(); await refreshStatus();
       }
       else setMsg("Could not back up: " + (res.error || "unknown error"));
@@ -888,7 +888,8 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
   };
   const clearAll = async () => {
     if (!desktop) { setMsg("Backups live in the installed desktop app."); return; }
-    if (!await appConfirm(`Delete all ${autoBackups.length} automatic backup file(s)? This can't be undone. Your current data is not affected.`)) return;
+    const nMile = autoBackups.filter((b) => b.kind === "milestone").length;
+    if (!await appConfirm(`Delete all ${autoBackups.length} automatic backup file(s)${nMile ? `, including ${nMile} milestone backup${nMile === 1 ? "" : "s"}` : ""}? This can't be undone. Your current data is not affected.`)) return;
     setBusy(true); setMsg("");
     try {
       if (window.hestia.clearBackups) { const res = await window.hestia.clearBackups(); if (res && res.ok) setMsg(`Removed ${res.removed != null ? res.removed : ""} backup(s).`); }
@@ -967,9 +968,10 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
 
       <Panel T={T} title="Automatic backups" head={toggle}>
         <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 16px" }}>Hestia saves a backup automatically on the schedule you set, so a current copy always exists without anyone remembering to make one. Backups are kept in Hestia's own folder on this computer.</p>
-        <div style={{ display: "flex", gap: 12, marginBottom: 12, opacity: on ? 1 : 0.5, pointerEvents: on ? "auto" : "none" }}>
-          <Select T={T} label="How often" value={c.frequency === "weekly" ? "Weekly" : "Daily"} onChange={(v) => set({ frequency: v === "Weekly" ? "weekly" : "daily" })} options={["Daily", "Weekly"]} />
-          <Field T={T} label="Keep last (backups)" value={String(c.keep)} onChange={(v) => set({ keep: Number(v) || 1 })} type="number" />
+        <div style={{ marginBottom: 14, padding: "10px 14px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, fontSize: 13, color: T.text, lineHeight: 1.6, opacity: on ? 1 : 0.5 }}>
+          <div><strong>Daily backups</strong> are kept for 30 days.</div>
+          <div><strong>Milestone backups:</strong> every 30 days one is also saved as a milestone, kept for 2 years.</div>
+          <div style={{ color: T.textMuted, fontSize: 12.5 }}>Anything older is deleted automatically. The second backup folder follows the same rule.</div>
         </div>
         <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
           <button onClick={backupNow} disabled={busy} style={btn(T)}>{busy ? "Backing up…" : "Back up now"}</button>
@@ -996,7 +998,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
           )}
         </div>
         {msg && <p style={{ fontSize: 12.5, color: T.textMuted, marginTop: 10 }}>{msg}</p>}
-        <p style={tiny(T)}>Older backups beyond the number you keep are removed automatically. The schedule runs while Hestia is open; it checks hourly and on launch, and catches up if a backup was missed.</p>
+        <p style={tiny(T)}>A backup is made once a day while Hestia is open; it checks hourly and on launch, and catches up if a day was missed.</p>
       </Panel>
 
       {desktop && <DataLocationPanel T={T} />}
@@ -1009,11 +1011,13 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
           <div style={{ fontSize: 13.5, color: T.textMuted }}>No automatic backups yet. They'll appear here once the schedule runs, or use "Back up now."</div>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead><tr>{["When", "File", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+            <thead><tr>{["When", "Kind", "File", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {autoBackups.map((b) => (
                 <tr key={b.name} style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <Td T={T} name>{fmtWhen(b.time)}</Td><Td T={T}>{b.name}</Td>
+                  <Td T={T} name>{fmtWhen(b.time)}</Td>
+                  <Td T={T}>{b.kind === "milestone" ? <span style={{ fontWeight: 700, color: T.accent }}>Milestone</span> : "Daily"}</Td>
+                  <Td T={T}>{b.name}</Td>
                   <Td T={T}><button onClick={() => restoreOne(b.name)} style={linkBtn(T)}>Restore</button></Td>
                 </tr>
               ))}

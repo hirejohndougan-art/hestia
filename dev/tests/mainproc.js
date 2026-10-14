@@ -63,6 +63,30 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   // 4. auto backup keep=0 never deletes the backup it just made
   const ab = await call('hestia:autoBackupNow', 0, null);
   ok(ab.ok && fs.existsSync(ab.path), 'keep 0 still keeps the newest backup');
+  // 4b. retention: daily kept 30 days, a milestone every 30 days, milestones kept 2 years
+  const ret = require(path.join(root, 'electron/backupRetention.js'));
+  const rdir = fs.mkdtempSync(path.join(os.tmpdir(), 'hret-')); const D = 864e5; const now = Date.parse('2026-10-14T12:00:00Z');
+  const nm = (kind, t) => kind + '-' + new Date(t).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.zip';
+  const mk = (kind, daysAgo) => { const n = nm(kind, now - daysAgo * D); fs.writeFileSync(path.join(rdir, n), 'x'); return n; };
+  const d10 = mk('auto', 10), d29 = mk('auto', 29), d31 = mk('auto', 31), d90 = mk('auto', 90);
+  const m20 = mk('milestone', 20), m700 = mk('milestone', 700), m740 = mk('milestone', 740);
+  fs.writeFileSync(path.join(rdir, 'auto-legacy.json'), '{}'); fs.utimesSync(path.join(rdir, 'auto-legacy.json'), (now - 60 * D) / 1000, (now - 60 * D) / 1000);
+  fs.writeFileSync(path.join(rdir, 'hestia-backup-2025-01-01.zip'), 'manual'); // a manual backup someone saved here
+  const today = mk('auto', 0);
+  const a1 = ret.applyRetention(rdir, today, now); const has = (n) => fs.existsSync(path.join(rdir, n));
+  ok(has(today) && has(d10) && has(d29) && !has(d31) && !has(d90) && !has('auto-legacy.json'), 'daily backups older than 30 days are deleted, newer ones kept');
+  ok(has(m20) && has(m700) && !has(m740), 'milestones kept for 2 years, older ones deleted');
+  ok(a1.milestone === null && a1.removed === 4, 'no new milestone while the newest is under 30 days old');
+  ok(has('hestia-backup-2025-01-01.zip'), 'files that are not automatic backups are never touched');
+  fs.unlinkSync(path.join(rdir, m20));
+  const a2 = ret.applyRetention(rdir, today, now);
+  ok(a2.milestone === 'milestone-' + today.slice(5) && has(a2.milestone), 'a milestone is made when the newest is 30+ days old');
+  const later = now + 31 * D; const t2 = nm('auto', later); fs.writeFileSync(path.join(rdir, t2), 'x');
+  ok(ret.applyRetention(rdir, t2, later).milestone, 'and again once 30 more days have passed');
+  ok(!has(today) && has('milestone-' + today.slice(5)), 'the daily copy is deleted once over 30 days old, but its milestone stays');
+  ok(ret.planRetention([{ name: 'auto-old.zip', time: 0, kind: 'daily' }], now, 'auto-old.zip').remove.length === 0, 'the backup just made is never deleted');
+  const lb = await call('hestia:listBackups');
+  ok(Array.isArray(lb) && lb.every((b) => b.kind === 'daily' || b.kind === 'milestone') && lb.some((b) => b.kind === 'milestone'), 'backup list reports daily vs milestone (first real backup became a milestone)');
   // 5. document delete keeps going past a file it can't delete
   fs.writeFileSync(path.join(docDir, 'a.txt'), 'a'); fs.mkdirSync(path.join(docDir, 'locked.txt')); fs.writeFileSync(path.join(docDir, 'c.txt'), 'c');
   const dd = await call('hestia:deleteDocument', ['a.txt', 'locked.txt', 'c.txt']);
