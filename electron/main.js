@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.92 (Backups: daily backups are kept for 30 days; every 30 days one is also kept as a milestone for 2 years; anything older is deleted automatically, in the second backup folder too. 2026-10-14)";
+const BUILD_STAMP = "0.9.93 (Notifications: a full Notifications page (Needs attention / Snoozed / Dismissed, filter by type, bring items back) and a bell preview with See all; the list now always fills in while Hestia is open, and the Settings switch only controls Windows pop-ups; read items stop counting; Hestia also lists a failed backup, a failed copy to the second backup folder, or a failed save, and clears them once it works. 2026-10-14)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -186,6 +186,8 @@ function writeData(data) {
 // failed write (shared folder offline, disk full, file locked) was only logged,
 // so someone could keep working for hours with nothing being saved.
 function reportSave(err) {
+  if (err) addSystemNotice("saveFail", `${String(err && err.message || err)} \u2014 recent changes may not be on disk. Check the data folder is reachable (Settings \u2192 Backup & Restore \u2192 Where your data lives).`);
+  else clearSystemNotice("saveFail");
   try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("hestia:saveStatus", err ? { ok: false, error: String(err && err.message || err), file: dataFile } : { ok: true }); } catch {}
 }
 function flushPending() {
@@ -286,12 +288,18 @@ function runAutoBackup(_keep, offsiteDir) {
         fs.copyFileSync(dest, path.join(offsiteDir, path.basename(dest)));
         const k2 = retention.applyRetention(offsiteDir, path.basename(dest));
         offsite = { ok: true, dir: offsiteDir, time, milestone: k2.milestone };
-      } catch (err) { offsite = { ok: false, dir: offsiteDir, time, error: String(err && err.message || err) }; }
+        clearSystemNotice("offsiteFail");
+      } catch (err) {
+        offsite = { ok: false, dir: offsiteDir, time, error: String(err && err.message || err) };
+        addSystemNotice("offsiteFail", `Couldn't copy the backup to ${offsiteDir}: ${offsite.error}. The backup on this computer was saved.`);
+      }
     }
+    clearSystemNotice("backupFail");
     const prev = readBackupState();
     writeBackupState({ lastRun: new Date(time).toISOString(), lastOffsite: offsite || prev.lastOffsite || null, lastOffsiteOk: offsite && offsite.ok ? new Date(time).toISOString() : (prev.lastOffsiteOk || null) });
     return { ok: true, path: dest, time, offsite, milestone: kept.milestone, removed: kept.removed, milestoneError: kept.error || null };
   } catch (err) {
+    addSystemNotice("backupFail", `${String(err && err.message || err)}. Your data is still there; try \u201cBack up now\u201d in Settings \u2192 Backup & Restore.`);
     return { ok: false, error: String(err) };
   }
 }
@@ -890,7 +898,7 @@ function ensureTray() {
     tray = new Tray(img);
     tray.setToolTip("Hestia");
     const rebuild = () => {
-      const state = readNotifState();
+      const state = normalizeNotifState(readNotifState());
       const unread = (state.items || []).filter((it) => !it.silent && !state.dismissed[it.key] && !(state.snoozed[it.key] && state.snoozed[it.key] > Date.now())).length;
       tray.setContextMenu(Menu.buildFromTemplate([
         { label: `Hestia${unread ? ` — ${unread} alert${unread === 1 ? "" : "s"}` : ""}`, enabled: false },
@@ -948,8 +956,11 @@ function dayStartLocal(iso) {
   if (!y || !m || !d) return null;
   return new Date(y, m - 1, d);
 }
+// Since 0.9.93 the in-app Notifications page always fills in while Hestia is
+// open; the master switch (settings.enabled) only controls Windows pop-ups,
+// the tray, and running in the background. The per-type switches still apply.
 function computeCandidates(snap, settings) {
-  if (!snap || !settings.enabled) return [];
+  if (!snap) return [];
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = (iso) => { const d = dayStartLocal(iso); return d ? Math.round((d - now) / 864e5) : null; };
   const out = [];
@@ -976,7 +987,7 @@ function computeCandidates(snap, settings) {
     const lead = Number(settings.tasksDue.days) || 3;
     for (const t of (snap.tasks || [])) if (!t.done && t.due) {
       const dd = days(t.due);
-      if (dd != null && dd <= lead) out.push({ key: itemKey("task", t.id, t.due), kind: "task", title: dd < 0 ? "Task overdue" : "Task due", body: `${t.title || t.label || "task"} \u2014 ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "tasks", refId: t.id, when: t.due });
+      if (dd != null && dd <= lead) out.push({ key: itemKey("task", t.id, t.due), kind: "task", title: dd < 0 ? "Task overdue" : "Task due", body: `${t.title || t.label || "task"} \u2014 ${dd < 0 ? (dd === -1 ? "yesterday" : -dd + " days ago") : dd === 0 ? "today" : dd === 1 ? "tomorrow" : "in " + dd + " days"}`, page: "tasks", refId: t.id, when: t.due });
     }
   }
   if (settings.donationsAckNeeded && settings.donationsAckNeeded.on) {
@@ -1003,8 +1014,10 @@ function computeCandidates(snap, settings) {
 function runNotificationCheck(force) {
   try {
     const settings = loadSettings();
-    if (!settings.enabled && !force) return { checked: 0, new: 0 };
-    const state = readNotifState();
+    // Before the window has sent its first snapshot there is nothing to compare
+    // against; checking then would empty the list and lose read/unread marks.
+    if (!latestSnapshot) return { checked: 0, new: 0, waiting: true };
+    const state = normalizeNotifState(readNotifState());
     const candidates = computeCandidates(latestSnapshot, settings);
     // Merge into state.items: keep existing metadata (alerted, seen), drop items
     // that no longer apply (user handled them), add newcomers.
@@ -1019,14 +1032,30 @@ function runNotificationCheck(force) {
         newlyAlerting.push(cand);
       }
     }
+    // App notices (failed backup, failed save…) aren't recomputed from data;
+    // they stay until they're resolved, dismissed, or 30 days old.
+    for (const it of (state.items || [])) if (it.system && Date.now() - (it.addedAt || 0) < 30 * 864e5) kept.push(it);
     state.items = kept;
     writeNotifState(state);
-    // Fire OS toasts for newly-alerting items that are NOT snoozed or dismissed.
-    // Cap toasts per check to avoid flooding on first setup.
+    showToasts(newlyAlerting, state, settings);
+    refreshTray();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("notif:update");
+    return { checked: candidates.length, new: newlyAlerting.length };
+  } catch (err) { console.error("notification check failed:", err); return { checked: 0, new: 0, error: String(err) }; }
+}
+function normalizeNotifState(s) {
+  s = s && typeof s === "object" ? s : {};
+  return { ...s, alerted: s.alerted || {}, snoozed: s.snoozed || {}, dismissed: s.dismissed || {}, items: Array.isArray(s.items) ? s.items : [] };
+}
+// Windows pop-ups for new items — only when notifications are switched on in
+// Settings (the master switch). Capped per check so first setup doesn't flood.
+function showToasts(items, state, settings) {
+  if (!settings.enabled) return;
+  try {
     const { Notification } = require("electron");
     if (Notification.isSupported()) {
       let fired = 0;
-      for (const it of newlyAlerting) {
+      for (const it of items) {
         if (it.silent) continue; // email-only trigger — no bell/toast, just the email
         if (state.dismissed[it.key]) continue;
         if (state.snoozed[it.key] && state.snoozed[it.key] > Date.now()) continue;
@@ -1039,17 +1068,61 @@ function runNotificationCheck(force) {
         } catch (err) { console.error("notif show failed:", err); }
       }
     }
-    // Fire committee + task reminder emails for newly-alerting items (async, don't block).
+  } catch (err) { console.error("notif toasts failed:", err); }
+}
+
+// ── app notices: things Hestia itself needs you to know (0.9.93) ──
+// A failed automatic backup, a failed copy to the second backup folder, a
+// failed save. Each kind has one live notice; a later success clears it.
+// Keys carry the date so dismissing today's doesn't hide a new one tomorrow.
+const NOTICE_TEXT = {
+  backupFail: { title: "Automatic backup failed", page: "settings", refId: "backup" },
+  offsiteFail: { title: "Backup copy to your second folder failed", page: "settings", refId: "backup" },
+  saveFail: { title: "Hestia couldn't save your changes", page: "settings", refId: "backup" },
+};
+const liveNotices = new Set(); // kinds with a live notice, so routine successes needn't read the file
+function addSystemNotice(kind, body) {
+  try {
+    const meta = NOTICE_TEXT[kind]; if (!meta) return;
+    const state = normalizeNotifState(readNotifState());
+    const key = `sys:${kind}:${new Date().toISOString().slice(0, 10)}`;
+    const existing = state.items.find((i) => i.key === key);
+    state.items = state.items.filter((i) => !(i.system && i.notice === kind && i.key !== key));
+    if (existing) { existing.body = body; existing.lastAt = Date.now(); }
+    const item = existing || { key, kind: "system", notice: kind, system: true, title: meta.title, body, page: meta.page, refId: meta.refId, addedAt: Date.now(), seen: false };
+    if (!existing) state.items.push(item);
+    writeNotifState(state);
+    liveNotices.add(kind);
+    if (!existing) showToasts([item], state, loadSettings());
     refreshTray();
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("notif:update");
-    return { checked: candidates.length, new: newlyAlerting.length };
-  } catch (err) { console.error("notification check failed:", err); return { checked: 0, new: 0, error: String(err) }; }
+  } catch (err) { console.error("notice failed:", err); }
 }
+function clearSystemNotice(kind) {
+  if (!liveNotices.has(kind)) return;
+  liveNotices.delete(kind);
+  try {
+    const state = normalizeNotifState(readNotifState());
+    const before = state.items.length;
+    state.items = state.items.filter((i) => !(i.system && i.notice === kind));
+    if (state.items.length !== before) {
+      writeNotifState(state); refreshTray();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("notif:update");
+    }
+  } catch {}
+}
+function loadLiveNotices() {
+  try { for (const i of normalizeNotifState(readNotifState()).items) if (i.system && i.notice) liveNotices.add(i.notice); } catch {}
+}
+
+// Checks run whenever Hestia is open (the list in the app always fills in):
+// shortly after startup, a few seconds after data changes, and hourly so date
+// thresholds (due tomorrow → due today) move on even when nothing is edited.
+let snapshotCheckTimer = null;
 function startNotifTimer() {
   if (notifTimer) return;
-  // First run shortly after startup, then every 4 hours.
   setTimeout(() => runNotificationCheck(false), 15 * 1000);
-  notifTimer = setInterval(() => runNotificationCheck(false), 4 * 60 * 60 * 1000);
+  notifTimer = setInterval(() => runNotificationCheck(false), 60 * 60 * 1000);
 }
 function stopNotifTimer() { if (notifTimer) { clearInterval(notifTimer); notifTimer = null; } }
 
@@ -1062,33 +1135,57 @@ function applyNotifSettings(s) {
     }
   } catch (err) { console.error("setLoginItemSettings failed:", err); }
   // tray on if either background OR notifications is on
-  if (s.enabled || s.runInBackground) { ensureTray(); refreshTray(); startNotifTimer(); }
-  else { destroyTray(); stopNotifTimer(); }
+  if (s.enabled || s.runInBackground) { ensureTray(); refreshTray(); }
+  else destroyTray();
+  startNotifTimer(); // in-app notifications always run while Hestia is open
 }
 
 // ── notification IPC ──
+// Tell the window the list changed, so the bell, the menu count and the page all agree.
+function notifChanged() { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("notif:update"); } catch {} }
 ipcMain.handle("notif:getSettings", () => loadSettings());
 ipcMain.handle("notif:saveSettings", (_e, next) => { const s = saveSettings(next); applyNotifSettings(s); return s; });
-ipcMain.handle("notif:setSnapshot", (_e, snap) => { latestSnapshot = snap; return true; });
+ipcMain.handle("notif:setSnapshot", (_e, snap) => {
+  const first = !latestSnapshot; latestSnapshot = snap;
+  if (snapshotCheckTimer) clearTimeout(snapshotCheckTimer);
+  snapshotCheckTimer = setTimeout(() => { snapshotCheckTimer = null; runNotificationCheck(false); }, first ? 500 : 3000);
+  return true;
+});
 ipcMain.handle("notif:list", () => {
-  const s = readNotifState();
+  const s = normalizeNotifState(readNotifState());
   const now = Date.now();
   return (s.items || []).filter((it) => !it.silent).map((it) => ({ ...it, dismissed: !!s.dismissed[it.key], snoozedUntil: s.snoozed[it.key] || null, active: !s.dismissed[it.key] && !(s.snoozed[it.key] && s.snoozed[it.key] > now) }));
 });
 ipcMain.handle("notif:snooze", (_e, { key, hours }) => {
-  const s = readNotifState();
+  const s = normalizeNotifState(readNotifState());
   s.snoozed[key] = Date.now() + (Number(hours) || 24) * 3600 * 1000;
-  writeNotifState(s); refreshTray(); return true;
+  writeNotifState(s); refreshTray(); notifChanged(); return true;
 });
 ipcMain.handle("notif:dismiss", (_e, { key }) => {
-  const s = readNotifState();
+  const s = normalizeNotifState(readNotifState());
   s.dismissed[key] = true;
-  writeNotifState(s); refreshTray(); return true;
+  writeNotifState(s); refreshTray(); notifChanged(); return true;
 });
-ipcMain.handle("notif:clearAll", () => {
-  const s = readNotifState();
-  for (const it of (s.items || [])) s.dismissed[it.key] = true;
-  writeNotifState(s); refreshTray(); return true;
+ipcMain.handle("notif:clearAll", (_e, keys) => {
+  const s = normalizeNotifState(readNotifState());
+  const only = Array.isArray(keys) ? new Set(keys) : null; // a list = just those (the page's "Dismiss all shown")
+  for (const it of s.items) if (!only || only.has(it.key)) s.dismissed[it.key] = true;
+  writeNotifState(s); refreshTray(); notifChanged(); return true;
+});
+// Mark items read (the bell's count and the page's bold rows). No list = all.
+ipcMain.handle("notif:markSeen", (_e, keys) => {
+  const s = normalizeNotifState(readNotifState());
+  const only = Array.isArray(keys) ? new Set(keys) : null;
+  let changed = false;
+  for (const it of s.items) if (!it.seen && (!only || only.has(it.key))) { it.seen = true; changed = true; }
+  if (changed) { writeNotifState(s); refreshTray(); notifChanged(); }
+  return true;
+});
+// Bring a snoozed or dismissed item back to "Needs attention".
+ipcMain.handle("notif:restore", (_e, { key }) => {
+  const s = normalizeNotifState(readNotifState());
+  delete s.dismissed[key]; delete s.snoozed[key];
+  writeNotifState(s); refreshTray(); notifChanged(); return true;
 });
 ipcMain.handle("notif:runNow", () => runNotificationCheck(true));
 
@@ -1107,6 +1204,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    loadLiveNotices();
     createWindow();
     startBackupScheduler(); // begin checking whether a scheduled backup is due
     applyNotifSettings(loadSettings()); // wire tray/auto-start based on saved settings

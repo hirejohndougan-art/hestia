@@ -540,8 +540,8 @@ function NotificationsSettings({ T }) {
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
             <input type="checkbox" checked={!!settings.enabled} onChange={(e) => save({ enabled: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 2 }} />
             <div>
-              <div style={{ fontSize: 13.5, color: T.text, fontWeight: 700 }}>Turn on notifications</div>
-              <div style={{ fontSize: 12, color: T.textMuted }}>Hestia will check every 4 hours and pop up a desktop toast when things need your attention.</div>
+              <div style={{ fontSize: 13.5, color: T.text, fontWeight: 700 }}>Show Windows pop-up notifications</div>
+              <div style={{ fontSize: 12, color: T.textMuted }}>A desktop pop-up when something new needs your attention. The Notifications page and the count in the menu work either way.</div>
             </div>
           </label>
         </div>
@@ -581,8 +581,9 @@ function NotificationsSettings({ T }) {
       </Panel>
 
       <Panel T={T} title="How this works">
-        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Hestia checks for these once shortly after startup and then every 4 hours. Each alert appears as a Windows desktop notification and in the bell menu at the top of the app.</p>
-        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>The bell menu lets you snooze an alert for a day or a week (it comes back after the snooze), or dismiss it (it stays dismissed for this particular item — the same date/task won't nag again, but a new one will).</p>
+        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>While Hestia is open it checks shortly after startup, a few seconds after you change something, and every hour. Everything it finds is listed on the Notifications page (🔔 in the menu). With pop-ups on, new ones also appear as a Windows notification.</p>
+        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Snooze an alert for a day or a week (it comes back after the snooze), or dismiss it (that particular item won't nag again, but a new one will). Snoozed and dismissed alerts stay on their own tabs of the Notifications page, where you can bring them back.</p>
+        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Hestia also tells you there when an automatic backup, the copy to your second backup folder, or saving your changes fails. Those clear themselves once it works again.</p>
         <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: 0 }}>Nothing is sent anywhere — all the tracking happens on this computer.</p>
       </Panel>
     </>

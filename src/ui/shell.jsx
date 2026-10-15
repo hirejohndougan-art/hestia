@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { tiny, lblS, btn } from "./style.jsx";
 import { Panel } from "./primitives.jsx";
 import { HELP } from "../lib/help.js";
+import { NotificationBell } from "../screens/notifications.jsx";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -12,24 +13,8 @@ import { appAlert, appConfirm } from "../lib/runtime.js";
 function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dark, setDark }) {
   const [openMenu, setOpenMenu] = useState(null);
   const [gq, setGq] = useState("");
-  const [bellOpen, setBellOpen] = useState(false);
-  const [notifs, setNotifs] = useState([]);
   const hoverTimer = React.useRef(null);
-  // Load notifications for the bell + refresh whenever main tells us it changed.
-  const loadNotifs = React.useCallback(async () => {
-    if (typeof window === "undefined" || !window.hestia || !window.hestia.notifList) return;
-    try { const list = await window.hestia.notifList(); setNotifs(Array.isArray(list) ? list : []); } catch { /* ignore */ }
-  }, []);
-  React.useEffect(() => {
-    loadNotifs();
-    if (typeof window === "undefined" || !window.hestia || !window.hestia.onNotifUpdate) return;
-    return window.hestia.onNotifUpdate(() => loadNotifs());
-  }, [loadNotifs]);
-  const activeNotifs = notifs.filter((n) => n.active);
-  const unreadCount = activeNotifs.filter((n) => !n.seen).length;
-  const snoozeItem = async (key, hours) => { await window.hestia.notifSnooze({ key, hours }); loadNotifs(); };
-  const dismissItem = async (key) => { await window.hestia.notifDismiss({ key }); loadNotifs(); };
-  const clearAll = async () => { await window.hestia.notifClearAll(); loadNotifs(); };
+  // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
   // Hover-open with a small close delay so moving between the button and its
   // dropdown doesn't snap it shut. Click still toggles (and works on touch).
   const hoverOpen = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
@@ -66,7 +51,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
         <div style={{ width: 30, height: 30, borderRadius: T.radiusSm, background: T.accent, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 16, display: "grid", placeItems: "center" }}>H</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 800 }}>Hestia</div>
       </div>
-      {groups.map((g) => {
+      {groups.filter((g) => g.id !== "notifnav").map((g) => {
         // standalone (single unlabeled item) → direct button
         if (!g.label && g.items.length === 1) {
           const it = g.items[0];
@@ -108,40 +93,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
         );
       })}
       <div onClick={(e) => e.stopPropagation()} style={{ marginLeft: "auto", position: "relative", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
-        {typeof window !== "undefined" && window.hestia && window.hestia.notifList && (
-          <div style={{ position: "relative" }}>
-            <button onClick={() => setBellOpen((o) => !o)} title="Notifications"
-              style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1, position: "relative" }}>
-              🔔
-              {unreadCount > 0 && (
-                <span style={{ position: "absolute", top: -4, right: -4, background: T.red, color: "#fff", borderRadius: 99, minWidth: 16, height: 16, fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{unreadCount > 99 ? "99+" : unreadCount}</span>
-              )}
-            </button>
-            {bellOpen && (
-              <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, width: 380, maxHeight: 520, overflow: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowLg || "0 8px 24px rgba(0,0,0,0.4)", padding: 8, zIndex: 260 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 6px 8px", borderBottom: `1px solid ${T.border}` }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Notifications</span>
-                  {activeNotifs.length > 0 && <button onClick={clearAll} style={{ background: "transparent", border: "none", color: T.textMuted, cursor: "pointer", fontSize: 11.5 }}>Clear all</button>}
-                </div>
-                {activeNotifs.length === 0 ? (
-                  <div style={{ padding: "24px 12px", textAlign: "center", color: T.textMuted, fontSize: 13 }}>Nothing needs your attention right now.</div>
-                ) : activeNotifs.map((n) => (
-                  <div key={n.key} style={{ padding: "10px 8px", borderBottom: `1px solid ${T.border}` }}>
-                    <div onClick={() => { setBellOpen(false); if (onJump) onJump(n.page, n.refId); else setPage(n.page); }} style={{ cursor: "pointer" }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: T.text, marginBottom: 2 }}>{n.title}</div>
-                      <div style={{ fontSize: 12, color: T.textMuted }}>{n.body}</div>
-                    </div>
-                    <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-                      <button onClick={() => snoozeItem(n.key, 24)} style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, fontSize: 11, borderRadius: 4, padding: "2px 7px", cursor: "pointer" }}>Snooze 1 day</button>
-                      <button onClick={() => snoozeItem(n.key, 24 * 7)} style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, fontSize: 11, borderRadius: 4, padding: "2px 7px", cursor: "pointer" }}>1 week</button>
-                      <button onClick={() => dismissItem(n.key)} style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, fontSize: 11, borderRadius: 4, padding: "2px 7px", cursor: "pointer" }}>Dismiss</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <NotificationBell T={T} onJump={onJump} goAll={() => setPage("notifications")} />
         {setDark && (
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>
@@ -230,7 +182,7 @@ function AboutModal({ T, iconURL, buildInfo, onClose }) {
   );
 }
 function HelpOverview({ T }) {
-  const order = ["dash", "calendar", "contacts", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "recordsreports", "settings"];
+  const order = ["dash", "calendar", "notifications", "contacts", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "recordsreports", "settings"];
   const [picked, setPicked] = React.useState("overview"); // default landing
   const [q, setQ] = React.useState("");
   const query = q.trim().toLowerCase();

@@ -4,6 +4,7 @@
 const NAV_GROUPS = [
   { id: "overview", label: null, items: [{ id: "dash", label: "Dashboard", icon: "🏛️" }] },
   { id: "calendar", label: null, items: [{ id: "calendar", label: "Calendar", icon: "🗓️" }] },
+  { id: "notifnav", label: null, items: [{ id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" }] },
   { id: "people", label: "People", items: [
     { id: "contacts", label: "Contacts", icon: "🗂️" },
     { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
@@ -54,6 +55,11 @@ const NAV_GROUPS = [
 ];
 // Per-page help content. Keyed by page id; also rendered in Settings → Help.
 const HELP = {
+  notifications: { title: "Notifications", intro: "Everything that needs attention in one list: renewals coming up or overdue, grant deadlines, documents due for review, tasks, committee meetings, thank-you letters, and problems Hestia itself runs into (a failed backup or save).", sections: [
+    { heading: "The three tabs", body: ["Needs attention: what's current. Items marked New arrived since you last looked.", "Snoozed: hidden until the time shown, then back by itself. Wake now brings one back early.", "Dismissed: things you've said you've handled. Bring back returns one to Needs attention."] },
+    { heading: "When things leave the list", body: "An item goes away on its own once it no longer applies \u2014 the member renews, the task is done, the grant report date changes, a backup works again." },
+    { heading: "Pop-ups and the count", body: "The list and the count in the menu always work while Hestia is open. Windows pop-ups, running in the tray, and which kinds of things are watched (and how many days ahead) are in Settings \u2192 Notifications." },
+  ] },
   dash: { title: "Dashboard", intro: "Your at-a-glance summary: membership counts, giving, and what needs attention.", sections: [
     { heading: "What you're seeing", body: "The cards show active members, money raised, and members who are due or lapsed. Numbers update as you work elsewhere in Hestia." },
     { heading: "Tips", body: ["Click a stat to jump to the related list.", "If a number looks off, it usually means a contact's status or level needs updating on their page."] },

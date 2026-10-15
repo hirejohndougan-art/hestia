@@ -37,6 +37,7 @@ import { ResearchRequests, VisitorLog } from "./screens/museum.jsx";
 import { GivingTiersEditor, ReportsCenter } from "./screens/reports.jsx";
 import { Contacts } from "./screens/contacts.jsx";
 import { Settings } from "./screens/settings.jsx";
+import { NotificationsPage, useNotifications } from "./screens/notifications.jsx";
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -386,13 +387,20 @@ export default function HestiaApp() {
     return () => clearTimeout(handle);
   }, [loaded, contacts, grants, documents, tasks, donations, committees]);
 
+  // Open the page a notification (or search result) points at. For Settings the
+  // reference is the tab to open (e.g. "backup"); elsewhere it selects a record.
+  const jumpTo = (pg, id) => {
+    if (!pg) return;
+    if (pg === "settings") setSettingsTab(id || null); else if (id) setSel(id);
+    setPage(pg);
+  };
+  const jumpRef = React.useRef(jumpTo); jumpRef.current = jumpTo;
+  // Unread count for the sidebar's Notifications item (the top menu's bell keeps its own).
+  const notifCenter = useNotifications();
   // When a notification (toast or notification center) is clicked, jump to the right page.
   React.useEffect(() => {
     if (typeof window === "undefined" || !window.hestia || !window.hestia.onNotifJump) return;
-    return window.hestia.onNotifJump(({ page, refId }) => {
-      if (refId) setSel(refId);
-      if (page) setPage(page);
-    });
+    return window.hestia.onNotifJump(({ page, refId }) => jumpRef.current(page, refId));
   }, []);
 
   const saveContact = (c) => {
@@ -535,7 +543,7 @@ export default function HestiaApp() {
   return (
     <HestiaCtx.Provider value={ctxValue}>
     <div style={{ display: "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
-      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={setPage} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (volunteers || []).filter((v) => (v.vol?.status || v.status) === "Prospective").length }} search={{ contacts, grants, documents, events, stock }} onJump={(pg, id) => { if (id) setSel(id); setPage(pg); }} dark={dark} setDark={setDark} />}
+      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={setPage} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (volunteers || []).filter((v) => (v.vol?.status || v.status) === "Prospective").length }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} dark={dark} setDark={setDark} />}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
         * { box-sizing: border-box; }
@@ -617,6 +625,7 @@ export default function HestiaApp() {
             const badges = {
               membersDue: (contacts || []).filter((c) => c.level && !c.deceased && c.status === "due").length,
               ackNeeded: (donations || []).filter((d) => !d.ack).length,
+              notifs: notifCenter.unread,
               volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length,
             };
             const renderItem = (n) => {
@@ -717,6 +726,7 @@ export default function HestiaApp() {
         {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
+        {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
       </main>
       {topNav && <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 57, width: 170, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 6, boxShadow: T.shadowMd }}><UndoButtons T={T} u={undo} /></div>}
