@@ -88,6 +88,11 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 
 **Resolved by the restructure tests:** the §4.0 "RecordMembership/contact editor reads LEVELS" question — rt.js proves the shared LEVELS list reaches the contact editor's Level dropdown with the saved levels and prices (and fails if the setter is broken).
 
+## 2f. 2026-10-19 (unreleased, after 0.9.91 — next build 0.9.92)
+- **Report sorting** (commit 2e54874): `src/lib/tablesort.js` + Print preview "Sort rows by" menu (any column; names by last name or as written; money/number/date by value; blanks last; trailing Total rows pinned; tables with colspan or no thead untouched). Default: alphabetical by the first name column unless the table starts with a date column (ledgers stay chronological). Reports page preview uses the same default. Test: sorting.js.
+- **Family memberships** (commit d09c0ae): `syncFamilyMembers(list, primary)` in lib/contacts.js, run from HestiaApp `saveContact` (and Membership-page Mark due, bin restore). Covered members carry `familyOf` = primary id + the primary's level/status/renews; `duesForContact` returns 0 for them; excluded from due/lapsed counts, Members due, Dues paid, status review, renewal letters/labels, calendar renewals, notifications (main.js). Test: family.js.
+- The GitHub repo still hasn't been confirmed from a session with access (see the GitHub note at the end).
+
 ## 2e. 2026-10-13 follow-ups (commit c75d319, in 0.9.91)
 - Waitlist "Give a place" asks payment method + check number (was always Cash).
 - Grants Pending: `pendingStagesOf(structure)` — editable "Pending" stages list in both Customize screens (old templates fall back to stage names like submit/review/pending).
