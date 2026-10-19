@@ -1,6 +1,6 @@
 import { appAlert, appConfirm, ORG_NAME, LEVELS } from "../lib/runtime.js";
 import { btn, lblS, tiny, linkBtn, two } from "../ui/style.jsx";
-import { fullName } from "../lib/contacts.js";
+import { fullName, syncFamilyMembers } from "../lib/contacts.js";
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel } from "../lib/giving.js";
@@ -1028,23 +1028,25 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 
   const current = members.filter((c) => c.status === "active").length;
   const lifetime = members.filter((c) => c.status === "lifetime" || c.level === "Life").length;
-  const due = members.filter((c) => c.status === "due").length;
-  const lapsed = members.filter((c) => c.status === "lapsed").length;
+  // covered family members renew with their primary: not counted, listed or flagged separately
+  const payers = members.filter((c) => !c.familyOf);
+  const due = payers.filter((c) => c.status === "due").length;
+  const lapsed = payers.filter((c) => c.status === "lapsed").length;
 
   const now = new Date();
   const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const in30 = new Date(today0.getTime() + 30 * 864e5);
-  const renewingSoon = members
+  const renewingSoon = payers
     .filter((c) => { const r = dayStart(c.renews); return r && r >= today0 && r <= in30; })
     .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
 
   // ── Flagged for review: active members whose renewal date has passed. ──
   // House rule: nothing flips a status automatically — staff confirm each change.
-  const overdueActive = members
+  const overdueActive = payers
     .filter((c) => c.status === "active" && c.level !== "Life" && dayStart(c.renews) && dayStart(c.renews) < today0)
     .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
   const markDue = (c) => {
-    setContacts && setContacts((prev) => prev.map((x) => x.id === c.id ? { ...x, status: "due" } : x));
+    setContacts && setContacts((prev) => { const n = prev.map((x) => x.id === c.id ? { ...x, status: "due" } : x); return syncFamilyMembers(n, n.find((x) => x.id === c.id)); }); // a family membership's members follow
     addActivity && addActivity({ kind: "status_change", who: fullName(c), desc: `Marked "renewal due" — renewal date ${fmtDate(c.renews)} passed.` });
   };
   const markAllDue = () => {
@@ -1052,7 +1054,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
     appConfirm(`Mark all ${overdueActive.length} member${overdueActive.length === 1 ? "" : "s"} as "renewal due"? Their renewal dates have passed. This only changes status — no letters or emails are sent.`).then((ok) => {
       if (!ok) return;
       const ids = new Set(overdueActive.map((c) => c.id));
-      setContacts && setContacts((prev) => prev.map((x) => ids.has(x.id) ? { ...x, status: "due" } : x));
+      setContacts && setContacts((prev) => { let n = prev.map((x) => ids.has(x.id) ? { ...x, status: "due" } : x); ids.forEach((id) => { n = syncFamilyMembers(n, n.find((x) => x.id === id)); }); return n; });
       overdueActive.forEach((c) => addActivity && addActivity({ kind: "status_change", who: fullName(c), desc: `Marked "renewal due" — renewal date ${fmtDate(c.renews)} passed.` }));
     });
   };
@@ -1155,7 +1157,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
                       <Td T={T}>{c.level}</Td>
                       <Td T={T}><Badge T={T} tone={tone}>{label}</Badge></Td>
                       <Td T={T}>{c.renews ? fmtDate(c.renews) : "—"}</Td>
-                      <Td T={T}>{money(duesForContact(c, LV))}{hasDuesOverride(c) && <span title="Custom rate" style={{ color: T.orange }}> *</span>}</Td>
+                      <Td T={T}>{c.familyOf ? <span style={{ fontSize: 12, color: T.textMuted }} title="Covered by a family membership">Family — {(() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return p ? fullName(p) : "covered"; })()}</span> : <>{money(duesForContact(c, LV))}{hasDuesOverride(c) && <span title="Custom rate" style={{ color: T.orange }}> *</span>}</>}</Td>
                       <Td T={T}><button onClick={() => { if (setSel) setSel(c.id); setPage("contacts"); }} style={linkBtn(T)}>Open</button></Td>
                     </tr>
                   );

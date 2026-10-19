@@ -48,8 +48,10 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   const cs = contacts || []; const ds = donations || []; const st = stock || [];
   const members = cs.filter((c) => c.level && !c.deceased);
   const activeMembers = members.filter((c) => c.status === "active" || c.status === "lifetime").length;
-  const due = members.filter((c) => c.status === "due").length;
-  const lapsed = members.filter((c) => c.status === "lapsed").length;
+  // renewals are the primary member's to make: covered family members aren't counted as due/lapsed/renewing
+  const payers = members.filter((c) => !c.familyOf);
+  const due = payers.filter((c) => c.status === "due").length;
+  const lapsed = payers.filter((c) => c.status === "lapsed").length;
   const lifetime = members.filter((c) => c.level === "Life" || c.status === "lifetime").length;
   // Members a mailing can't reach (no address, or one flagged bad) but who DO have
   // an email on file — the exact group to follow up with by email instead of paper.
@@ -66,7 +68,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     const days = (d) => { const x = dayStart(d) || new Date(d); return Math.round((x - now) / 864e5); };
     const items = [];
     // renewals due / overdue
-    const lapsing = members.filter((c) => c.renews && !isNaN(new Date(c.renews)) && days(c.renews) <= 30);
+    const lapsing = payers.filter((c) => c.renews && !isNaN(new Date(c.renews)) && days(c.renews) <= 30);
     if (lapsing.length) items.push({ key: "renew", tone: lapsing.some((c) => days(c.renews) < 0) ? T.red : T.orange, icon: "🎟️", label: `${lapsing.length} membership${lapsing.length === 1 ? "" : "s"} due for renewal within 30 days`, action: () => startRenewals ? startRenewals() : go("membership") });
     // lapsed members
     if (lapsed) items.push({ key: "lapsed", tone: T.red, icon: "⚠", label: `${lapsed} lapsed member${lapsed === 1 ? "" : "s"} to win back`, action: () => go("membership") });

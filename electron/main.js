@@ -973,7 +973,7 @@ function computeCandidates(snap, settings) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = (iso) => { const d = dayStartLocal(iso); return d ? Math.round((d - now) / 864e5) : null; };
   const out = [];
-  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased);
+  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf); // covered family members: the primary gets the reminder
   if (settings.renewalsSoon && settings.renewalsSoon.on) {
     const lead = Number(settings.renewalsSoon.days) || 30;
     for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${(c.first || "") + " " + (c.last || "")} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }
