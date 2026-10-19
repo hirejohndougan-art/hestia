@@ -3,6 +3,7 @@ import { btn, linkBtn, tiny, statRow } from "../ui/style.jsx";
 import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } from "../lib/format.js";
 import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
+import { sortReportHTML, defaultSort } from "../lib/tablesort.js";
 import React, { useState } from "react";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
@@ -1109,8 +1110,9 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
             td{padding:6px 8px;border-bottom:1px solid #f1f5f9;}
             .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;}
             .row .k{color:#64748b;} .tot{font-weight:800;border-bottom:none;border-top:2px solid #e2e8f0;margin-top:4px;}
-          </style>${current.build()}` }} />
+          </style>${(() => { const h = current.build(); return sortReportHTML(h, defaultSort(h)); })()}` }} />
         </div>
+        <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Lists are shown alphabetically by name. To print them in another order — by amount, date, level, or any column — choose it under “Sort rows by” in the print preview.</p>
       </Panel>}
     </Page>
   );

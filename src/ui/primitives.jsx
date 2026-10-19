@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { code128, PRINT_CSS, buildDoc, printNow } from "../lib/print.js";
 import { btn, linkBtn } from "./style.jsx";
 import { fullName } from "../lib/contacts.js";
+import { sortOptions, defaultSort, sortReportHTML } from "../lib/tablesort.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Shared app context for screens that need many collections without threading
@@ -209,8 +210,14 @@ const Select = ({ T, label, value, onChange, options, w }) => (
 );
 // ════ PRINT PREVIEW (accurate in-app preview before the OS print dialog) ════
 function PrintPreview({ T, job, onClose }) {
-  const { title, bodyHTML, headerHTML } = job;
-  const isLabels = /class="label-sheet"/.test(bodyHTML || "");
+  const { title, headerHTML } = job;
+  const isLabels = /class="label-sheet"/.test(job.bodyHTML || "");
+  // Report tables can be put in any column's order before printing. They open alphabetized
+  // by name (by last name) unless the table is a dated ledger; "As built" keeps the report's own order.
+  const sortOpts = React.useMemo(() => isLabels ? [] : sortOptions(job.bodyHTML), [job.bodyHTML, isLabels]);
+  const [sort, setSort] = useState(() => isLabels ? null : defaultSort(job.bodyHTML));
+  const bodyHTML = React.useMemo(() => sortReportHTML(job.bodyHTML, sort), [job.bodyHTML, sort]);
+  const optKey = (o) => o ? o.col + "|" + o.by : "";
   // the exact HTML the printer receives, rendered onto simulated US-Letter paper.
   // Label sheets bring their own page sizing/margins, so we render them flush (no .pp-page letter padding).
   const docHTML = isLabels
@@ -239,7 +246,18 @@ function PrintPreview({ T, job, onClose }) {
             <div style={{ fontSize: 12, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {sortOpts.length > 0 && (
+            <div style={{ display: "flex", gap: 6, alignItems: "center", marginRight: 6 }}>
+              <label htmlFor="pp-sort" style={{ fontSize: 12.5, color: T.textMuted, fontWeight: 600 }}>Sort rows by</label>
+              <select id="pp-sort" value={sort ? optKey(sort) : ""} onChange={(e) => { const o = sortOpts.find((x) => optKey(x) === e.target.value); setSort(o ? { col: o.col, by: o.by, dir: sort && sort.col === o.col ? sort.dir : "asc" } : null); }}
+                style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13, color: T.text }}>
+                <option value="">As built (report’s own order)</option>
+                {sortOpts.map((o) => <option key={optKey(o)} value={optKey(o)}>{o.label}</option>)}
+              </select>
+              {sort && <button onClick={() => setSort({ ...sort, dir: sort.dir === "desc" ? "asc" : "desc" })} title="Reverse the order" style={btn(T, "secondary")}>{sort.dir === "desc" ? "↓ Z–A / high–low" : "↑ A–Z / low–high"}</button>}
+            </div>
+          )}
           <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
           <button onClick={doPrint} style={btn(T)}>Print…</button>
         </div>
