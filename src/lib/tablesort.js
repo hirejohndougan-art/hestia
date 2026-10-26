@@ -9,15 +9,23 @@
 // - Money, numbers and dates sort by value; blanks and "—" always go last.
 // - A trailing "Total …" row stays at the bottom. Tables with merged cells (colspan) or rows that
 //   don't match the header are left alone, as are tables without a header row (receipts).
-// - Default order: alphabetical by the first name-type column (Member, Donor, Name, …), except
-//   when the table's first column is a date (ledgers stay in date order).
+// - Default order: alphabetical by the first name-type column (Member, Donor, Name, …), dated
+//   ledgers included (John, 2026-10-26: "all reports in alphabetical order"; date order is one
+//   pick away in the menu). A table with no name column sorts A–Z by its first label column
+//   (List, Appeal, Task, Funder, Fund, …). Tables of levels, categories or months keep their order.
+// - Names are looked up in NAME_KEYS (built from the contacts) so a person files under their real
+//   last name and an organisation under its name; unknown names fall back to the guess below.
 //
 // Uses the browser's DOMParser; where there is none (node), everything returns its input.
 
+import { NAME_KEYS } from "./runtime.js";
+
 const NAME_HEADERS = /^(name|member|members|donor|donors|volunteer|volunteers|contact|contacts|person|people|who|from|given by|requester|funder|honoree|recipient|attendee|guest)$/i;
+// columns of named things (not people) that read best A–Z when a table has no name column
+const LABEL_HEADERS = /^(list|lists|appeal|task|funder|fund|item|product|committee|event|program|role|vendor)$/i;
 const ORG_WORDS = /\b(club|inc|llc|ltd|co|corp|company|society|foundation|fund|church|association|assn|bank|museum|library|school|district|city|county|council|chamber|committee|department|dept|group|trust|center|centre|university|college|league|lodge|post|chapter|partners|services|store|shop)\b\.?/i;
 const SUFFIXES = /^(jr|sr|ii|iii|iv|v|phd|md|dds|esq|cpa|ret)\.?$/i;
-const EMPTY = /^(—|–|-|n\/a)?$/i;
+const EMPTY = /^(—|–|-|n\/a|\(.*\))?$/i; // "(no appeal recorded)"-style placeholders count as blank (last)
 const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}/i;
 
 const hasDOM = () => typeof DOMParser !== "undefined";
@@ -25,7 +33,9 @@ const cellText = (el) => String(el ? el.textContent : "").replace(/\s+/g, " ").t
 
 // the sort key for a name: last name first, unless it looks like an organisation
 function lastNameKey(s) {
-  const t = String(s || "").replace(/\(.*?\)/g, "").trim();
+  const t = String(s || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+  const known = NAME_KEYS && typeof NAME_KEYS.get === "function" ? NAME_KEYS.get(t.toLowerCase()) : undefined;
+  if (typeof known === "string") return known;
   if (!t || ORG_WORDS.test(t)) return t.toLowerCase();
   const words = t.replace(/,/g, " ").split(/\s+/).filter(Boolean);
   while (words.length > 1 && SUFFIXES.test(words[words.length - 1])) words.pop();
@@ -69,7 +79,8 @@ function analyse(doc) {
     const body = rows.slice(0, end);
     if (body.length < 2) return;
     if (body.some((r) => r.children.length !== headers.length || Array.from(r.children).some((c) => c.colSpan > 1))) return;
-    const kinds = headers.map((_, i) => NAME_HEADERS.test(headers[i]) ? "name" : columnKind(body.map((r) => cellText(r.children[i]))));
+    // a "Members"/"Contacts" column holding counts is a number column, not names
+    const kinds = headers.map((_, i) => { const k = columnKind(body.map((r) => cellText(r.children[i]))); return k === "text" && NAME_HEADERS.test(headers[i]) ? "name" : k; });
     out.push({ index, headers, kinds, rows: body.length });
   });
   return out;
@@ -90,15 +101,49 @@ function sortOptions(html) {
   return opts;
 }
 
-// The default order: alphabetical by the first name column, unless the table opens with a date column.
+// The default order: alphabetical by the first name column; with no name column anywhere, A–Z by
+// the first label column (List, Appeal, Task, …).
 function defaultSort(html) {
   if (!hasDOM()) return null;
-  for (const t of analyse(parse(html))) {
-    if (t.kinds[0] === "date") continue;
+  const tables = analyse(parse(html));
+  for (const t of tables) {
     const i = t.kinds.indexOf("name");
     if (i >= 0) return { col: t.headers[i], by: "last", dir: "asc" };
   }
+  for (const t of tables) {
+    const i = t.headers.findIndex((h, j) => LABEL_HEADERS.test(h) && t.kinds[j] === "text");
+    if (i >= 0) return { col: t.headers[i], by: "text", dir: "asc" };
+  }
   return null;
+}
+
+// NAME_KEYS for a contact list: every way a contact's name is printed -> its alphabetical key.
+function nameKeyIndex(contacts) {
+  const m = new Map();
+  (Array.isArray(contacts) ? contacts : []).forEach((c) => {
+    if (!c || typeof c !== "object") return;
+    const org = String(c.org || "").trim();
+    const first = String(c.first || "").trim(), last = String(c.last || "").trim(), pref = String(c.preferred || "").trim();
+    const key = (org || `${last} ${first}`).replace(/\s+/g, " ").trim().toLowerCase();
+    if (!key) return;
+    const add = (shown) => { const k = String(shown || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase(); if (k && !m.has(k)) m.set(k, key); };
+    if (org) add(org);
+    else {
+      add(`${first} ${last}`); if (pref) add(`${pref} ${last}`);
+      add([c.prefix, first, last, c.suffix].filter((x) => String(x || "").trim()).join(" "));
+      add([first, last, c.suffix].filter((x) => String(x || "").trim()).join(" "));
+    }
+  });
+  return m;
+}
+
+// Compare two displayed names for on-screen report lists: by last name (orgs by name);
+// blanks and "(none)"/"No task"-style placeholders last.
+function compareNames(a, b) {
+  const blank = (s) => { const t = String(s == null ? "" : s).trim(); return EMPTY.test(t) || /^no (task|role|appeal|name)$/i.test(t) || /^unassigned$/i.test(t); };
+  const ba = blank(a), bb = blank(b);
+  if (ba || bb) return ba === bb ? 0 : ba ? 1 : -1;
+  return lastNameKey(a).localeCompare(lastNameKey(b), undefined, { numeric: true, sensitivity: "base" });
 }
 
 // Re-order the rows of every table that has the chosen column. sort = { col, by, dir } or null (as built).
@@ -137,4 +182,4 @@ function sortReportHTML(html, sort) {
   return changed ? doc.body.innerHTML : html;
 }
 
-export { lastNameKey, sortOptions, defaultSort, sortReportHTML };
+export { lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames };

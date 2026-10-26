@@ -8,6 +8,10 @@ let LEVELS = seedLevels.slice();
 let ORG_NAME = "";
 let ORG_INFO = null; // full org details (address, EIN) for receipts; synced from root state
 
+// NAME_KEYS: displayed name (lower case) -> alphabetical key ("last first", or the org name), built from
+// contacts so printed reports file "Whitaker & Sons Hardware" under W and "Ann Van Dyke" under V.
+let NAME_KEYS = new Map();
+
 let GET_SNAPSHOT = null; // root sets this: () => the exact object autosave writes (every collection)
 
 // In-app confirm bridge. Native window.confirm() is a Chromium modal; after it
@@ -29,8 +33,9 @@ function setLEVELS(v) { LEVELS = v; }
 function setORG_NAME(v) { ORG_NAME = v; }
 function setORG_INFO(v) { ORG_INFO = v; }
 function setGET_SNAPSHOT(v) { GET_SNAPSHOT = v; }
+function setNAME_KEYS(v) { NAME_KEYS = v; }
 function setAppConfirm(v) { appConfirm = v; }
 function setAppAlert(v) { appAlert = v; }
 
 // ── exports ──
-export { LEVELS, ORG_NAME, ORG_INFO, GET_SNAPSHOT, appConfirm, appAlert, _printPreviewHandler, setPrintPreviewHandler, setLEVELS, setORG_NAME, setORG_INFO, setGET_SNAPSHOT, setAppConfirm, setAppAlert };
+export { LEVELS, ORG_NAME, ORG_INFO, GET_SNAPSHOT, NAME_KEYS, setNAME_KEYS, appConfirm, appAlert, _printPreviewHandler, setPrintPreviewHandler, setLEVELS, setORG_NAME, setORG_INFO, setGET_SNAPSHOT, setAppConfirm, setAppAlert };

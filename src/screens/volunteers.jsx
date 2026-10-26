@@ -7,6 +7,7 @@ import { fullName, VOL_ROLES } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { useState } from "react";
 import { downloadText } from "../lib/print.js";
+import { compareNames } from "../lib/tablesort.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 const E = escHtml;
@@ -299,6 +300,8 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
     else if (taskFilter && taskFilter !== "__none__" && h.taskId !== taskFilter) return false;
     return true;
   });
+  // list order: volunteers A–Z by last name, newest entry first within each
+  const byVolThenDate = (a, b) => compareNames(nameFor(a.volId), nameFor(b.volId)) || (b.date || "").localeCompare(a.date || "");
   const total = rows.reduce((a, h) => a + (Number(h.hours) || 0), 0);
   const rangeLabel = (from || to) ? `${from ? fmtDate(from) : "start"} – ${to ? fmtDate(to) : "today"}` : "all time";
 
@@ -313,7 +316,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
       : (k === "__none__" ? "No role" : k);
     const m = new Map();
     for (const h of rows) { const k = keyOf(h); const g = m.get(k) || { hours: 0, count: 0 }; g.hours += Number(h.hours) || 0; g.count += 1; m.set(k, g); }
-    return [...m.entries()].map(([k, g]) => ({ key: k, label: labelOf(k), ...g })).sort((a, b) => b.hours - a.hours);
+    return [...m.entries()].map(([k, g]) => ({ key: k, label: labelOf(k), ...g })).sort((a, b) => (a.key === "__none__") - (b.key === "__none__") || (groupBy === "volunteer" ? compareNames(a.label, b.label) : String(a.label || "").localeCompare(String(b.label || ""), undefined, { numeric: true, sensitivity: "base" })));
   })();
 
   const groupLabelText = { volunteer: "volunteer", task: "task", role: "role", none: "" }[groupBy];
@@ -325,7 +328,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
         groups.map((g) => `<tr><td>${E(g.label)}</td><td>${g.count}</td><td>${g.hours.toFixed(1)}</td></tr>`).join("") +
         `</tbody></table><div class="row tot"><span>Total</span><span>${total.toFixed(1)} hours</span></div>`;
     } else {
-      const sorted = [...rows].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      const sorted = [...rows].sort(byVolThenDate);
       body = `<table><thead><tr><th>Date</th><th>Volunteer</th><th>Task</th><th>Role</th><th>Hours</th></tr></thead><tbody>` +
         sorted.map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${E(nameFor(h.volId))}</td><td>${h.taskId ? E(taskTitleFor(h.taskId)) : "—"}</td><td>${E(h.role || "—")}</td><td>${Number(h.hours).toFixed(1)}</td></tr>`).join("") +
         `</tbody></table><div class="row tot"><span>Total</span><span>${total.toFixed(1)} hours</span></div>`;
@@ -334,7 +337,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
   };
   const exportCsv = () => {
     const esc = (s) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
-    const sorted = [...rows].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const sorted = [...rows].sort(byVolThenDate);
     const lines = [["Date", "Volunteer", "Task", "Role", "Hours", "Notes"].join(",")]
       .concat(sorted.map((h) => [h.date || "", nameFor(h.volId), h.taskId ? taskTitleFor(h.taskId) : "", h.role || "", Number(h.hours).toFixed(1), h.notes || ""].map(esc).join(",")));
     downloadText("volunteer-hours.csv", lines.join("\n"));
@@ -413,7 +416,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead><tr>{["Date", "Volunteer", "Task", "Role", "Hours"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
-              {[...rows].sort((a, b) => (b.date || "").localeCompare(a.date || "")).map((h) => (
+              {[...rows].sort(byVolThenDate).map((h) => (
                 <tr key={h.id} style={{ borderBottom: `1px solid ${T.border}` }}>
                   <Td T={T}>{fmtDate(h.date)}</Td>
                   <Td T={T} name>{nameFor(h.volId)}</Td>

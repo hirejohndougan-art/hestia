@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### Handoff for a fresh chat. Updated 2026-10-13 (v0.9.91 built and delivered: release/Hestia Setup 0.9.91.exe, sha256 41e6f748…4154, git tag v0.9.91). Originally written 2026-09-11 at the end of the v0.9.73 session.
+### Handoff for a fresh chat. Updated 2026-10-26 (main = 0.9.93 + merged 2026-10-19 work + alphabetical reports; see §2g). Source of truth: GitHub hirejohndougan-art/hestia, branch main. Originally written 2026-09-11 at the end of the v0.9.73 session.
 
 ---
 
@@ -88,7 +88,15 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 
 **Resolved by the restructure tests:** the §4.0 "RecordMembership/contact editor reads LEVELS" question — rt.js proves the shared LEVELS list reaches the contact editor's Level dropdown with the saved levels and prices (and fails if the setter is broken).
 
-## 2f. 2026-10-19 (unreleased, after 0.9.91 — next build 0.9.92)
+## 2g. 2026-10-26 — history repaired; every report alphabetical (unreleased; next build 0.9.94)
+- **History split, now merged.** GitHub `main` had 0.9.92 (backup retention) and 0.9.93 (Notifications page), built by a session that never saw the 2026-10-19 commits (report sorting 2e54874, family memberships d09c0ae), which existed only in `Downloads\hestia-history.bundle`. So **the installed 0.9.92/0.9.93 do NOT have report sorting or family memberships.** Merge commit brings both lines together (conflicts only in dev/run-all.sh test list and units.snapshot.json; HELP/NAV_GROUPS snapshot re-recorded since both sides changed Help). From now on GitHub is the source of truth — pull from it, push to it, no more bundles.
+- **John: "make sure all reports are in alphabetical order."** Probe of all 37 report views (demo data, on screen + print preview) found these out of order, now fixed:
+  - tablesort.js: names are looked up in runtime `NAME_KEYS` (built from contacts in HestiaApp via `nameKeyIndex`, `setNAME_KEYS`) so "Ann Van Dyke" files under V and an org with no tell-tale word ("Whitaker & Sons Hardware") under W; the guess remains the fallback. A "Members"/"Contacts" column of counts is no longer treated as a name column (Membership summary and Lists summary were defaulting to "sort by last name" on a number). Dated ledgers (Payments ledger, People payments, Donations & dues combined, Acknowledgments needed) now default to A–Z by name too; date order is one pick away in "Sort rows by". Tables with no name column default A–Z by a label column (List, Appeal, Task, Funder, Fund, …). `compareNames` exported for on-screen lists.
+  - On-screen lists re-sorted A–Z: Donors by giving level (within each tier; was biggest first) + soft credits, Membership status review, Task report (by task title; was due date), Grants (by funder; was biggest request), Giving by appeal ("(no appeal recorded)" last), Donor retention LYBUNT/SYBUNT (was biggest first), Planned giving (was by FIRST name), Volunteer background checks (was most urgent first; status badges still show it), Volunteer hours (grouped: A–Z, "No task"/"No role" last; list and CSV: volunteer A–Z then newest first), Bank deposits picker, Board Packet due-members list and active grants; "Assigned to"/volunteer dropdowns by last name.
+  - Left in their own order on purpose: Membership summary (levels in their set order), Treasurer's report (income categories), Year over year (metric rows), Board Packet upcoming events (by date), Sales & register receipts (transaction log, no names), Accounting export CSV (bookkeeper's chronological ledger).
+- Test: dev/tests/reportorder.js (12; 11 fail on the pre-change code; disabling the NAME_KEYS lookup fails 3). In run-all.
+
+## 2f. 2026-10-19 (merged 2026-10-26 — see 2g; NOT in the 0.9.92/0.9.93 installers)
 - **Report sorting** (commit 2e54874): `src/lib/tablesort.js` + Print preview "Sort rows by" menu (any column; names by last name or as written; money/number/date by value; blanks last; trailing Total rows pinned; tables with colspan or no thead untouched). Default: alphabetical by the first name column unless the table starts with a date column (ledgers stay chronological). Reports page preview uses the same default. Test: sorting.js.
 - **Family memberships** (commit d09c0ae): `syncFamilyMembers(list, primary)` in lib/contacts.js, run from HestiaApp `saveContact` (and Membership-page Mark due, bin restore). Covered members carry `familyOf` = primary id + the primary's level/status/renews; `duesForContact` returns 0 for them; excluded from due/lapsed counts, Members due, Dues paid, status review, renewal letters/labels, calendar renewals, notifications (main.js). Test: family.js.
 - The GitHub repo still hasn't been confirmed from a session with access (see the GitHub note at the end).

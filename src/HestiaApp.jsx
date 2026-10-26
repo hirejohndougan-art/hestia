@@ -13,7 +13,8 @@ import { buildDemoData } from "./lib/demo.js";
 import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
 import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewport } from "./ui/style.jsx";
-import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
+import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setNAME_KEYS, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
+import { nameKeyIndex } from "./lib/tablesort.js";
 import { attachmentRefs, applyAttachmentPatches, migrateInlineAttachments } from "./lib/attachments.js";
 import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
@@ -179,6 +180,7 @@ export default function HestiaApp() {
     return window.hestia.onLockLost((owner) => setReadOnlyInfo(owner || { host: "another computer" }));
   }, []);
   setLEVELS(levels); // keep the module reference in sync for all components
+  React.useMemo(() => setNAME_KEYS(nameKeyIndex(contacts)), [contacts]); // report sorting files people by their real last name
   const [confirmReq, setConfirmReq] = useState(null);
   // One-time: make sure the two requested thank-you templates exist in saved data
   React.useEffect(() => {

@@ -3,7 +3,7 @@ import { btn, linkBtn, tiny, statRow } from "../ui/style.jsx";
 import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } from "../lib/format.js";
 import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
-import { sortReportHTML, defaultSort } from "../lib/tablesort.js";
+import { sortReportHTML, defaultSort, compareNames } from "../lib/tablesort.js";
 import React, { useState } from "react";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
@@ -68,6 +68,8 @@ function RecordsReports({ T, salesHistory, setSalesHistory, addPayment, onCashRe
   if (tab === "posreports") return <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={tabBar} />;
   return <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category={tab} tabs={tabBar} />;
 }
+// A–Z for labels (tasks, funders, appeals): case-insensitive, numbers in number order.
+const byText = (a, b) => String(a || "").localeCompare(String(b || ""), undefined, { numeric: true, sensitivity: "base" });
 // ════ REPORTS ════
 // ── Reports Center ───────────────────────────────────────────────────────────
 // One home for every report in Hestia. A left rail picks a family; the existing
@@ -80,7 +82,7 @@ function RecordsReports({ T, salesHistory, setSalesHistory, addPayment, onCashRe
 function BoardPacket({ T, contacts, donations, payments, volHours, events, grants, tasks, orgName }) {
   const [meetingDate, setMeetingDate] = useState(todayISO());
   const members = contacts.filter((c) => c.level && !c.deceased);
-  const due = members.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed"));
+  const due = members.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed")).sort(byLastName);
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const upcoming = (events || []).filter((e) => { const d = dayStart(e.date); return d && d >= now; }).sort((a, b) => (dayStart(a.date) || 0) - (dayStart(b.date) || 0)).slice(0, 10);
   const openTasks = (tasks || []).filter((t) => !t.done).sort((a, b) => (a.due || "z").localeCompare(b.due || "z")).slice(0, 15);
@@ -88,7 +90,7 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
   const inMo = (raw) => (toISODate(raw) || "").startsWith(mo); // older records store "Aug 12, 2026"-style dates
   const monthDonations = (donations || []).filter((d) => inMo(d.date) && !isInkind(d)).reduce((a, d) => a + num(d.amount), 0);
   const monthDues = (payments || []).filter((p) => p.src === "dues" && inMo(p.date)).reduce((a, p) => a + num(p.amt), 0);
-  const activeGrants = (grants || []).filter((g) => g.stage && !(grantStructure(g, DEFAULT_GRANT_CONFIG).closedStages || ["Declined", "Closed"]).includes(g.stage));
+  const activeGrants = (grants || []).filter((g) => g.stage && !(grantStructure(g, DEFAULT_GRANT_CONFIG).closedStages || ["Declined", "Closed"]).includes(g.stage)).sort((a, b) => byText(a.funder, b.funder) || byText(a.program, b.program));
   const printIt = () => {
     const row = (k, v) => '<div class="row"><span class="k">' + k + '</span><span>' + v + '</span></div>';
     const section = (title, content) => '<h2 style="font-size:14px;margin:18px 0 6px;border-bottom:1px solid #e2e8f0;padding-bottom:4px">' + title + '</h2>' + content;
@@ -184,7 +186,7 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
   const refundSale = (s, reason) => reverseSale(s, reason, { setSalesHistory, addPayment, setStock, onCashRefund, ctx: refundCtx });
 
   // volunteer-hours report wants the same helpers the Volunteers page builds.
-  const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map((c) => ({ id: c.id, name: fullName(c), status: (c.vol && c.vol.status) || "Active" })).sort((a, b) => a.name.localeCompare(b.name));
+  const volunteers = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map((c) => ({ id: c.id, name: fullName(c), status: (c.vol && c.vol.status) || "Active" })).sort((a, b) => compareNames(a.name, b.name) || a.name.localeCompare(b.name));
   // past hours can belong to someone no longer tagged a volunteer: name them from their contact
   const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); if (v) return v.name; const c = (contacts || []).find((x) => x.id === id); return c ? fullName(c) : "Unknown"; };
   const taskTitleFor = (id) => { if (!id) return ""; const t = (tasks || []).find((x) => x.id === id); return t ? t.title : "(deleted task)"; };
@@ -318,7 +320,7 @@ function GivingTiersReport({ T, contacts, donations, givingTiers }) {
 
   const grouped = tiers.map((t) => ({
     tier: t,
-    donors: Array.from(totals.entries()).filter(([, amt]) => { const f = tierFor(amt, tiers); return f && f.name === t.name; }).sort((a, b) => b[1] - a[1]).map(([k, amt]) => [nameOf.get(k) || k, amt, k]),
+    donors: Array.from(totals.entries()).filter(([, amt]) => { const f = tierFor(amt, tiers); return f && f.name === t.name; }).map(([k, amt]) => [nameOf.get(k) || k, amt, k]).sort((a, b) => compareNames(a[0], b[0])),
   })).filter((g) => g.donors.length);
   const grandTotal = Array.from(totals.values()).reduce((a, b) => a + b, 0) + anonTotal;
   const belowLowest = Array.from(totals.entries()).filter(([, amt]) => !tierFor(amt, tiers));
@@ -359,7 +361,7 @@ function GivingTiersReport({ T, contacts, donations, givingTiers }) {
         <div style={{ marginTop: 18, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.text, marginBottom: 6 }}>Soft credits</div>
           <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.5 }}>Recognized for bringing in a gift. These amounts are already counted under the actual donor above — they are not added to the total.</p>
-          {Array.from(softCredits.entries()).sort((a, b) => b[1] - a[1]).map(([n, amt]) => (
+          {Array.from(softCredits.entries()).sort((a, b) => compareNames(a[0], b[0])).map(([n, amt]) => (
             <div key={n} style={{ display: "flex", justifyContent: "space-between", padding: "4px 2px", fontSize: 12.5 }}>
               <span style={{ color: T.text }}>{n}</span><span style={{ color: T.textMuted }}>{money(amt)} influenced</span>
             </div>
@@ -397,7 +399,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
     // renewal is in the future (that's a renewal someone recorded; leave it).
     if (should === "active" && c.status !== "due" && c.status !== "lapsed") return null;
     return { c, should, dd };
-  }).filter(Boolean).sort((a, b) => (a.dd ?? 0) - (b.dd ?? 0));
+  }).filter(Boolean).sort((a, b) => byLastName(a.c, b.c));
 
   const label = { active: "Active", due: "Due", lapsed: "Lapsed" };
   const toneOf = (st) => st === "lapsed" ? (T.red || "#dc2626") : st === "due" ? (T.orange || "#c2410c") : (T.green || "#16a34a");
@@ -627,7 +629,7 @@ function TaskReport({ T, tasks, contacts, committees }) {
   const [pri, setPri] = useState("All");
   const [person, setPerson] = useState("");
   const [committee, setCommittee] = useState("");
-  const assignable = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  const assignable = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).sort(byLastName);
   // older committee tasks stored the assignee's NAME instead of the contact id: resolve either
   const aid = (v) => { if (!v) return ""; if ((contacts || []).some((c) => c.id === v)) return v; const c = (contacts || []).find((x) => fullName(x) === v); return c ? c.id : v; };
   const assignedLabel = (t) => t.assignedTo ? (teamMemberName(contacts, aid(t.assignedTo)) || t.assignedTo) : t.assignedToCommittee ? committeeName(committees, t.assignedToCommittee) : "Unassigned";
@@ -638,7 +640,7 @@ function TaskReport({ T, tasks, contacts, committees }) {
     if (person && aid(t.assignedTo) !== person) return false;
     if (committee && t.assignedToCommittee !== committee) return false;
     return true;
-  }).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
+  }).sort((a, b) => byText(a.title, b.title) || (a.due || "9999").localeCompare(b.due || "9999"));
   const parts = [status === "done" ? "Completed" : status === "all" ? "All" : "Open", pri !== "All" ? pri + " priority" : "", person ? teamMemberName(contacts, person) : "", committee ? committeeName(committees, committee) : ""].filter(Boolean).join(" · ");
   const printReport = () => {
     const body = rows.map((t) => `<tr${t.done ? ' style="opacity:.55"' : ""}><td><strong>${E(t.title)}</strong>${t.description ? `<br><span style="color:#888;font-size:12px">${E(t.description)}</span>` : ""}</td><td>${E(t.priority)}</td><td>${t.due ? fmtDate(t.due) : "—"}</td><td>${E(assignedLabel(t))}</td><td>${t.done ? "✓ Done" : "Pending"}</td></tr>`).join("");
@@ -682,7 +684,7 @@ function GrantReport({ T, grants, cfg }) {
   const awarded = gs.reduce((a, g) => a + (Number(g.amountAwarded) || 0), 0);
   const awardedCount = gs.filter((g) => (Number(g.amountAwarded) || 0) > 0).length;
   const printSummary = () => {
-    const body = gs.slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).map((g) => `<tr><td><strong>${E(g.funder || "—")}</strong>${g.program ? `<br><span style="color:#888;font-size:12px">${E(g.program)}</span>` : ""}</td><td>${E(g.stage || "—")}</td><td style="text-align:right">${g.amount > 0 ? money(g.amount) : "—"}</td><td style="text-align:right">${g.amountAwarded > 0 ? money(g.amountAwarded) : "—"}</td></tr>`).join("");
+    const body = gs.slice().sort((a, b) => byText(a.funder, b.funder) || byText(a.program, b.program)).map((g) => `<tr><td><strong>${E(g.funder || "—")}</strong>${g.program ? `<br><span style="color:#888;font-size:12px">${E(g.program)}</span>` : ""}</td><td>${E(g.stage || "—")}</td><td style="text-align:right">${g.amount > 0 ? money(g.amount) : "—"}</td><td style="text-align:right">${g.amountAwarded > 0 ? money(g.amountAwarded) : "—"}</td></tr>`).join("");
     printHTML("Grants portfolio", `<h1>Grants portfolio</h1><p style="color:#666;font-size:13px">${gs.length} grant${gs.length === 1 ? "" : "s"} · ${fmtDate(todayISO())}</p><table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th>Funder</th><th>Stage</th><th style="text-align:right">Requested</th><th style="text-align:right">Awarded</th></tr></thead><tbody>${body}</tbody><tfoot><tr style="border-top:2px solid #ccc"><td colspan="2"><strong>Total</strong></td><td style="text-align:right"><strong>${money(requested)}</strong></td><td style="text-align:right"><strong>${money(awarded)}</strong></td></tr></tfoot></table>`);
   };
   const printOne = (g) => printHTML(`Grant — ${g.funder}`, grantPrintHTML(g, C));
@@ -699,7 +701,7 @@ function GrantReport({ T, grants, cfg }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead><tr>{["Funder", "Program", "Stage", "Requested", "Awarded", ""].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
-              {gs.slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).map((g) => (
+              {gs.slice().sort((a, b) => byText(a.funder, b.funder) || byText(a.program, b.program)).map((g) => (
                 <tr key={g.id} style={{ borderBottom: `1px solid ${T.border}` }}>
                   <Td T={T} name>{g.funder || "—"}</Td>
                   <Td T={T}>{g.program || "—"}</Td>
@@ -818,7 +820,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <table><thead><tr><th>Member</th><th>Level</th><th>Status</th><th>Since</th><th>Renews</th></tr></thead><tbody>
       ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${E(c.status)}</td><td>${fmtDate(c.joined)}</td><td>${c.level==="Life"||c.status==="lifetime"?"—":(fmtDate(c.renews)||"—")}</td></tr>`).join("")}
       </tbody></table>`}`; } },
-    { id: "acksneeded", cat: "contact", icon: "✉️", title: "Acknowledgments needed", desc: "Every gift that hasn\u2019t been thanked yet, oldest first, with amount, fund, and receipt number \u2014 the week\u2019s thank-you list. Date filters apply.", build: () => {
+    { id: "acksneeded", cat: "contact", icon: "✉️", title: "Acknowledgments needed", desc: "Every gift that hasn\u2019t been thanked yet, by donor A\u2013Z, with amount, fund, and receipt number \u2014 the week\u2019s thank-you list. Date filters apply.", build: () => {
       const e = escHtml;
       const rows = filteredDs.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").slice().sort((a, b) => (toISODate(a.date) || a.date || "").localeCompare(toISODate(b.date) || b.date || ""));
       const total = rows.reduce((a, d) => a + (Number(d.amount) || 0), 0);
@@ -1122,7 +1124,7 @@ function BankDeposits({ T, payments, donations }) {
   const ctx = React.useContext(HestiaCtx);
   const deposits = ctx.deposits || [];
   const deposited = new Set(deposits.flatMap((d) => (d.items || []).map((i) => i.kind + ":" + i.id)));
-  const pending = incomeRows(payments, donations).filter((r) => !r.noncash && isCashOrCheck(r.method) && r.amount !== 0 && !deposited.has(r.kind + ":" + r.id));
+  const pending = incomeRows(payments, donations).filter((r) => !r.noncash && isCashOrCheck(r.method) && r.amount !== 0 && !deposited.has(r.kind + ":" + r.id)).sort((a, b) => compareNames(a.who, b.who) || (a.date || "").localeCompare(b.date || ""));
   // Everything is ticked unless you untick it; new items arrive ticked.
   const [excluded, setExcluded] = useState(() => new Set());
   const [date, setDate] = useState(todayISO());
@@ -1222,7 +1224,7 @@ function AppealsReport({ T, donations, inDateRange }) {
   const ctx = React.useContext(HestiaCtx);
   const appeals = ctx.appeals || [];
   const gifts = (donations || []).filter((d) => !isInkind(d) && inDateRange(d.date));
-  const rows = [...appeals.map((a) => ({ a, g: gifts.filter((d) => d.appealId === a.id) })), { a: { id: "", name: "(no appeal recorded)" }, g: gifts.filter((d) => !d.appealId || !appeals.some((a) => a.id === d.appealId)) }];
+  const rows = [...appeals.slice().sort((a, b) => byText(a.name, b.name)).map((a) => ({ a, g: gifts.filter((d) => d.appealId === a.id) })), { a: { id: "", name: "(no appeal recorded)" }, g: gifts.filter((d) => !d.appealId || !appeals.some((a) => a.id === d.appealId)) }];
   const print = () => printHTML("Giving by appeal", `<h1>Giving by appeal</h1><div class="sub">Cash gifts${gifts.length ? "" : " — none in this period"}</div>
     <table><thead><tr><th>Appeal</th><th>Sent</th><th>Gifts</th><th>Donors</th><th style="text-align:right">Raised</th><th style="text-align:right">Cost</th><th style="text-align:right">Net</th></tr></thead><tbody>
     ${rows.map(({ a, g }) => { const raised = g.reduce((s, d) => s + (Number(d.amount) || 0), 0); const cost = Number(a.cost) || 0; return `<tr><td>${escHtml(a.name)}</td><td>${a.date ? fmtAnyDate(a.date) : ""}</td><td>${g.length}</td><td>${new Set(g.map((d) => d.contactId || d.contact)).size}</td><td style="text-align:right">${money(raised)}</td><td style="text-align:right">${cost ? money(cost) : ""}</td><td style="text-align:right">${cost ? money(raised - cost) : ""}</td></tr>`; }).join("")}
@@ -1254,8 +1256,8 @@ function RetentionReport({ T, contacts, donations }) {
   });
   const all = [...byDonor.values()];
   const living = (r) => { const c = r.contactId ? (contacts || []).find((x) => x.id === r.contactId) : null; return !(c && c.deceased); }; // never ask the deceased to give again
-  const lybunt = all.filter((r) => r.years.has(year - 1) && !r.years.has(year) && living(r)).sort((a, b) => b.total - a.total);
-  const sybunt = all.filter((r) => !r.years.has(year) && !r.years.has(year - 1) && [...r.years].some((y) => y < year - 1) && living(r)).sort((a, b) => b.total - a.total);
+  const lybunt = all.filter((r) => r.years.has(year - 1) && !r.years.has(year) && living(r)).sort((a, b) => compareNames(a.name, b.name));
+  const sybunt = all.filter((r) => !r.years.has(year) && !r.years.has(year - 1) && [...r.years].some((y) => y < year - 1) && living(r)).sort((a, b) => compareNames(a.name, b.name));
   const lastYearDonors = all.filter((r) => r.years.has(year - 1)).length;
   const retained = all.filter((r) => r.years.has(year - 1) && r.years.has(year)).length;
   const label = (y) => fiscalStartMonth() === 1 ? String(y) : `FY ${y}–${String(y + 1).slice(2)}`;
@@ -1325,7 +1327,7 @@ function YearOverYearReport({ T, contacts, donations, payments }) {
 }
 function PlannedGivingReport({ T, contacts }) {
   const ctx = React.useContext(HestiaCtx);
-  const rows = (contacts || []).filter((c) => c.planned && c.planned.status).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  const rows = (contacts || []).filter((c) => c.planned && c.planned.status).sort(byLastName);
   const print = () => printHTML("Planned giving", `<h1>Planned giving</h1><div class="sub">${rows.length} contact${rows.length === 1 ? "" : "s"}</div>
     <table><thead><tr><th>Name</th><th>Status</th><th>Type</th><th>Legacy society</th><th>Est. amount</th><th>Notes</th></tr></thead><tbody>
     ${rows.map((c) => `<tr><td>${escHtml(fullName(c))}</td><td>${escHtml(c.planned.status)}</td><td>${escHtml(c.planned.type || "")}</td><td>${c.planned.legacySociety ? "Yes" : ""}</td><td>${Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</td><td>${escHtml(c.planned.notes || "")}</td></tr>`).join("")}</tbody></table>`);
@@ -1344,11 +1346,11 @@ function PlannedGivingReport({ T, contacts }) {
 function BackgroundChecksReport({ T, contacts }) {
   const ctx = React.useContext(HestiaCtx);
   const vols = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased && (!c.vol || c.vol.status !== "Inactive"));
-  const rows = vols.map((c) => ({ c, s: bgCheckState(c.vol) })).sort((a, b) => ({ expired: 0, soon: 1, none: 2, "ok-noexpiry": 3, ok: 4 }[a.s.state] - { expired: 0, soon: 1, none: 2, "ok-noexpiry": 3, ok: 4 }[b.s.state]));
+  const rows = vols.map((c) => ({ c, s: bgCheckState(c.vol) })).sort((a, b) => byLastName(a.c, b.c));
   const lbl = (s) => s.state === "expired" ? <Badge T={T} tone={T.red}>expired {-s.days}d ago</Badge> : s.state === "soon" ? <Badge T={T} tone={T.orange}>expires in {s.days}d</Badge> : s.state === "none" ? <Badge T={T} tone={T.textMuted}>none on file</Badge> : <Badge T={T} tone={T.green}>on file</Badge>;
   return (
     <Panel T={T} title="Volunteer background checks">
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>Active and prospective volunteers, most urgent first. Set check and renewal dates on the contact’s Edit page → Volunteer tab.</p>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>Active and prospective volunteers, alphabetical by last name; the Status column shows expired and expiring checks. Set check and renewal dates on the contact’s Edit page → Volunteer tab.</p>
       {rows.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No volunteers yet.</p> : (
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr>{["Volunteer", "Status", "Checked", "Renew by", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
