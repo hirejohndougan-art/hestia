@@ -225,5 +225,44 @@ const bgCheckState = (v) => {
   return { state: days < 0 ? "expired" : days <= 30 ? "soon" : "ok", days };
 };
 
+// ── Family memberships (0.9.92) ──
+// A family member added to a contact whose level is a family level is COVERED by that
+// membership: they carry the same level, status and renewal date, plus familyOf = the
+// primary's id. Covered members count as members (rosters, cards, counts) but never owe
+// dues themselves and never get their own renewal reminders — the primary does.
+const isFamilyLevel = (level) => /family/i.test(String(level || ""));
+const isFamilyDependent = (c) => !!(c && c.familyOf);
+// The membership a covered family member mirrors from the primary.
+const familyCoverage = (primary) => ({ level: primary.level, status: primary.status, renews: primary.renews || "", familyOf: primary.id });
+// Bring every family member in line with the primary after the primary changes.
+// Members still listed get the primary's level/status/renewal date; people who were covered
+// by this primary but are no longer listed (or the primary is no longer on a family level,
+// or has died) lose the coverage: level, status and renewal date are cleared.
+// Returns the same array when nothing changed.
+function syncFamilyMembers(list, primary) {
+  if (!primary || !primary.id) return list;
+  const covering = isFamilyLevel(primary.level) && !primary.deceased;
+  const ids = new Set(covering ? (primary.family || []) : []);
+  const cov = familyCoverage(primary);
+  let changed = false;
+  const next = (list || []).map((m) => {
+    if (!m || m.id === primary.id) return m;
+    if (ids.has(m.id)) {
+      const tags = (m.tags || []).includes("Member") ? m.tags : [...(m.tags || []), "Member"];
+      const joined = m.joined || primary.joined || "";
+      if (m.level === cov.level && m.status === cov.status && (m.renews || "") === cov.renews && m.familyOf === cov.familyOf && tags === m.tags && (m.joined || "") === joined) return m;
+      changed = true;
+      return { ...m, ...cov, joined, tags };
+    }
+    if (m.familyOf === primary.id) {
+      changed = true;
+      const rest = { ...m }; delete rest.familyOf;
+      return { ...rest, level: "", status: "", renews: "" };
+    }
+    return m;
+  });
+  return changed ? next : list;
+}
+
 // ── exports ──
-export { fullName, displayName, greetName, formalName, sortKey, byLastName, spouseOf, householdName, householdSalutation, dedupeHouseholds, orgLinksOf, addrLine1, addrLine2, addrCity, addrState, addrZip, hasMailingAddress, findHouseholds, contactIssues, normName, splitName, VOL_FIELDS, pickVolFields, migrateVolunteers, VOL_ROLES, VOL_SKILLS, VOL_DAYS, VOL_FREQ, VOL_STATUS, teamMemberName, committeeName, donationBelongsTo, linkDonationsToContacts, bgCheckState };
+export { isFamilyLevel, isFamilyDependent, familyCoverage, syncFamilyMembers, fullName, displayName, greetName, formalName, sortKey, byLastName, spouseOf, householdName, householdSalutation, dedupeHouseholds, orgLinksOf, addrLine1, addrLine2, addrCity, addrState, addrZip, hasMailingAddress, findHouseholds, contactIssues, normName, splitName, VOL_FIELDS, pickVolFields, migrateVolunteers, VOL_ROLES, VOL_SKILLS, VOL_DAYS, VOL_FREQ, VOL_STATUS, teamMemberName, committeeName, donationBelongsTo, linkDonationsToContacts, bgCheckState };

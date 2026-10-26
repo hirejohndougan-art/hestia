@@ -3,6 +3,7 @@ import { btn, linkBtn, tiny, statRow } from "../ui/style.jsx";
 import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } from "../lib/format.js";
 import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
+import { sortReportHTML, defaultSort } from "../lib/tablesort.js";
 import React, { useState } from "react";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
@@ -79,7 +80,7 @@ function RecordsReports({ T, salesHistory, setSalesHistory, addPayment, onCashRe
 function BoardPacket({ T, contacts, donations, payments, volHours, events, grants, tasks, orgName }) {
   const [meetingDate, setMeetingDate] = useState(todayISO());
   const members = contacts.filter((c) => c.level && !c.deceased);
-  const due = members.filter((c) => c.status === "due" || c.status === "lapsed");
+  const due = members.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed"));
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const upcoming = (events || []).filter((e) => { const d = dayStart(e.date); return d && d >= now; }).sort((a, b) => (dayStart(a.date) || 0) - (dayStart(b.date) || 0)).slice(0, 10);
   const openTasks = (tasks || []).filter((t) => !t.done).sort((a, b) => (a.due || "z").localeCompare(b.due || "z")).slice(0, 15);
@@ -382,7 +383,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
   const today0 = dayStart(todayISO());
   const dayDiff = (iso) => { const d = dayStart(iso); return d ? Math.round((d - today0) / 864e5) : null; };
 
-  const suggestions = (contacts || []).filter((c) => c.level && c.status !== "lifetime" && c.level !== "Life" && !c.deceased).map((c) => {
+  const suggestions = (contacts || []).filter((c) => c.level && c.status !== "lifetime" && c.level !== "Life" && !c.deceased && !c.familyOf).map((c) => { // covered family members follow their primary
     const dd = dayDiff(c.renews);
     if (dd == null) return null;
     let should = null;
@@ -527,7 +528,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const [sortBy, setSortBy] = useState("name"); // name | date | amount
   const hesc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-  const members = (contacts || []).filter((c) => c.level && c.level !== "None" && !c.deceased); // anyone with a membership level (individuals and organizations); not the deceased
+  const members = (contacts || []).filter((c) => c.level && c.level !== "None" && !c.deceased && !c.familyOf); // family members covered by someone else's family membership pay through the primary; anyone else with a membership level (individuals and organizations); not the deceased
   const dues = (payments || []).filter((p) => p.src === "dues" && (p.amt || 0) > 0);
   const inYear = (p) => { const iso = toISODate(p.date); return year === "all" ? !!iso : (iso || "").startsWith(year + "-"); };
   const yearDues = dues.filter(inYear);
@@ -747,7 +748,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const memSoon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return mem.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
   const countByLevel = (name) => mem.filter((c) => c.level === name).length;
   const duesFor = (level) => { const l = LV.find((x) => x.name === level); return l ? l.dues : 0; };
-  const dueMembers = mem.filter((c) => c.status === "due" || c.status === "lapsed");
+  const dueMembers = mem.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed")); // covered family members owe nothing themselves
   const dueTotal = dueMembers.reduce((a, c) => a + duesForContact(c, LV), 0);
   // Filtered member subset for custom-filter reports
   const filteredMem = mem.filter((c) => {
@@ -800,7 +801,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       // This report used to check only "due", silently dropping anyone who had
       // since drifted to "lapsed" — including people who were mailed an invoice
       // and never paid it, which made the list look almost empty over time.
-      const rows = filteredMem.filter((c) => c.status === "due" || c.status === "lapsed");
+      const rows = filteredMem.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed"));
       const tot = rows.reduce((a,c)=>a+duesForContact(c, LV),0);
       return `
       <h1>Members due</h1><div class="sub">${rows.length} member${rows.length===1?"":"s"} owe dues (due or lapsed), as of ${new Date().toLocaleDateString()}</div>
@@ -1109,8 +1110,9 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
             td{padding:6px 8px;border-bottom:1px solid #f1f5f9;}
             .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;}
             .row .k{color:#64748b;} .tot{font-weight:800;border-bottom:none;border-top:2px solid #e2e8f0;margin-top:4px;}
-          </style>${current.build()}` }} />
+          </style>${(() => { const h = current.build(); return sortReportHTML(h, defaultSort(h)); })()}` }} />
         </div>
+        <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Lists are shown alphabetically by name. To print them in another order — by amount, date, level, or any column — choose it under “Sort rows by” in the print preview.</p>
       </Panel>}
     </Page>
   );

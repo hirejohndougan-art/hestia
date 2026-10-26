@@ -1,0 +1,140 @@
+// Sorting the rows of printed report tables (print preview and the Reports page preview).
+//
+// Every report hands its printable HTML to the print preview. These helpers find the data
+// tables in that HTML (a header row of <th> cells and body rows with one cell per header) and
+// re-order the body rows by a chosen column, so a report can be printed in any column's order.
+//
+// - Names sort by last name ("Ann Alpha" files under A for Alpha); organisation names
+//   ("Rotary Club") and single words sort as written. "as written" is also offered.
+// - Money, numbers and dates sort by value; blanks and "—" always go last.
+// - A trailing "Total …" row stays at the bottom. Tables with merged cells (colspan) or rows that
+//   don't match the header are left alone, as are tables without a header row (receipts).
+// - Default order: alphabetical by the first name-type column (Member, Donor, Name, …), except
+//   when the table's first column is a date (ledgers stay in date order).
+//
+// Uses the browser's DOMParser; where there is none (node), everything returns its input.
+
+const NAME_HEADERS = /^(name|member|members|donor|donors|volunteer|volunteers|contact|contacts|person|people|who|from|given by|requester|funder|honoree|recipient|attendee|guest)$/i;
+const ORG_WORDS = /\b(club|inc|llc|ltd|co|corp|company|society|foundation|fund|church|association|assn|bank|museum|library|school|district|city|county|council|chamber|committee|department|dept|group|trust|center|centre|university|college|league|lodge|post|chapter|partners|services|store|shop)\b\.?/i;
+const SUFFIXES = /^(jr|sr|ii|iii|iv|v|phd|md|dds|esq|cpa|ret)\.?$/i;
+const EMPTY = /^(—|–|-|n\/a)?$/i;
+const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}/i;
+
+const hasDOM = () => typeof DOMParser !== "undefined";
+const cellText = (el) => String(el ? el.textContent : "").replace(/\s+/g, " ").trim();
+
+// the sort key for a name: last name first, unless it looks like an organisation
+function lastNameKey(s) {
+  const t = String(s || "").replace(/\(.*?\)/g, "").trim();
+  if (!t || ORG_WORDS.test(t)) return t.toLowerCase();
+  const words = t.replace(/,/g, " ").split(/\s+/).filter(Boolean);
+  while (words.length > 1 && SUFFIXES.test(words[words.length - 1])) words.pop();
+  if (words.length < 2) return t.toLowerCase();
+  const last = words.pop();
+  return (last + " " + words.join(" ")).toLowerCase();
+}
+const moneyVal = (s) => { const m = /^([+−-])?\s*\$\s*([\d,]+(?:\.\d+)?)$/.exec(s); return m ? (m[1] && m[1] !== "+" ? -1 : 1) * Number(m[2].replace(/,/g, "")) : null; };
+const numVal = (s) => { const m = /^([+−-])?([\d,]+(?:\.\d+)?)%?$/.exec(s); return m ? (m[1] && m[1] !== "+" ? -1 : 1) * Number(m[2].replace(/,/g, "")) : null; };
+const dateVal = (s) => {
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); if (m) return new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s); if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[1] - 1, +m[2]).getTime(); }
+  if (MONTHS.test(s)) { const t = Date.parse(s.replace(/(\d{4}).*$/, "$1")); return isNaN(t) ? null : t; }
+  return null;
+};
+// what kind of values a column holds, judged on its non-blank cells
+function columnKind(values) {
+  const vals = values.filter((v) => !EMPTY.test(v));
+  if (!vals.length) return "text";
+  if (vals.every((v) => moneyVal(v) !== null)) return "money";
+  if (vals.every((v) => numVal(v) !== null)) return "number";
+  if (vals.every((v) => dateVal(v) !== null)) return "date";
+  return "text";
+}
+
+function parse(html) { return new DOMParser().parseFromString("<!doctype html><html><body>" + String(html || "") + "</body></html>", "text/html"); }
+
+// The sortable tables in a piece of report HTML: [{ index, headers, kinds, rows }]
+function analyse(doc) {
+  const out = [];
+  Array.from(doc.querySelectorAll("table")).forEach((tbl, index) => {
+    const thead = tbl.querySelector(":scope > thead"); const tbody = tbl.querySelector(":scope > tbody");
+    if (!thead || !tbody) return;
+    const hr = thead.querySelector("tr"); if (!hr) return;
+    const headers = Array.from(hr.children).map(cellText);
+    if (headers.length < 2 || Array.from(hr.children).some((c) => c.colSpan > 1)) return;
+    const rows = Array.from(tbody.children).filter((r) => r.tagName === "TR");
+    // trailing total rows stay put
+    let end = rows.length;
+    while (end > 0 && /^(grand )?(sub)?total\b/i.test(cellText(rows[end - 1].children[0]))) end--;
+    const body = rows.slice(0, end);
+    if (body.length < 2) return;
+    if (body.some((r) => r.children.length !== headers.length || Array.from(r.children).some((c) => c.colSpan > 1))) return;
+    const kinds = headers.map((_, i) => NAME_HEADERS.test(headers[i]) ? "name" : columnKind(body.map((r) => cellText(r.children[i]))));
+    out.push({ index, headers, kinds, rows: body.length });
+  });
+  return out;
+}
+
+// Column choices for the sort menu: one per distinct header (name columns twice: by last name, as written).
+function sortOptions(html) {
+  if (!hasDOM()) return [];
+  const opts = []; const seen = new Set();
+  analyse(parse(html)).forEach((t) => t.headers.forEach((h, i) => {
+    if (!h) return;
+    const k = h.toLowerCase();
+    if (t.kinds[i] === "name") {
+      if (!seen.has(k + "|last")) { seen.add(k + "|last"); opts.push({ col: h, by: "last", label: `${h} (by last name)` }); }
+      if (!seen.has(k + "|text")) { seen.add(k + "|text"); opts.push({ col: h, by: "text", label: `${h} (as written)` }); }
+    } else if (!seen.has(k)) { seen.add(k); opts.push({ col: h, by: t.kinds[i], label: h }); }
+  }));
+  return opts;
+}
+
+// The default order: alphabetical by the first name column, unless the table opens with a date column.
+function defaultSort(html) {
+  if (!hasDOM()) return null;
+  for (const t of analyse(parse(html))) {
+    if (t.kinds[0] === "date") continue;
+    const i = t.kinds.indexOf("name");
+    if (i >= 0) return { col: t.headers[i], by: "last", dir: "asc" };
+  }
+  return null;
+}
+
+// Re-order the rows of every table that has the chosen column. sort = { col, by, dir } or null (as built).
+function sortReportHTML(html, sort) {
+  if (!sort || !sort.col || !hasDOM()) return html;
+  const doc = parse(html);
+  const tables = Array.from(doc.querySelectorAll("table"));
+  let changed = false;
+  analyse(doc).forEach((t) => {
+    const ci = t.headers.findIndex((h) => h.toLowerCase() === String(sort.col).toLowerCase());
+    if (ci < 0) return;
+    const tbody = tables[t.index].querySelector(":scope > tbody");
+    const rows = Array.from(tbody.children).filter((r) => r.tagName === "TR");
+    const body = rows.slice(0, t.rows); const tail = rows.slice(t.rows);
+    const kind = sort.by === "last" || sort.by === "text" ? sort.by : t.kinds[ci] === "name" ? "text" : t.kinds[ci];
+    const keyOf = (r) => {
+      const s = cellText(r.children[ci]);
+      if (EMPTY.test(s)) return null;
+      if (kind === "money") return moneyVal(s);
+      if (kind === "number") return numVal(s);
+      if (kind === "date") return dateVal(s);
+      if (kind === "last") return lastNameKey(s);
+      return s.toLowerCase();
+    };
+    const dir = sort.dir === "desc" ? -1 : 1;
+    const keyed = body.map((r, i) => ({ r, i, k: keyOf(r) }));
+    keyed.sort((a, b) => {
+      if (a.k === null || b.k === null) return a.k === null && b.k === null ? a.i - b.i : a.k === null ? 1 : -1; // blanks last
+      const c = typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : String(a.k).localeCompare(String(b.k), undefined, { numeric: true, sensitivity: "base" });
+      return c ? c * dir : a.i - b.i;
+    });
+    if (keyed.some((x, i) => x.i !== i)) changed = true;
+    keyed.forEach((x) => tbody.appendChild(x.r));
+    tail.forEach((r) => tbody.appendChild(r));
+  });
+  return changed ? doc.body.innerHTML : html;
+}
+
+export { lastNameKey, sortOptions, defaultSort, sortReportHTML };

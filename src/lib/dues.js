@@ -4,7 +4,8 @@ import { todayISO, dayStart } from "./format.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 const levelDues = (name, levels) => { const l = (levels || LEVELS).find((x) => x.name === name); return l ? Number(l.dues) || 0 : 0; };
-const duesForContact = (c, levels) => !c || !c.level ? 0 : hasDuesOverride(c) ? Number(c.duesOverride) : levelDues(c.level, levels);
+// a family member covered by someone else's family membership owes nothing themselves
+const duesForContact = (c, levels) => !c || !c.level || c.familyOf ? 0 : hasDuesOverride(c) ? Number(c.duesOverride) : levelDues(c.level, levels);
 // ── Fiscal year ──  Settings → Organization → "Fiscal year starts" (1 = January).
 const fiscalStartMonth = () => Math.min(12, Math.max(1, Number((ORG_INFO || {}).fiscalStartMonth) || 1));
 function fiscalYearRange(offset = 0, ref = new Date()) {

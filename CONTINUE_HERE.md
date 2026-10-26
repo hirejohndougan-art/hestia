@@ -88,6 +88,11 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 
 **Resolved by the restructure tests:** the §4.0 "RecordMembership/contact editor reads LEVELS" question — rt.js proves the shared LEVELS list reaches the contact editor's Level dropdown with the saved levels and prices (and fails if the setter is broken).
 
+## 2f. 2026-10-19 (unreleased, after 0.9.91 — next build 0.9.92)
+- **Report sorting** (commit 2e54874): `src/lib/tablesort.js` + Print preview "Sort rows by" menu (any column; names by last name or as written; money/number/date by value; blanks last; trailing Total rows pinned; tables with colspan or no thead untouched). Default: alphabetical by the first name column unless the table starts with a date column (ledgers stay chronological). Reports page preview uses the same default. Test: sorting.js.
+- **Family memberships** (commit d09c0ae): `syncFamilyMembers(list, primary)` in lib/contacts.js, run from HestiaApp `saveContact` (and Membership-page Mark due, bin restore). Covered members carry `familyOf` = primary id + the primary's level/status/renews; `duesForContact` returns 0 for them; excluded from due/lapsed counts, Members due, Dues paid, status review, renewal letters/labels, calendar renewals, notifications (main.js). Test: family.js.
+- The GitHub repo still hasn't been confirmed from a session with access (see the GitHub note at the end).
+
 ## 2e. 2026-10-13 follow-ups (commit c75d319, in 0.9.91)
 - Waitlist "Give a place" asks payment method + check number (was always Cash).
 - Grants Pending: `pendingStagesOf(structure)` — editable "Pending" stages list in both Customize screens (old templates fall back to stage names like submit/review/pending).
@@ -269,3 +274,5 @@ Remove the previous version's mockup from outputs when shipping a new one. Alway
 Dashboard · Calendar · ▾People: Contacts, Volunteers, Committees, Tasks · ▾Fundraising: Membership, Giving, Events, Grants · ▾Store: Register, Shop Catalog · ▾Reports: Membership & contacts, Financial, Sales & register, Volunteer hours, Tasks, Grants, Annual Report, Board Packet · ▾Correspondence: Letters, Envelopes, Postcards, Labels · Supplies and Equipment · Document Center · Password Vault · Settings (tabs: Organization, Import & Export, Membership Levels, Point of Sale, Letter Templates, Letterheads, Notifications, Backup & Restore, About, Custom Fields, Help) · Help
 
 **Delivering the installer (2026-10-13):** the .exe (~78 MB) is over the 30 MB chat/commit limit. What worked: `split -b 20m` into /mnt/user-data/outputs/<dir>/partN, device_commit_files each (27 MB pieces were rejected), then device_bash `cat part0 part1 … > "Hestia Setup X.exe"` in Downloads and compare sha256.
+
+**GitHub (2026-10-13):** empty private repo **hirejohndougan-art/hestia** created; the Claude GitHub app installed on it. The 2026-10-12/13 session couldn't reach it (repo access is fixed when a session starts), so the full history was left at `C:\Users\dicki\Downloads\hestia-history.bundle` (git bundle, `--all`: 62 commits on main + tag v0.9.91, head 3afbb23). To push from a session that has the repo: stage the bundle from Downloads (device_stage_files), then `git clone <bundle> hestia && cd hestia && git remote set-url origin https://github.com/hirejohndougan-art/hestia.git && git push -u origin main && git push origin --tags`. Don't commit release/, dist/ or node_modules (they're not in the history).

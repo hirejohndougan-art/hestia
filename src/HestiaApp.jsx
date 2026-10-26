@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 import qrcode from "./vendor/qrcode.mjs";
 import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, baseVariantFor, buildTheme } from "./lib/theme.js";
 import { addMonthsClamped, dayStart, decodeEntities, escHtml, fmtAnyDate, fmtDate, fmtPhone, fmtTime12, humanBytes, isStdPhone, looksLikeEmail, money, parseYMD, phoneNormalizable, sameDayD, toISODate, todayISO, ymd } from "./lib/format.js";
+import { syncFamilyMembers } from "./lib/contacts.js";
 import { VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrCity, addrLine1, addrLine2, addrState, addrZip, bgCheckState, byLastName, committeeName, contactIssues, dedupeHouseholds, displayName, donationBelongsTo, findHouseholds, formalName, fullName, greetName, hasMailingAddress, householdName, householdSalutation, linkDonationsToContacts, migrateVolunteers, orgLinksOf, spouseOf, teamMemberName } from "./lib/contacts.js";
 import { DENOMS, DONATION_FUNDS, DONATION_METHODS, INCOME_CATS, INKIND_CONDITIONS, INV_CATS, PLANNED_STATUSES, PLANNED_TYPES, TENDER_TYPES, backfillReceiptNumbers, hasDuesOverride, incomeRows, isCashOrCheck, isInkind, levelLabel, nextReceiptNo, seedGivingTiers, seedLevels, tierFor, visitorTotal, withReceipt } from "./lib/giving.js";
 import { DEFAULT_ENV_SETTINGS, DEFAULT_LABEL_SETTINGS, DEFAULT_LETTER_TEMPLATES, DEFAULT_ORG_INFO, DOC_CATEGORIES, ENVELOPE_SIZES, LABEL_TEMPLATES, LETTER_BODY_CSS, LETTER_PAGE_CSS, LH_CSS, PRINT_CSS, barcodeSVG, buildDoc, code128, csvCell, defaultLetterheads, docIcon, downloadText, extractFloatingImgs, floatingImgsHTML, labelAlignFor, letterBodyHTML, letterBodyPlainText, migrateFloatingImgs, orgAddressLine, printNow, renderLetterhead, stripFieldSpans, toCSV } from "./lib/print.js";
@@ -375,7 +376,7 @@ export default function HestiaApp() {
     if (!loaded || typeof window === "undefined" || !window.hestia || !window.hestia.notifSetSnapshot) return;
     const handle = setTimeout(() => {
       const snap = {
-        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased })),
+        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased, familyOf: c.familyOf || "" })),
         grants: (grants || []).map((g) => ({ id: g.id, funder: g.funder, reportDue: g.reportDue, checklist: g.checklist })),
         documents: (documents || []).map((d) => ({ id: d.id, name: d.name, expiry: d.expiry })),
         tasks: (tasks || []).map((t) => ({ id: t.id, title: t.title || t.label, done: t.done, due: t.due, assignedTo: t.assignedTo, assignedToCommittee: t.assignedToCommittee })),
@@ -417,7 +418,12 @@ export default function HestiaApp() {
         const newName = fullName(c);
         setDonations((prevD) => prevD.map((d) => d.contactId === c.id ? { ...d, contact: newName } : d));
       }
-      return isExisting ? prev.map((x) => x.id === c.id ? c : x) : [...prev, c];
+      const next = isExisting ? prev.map((x) => x.id === c.id ? c : x) : [...prev, c];
+      // Family membership: everyone on the primary's family list carries the primary's
+      // level, status and renewal date (and loses it when taken off the list). Runs on every
+      // save of a primary, so renewing or editing the primary updates the whole family.
+      if ((c.family || []).length || (before && (before.family || []).length) || prev.some((x) => x.familyOf === c.id)) return syncFamilyMembers(next, c);
+      return next;
     });
   };
 
@@ -500,7 +506,8 @@ export default function HestiaApp() {
         if (rel.spouseOf) next = next.map((x) => x.id === rel.spouseOf && !x.spouseId ? { ...x, spouseId: r.id } : x);
         (rel.familyOf || []).forEach((fid) => { next = next.map((x) => x.id === fid ? { ...x, family: Array.from(new Set([...(x.family || []), r.id])) } : x); });
         (rel.orgLinkOf || []).forEach((ol) => { next = next.map((x) => x.id === ol.personId && !(x.orgLinks || []).some((l) => l.contactId === r.id) ? { ...x, orgLinks: [...(x.orgLinks || []), ol.link] } : x); });
-        return next;
+        // a restored family primary covers their family again
+        return syncFamilyMembers(next, r);
       });
       if ((rel.volHours || []).length) setVolHours((prev) => [...(prev || []), ...rel.volHours.filter((h) => !(prev || []).some((p) => p.id === h.id))]);
       if ((rel.shiftIds || []).length) setShifts((prev) => (prev || []).map((sh) => rel.shiftIds.includes(sh.id) && !(sh.signups || []).includes(r.id) ? { ...sh, signups: [...(sh.signups || []), r.id] } : sh));
@@ -623,7 +630,7 @@ export default function HestiaApp() {
         <div style={{ flex: 1, padding: navCollapsed && !isMobile ? "9px 6px" : 9, display: "flex", flexDirection: "column", gap: 2, overflowY: "auto", overflowX: "hidden" }}>
           {(() => {
             const badges = {
-              membersDue: (contacts || []).filter((c) => c.level && !c.deceased && c.status === "due").length,
+              membersDue: (contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf && c.status === "due").length, // covered family members renew with their primary
               ackNeeded: (donations || []).filter((d) => !d.ack).length,
               notifs: notifCenter.unread,
               volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length,

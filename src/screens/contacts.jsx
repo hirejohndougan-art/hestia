@@ -4,7 +4,7 @@ import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
 import React, { useMemo, useState } from "react";
-import { bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
+import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
 import { duesForContact, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel } from "../lib/giving.js";
@@ -525,6 +525,8 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
               if (myHours.length) lines.push(`• ${hourTotal.toFixed(1)} logged volunteer hour${hourTotal === 1 ? "" : "s"} will be removed from volunteer reports (and put back if you restore the contact).`);
               if (myRegs) lines.push(`\u2022 ${myRegs} event registration${myRegs === 1 ? "" : "s"} will be removed.`);
               lines.push("\u2022 Any family or organization links to them will be cleared.");
+              const covered = (contacts || []).filter((x) => x.familyOf === c.id);
+              if (covered.length) lines.push(`\u2022 ${covered.length} family member${covered.length === 1 ? " is" : "s are"} covered by their family membership and will no longer be member${covered.length === 1 ? "" : "s"} (restoring ${nm} puts that back).`);
               const msg = `Delete ${nm}?\n\n${lines.join("\n")}\n\nThey go to Settings → Recently deleted, where you can restore them. If you only want to stop mailing them, use the Deceased flag or “No contact” preference instead.`;
               appConfirm(msg).then((ok) => { if (ok) {
                 // Keep everything needed to put this person back exactly as they were.
@@ -539,7 +541,8 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                 setContacts(contacts.filter((x) => x.id !== c.id)
                   .map((x) => x.spouseId === c.id ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
                   .map((x) => (x.orgLink && x.orgLink.contactId === c.id) || (x.orgLinks || []).some((l) => l.contactId === c.id) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === c.id ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== c.id) } : x)
-                  .map((x) => (x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x));
+                  .map((x) => (x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x)
+                  .map((x) => x.familyOf === c.id ? (() => { const y = { ...x, level: "", status: "", renews: "" }; delete y.familyOf; return y; })() : x));
                 if (setVolHours) setVolHours((prev) => (prev || []).filter((h) => h.volId !== c.id));
                 if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(c.id) ? { ...sh, signups: sh.signups.filter((id) => id !== c.id) } : sh));
                 if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev));
@@ -581,7 +584,11 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                 <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
                 <KV T={T} k="Member since" v={fmtDate(c.joined)} />
                 <KV T={T} k="Renews" v={c.level === "Life" || c.status === "lifetime" ? "—" : (fmtDate(c.renews) || "—")} />
-                {(c.status === "due" || c.status === "lapsed") && (
+                {c.familyOf && (() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return (
+                  <div style={{ marginTop: 10, fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>
+                    Covered by {p ? <button onClick={() => setSel(p.id)} style={{ ...linkBtn(T), fontSize: 12.5 }}>{fullName(p)}</button> : "another member"}{"\u2019"}s family membership {"\u2014"} no dues of their own. Renew it on {p ? fullName(p) : "the primary member"}{"\u2019"}s page; this record follows automatically.
+                  </div>); })()}
+                {!c.familyOf && (c.status === "due" || c.status === "lapsed") && (
                   <div style={{ marginTop: 10 }}>
                     <button onClick={() => setRenewDialog({ contact: c })} style={btn(T)}>{c.status === "due" ? "Mark dues paid" : "Renew now"}</button>
                   </div>
@@ -1213,16 +1220,29 @@ function FamilyPanel({ T, contact, contacts, onChange, onOpen }) {
   const [adding, setAdding] = useState(false);
   const fam = (contact.family || []).map((id) => contacts.find((c) => c.id === id)).filter(Boolean);
   const candidates = contacts.filter((c) => c.id !== contact.id && !(contact.family || []).includes(c.id));
-  const addMember = (id) => { onChange({ ...contact, family: [...(contact.family || []), id] }); setAdding(false); };
+  const covers = isFamilyLevel(contact.level) && !contact.deceased;
+  // Adding someone to a family membership gives them the primary's level, status and renewal
+  // date (saveContact applies it). Ask first if that replaces a membership of their own or
+  // moves them off another family.
+  const addMember = async (id) => {
+    const m = contacts.find((x) => x.id === id); if (!m) return;
+    if (covers) {
+      const other = m.familyOf && m.familyOf !== contact.id ? contacts.find((x) => x.id === m.familyOf) : null;
+      if (other && !await appConfirm(`${fullName(m)} is on ${fullName(other)}\u2019s family membership. Move them to ${fullName(contact)}\u2019s?`)) return;
+      if (!other && m.level && !m.familyOf && !await appConfirm(`${fullName(m)} has their own ${m.level} membership (${m.status || "no status"}${m.renews ? ", renews " + fmtDate(m.renews) : ""}).\n\nPut them on ${fullName(contact)}\u2019s family membership instead? Their level, status and renewal date will match ${fullName(contact)}\u2019s, and they won\u2019t owe dues of their own.`)) return;
+      if (other) onChange({ ...other, family: (other.family || []).filter((x) => x !== id) });
+    }
+    onChange({ ...contact, family: [...(contact.family || []), id] }); setAdding(false);
+  };
   const removeMember = (id) => {
     const m = contacts.find((x) => x.id === id);
-    appConfirm(`Remove ${m ? fullName(m) : "this person"} from ${fullName(contact)}\u2019s family membership?\n\nTheir own contact record is not deleted.`).then((ok) => {
+    appConfirm(`Remove ${m ? fullName(m) : "this person"} from ${fullName(contact)}\u2019s family membership?\n\n${m && m.familyOf === contact.id ? "They will no longer be a member (their level, status and renewal date are cleared). " : ""}Their own contact record is not deleted.`).then((ok) => {
       if (ok) onChange({ ...contact, family: (contact.family || []).filter((x) => x !== id) });
     });
   };
   return (
     <Panel T={T} title="Family membership" head={<Badge T={T} tone={T.accent}>{fam.length + 1} on this membership</Badge>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>{fullName(contact)} is the primary member. Add the other people this family membership covers.</p>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>{fullName(contact)} is the primary member. Add the other people this family membership covers {"\u2014"} {covers ? `they get the same level, status and renewal date as ${fullName(contact)} and stay in step when the membership is renewed or changed.` : "they\u2019ll share the membership once this contact is on a family level."}</p>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
         <div><span style={{ fontSize: 13.5, fontWeight: 700 }}>{fullName(contact)}</span></div>
         <Badge T={T}>Primary</Badge>
