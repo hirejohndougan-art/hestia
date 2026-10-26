@@ -1,8 +1,10 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+// a background check that expires in 15 days from whenever the test runs (a fixed date went stale)
+const SOON = (() => { const d = new Date(); d.setDate(d.getDate() + 15); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const SEED = { app: 'Hestia', version: 1, data: {
   contacts: [
-    { id: 'c1', first: 'Ann', last: 'Alpha', type: 'Individual', email: 'ann@x.org', tags: ['Member', 'Volunteer'], family: [], level: 'Family', status: 'active', joined: '2024-03-01', addr1: '1 Main St', city: 'Dickinson', state: 'TX', zip: '77539', vol: { status: 'Active', bgCheck: true, bgCheckDate: '2024-10-01', bgCheckExpires: '2026-10-20' } },
+    { id: 'c1', first: 'Ann', last: 'Alpha', type: 'Individual', email: 'ann@x.org', tags: ['Member', 'Volunteer'], family: [], level: 'Family', status: 'active', joined: '2024-03-01', addr1: '1 Main St', city: 'Dickinson', state: 'TX', zip: '77539', vol: { status: 'Active', bgCheck: true, bgCheckDate: '2024-10-01', bgCheckExpires: SOON } },
     { id: 'c2', first: 'Bob', last: 'Beta', type: 'Individual', email: 'bob@x.org', tags: ['Donor'], family: [] },
     { id: 'c3', first: 'Cara', last: 'Gamma', type: 'Individual', email: 'cara@x.org', tags: [], family: [] } ],
   levels: [{ name: 'Individual', dues: 35, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }],
