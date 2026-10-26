@@ -723,6 +723,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const LV = (levels && levels.length ? levels : LEVELS);
   const allLists = contactTags || [];
   const [listFilter, setListFilter] = useState("All lists"); // for contact reports
+  const [rosterNeedsAddress, setRosterNeedsAddress] = useState(false); // Membership roster: leave out members with no street address
   // ── Custom filters ──
   const [filterFrom, setFilterFrom] = useState("");  // YYYY-MM-DD
   const [filterTo, setFilterTo]     = useState("");
@@ -812,8 +813,10 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${c.status==="lapsed"?"Lapsed":"Due"}</td><td>${E(c.email||"—")}</td><td>${E(c.cell||c.work||c.landline||"—")}</td><td>${money(duesForContact(c, LV))}</td></tr>`).join("")}
       </tbody></table>
       <div class="row tot"><span>Total outstanding</span><span>${money(tot)}</span></div>`}`; } },
-    { id: "memroster", cat: "contact", icon: "📋", title: "Membership roster", desc: "Every member with level, status, join date, and renewal date. Use filters to narrow by level or status.", build: () => {
-      const rows = filteredMem; const filterNote = filtersActive ? ` (filtered)` : "";
+    { id: "memroster", cat: "contact", icon: "📋", title: "Membership roster", desc: "Every member with level, status, join date, and renewal date. Use filters to narrow by level or status, or tick \u201cOnly members with an address\u201d.", build: () => {
+      const noAddr = rosterNeedsAddress ? filteredMem.filter((c) => !addrLine1(c).trim()).length : 0;
+      const rows = rosterNeedsAddress ? filteredMem.filter((c) => addrLine1(c).trim()) : filteredMem;
+      const filterNote = (filtersActive ? ` (filtered)` : "") + (noAddr ? ` \u00b7 ${noAddr} without an address left out` : "");
       return `
       <h1>Membership roster</h1><div class="sub">${rows.length} member${rows.length===1?"":"s"}${filterNote}, as of ${new Date().toLocaleDateString()}</div>
       ${rows.length===0?`<p style="font-size:14px;color:#64748b">No members match the current filters.</p>`:`
@@ -1088,6 +1091,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <div style={{ display: "flex", gap: 12, marginBottom: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ width: 280 }}><Select T={T} label="Report" value={current ? current.title : ""} onChange={(title) => { const r = visible.find((x) => x.title === title); if (r) setReportId(r.id); }} options={visible.map((r) => r.title)} /></div>
         {current && !current.special && <button onClick={() => current && printHTML(current.title, current.build())} style={btn(T)}>Print this report</button>}
+        {current && current.id === "memroster" && <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: T.text, cursor: "pointer", paddingBottom: 9 }}><input type="checkbox" checked={rosterNeedsAddress} onChange={(e) => setRosterNeedsAddress(e.target.checked)} />Only members with an address (leave out anyone with no street address)</label>}
       </div>
       {current && current.special === "duespaid" && <DuesPaidReport T={T} contacts={contacts} payments={payments} levels={levels} orgName={(orgInfo || {}).name} />}
       {current && current.special === "badaddress" && <BadAddressReport T={T} contacts={contacts} saveContact={saveContact} />}

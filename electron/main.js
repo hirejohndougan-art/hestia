@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.93 (Notifications: a full Notifications page (Needs attention / Snoozed / Dismissed, filter by type, bring items back) and a bell preview with See all; the list now always fills in while Hestia is open, and the Settings switch only controls Windows pop-ups; read items stop counting; Hestia also lists a failed backup, a failed copy to the second backup folder, or a failed save, and clears them once it works. 2026-10-14)";
+const BUILD_STAMP = "0.9.94 (Reports: every report lists people A to Z by last name (organizations by name) and named things A to Z; printed reports can be re-sorted by any column in the print preview. Family memberships: family members covered by a primary member follow the primary's level, status and renewal date and are not counted as owing dues. Includes 0.9.92 backup retention and 0.9.93 Notifications. 2026-10-26)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

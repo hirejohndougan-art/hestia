@@ -4,7 +4,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
 // alphabetical order"). Names come from the contacts, so "Ann Van Dyke" files under V and an
 // organisation without a tell-tale word ("Whitaker & Sons Hardware") files under W.
 const Y = String(new Date().getFullYear()), LY = String(new Date().getFullYear() - 1);
-const vol = (id, first, last, extra) => ({ id, first, last, type: 'Individual', tags: ['Volunteer', 'Member'], family: [], level: 'Individual', status: 'active', renews: '2030-01-01', vol: { status: 'Active' }, ...extra });
+const vol = (id, first, last, extra) => ({ id, first, last, addr1: '1 Main St', city: 'Dickinson', state: 'TX', zip: '77539', type: 'Individual', tags: ['Volunteer', 'Member'], family: [], level: 'Individual', status: 'active', renews: '2030-01-01', vol: { status: 'Active' }, ...extra });
 const SEED = { app: 'Hestia', version: 1, data: {
   levels: [{ name: 'Individual', dues: 35, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }], contactTags: ['Member', 'Volunteer', 'Zeta list', 'Alpha list'],
   contacts: [
@@ -13,7 +13,7 @@ const SEED = { app: 'Hestia', version: 1, data: {
     vol('bc', 'Bob', 'Carter', { status: 'due', renews: '2020-01-01', planned: { status: 'Confirmed', type: 'Bequest' } }),
     { id: 'de', first: 'Dan', last: 'Evans', type: 'Individual', tags: ['Member'], family: [], level: 'Individual', status: 'active', renews: '2030-01-01' },
     { id: 'st', first: 'Sue', last: 'Taylor', type: 'Individual', tags: ['Member'], family: [], level: 'Individual', status: 'active', renews: '2030-01-01' },
-    { id: 'ws', org: 'Whitaker & Sons Hardware', type: 'Organization', tags: ['Member'], family: [], level: 'Family', status: 'active', renews: '2030-01-01' } ],
+    { id: 'ws', org: 'Whitaker & Sons Hardware', addr1: '9 Bay Rd', city: 'Dickinson', state: 'TX', zip: '77539', type: 'Organization', tags: ['Member'], family: [], level: 'Family', status: 'active', renews: '2030-01-01' } ],
   donations: [
     { id: 'd1', contact: 'Zed Young', contactId: 'zy', amount: 500, fund: 'General', method: 'Check', date: Y + '-01-05' },
     { id: 'd2', contact: 'Whitaker & Sons Hardware', contactId: 'ws', amount: 50, fund: 'General', method: 'Check', date: Y + '-02-05' },
@@ -67,6 +67,15 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Reports', 'Membership & contacts');
   await pick('Membership roster');
   let r = await column('Member'); ok(same(r, PEOPLE), 'roster: "Van Dyke" under V, the hardware store under W: ' + r.join(' · '));
+  // "Only members with an address" leaves out Dan Evans and Sue Taylor (no street address), on screen and in print
+  const box = p.getByLabel(/Only members with an address/);
+  ok(!(await box.isChecked()), 'roster address box starts unticked (everyone listed)');
+  await box.check(); await p.waitForTimeout(400);
+  r = await column('Member'); ok(same(r, ['Bob Carter', 'Ann Van Dyke', 'Whitaker & Sons Hardware', 'Zed Young']), 'ticked: members without an address are left out: ' + r.join(' · '));
+  ok(/2 without an address left out/.test(await p.locator('body').innerText()), 'the roster says how many were left out');
+  r = await previewCol('Member'); ok(same(r.rows, ['Bob Carter', 'Ann Van Dyke', 'Whitaker & Sons Hardware', 'Zed Young']), 'the printed roster leaves them out too');
+  await box.uncheck(); await p.waitForTimeout(400);
+  r = await column('Member'); ok(same(r, PEOPLE), 'unticked: everyone is back');
   await pick('Donor giving history');
   r = await column('Donor'); ok(same(r, PEOPLE), 'donor giving history A–Z (was: biggest donor first): ' + r.join(' · '));
   await pick('Lists summary');
