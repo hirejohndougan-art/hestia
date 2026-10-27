@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.94 (Reports: every report lists people A to Z by last name (organizations by name) and named things A to Z; printed reports can be re-sorted by any column in the print preview. Family memberships: family members covered by a primary member follow the primary's level, status and renewal date and are not counted as owing dues. Includes 0.9.92 backup retention and 0.9.93 Notifications. 2026-10-26)";
+const BUILD_STAMP = "0.9.95 (Reports list people last name first (Van Dyke, Ann), A to Z; organizations as written. New Settings > Theme tab: every theme shown as a small picture of Hestia in its colours, Dark/Light switch, filter by background style, click to use; side/top menu choice moved there. Includes 0.9.94: alphabetical reports, family memberships, roster address box. 2026-10-26)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

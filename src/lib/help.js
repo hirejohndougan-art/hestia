@@ -227,7 +227,7 @@ const HELP = {
     { heading: "Backup vs. CSV export", body: "Import & Export handles plain CSV for contacts, memberships, catalog, and inventory \u2014 good for spreadsheets and mail houses. Donations, payments, and everything else only travel in a full backup. Use CSV to move lists; use Backup to protect your data." },
     { heading: "Organization info", body: "Your name and address here feed letterhead, envelope return addresses, receipts, and the {org_name} merge field \u2014 so it\u2019s worth filling in completely." },
     { heading: "Notifications", body: "Choose what raises a desktop alert and the bell badge: renewals coming due, task deadlines, document review dates, committee meetings, donations needing a thank-you." },
-    { heading: "Appearance", body: "80 themes \u2014 40 dark and 40 light \u2014 grouped in one dropdown. Each pairs a colour with a background style, from dim and low-glare to true black, or warm cream to bright daylight. Picking one sets both the colour and light/dark mode." },
+    { heading: "Theme", body: "Settings \u2192 Theme shows all 80 themes (40 dark, 40 light) as small pictures of Hestia in each theme\u2019s colours. Switch between Dark and Light, narrow by background style (dim and low-glare to true black; warm cream to bright daylight), and click a card to use it \u2014 the app changes at once. The side or top menu choice is on the same tab." },
     { heading: "Email", body: "There is no email setup. Hestia never sends mail itself \u2014 Email in batches (on Letters) and Batch Email hand each message to your computer\u2019s own email program, already addressed and filled in, and you press send there." },
   ] },
 };

@@ -9,7 +9,7 @@ import { appAlert, appConfirm } from "../lib/runtime.js";
 // Horizontal top navigation — the alternative to the sidebar. Grouped sections
 // (People, Correspondence, …) become hover/click dropdowns; standalone items
 // (Dashboard, Calendar, Settings, Help) are direct buttons. Selected via
-// Settings → Organization → Menu layout.
+// Settings → Theme → Menu layout.
 function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dark, setDark }) {
   const [openMenu, setOpenMenu] = useState(null);
   const [gq, setGq] = useState("");

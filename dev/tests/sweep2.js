@@ -3,7 +3,7 @@ const NAV = { '': ['Dashboard','Calendar','Supplies and Equipment','Document Cen
   PEOPLE: ['Contacts','Volunteers','Committees','Tasks'], FUNDRAISING: ['Membership','Giving','Events','Grants'],
   STORE: ['Register','Shop Catalog'], MUSEUM: ['Visitor Log','Research Requests'], REPORTS: ['Membership & contacts','Financial','Sales & register','Volunteer hours','Tasks','Grants','Annual Report','Board Packet'],
   CORRESPONDENCE: ['Letters','Envelopes','Postcards','Labels'] };
-const SETTINGS_TABS = ['Organization','Import & Export','Membership Levels','Point of Sale','Letter Templates','Letterheads','Notifications','Recently deleted','Backup & Restore','About','Custom Fields','Help'];
+const SETTINGS_TABS = ['Organization','Theme','Import & Export','Membership Levels','Point of Sale','Letter Templates','Letterheads','Notifications','Recently deleted','Backup & Restore','About','Custom Fields','Help'];
 (async () => {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
   const p = await b.newPage({ viewport: { width: 1400, height: 950 } }); p.setDefaultTimeout(3000);

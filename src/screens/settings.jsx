@@ -1,4 +1,4 @@
-import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, baseVariantFor } from "../lib/theme.js";
+import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme } from "../lib/theme.js";
 import { AboutPanel, HelpOverview } from "../ui/shell.jsx";
 import { GivingTiersEditor } from "./reports.jsx";
 import { HELP } from "../lib/help.js";
@@ -383,10 +383,85 @@ function CustomFieldsEditor({ T, fields, setFields }) {
     </Panel>
   );
 }
+// ── Theme tab: every theme drawn as a small picture of Hestia in its own colours ──
+// Clicking a card applies it at once (the whole app is then the full-size preview).
+function ThemeCard({ th, idx, dark, selected, onPick }) {
+  const t = buildTheme(dark, th.id);
+  const base = (dark ? DARK_BASES : LIGHT_BASES)[idx % 5];
+  const bar = (w, c, h = 5) => <div style={{ width: w, height: h, borderRadius: 3, background: c }} />;
+  return (
+    <button type="button" onClick={onPick} aria-pressed={selected} title={`${th.label} — ${base.label}${selected ? " (in use)" : ""}`} data-theme={`${dark ? "dark" : "light"}:${th.id}`}
+      style={{ padding: 0, cursor: "pointer", textAlign: "left", borderRadius: 12, overflow: "hidden", background: t.bg,
+        border: selected ? `3px solid ${t.accent}` : `1px solid ${t.borderMid}`, boxShadow: selected ? `0 0 0 3px ${t.accentSoft}` : "none", fontFamily: t.fontBody }}>
+      <div style={{ display: "flex", height: 92 }}>
+        <div style={{ width: 46, background: t.surface, borderRight: `1px solid ${t.border}`, padding: "8px 6px", display: "flex", flexDirection: "column", gap: 6 }}>
+          {bar("100%", t.accent, 7)}{bar("80%", t.textDim)}{bar("90%", t.textDim)}{bar("70%", t.textDim)}
+        </div>
+        <div style={{ flex: 1, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 6, padding: 6, display: "flex", flexDirection: "column", gap: 5 }}>
+            {bar("70%", t.text, 6)}{bar("90%", t.textMuted, 4)}
+            <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+              <div style={{ background: t.accent, borderRadius: 4, width: 30, height: 11 }} />
+              <div style={{ background: t.accentSoft, border: `1px solid ${t.accentBorder}`, borderRadius: 8, width: 22, height: 9 }} />
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 4 }}>{bar(18, t.green, 4)}{bar(14, t.orange, 4)}{bar(10, t.red, 4)}</div>
+        </div>
+      </div>
+      <div style={{ background: t.surface, borderTop: `1px solid ${t.border}`, padding: "7px 9px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: t.text }}>{th.label}</span>
+          <span style={{ display: "block", fontSize: 11, color: t.textMuted }}>{base.label}</span>
+        </span>
+        {selected && <span style={{ fontSize: 11, fontWeight: 700, color: t.accent, whiteSpace: "nowrap" }}>{"✓"} In use</span>}
+      </div>
+    </button>
+  );
+}
+function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, setNavMode }) {
+  const [mode, setMode] = useState(dark ? "dark" : "light"); // which set is shown (doesn't change the app until a card is picked)
+  const [style, setStyle] = useState("All"); // background-style filter
+  const isDark = mode === "dark";
+  const bases = isDark ? DARK_BASES : LIGHT_BASES;
+  const current = ACCENT_THEMES.find((th) => th.id === accentTheme) || ACCENT_THEMES[0];
+  const currentIdx = ACCENT_THEMES.indexOf(current);
+  const shown = ACCENT_THEMES.map((th, i) => ({ th, i })).filter(({ i }) => style === "All" || bases[i % 5].label === style);
+  const pick = (id) => { setDark && setDark(isDark); setAccentTheme && setAccentTheme(id); };
+  return (
+    <>
+      <Panel T={T} title="Theme">
+        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>
+          In use: <strong style={{ color: T.text }}>{current.label} {"\u2014"} {(dark ? DARK_BASES : LIGHT_BASES)[currentIdx % 5].label}</strong> ({dark ? "dark" : "light"}). Each card is a small picture of Hestia in that theme {"\u2014"} the menu, a panel, text, a button and the status colours. Click one to use it; the whole app changes straight away, and you can click another (or your old one) at any time.
+        </p>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+          <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Dark or light themes">
+            <button onClick={() => { setMode("dark"); setStyle("All"); }} style={btn(T, isDark ? "primary" : "secondary", "sm")}>{"\u{1F319}"} Dark themes</button>
+            <button onClick={() => { setMode("light"); setStyle("All"); }} style={btn(T, !isDark ? "primary" : "secondary", "sm")}>{"\u2600\uFE0F"} Light themes</button>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }} role="group" aria-label="Background style">
+            <span style={{ fontSize: 12, color: T.textMuted, fontWeight: 600 }}>Background:</span>
+            {["All", ...bases.map((b) => b.label)].map((l) => <button key={l} onClick={() => setStyle(l)} style={btn(T, style === l ? "primary" : "secondary", "sm")}>{l}</button>)}
+          </div>
+        </div>
+        <div data-testid="theme-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(178px, 1fr))", gap: 12 }}>
+          {shown.map(({ th, i }) => <ThemeCard key={mode + th.id} th={th} idx={i} dark={isDark} selected={dark === isDark && current.id === th.id} onPick={() => pick(th.id)} />)}
+        </div>
+        <p style={{ fontSize: 12, color: T.textMuted, margin: "12px 0 0", lineHeight: 1.5 }}>Background styles: a dim, low-glare look or true black for dark rooms and OLED screens; warm cream, sand or bright daylight if white feels too harsh or too grey on your monitor.</p>
+      </Panel>
+      <Panel T={T} title="Menu layout">
+        <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+          <button onClick={() => setNavMode && setNavMode("side")} style={btn(T, navMode === "side" ? "primary" : "secondary", "sm")}>{"\u25E7"} Side menu</button>
+          <button onClick={() => setNavMode && setNavMode("top")} style={btn(T, navMode === "top" ? "primary" : "secondary", "sm")}>{"\u25A4"} Top menu</button>
+        </div>
+        <div style={{ fontSize: 12, color: T.textMuted }}>Choose whether the main navigation runs down the left side or across the top. (On narrow screens the menu is always a slide-out drawer.)</div>
+      </Panel>
+    </>
+  );
+}
 function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInventory, levels, setLevels, givingTiers, setGivingTiers, donations, setDonations, payments, setPayments, backupCfg, setBackupCfg, letterTemplates, setLetterTemplates, letterheads, setLetterheads, letterLogo, setLetterLogo, posSettings, setPosSettings, discounts, setDiscounts, orgInfo, setOrgInfo, contactTags, setContactTags, applyFullRestore, initialTab, onTabConsumed, navMode, setNavMode, dark, setDark, accentTheme, setAccentTheme, appIconURL, buildInfo, addActivity, customFields, setCustomFields }) {
   const [tab, setTab] = useState("org");
   React.useEffect(() => { if (initialTab) { setTab(initialTab); onTabConsumed && onTabConsumed(); } }, [initialTab]);
-    const tabs = [["org", "Organization"], ["data", "Import & Export"], ["levels", "Membership Levels"], ["pos", "Point of Sale"], ["letters", "Letter Templates"], ["letterheads", "Letterheads"], ["notifications", "Notifications"], ["deleted", "Recently deleted"], ["backup", "Backup & Restore"], ["about", "About"], ["fields", "Custom Fields"], ["help", "Help"]];
+    const tabs = [["org", "Organization"], ["theme", "Theme"], ["data", "Import & Export"], ["levels", "Membership Levels"], ["pos", "Point of Sale"], ["letters", "Letter Templates"], ["letterheads", "Letterheads"], ["notifications", "Notifications"], ["deleted", "Recently deleted"], ["backup", "Backup & Restore"], ["about", "About"], ["fields", "Custom Fields"], ["help", "Help"]];
   // Apply a restored backup across all of Hestia's state (lossless — handled at the top level).
   const applyRestore = (wrapper) => { if (applyFullRestore) applyFullRestore(wrapper); };
   return (
@@ -395,40 +470,9 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
         {tabs.map(([id, label]) => <button key={id} onClick={() => setTab(id)} style={btn(T, tab === id ? "primary" : "secondary")}>{label}</button>)}
       </div>
       {tab === "org" && <>
-        <Panel T={T} title="Appearance">
-          <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 6, fontWeight: 600 }}>Color theme</div>
-          <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 6, maxWidth: 380 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <select
-                value={`${dark ? "dark" : "light"}:${accentTheme || ACCENT_THEMES[0].id}`}
-                onChange={(e) => {
-                  const [mode, id] = e.target.value.split(":");
-                  setDark && setDark(mode === "dark");
-                  setAccentTheme && setAccentTheme(id);
-                }}
-                style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }}>
-                <optgroup label={`Dark themes (${ACCENT_THEMES.length})`}>
-                  {ACCENT_THEMES.map((th, i) => <option key={"dark:" + th.id} value={"dark:" + th.id}>{th.label} {"\u2014"} {DARK_BASES[i % 5].label}</option>)}
-                </optgroup>
-                <optgroup label={`Light themes (${ACCENT_THEMES.length})`}>
-                  {ACCENT_THEMES.map((th, i) => <option key={"light:" + th.id} value={"light:" + th.id}>{th.label} {"\u2014"} {LIGHT_BASES[i % 5].label}</option>)}
-                </optgroup>
-              </select>
-            </div>
-            <span aria-hidden="true" title="Preview: background + accent" style={{ width: 44, height: 34, borderRadius: T.radiusSm, flexShrink: 0, marginBottom: 1, background: baseVariantFor(dark, accentTheme).bg, border: `1px solid ${baseVariantFor(dark, accentTheme).border}`, display: "flex", alignItems: "flex-end", padding: 4, boxSizing: "border-box" }}>
-              <span style={{ width: 12, height: 12, borderRadius: "50%", background: (ACCENT_THEMES.find((th) => th.id === accentTheme) || ACCENT_THEMES[0])[dark ? "swatchDark" : "swatchLight"] }} />
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 14 }}>{ACCENT_THEMES.length * 2} themes total {"\u2014"} {ACCENT_THEMES.length} dark, {ACCENT_THEMES.length} light, each paired with one of 5 background styles per mode (from a dim, low-glare look to true black; from warm cream to bright daylight) so there's real variety beyond just color {"\u2014"} useful if a theme looks too dark or too bright depending on your monitor or room lighting.</div>
-          <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 6, fontWeight: 600 }}>Menu layout</div>
-          <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
-            <button onClick={() => setNavMode && setNavMode("side")} style={btn(T, navMode === "side" ? "primary" : "secondary", "sm")}>◧ Side menu</button>
-            <button onClick={() => setNavMode && setNavMode("top")} style={btn(T, navMode === "top" ? "primary" : "secondary", "sm")}>▤ Top menu</button>
-          </div>
-          <div style={{ fontSize: 12, color: T.textMuted }}>Choose whether the main navigation runs down the left side or across the top. (On narrow screens the menu is always a slide-out drawer.)</div>
-        </Panel>
         <OrgInfoEditor T={T} orgInfo={orgInfo} setOrgInfo={setOrgInfo} />
       </>}
+      {tab === "theme" && <ThemePicker T={T} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} navMode={navMode} setNavMode={setNavMode} />}
       {tab === "data" && <>
         <DataIO T={T} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} contactTags={contactTags} setContactTags={setContactTags} />
         <DateFixups T={T} payments={payments} setPayments={setPayments} donations={donations} setDonations={setDonations} addActivity={addActivity} />
