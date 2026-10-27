@@ -1,7 +1,7 @@
 import { LEVELS, ORG_NAME } from "./runtime.js";
 import { displayName, formalName, greetName, householdName, householdSalutation, spouseOf } from "./contacts.js";
 import { duesForContact } from "./dues.js";
-import { fmtDate, money, escHtml } from "./format.js";
+import { fmtDate, fmtAnyDate, money, escHtml } from "./format.js";
 import { hasDuesOverride } from "./giving.js";
 import { stripFieldSpans, LETTER_BODY_CSS, LETTER_PAGE_CSS, LH_CSS, extractFloatingImgs, floatingImgsHTML, letterBodyHTML, migrateFloatingImgs } from "./print.js";
 
@@ -22,6 +22,14 @@ function duesTaxStatement(c, o) {
     ? `The benefits of your ${l.name} membership have an estimated value of ${money(v)}. The amount of your dues that is deductible for federal income tax purposes is limited to the excess of your dues (${money(dues)}) over that value: ${money(ded)}.`
     : `The benefits of your ${l.name} membership have an estimated value of ${money(v)}, which equals or exceeds your dues, so no part of your dues is deductible as a charitable contribution.`;
 }
+// The IRS sentence for a gift (Pub. 1771): "no goods or services" only when nothing was received;
+// otherwise what was received, its value, and the deductible part. Plain text (callers escape).
+function giftTaxSentence(g) {
+  const quid = String((g && g.quidDesc) || "").trim(); const v = Number(g && g.quidValue) || 0; const amt = Number(g && g.amount) || 0;
+  if (!quid && !(v > 0)) return "No goods or services were provided in exchange for this contribution.";
+  return `In exchange for this contribution you received ${quid || "goods or services"}${v > 0 ? `, with an estimated value of ${money(v)}` : ""}. The amount of your contribution that is deductible for federal income tax purposes is limited to the excess of your contribution over the value of the goods or services provided${v > 0 ? ` (${money(Math.max(0, amt - v))})` : ""}.`;
+}
+const giftOf = (o) => (o && o.gift) || null;
 const LETTER_FIELDS = [
   { key: "first_name", label: "First name", get: (c) => greetName(c) },
   { key: "legal_first_name", label: "First name (legal)", get: (c) => c.first || "" },
@@ -49,6 +57,12 @@ const LETTER_FIELDS = [
   { key: "deductible_amount", label: "Deductible part of dues", get: (c, o) => { const l = levelOf(c, o); if (!l || !c.level) return ""; return money(Math.max(0, duesForContact(c, levelsOf(o)) - (Number(l.benefitValue) || 0))); } },
   { key: "dues_tax_statement", label: "Dues tax statement (IRS wording)", get: (c, o) => duesTaxStatement(c, o) },
   { key: "term", label: "Membership term", get: (c, o) => { const L = (o && o.levels) || LEVELS; const l = L.find((x) => x.name === c.level); return l ? l.term : ""; } },
+  // gift fields: filled in when a thank-you letter is printed for one gift ("Send ack"); blank otherwise
+  { key: "gift_amount", label: "Gift amount (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g ? money(Number(g.amount) || 0) : ""; } },
+  { key: "gift_fund", label: "Gift fund (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g ? (g.fund || "General") : ""; } },
+  { key: "gift_date", label: "Gift date (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g ? fmtAnyDate(g.date) : ""; } },
+  { key: "receipt_no", label: "Receipt number (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g && g.receiptNo ? String(g.receiptNo) : ""; } },
+  { key: "gift_tax_statement", label: "Gift tax statement (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g ? giftTaxSentence(g) : ""; } },
   { key: "today", label: "Today's date", get: () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) },
   { key: "org_name", label: "Organization name", get: (c, o) => (o && o.orgInfo && o.orgInfo.name) || ORG_NAME || "" },
 ];
@@ -66,4 +80,4 @@ function letterDocHTML(rawBody, contact, mergeOpts, lh) {
 }
 
 // ── exports ──
-export { LETTER_FIELDS, mergeLetter, letterDocHTML, duesTaxStatement };
+export { LETTER_FIELDS, mergeLetter, letterDocHTML, duesTaxStatement, giftTaxSentence };

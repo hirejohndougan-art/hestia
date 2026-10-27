@@ -109,13 +109,13 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
             ) : null;
           })()}
         </Panel>
-        <LabelPicker T={T} recipients={mailable} nameFor={nameFor} segLabel={cur.label} totalRecip={recipients.length} printRef={printRef} onCountChange={setCanPrint} labelSettings={labelSettings} setLabelSettings={setLabelSettings} />
+        <LabelPicker T={T} mailing={seg === "one" || seg === "fromLetters" ? null : { kind: "labels", name: `${cur.label} \u2014 labels, ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, ids: recipients.filter(hasMailingAddress).map((c) => c.id) }} recipients={mailable} nameFor={nameFor} segLabel={cur.label} totalRecip={recipients.length} printRef={printRef} onCountChange={setCanPrint} labelSettings={labelSettings} setLabelSettings={setLabelSettings} />
       </div>
     </Page>
   );
 }
 // ── Label template picker with visual preview ──
-function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, printRef, onCountChange, labelSettings, setLabelSettings }) {
+function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, printRef, onCountChange, labelSettings, setLabelSettings, mailing }) {
   const [tplId, setTplId] = useState("5160");
   const [brand, setBrand] = useState("Avery");
   const [skip, setSkip] = useState(0); // number of label positions to skip at the start (already-used labels)
@@ -225,7 +225,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
     </style>
     <div class="label-sheet">${sheets.join("")}</div>`;
 
-    printHTML(`${tpl.brand} ${tpl.name} labels`, body);
+    printHTML(`${tpl.brand} ${tpl.name} labels`, body, undefined, mailing || null);
   };
 
   // A single-sheet alignment test: a 1" grid + every label position outlined
@@ -484,13 +484,13 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
           <p style={tiny(T)}>Contacts with no mailing address are excluded. Your return address comes from Settings → Organization.</p>
           {(!orgInfo || !orgInfo.addr1) && <p style={{ ...tiny(T), color: T.orange }}>Tip: fill in your organization's address under Settings → Organization so envelopes show a return address.</p>}
         </Panel>
-        <EnvelopePicker T={T} recipients={mailable} nameFor={nameFor} orgInfo={orgInfo} logo={letterLogo} totalRecip={recipients.length} printRef={printRef} onCountChange={setCanPrint} env={envSettings || DEFAULT_ENV_SETTINGS} setEnv={setEnvSettings} />
+        <EnvelopePicker T={T} mailing={seg === "one" || seg === "fromLetters" ? null : { kind: "envelopes", name: `${cur.label} \u2014 envelopes, ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, ids: recipients.filter(hasMailingAddress).map((c) => c.id) }} recipients={mailable} nameFor={nameFor} orgInfo={orgInfo} logo={letterLogo} totalRecip={recipients.length} printRef={printRef} onCountChange={setCanPrint} env={envSettings || DEFAULT_ENV_SETTINGS} setEnv={setEnvSettings} />
       </div>
     </Page>
   );
 }
 // ── Envelope size picker with visual preview + per-printer alignment ──
-function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, totalRecip, printRef, onCountChange, env, setEnv }) {
+function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, totalRecip, printRef, onCountChange, env, setEnv, mailing }) {
   // mode: "out" = mail to members (return corner = society) · "remit" = envelopes
   // members mail BACK — recipient block is the society, return corner is the member.
   const [mode, setMode] = useState("out");
@@ -550,7 +550,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       return `<div class="env">${ret}<div class="to">${recipBlock(c)}</div></div>`;
     }).join("");
     const body = `<style>${pageCSS(pageW, pageH)}${envCSS(pageW, pageH)}</style><div class="label-sheet">${pages}</div>`;
-    printHTML(`${remit ? "Remittance envelopes" : "Envelopes"} — ${size.name}`, body);
+    printHTML(`${remit ? "Remittance envelopes" : "Envelopes"} — ${size.name}`, body, undefined, mailing || null);
   };
 
   // One test page: a ruled grid + crosshairs where the two address blocks land,

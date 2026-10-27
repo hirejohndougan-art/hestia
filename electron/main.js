@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.96 (Your contact lists can be picked in Letters, Labels, Envelopes, Postcards and Batch Email. Postcards now has a Send to picker and skips No contact and bad addresses, one per household. Benefits value per membership level and a {dues_tax_statement} letter field with the IRS wording. Export CSV from any report's print preview. Addressee and greeting overrides; No solicitations flag; offer to hand a family membership to the spouse when the primary dies; member discount suggested at the register; thank-you letters state goods or services received. Help corrected. 2026-10-27)";
+const BUILD_STAMP = "0.9.97 (Mailing history: after letters, labels, envelopes, postcards, thank-yous and tribute notices print, Mark as sent records a dated entry on each person's timeline; Not now records nothing. Letters > Renewal run: first, second and final notices and lapsed appeals, each sent once per renewal, with adjustable windows and a letter per stage. Thank-yous: choose any Letters template, gift fields filled in; marked thanked with the date, letter used and a copy to reprint. Tribute notices record family notified, and the Dashboard lists any still to send. 2026-10-27)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

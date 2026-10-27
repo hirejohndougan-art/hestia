@@ -143,7 +143,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
       '.pc-back{display:flex;justify-content:flex-end;align-items:flex-end;padding:0.4in;}' +
       '.pc-addr{text-align:right;font-size:13px;line-height:1.5;color:#0f172a;}' +
       '</style>';
-    printHTML("Postcards (" + mailable.length + ")", css + cards.join(""));
+    printHTML("Postcards (" + mailable.length + ")", css + cards.join(""), undefined, { kind: "postcards", name: `${heading || "Postcard"} \u2014 ${cur.label}, ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, ids: recipients.filter(hasMailingAddress).map((c) => c.id) });
   };
   return (
     <Page T={T} title="Postcards" help={HELP.postcards} sub="Print a postcard for a group of contacts — your message on the front, their address on the back.">

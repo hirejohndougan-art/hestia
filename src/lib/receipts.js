@@ -2,16 +2,19 @@ import { _printPreviewHandler, ORG_INFO, ORG_NAME } from "./runtime.js";
 import { printNow, orgAddressLine } from "./print.js";
 import { displayName, fullName, greetName, hasMailingAddress, addrLine1, addrLine2, addrCity, addrState, addrZip } from "./contacts.js";
 import { escHtml, fmtAnyDate, money, todayISO } from "./format.js";
+import { letterDocHTML, giftTaxSentence } from "./letters.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // donor address lines for receipts, through the shared helpers (records store addresses several ways)
 const addrLines = (c) => (c && hasMailingAddress(c)) ? [addrLine1(c), addrLine2(c), [[addrCity(c), addrState(c)].filter(Boolean).join(", "), addrZip(c)].filter(Boolean).join(" ")].filter(Boolean) : [];
 // Public entry point used everywhere in the app. Shows the preview overlay when available.
-function printHTML(title, bodyHTML, headerHTML) {
-  if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML }); return; }
+// mailing (optional): { kind, name, template, ids, … } — after printing, the preview asks
+// "Mark as sent?" and only then records it in the mailing history (lib/maillog.js).
+function printHTML(title, bodyHTML, headerHTML, mailing) {
+  if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML, mailing: mailing && ((mailing.ids || []).length || typeof mailing.onSent === "function") ? mailing : null }); return; }
   printNow(title, bodyHTML, headerHTML);
 }
-function printInkindReceipt(d, contact) {
+function printInkindReceipt(d, contact, onSent) {
   const e = escHtml;
   const o = ORG_INFO || {};
   const org = o.name || ORG_NAME || "The organization";
@@ -50,7 +53,7 @@ function printInkindReceipt(d, contact) {
     <div style="margin-top:36px;display:flex;gap:40px">
       <div style="flex:1;border-top:1px solid #0f172a;padding-top:4px;font-size:12px;color:#475569">Authorized representative</div>
       <div style="flex:0 0 160px;border-top:1px solid #0f172a;padding-top:4px;font-size:12px;color:#475569">Date</div>
-    </div>`);
+    </div>`, undefined, onSent ? { kind: "ack", name: `In-kind receipt \u2014 ${d.desc ? String(d.desc).slice(0, 40) : "donated items"} (${fmtAnyDate(d.date)})`, template: "In-kind receipt", giftId: d.id, ids: contact && contact.id ? [contact.id] : [], onSent } : null);
 }
 // ── Event ticket receipt with the quid-pro-quo disclosure ──
 // When a payment is partly a gift and partly a purchase (a $100 gala ticket that
@@ -138,22 +141,37 @@ function printMemberCards(members, orgName) {
 
 // ── exports ──
 // ── Thank-you letter for a cash gift (Giving page and a contact's Giving panel share it) ──
-// The IRS sentence follows what the gift records: "no goods or services" only when nothing was
-// received; otherwise what was received, its value, and the deductible part (Pub. 1771).
-function giftTaxSentence(g) {
-  const e = escHtml;
-  const quid = String((g && g.quidDesc) || "").trim(); const v = Number(g && g.quidValue) || 0; const amt = Number(g && g.amount) || 0;
-  if (!quid && !(v > 0)) return "No goods or services were provided in exchange for this contribution.";
-  return `In exchange for this contribution you received ${e(quid || "goods or services")}${v > 0 ? `, with an estimated value of ${money(v)}` : ""}. The amount of your contribution that is deductible for federal income tax purposes is limited to the excess of your contribution over the value of the goods or services provided${v > 0 ? ` (${money(Math.max(0, amt - v))})` : ""}.`;
-}
-function printGiftAck(g, contact) {
-  const e = escHtml; const org = ORG_NAME || "The organization";
+// opts.template: a Letters template to use instead of the built-in letter (Giving page →
+// "Thank-you letter"); its gift fields ({gift_amount}, {gift_tax_statement}, …) are filled from
+// this gift. opts.onSent(entry, html) runs only after "Mark as sent" — that is what marks the
+// gift thanked, records the date and keeps a copy for reprinting.
+function giftAckHTML(g, contact, opts) {
+  const e = escHtml; const o = opts || {};
+  if (o.template && o.template.body) return letterDocHTML(o.template.body, contact || { first: g.contact || "" }, { ...(o.mergeOpts || {}), gift: g }, "");
   const dear = (contact && greetName(contact)) || g.contact || "Friend";
-  printHTML(`Acknowledgment, ${g.contact || ""}`, `
+  return `
       <h1>Thank you for your gift</h1><div class="sub">${new Date().toLocaleDateString()}</div>
       <p style="font-size:14px;line-height:1.7">Dear ${e(dear)},</p>
       <p style="font-size:14px;line-height:1.7">Thank you for your generous gift of <strong>${money(g.amount)}</strong> to the ${e(g.fund || "General")} fund, received ${fmtAnyDate(g.date)}.${g.receiptNo ? ` <span style="color:#475569">Receipt #${e(g.receiptNo)}.</span>` : ""} Your support helps ${e(ORG_NAME || "our organization")} preserve and share our community\u2019s history.</p>
-      <p style="font-size:14px;line-height:1.7">${giftTaxSentence(g)} ${e(org)} is a 501(c)(3) nonprofit; please keep this letter for your tax records.</p>
-      <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`);
+      <p style="font-size:14px;line-height:1.7">${e(giftTaxSentence(g))} ${e(ORG_NAME || "The organization")} is a 501(c)(3) nonprofit; please keep this letter for your tax records.</p>
+      <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`;
 }
-export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftTaxSentence };
+function printGiftAck(g, contact, opts) {
+  const o = opts || {};
+  const html = giftAckHTML(g, contact, o);
+  printHTML(`Acknowledgment, ${g.contact || ""}`, html, undefined, {
+    kind: "ack", name: `Thank-you \u2014 ${money(g.amount)} gift of ${fmtAnyDate(g.date)}`, template: (o.template && o.template.name) || "Built-in thank-you", templateId: o.template && o.template.id, giftId: g.id,
+    ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (o.onSent) o.onSent(entry, html); } });
+}
+// ── Tribute notice to the family (amount never shown). onSent records "family notified". ──
+function printTributeNotice(g, contact, onSent) {
+  const e = escHtml; const org = ORG_NAME || "our organization";
+  const html = `
+      <h1>A gift has been made ${g.tribute === "memory" ? "in memory" : "in honor"} of ${e(g.honoree)}</h1><div class="sub">${new Date().toLocaleDateString()}</div>
+      <p style="font-size:14px;line-height:1.7">${g.notify ? "Dear " + e(g.notify) + "," : "To the family,"}</p>
+      <p style="font-size:14px;line-height:1.7">A generous gift has been made to ${e(org)} ${g.tribute === "memory" ? "in loving memory" : "in honor"} of <strong>${e(g.honoree)}</strong> by ${e(g.anonymous ? "a friend who wishes to remain anonymous" : ((contact && (displayName(contact) || fullName(contact))) || g.contact || "a friend"))}. We are grateful for this thoughtful tribute, which supports our work preserving our community\u2019s history.</p>
+      <p style="font-size:13px;line-height:1.7;color:#475569">In keeping with the donor\u2019s wishes, the gift amount is not disclosed.</p>
+      <p style="font-size:14px;line-height:1.7;margin-top:20px">With sympathy and gratitude,<br>${e(ORG_NAME || "")}</p>`;
+  printHTML(`Tribute notice \u2014 ${g.honoree}`, html, undefined, { kind: "tribute", name: `Tribute notice to ${g.notify || "the family"} (${g.tribute === "memory" ? "in memory of" : "in honor of"} ${g.honoree})`, giftId: g.id, ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (onSent) onSent(entry); } });
+}
+export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice };

@@ -2,9 +2,11 @@ import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
 import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
 import { listGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
+import { mailEntry } from "../lib/maillog.js";
+import { RenewalRun } from "./renewals.jsx";
 import React, { useState, useMemo } from "react";
 import { btn, linkBtn, tiny, lblS } from "../ui/style.jsx";
-import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart } from "../lib/format.js";
+import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart, todayISO } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML, extractFloatingImgs, letterBodyPlainText, LETTER_BODY_CSS, LH_CSS, migrateFloatingImgs } from "../lib/print.js";
 import { LETTER_FIELDS, mergeLetter, letterDocHTML } from "../lib/letters.js";
@@ -31,6 +33,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   // When arriving with a renewal intent, jump straight to Generate with a
   // renewal-ish template pre-picked and the lapsing group selected.
   React.useEffect(() => {
+    if (intent && intent.view === "renewals") { setView("renewals"); if (clearIntent) clearIntent(); return; }
     if (intent && intent.group) {
       const renewalTpl = (templates || []).find((t) => /renew/i.test(t.name)) || (templates || []).find((t) => t.kind !== "invoice") || (templates || [])[0];
       if (renewalTpl) { setGenFor(renewalTpl); setGenGroup(intent.group); setView("generate"); }
@@ -136,6 +139,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   const newTemplate = (kind) => { setTab(kind === "invoice" ? "invoices" : "letters"); setEditing({ id: "lt" + Date.now(), name: kind === "invoice" ? "New invoice" : "New letter", kind, headerId: (defaultHead && defaultHead.id) || "", body: kind === "invoice" ? "INVOICE\n\nDate: {today}\n\n{full_name}\n{full_address}\n\nAmount due: {amount_due}\n\nThank you." : "Dear {first_name},\n\n\n\n" + ((orgInfo && orgInfo.name) || "") }); setView("edit"); };
 
   if (view === "edit" && editing) return <LetterEditor T={T} initial={editing} mergeOpts={mergeOpts} headers={heads} headerHTMLFor={headerHTMLFor} onSave={saveTemplate} onCancel={() => { setEditing(null); setView("list"); }} />;
+  if (view === "renewals") return <RenewalRun T={T} contacts={contacts} templates={templates} mergeOpts={mergeOpts} headerHTMLFor={headerHTMLFor} onBack={() => setView("list")} goLabels={goLabels} goEnvelopes={goEnvelopes} goBatchEmail={goBatchEmail} />;
   if (view === "generate" && genFor) return <LetterGenerate T={T} template={genFor} mergeOpts={mergeOpts} contacts={contacts} initialGroup={genGroup} initialContactId={genContact} headerHTML={headerHTMLFor(genFor)} orgName={(orgInfo && orgInfo.name) || ""} onBack={() => { setGenFor(null); setGenGroup(null); setView("list"); }} goLabels={goLabels} goEnvelopes={goEnvelopes} goBatchEmail={goBatchEmail} />;
 
   const letters = templates.filter((t) => (t.kind || "letter") !== "invoice");
@@ -156,7 +160,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
 
   return (
     <Page T={T} title="Letters" help={HELP.letters} sub="Build mail-merge letters and membership invoices. Click fields to drop in contact information, then generate and print for one person or a whole group."
-      action={<>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
+      action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         <button onClick={() => setTab("letters")} style={btn(T, tab === "letters" ? "primary" : "secondary")}>Letter templates ({letters.length})</button>
         <button onClick={() => setTab("invoices")} style={btn(T, tab === "invoices" ? "primary" : "secondary")}>Invoice templates ({invoices.length})</button>
@@ -389,6 +393,16 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
   const batch = recipients.slice(start, start + batchSize);
   const [opening, setOpening] = useState(false);
   const [err, setErr] = useState(null);
+  const mctx = React.useContext(HestiaCtx) || {};
+  // On close, offer to record the emails that were opened as sent (the mailing history).
+  const closeAndLog = async () => {
+    const n = step.opened ? step.opened.size : 0;
+    if (n && mctx.setMailLog && await appConfirm(`Record the ${n} email${n === 1 ? "" : "s"} you opened as sent today?\n\nEach person gets an \u201cEmail: ${template.name || "Message"}\u201d entry on their timeline. Choose Cancel if you didn\u2019t send them.`)) {
+      const entry = mailEntry({ kind: "email", name: template.name || "Email", template: template.name, templateId: template.id, ids: [...step.opened] }, todayISO());
+      mctx.setMailLog((prev) => [...(prev || []), entry]);
+    }
+    onClose();
+  };
   if (!batch.length) return null;
 
   const MAILTO_SAFE = 1800, MAILTO_LIMIT = 2000;
@@ -493,7 +507,7 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
             <button onClick={nextBatch} disabled={isLastBatch} style={{ ...btn(T, "secondary", "sm"), opacity: isLastBatch ? 0.5 : 1 }}>Next batch ▸</button>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={onClose} style={btn(T, "secondary", "sm")}>Close</button>
+            <button onClick={closeAndLog} style={btn(T, "secondary", "sm")}>Close</button>
             <button onClick={openBatch} disabled={opening} style={btn(T)}>{opening ? "Opening…" : batchOpened ? `Re-open this batch (${batch.length})` : `Open this batch (${batch.length})`}</button>
           </div>
         </div>
@@ -582,7 +596,12 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   const docFor = (c) => letterDocHTML(template.body, c, mergeOpts, lh); // .letter-page breaks after itself
   const printList = (list) => {
     if (!list || list.length === 0) return;
-    printHTML(template.name, list.map(docFor).join(""));
+    // for the mailing history: everyone this run reached, including a spouse who shared the
+    // household's single letter
+    const printed = new Set(list.map((c) => c.id));
+    const ids = [...printed, ...addrFiltered.filter((c) => !printed.has(c.id) && c.spouseId && printed.has(c.spouseId)).map((c) => c.id)];
+    const when = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    printHTML(template.name, list.map(docFor).join(""), undefined, { kind: "letter", name: `${template.name} \u2014 ${scope === "group" ? selectedGroup.label + ", " : ""}${when}`, template: template.name, templateId: template.id, ids });
   };
   // "Print all" = a paper copy for everyone with a mailing address (email is
   // irrelevant here), sorted alphabetically so the stack matches the labels.

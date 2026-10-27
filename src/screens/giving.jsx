@@ -6,7 +6,7 @@ import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel } from "../lib/giving.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
-import { printHTML, printInkindReceipt, printMemberCards, printGiftAck } from "../lib/receipts.js";
+import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy } from "../lib/dues.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -430,6 +430,16 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     </div>
   );
 }
+// Print a gift's thank-you (cash: the chosen "Thank-you letter" template or the built-in letter;
+// in-kind: the non-cash receipt). Only "Mark as sent" afterwards marks the gift thanked, with the
+// date, the letter used, and a copy of the printed letter for reprinting.
+function ackGift(g, contact, ctx, setDonations) {
+  const c = ctx || {};
+  const tpl = (c.letterTemplates || []).find((t) => t.id === (c.orgInfo || {}).ackTemplateId) || null;
+  const done = (entry, html) => setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "", ...(html ? { ackCopy: html } : {}) } : x));
+  if (isInkind(g)) printInkindReceipt(g, contact, (entry) => done(entry, null));
+  else printGiftAck(g, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts }, onSent: done });
+}
 function GivingPage({ T, contacts, donations, setDonations, addActivity, payments }) {
   const ctx = React.useContext(HestiaCtx);
   const [showEntry, setShowEntry] = useState(false);
@@ -461,8 +471,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   // Giving panel produces, then marks it acknowledged.
   const ackDonation = (d) => {
     const contact = d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact);
-    if (isInkind(d)) printInkindReceipt(d, contact); else printGiftAck(d, contact);
-    setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, ack: true } : x));
+    ackGift(d, contact, ctx, setDonations);
   };
 
   const ds = donations || [];
@@ -490,7 +499,14 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
 
   return (
     <Page T={T} help={HELP.giving} title="Giving" sub="Record donations, track funds, send acknowledgments."
-      action={<button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button>}>
+      action={<span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <label style={{ fontSize: 12, color: T.textMuted, display: "flex", alignItems: "center", gap: 6 }}>Thank-you letter
+          <select aria-label="Thank-you letter" value={(ctx.orgInfo || {}).ackTemplateId || ""} onChange={(e) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), ackTemplateId: e.target.value })} style={selStyle}>
+            <option value="">Built-in letter</option>
+            {(ctx.letterTemplates || []).filter((t) => t.kind !== "email").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+        <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button></span>}>
 
       {/* Stats row */}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
@@ -588,10 +604,12 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, marginLeft: 12, flexShrink: 0 }}>
               {d.ack ? (
-                <span style={{ fontSize: 11, color: T.green || "#16a34a", fontWeight: 600 }}>✓ Acknowledged</span>
+                <span style={{ fontSize: 11, color: T.green || "#16a34a", fontWeight: 600 }} title={d.ackTemplate ? `Letter: ${d.ackTemplate}` : undefined}>✓ {d.ackDate ? `Thanked ${fmtAnyDate(d.ackDate)}` : "Acknowledged"}</span>
               ) : (
                 <button onClick={() => ackDonation(d)} style={{ ...btn(T, "secondary"), padding: "3px 10px", fontSize: 11 }}>{isInkind(d) ? "Print receipt" : "Send ack"}</button>
               )}
+              {d.tribute && <button onClick={() => printTributeNotice(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : null, (entry) => setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, tributeNotified: entry.date } : x)))} title={d.tributeNotified ? `Family notified ${fmtAnyDate(d.tributeNotified)}` : (d.notify ? `Notify ${d.notify}` : "")} style={{ background: "none", border: "none", color: d.tributeNotified ? T.textMuted : T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>{d.tributeNotified ? `\u2713 Family notified ${fmtAnyDate(d.tributeNotified)}` : "Tribute notice"}</button>}
+              {!isInkind(d) && d.ack && d.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${d.contact || ""}`, d.ackCopy)} style={{ background: "none", border: "none", color: T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>Reprint letter</button>}
               {isInkind(d) && d.ack && <button onClick={() => printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact))} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Reprint receipt</button>}
               <div style={{ display: "flex", gap: 6 }}>
                 <button onClick={() => setEditRec({ ...d })} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Edit</button>
@@ -1206,4 +1224,4 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 }
 
 // ── exports ──
-export { PledgeModal, RenewModal, TxnEditModal, DonationEntryModal, AppealsPanel, GivingPage, RecordDonation, RecordMembership, Membership };
+export { ackGift, PledgeModal, RenewModal, TxnEditModal, DonationEntryModal, AppealsPanel, GivingPage, RecordDonation, RecordMembership, Membership };

@@ -3,6 +3,8 @@ import { code128, PRINT_CSS, buildDoc, printNow, downloadText } from "../lib/pri
 import { btn, linkBtn } from "./style.jsx";
 import { fullName } from "../lib/contacts.js";
 import { sortOptions, defaultSort, sortReportHTML, reportTablesCSV } from "../lib/tablesort.js";
+import { mailEntry, MAIL_KINDS } from "../lib/maillog.js";
+import { todayISO } from "../lib/format.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Shared app context for screens that need many collections without threading
@@ -230,7 +232,22 @@ function PrintPreview({ T, job, onClose }) {
     .pp-page{width:8.5in;min-height:11in;background:#fff;margin:0 auto 18px;padding:0.6in 0.75in;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.25);}
     body{padding:0;margin:0;background:transparent;max-width:none;}
   </style><div class="pp-page">${buildDoc(title, bodyHTML, headerHTML)}</div>`;
-  const doPrint = () => { onClose(); setTimeout(() => printNow(title, bodyHTML, headerHTML), 60); };
+  // A mailing (letters, labels, postcards, thank-yous…) asks afterwards whether it printed right,
+  // and only then records it in the mailing history. "Not now" records nothing.
+  const ctx = React.useContext(HestiaCtx) || {};
+  const mailing = job.mailing || null;
+  const [askSent, setAskSent] = useState(false);
+  const [mailName, setMailName] = useState(() => (mailing && mailing.name) || "");
+  const doPrint = () => {
+    if (mailing && ctx.setMailLog) { setTimeout(() => printNow(title, bodyHTML, headerHTML), 60); setAskSent(true); return; }
+    onClose(); setTimeout(() => printNow(title, bodyHTML, headerHTML), 60);
+  };
+  const markSent = () => {
+    const entry = mailEntry({ ...mailing, name: mailName }, todayISO());
+    if (entry.ids.length) ctx.setMailLog((prev) => [...(prev || []), entry]);
+    if (typeof mailing.onSent === "function") mailing.onSent(entry);
+    onClose();
+  };
   // spreadsheet copy of the report's tables, in the order shown
   const csv = React.useMemo(() => isLabels ? "" : reportTablesCSV(bodyHTML), [bodyHTML, isLabels]);
   const exportCSV = () => { const name = String(title || "report").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "report"; downloadText(name + ".csv", "\uFEFF" + csv); };
@@ -266,6 +283,20 @@ function PrintPreview({ T, job, onClose }) {
           <button onClick={doPrint} style={btn(T)}>Print…</button>
         </div>
       </div>
+      {askSent && mailing && (
+        <div role="dialog" aria-label="Mark as sent" style={{ position: "absolute", inset: 0, zIndex: 2, background: "rgba(15,23,42,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div style={{ background: T.surface, color: T.text, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22, maxWidth: 460, width: "100%" }}>
+            <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 6 }}>Did {(mailing.ids || []).length > 1 ? `all ${mailing.ids.length}` : "it"} print correctly?</div>
+            <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Mark as sent and {(mailing.ids || []).length > 1 ? `each of the ${mailing.ids.length} people gets` : (mailing.ids || []).length ? "they get" : "it is recorded with"} a {(MAIL_KINDS[mailing.kind] || "mailing").toLowerCase()} entry dated today{(mailing.ids || []).length ? " on their timeline" : ""}{mailing.kind === "ack" ? ", and the gift is marked thanked" : mailing.kind === "tribute" ? ", and the gift shows the family was notified" : ""}. If something went wrong, choose Not now and print again {"\u2014"} nothing is recorded.</p>
+            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }} htmlFor="ml-name">Name for this mailing</label>
+            <input id="ml-name" value={mailName} onChange={(e) => setMailName(e.target.value)} style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", marginBottom: 14 }} />
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button onClick={onClose} style={btn(T, "secondary")}>Not now</button>
+              <button onClick={markSent} style={btn(T)}>Mark as sent</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div style={{ flex: 1, overflow: "auto", background: "#64748b", padding: "24px 16px" }}>
         <iframe title="print preview" sandbox="" srcDoc={docHTML} style={{ width: "min(8.7in, 100%)", height: "calc(100vh - 120px)", border: "none", display: "block", margin: "0 auto", background: "transparent" }} />
       </div>

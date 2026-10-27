@@ -103,7 +103,10 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     if (tasksDue) items.push({ key: "tasks", tone: tk.some((t) => !t.done && t.due && days(t.due) < 0) ? T.red : T.orange, icon: "☑️", label: `${tasksDue} task${tasksDue === 1 ? "" : "s"} due this week`, action: () => go("tasks") });
     // donations needing acknowledgment
     const ackNeeded = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
-    if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("contacts") });
+    if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving") });
+    // tribute gifts whose family hasn't been sent a notice yet (only when someone was named to notify)
+    const tributesDue = ds.filter((d) => d.tribute && (d.notify || "").trim() && !d.tributeNotified).length;
+    if (tributesDue) items.push({ key: "tribute", tone: T.accent, icon: "\u{1F54A}\uFE0F", label: `${tributesDue} tribute notice${tributesDue === 1 ? "" : "s"} to send to the family`, action: () => go("giving") });
     // volunteer background checks expired or due within 30 days
     const bg = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && (!c.vol || c.vol.status !== "Inactive")).map((c) => bgCheckState(c.vol)).filter((x) => x.state === "expired" || x.state === "soon");
     if (bg.length) items.push({ key: "bgcheck", tone: bg.some((x) => x.state === "expired") ? T.red : T.orange, icon: "🛡️", label: `${bg.length} volunteer background check${bg.length === 1 ? "" : "s"} expired or due within 30 days`, action: () => go("reports-contact") });

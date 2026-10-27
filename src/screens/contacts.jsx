@@ -1,5 +1,5 @@
 import { Badge, ErrorBoundary, HestiaCtx, Page, Panel, Select, Td, Th, MemberSearch, Field } from "../ui/primitives.jsx";
-import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal } from "./giving.jsx";
+import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift } from "./giving.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
@@ -8,10 +8,11 @@ import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelong
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
 import { duesForContact, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel } from "../lib/giving.js";
-import { printHTML, printInkindReceipt, printGiftAck } from "../lib/receipts.js";
+import { printHTML, printInkindReceipt, printTributeNotice } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
 import DOMPurify from "dompurify";
 import { mergeLetter } from "../lib/letters.js";
+import { MAIL_KINDS } from "../lib/maillog.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ════ CONTACTS (list / detail / edit / CSV import) ════
@@ -602,7 +603,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {(() => {
               const gifts = (donations || []).filter((d) => donationBelongsTo(d, c));
               const total = gifts.reduce((a, g) => a + (Number(g.amount) || 0), 0);
-              const ackLetter = (g) => { if (isInkind(g)) printInkindReceipt(g, c); else printGiftAck(g, c); if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true } : x)); };
+              const ackLetter = (g) => { if (setDonations) ackGift(g, c, ctx, setDonations); };
               const delDonation = (g) => {
                 appConfirm(`Delete this ${money(g.amount)} gift to ${g.fund || "the general fund"} from ${fmtAnyDate(g.date)}?\n\nIt will be removed from giving totals and reports. You can restore it from Settings → Recently deleted.`).then((ok) => {
                   if (!ok) return;
@@ -614,12 +615,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
               return (
                 <Panel T={T} title="Giving" head={<span style={{ display: "flex", gap: 10, alignItems: "center" }}>{gifts.length > 0 && <Badge T={T} tone={T.accent}>{money(total)} total</Badge>}<button onClick={() => setDonateFor(c)} style={linkBtn(T)}>Record donation</button></span>}>
                   {gifts.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No gifts recorded for this contact.</p> : gifts.map((g) => {
-                    const tributeNotice = () => { const e = escHtml; return printHTML(`Tribute notice — ${g.honoree}`, `
-                      <h1>A gift has been made ${g.tribute === "memory" ? "in memory" : "in honor"} of ${e(g.honoree)}</h1><div class="sub">${new Date().toLocaleDateString()}</div>
-                      <p style="font-size:14px;line-height:1.7">${g.notify ? "Dear " + e(g.notify) + "," : "To the family,"}</p>
-                      <p style="font-size:14px;line-height:1.7">A generous gift has been made to ${ORG_NAME || "our organization"} ${g.tribute === "memory" ? "in loving memory" : "in honor"} of <strong>${g.honoree}</strong> by ${g.contact}. We are grateful for this thoughtful tribute, which supports our work preserving our community's history.</p>
-                      <p style="font-size:13px;line-height:1.7;color:#475569">In keeping with the donor's wishes, the gift amount is not disclosed.</p>
-                      <p style="font-size:14px;line-height:1.7;margin-top:20px">With sympathy and gratitude,<br>${e(ORG_NAME || "")}</p>`); };
+                    const tributeNotice = () => printTributeNotice(g, c, (entry) => { if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, tributeNotified: entry.date } : x)); });
                     return (
                     <div key={g.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "10px 0", borderBottom: `1px solid ${T.border}` }}>
                       <div>
@@ -629,9 +625,11 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                         {g.tribute && <div style={{ fontSize: 11.5, color: T.accent, marginTop: 2 }}>{g.tribute === "memory" ? "In memory of" : "In honor of"} {g.honoree}{g.notify ? ` · notify ${g.notify}` : ""}</div>}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-                        {g.ack ? <Badge T={T} tone={T.green}>acknowledged</Badge> : <button onClick={() => ackLetter(g)} style={linkBtn(T)}>{isInkind(g) ? "Print receipt" : "Send letter"}</button>}
+                        {g.ack ? <Badge T={T} tone={T.green}>{g.ackDate ? `thanked ${fmtAnyDate(g.ackDate)}` : "acknowledged"}</Badge> : <button onClick={() => ackLetter(g)} style={linkBtn(T)}>{isInkind(g) ? "Print receipt" : "Send letter"}</button>}
+                        {!isInkind(g) && g.ack && g.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${g.contact || ""}`, g.ackCopy)} style={linkBtn(T)}>Reprint letter</button>}
                         {isInkind(g) && g.ack && <button onClick={() => printInkindReceipt(g, c)} style={linkBtn(T)}>Reprint receipt</button>}
-                        {g.tribute && <button onClick={tributeNotice} style={linkBtn(T)}>Tribute notice</button>}
+                        {g.tribute && g.tributeNotified && <Badge T={T} tone={T.green}>family notified {fmtAnyDate(g.tributeNotified)}</Badge>}
+                        {g.tribute && <button onClick={tributeNotice} style={linkBtn(T)}>{g.tributeNotified ? "Reprint tribute notice" : "Tribute notice"}</button>}
                         <div style={{ display: "flex", gap: 6 }}>
                           <button onClick={() => isInkind(g) ? setGiftEdit({ ...g }) : setTxnEdit({ kind: "donation", rec: { ...g } })} style={linkBtn(T)}>Edit</button>
                           <button onClick={() => delDonation(g)} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
@@ -834,6 +832,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
 // ── Contact Timeline: chronological history of every interaction ──
 function ContactTimeline({ T, contact, donations, payments, volHours, events, activityLog }) {
   const [expanded, setExpanded] = useState(false);
+  const mailLog = (React.useContext(HestiaCtx) || {}).mailLog;
   const c = contact;
   const name = fullName(c);
   const items = useMemo(() => {
@@ -860,6 +859,10 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     (activityLog || []).filter((a) => a.who === name).forEach((a) => {
       list.push({ date: (a.ts || "").slice(0, 10), icon: "📋", label: a.kind || "Activity", detail: a.desc, id: "al" + a.id });
     });
+    // Mailing history: letters, postcards, thank-yous, renewal notices marked as sent
+    (mailLog || []).filter((e) => e && (e.ids || []).includes(c.id)).forEach((e) => {
+      list.push({ date: e.date, icon: e.kind === "email" ? "\u2709\uFE0F" : e.kind === "ack" ? "\u{1F48C}" : "\u{1F4EC}", label: MAIL_KINDS[e.kind] || "Mailing", detail: e.name || e.template || "", id: "ml" + e.id });
+    });
     // Communication log
     (c.commLog || []).forEach((entry, i) => {
       list.push({ date: entry.date, icon: entry.type === "call" ? "📞" : entry.type === "email" ? "✉" : entry.type === "meeting" ? "🤝" : "💬", label: (entry.type || "Note").charAt(0).toUpperCase() + (entry.type || "note").slice(1), detail: entry.note, id: "cl" + i });
@@ -869,7 +872,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     // plain text shuffles the timeline into the wrong order.
     list.sort((a, b) => (toISODate(b.date) || b.date || "").localeCompare(toISODate(a.date) || a.date || ""));
     return list;
-  }, [c, donations, payments, volHours, events, activityLog]);
+  }, [c, donations, payments, volHours, events, activityLog, mailLog]);
   const shown = expanded ? items : items.slice(0, 8);
   if (items.length === 0) return null;
   return (
