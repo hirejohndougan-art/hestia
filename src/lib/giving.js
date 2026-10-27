@@ -62,6 +62,10 @@ const hasDuesOverride = (c) => !!c && c.duesOverride !== undefined && c.duesOver
 // ── record a one-time donation (not membership dues) ──
 // ════ GIVING PAGE ════
 const DONATION_FUNDS = ["General", "Building", "Acquisitions", "Education", "Endowment", "Memorial", "Other"];
+// Funds can be edited (Giving page → Funds), each with an optional accounting code for the
+// treasurer's export; until then the built-in list is used. orgInfo.funds = [{ name, code }]
+const fundNames = (orgInfo) => { const f = orgInfo && Array.isArray(orgInfo.funds) && orgInfo.funds.length ? orgInfo.funds.map((x) => x && x.name).filter(Boolean) : DONATION_FUNDS; return f; };
+const fundCode = (name, orgInfo) => { const f = orgInfo && Array.isArray(orgInfo.funds) ? orgInfo.funds.find((x) => x && x.name === name) : null; return (f && f.code) || ""; };
 const DONATION_METHODS = ["Cash", "Check", "Credit card", "Online", "Stock", "In-kind", "Other"];
 // ── In-kind (non-cash) gift receipt ──
 // Follows the usual IRS written-acknowledgment shape for donated property:
@@ -101,4 +105,4 @@ const PLANNED_TYPES = ["Bequest (will)", "Beneficiary designation", "Charitable 
 const visitorTotal = (v) => (Number(v.adults) || 0) + (Number(v.children) || 0) + (Number(v.seniors) || 0) + (Number(v.groupSize) || 0);
 
 // ── exports ──
-export { nextReceiptNo, withReceipt, backfillReceiptNumbers, seedGivingTiers, tierFor, seedLevels, levelLabel, hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, isInkind, incomeRows, INCOME_CATS, INKIND_CONDITIONS, TENDER_TYPES, DENOMS, isCashOrCheck, PLANNED_STATUSES, PLANNED_TYPES, INV_CATS, visitorTotal };
+export { fundNames, fundCode, nextReceiptNo, withReceipt, backfillReceiptNumbers, seedGivingTiers, tierFor, seedLevels, levelLabel, hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, isInkind, incomeRows, INCOME_CATS, INKIND_CONDITIONS, TENDER_TYPES, DENOMS, isCashOrCheck, PLANNED_STATUSES, PLANNED_TYPES, INV_CATS, visitorTotal };

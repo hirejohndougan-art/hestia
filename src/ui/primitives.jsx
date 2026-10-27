@@ -187,10 +187,10 @@ function PasswordInput({ T, value, onChange, placeholder, autoFocus, style }) {
 }
 const Th = ({ T, children }) => <th style={{ textAlign: "left", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: T.textDim, fontWeight: 700, padding: "8px 10px", borderBottom: `1px solid ${T.border}` }}>{children}</th>;
 const Td = ({ T, children, name }) => <td style={{ padding: "11px 10px", color: name ? T.text : T.textMuted, fontWeight: name ? 700 : 400 }}>{children}</td>;
-const Field = ({ T, label, value, onChange, placeholder, type = "text", w, onBlur }) => (
+const Field = ({ T, label, value, onChange, placeholder, type = "text", w, onBlur, onKeyDown }) => (
   <div style={{ flex: w || 1, minWidth: 0 }}>
     <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{label}</label>
-    <input value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} type={type}
+    <input aria-label={typeof label === "string" ? label : undefined} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} onKeyDown={onKeyDown} placeholder={placeholder} type={type}
       style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
   </div>
 );
@@ -304,7 +304,7 @@ function PrintPreview({ T, job, onClose }) {
   );
 }
 // ── type-to-search member picker ──
-function MemberSearch({ T, contacts, value, onPick }) {
+function MemberSearch({ T, contacts, value, onPick, placeholder }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const picked = contacts.find((c) => c.id === value);
@@ -320,7 +320,7 @@ function MemberSearch({ T, contacts, value, onPick }) {
   }
   return (
     <div style={{ position: "relative" }}>
-      <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder="Type a name or email…" autoFocus
+      <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder={placeholder || "Type a name or email…"} autoFocus={!placeholder}
         style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
       {open && matches.length > 0 && (
         <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, zIndex: 10, maxHeight: 220, overflowY: "auto" }}>

@@ -6,12 +6,13 @@ import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
 import React, { useMemo, useState } from "react";
 import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
-import { duesForContact, renewDateFor, proratedDuesFor } from "../lib/dues.js";
-import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel } from "../lib/giving.js";
+import { duesForContact, renewDateFor, proratedDuesFor, fiscalYearRange } from "../lib/dues.js";
+import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel, visitorTotal } from "../lib/giving.js";
 import { printHTML, printInkindReceipt, printTributeNotice } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
 import DOMPurify from "dompurify";
 import { mergeLetter, customFieldValue } from "../lib/letters.js";
+import { pledgesOf, isOpen, pledgeId, pledgeStatus } from "../lib/pledges.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -379,7 +380,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const [editing, setEditing] = useState(null); // contact object being edited (or blank new)
   const [letterFor, setLetterFor] = useState(null); // contact we're writing a letter to
   const [donateFor, setDonateFor] = useState(null); // contact to record a donation for — from a search-result row's $ Donation button, or the detail Giving panel
-  const [pledgeFor, setPledgeFor] = useState(null); // contact whose pledge we're setting
+  const [pledgeFor, setPledgeFor] = useState(null); // { c, p } — the pledge being added (p null) or edited
   const [cleanup, setCleanup] = useState(false);
   const [cleanupTab, setCleanupTab] = useState("flagged"); // remembered across contact edits
   const [sortBy, setSortBy] = useState("name"); // column to sort the contacts list by
@@ -571,7 +572,6 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {c.landline && <KV T={T} k="Landline" v={c.landline} />}
             <KV T={T} k="Mailing address" v={<span style={{ textAlign: "right" }}>{c.addr1}{c.addr2 ? `, ${c.addr2}` : ""}<br />{c.city}, {c.state} {c.zip}</span>} />
             <KV T={T} k="Member since" v={fmtDate(c.joined)} />
-            {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
             {c.giftedBy && c.giftedBy.name && <KV T={T} k="Gift membership" v={`from ${c.giftedBy.name}${c.giftedBy.date ? " · " + fmtDate(c.giftedBy.date) : ""}`} />}
             {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 12, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 12, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
             <KV T={T} k="Contact preference" v={c.commPref} />
@@ -591,7 +591,8 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                 <KV T={T} k="Level" v={c.level ? <span>{c.level} <span style={{ color: hasDuesOverride(c) ? T.orange : T.textMuted }}>{"—"} {money(duesForContact(c, LV))}{hasDuesOverride(c) ? " (custom rate)" : ""}</span></span> : c.level} />
                 <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
                 <KV T={T} k="Member since" v={fmtDate(c.joined)} />
-            {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
+                {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
+                {(() => { const vs = (ctx.visitorLog || []).filter((v) => v.memberId === c.id); if (!vs.length) return null; const fy = fiscalYearRange(0); const yr = vs.filter((v) => v.date >= fy.from && v.date <= fy.to).length; const last = vs.map((v) => v.date).sort().pop(); return <KV T={T} k="Museum visits" v={`${yr} this year \u00b7 last ${fmtAnyDate(last)}`} />; })()}
                 <KV T={T} k="Renews" v={c.level === "Life" || c.status === "lifetime" ? "—" : (fmtDate(c.renews) || "—")} />
                 {c.familyOf && (() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return (
                   <div style={{ marginTop: 10, fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>
@@ -697,30 +698,37 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
               </Panel>
             )}
             {(() => {
-              const gifts = (donations || []).filter((d) => donationBelongsTo(d, c));
-              const p = c.pledge;
-              // dayStart() parses YYYY-MM-DD as LOCAL midnight; new Date(iso) is UTC and
-              // would drop a gift made on the pledge start date itself.
-              const pStart = p ? dayStart(p.start) : null;
-              const paidToward = p ? gifts.filter((g) => { if (!pStart) return true; const gd = dayStart(toISODate(g.date) || g.date); return gd ? gd >= pStart : false; }).reduce((a, g) => a + (Number(g.amount) || 0), 0) : 0;
-              const pct = p && p.total > 0 ? Math.min(100, Math.round((paidToward / p.total) * 100)) : 0;
+              // Pledges: several per contact, each paid by gifts marked "toward" it
+              const pls = pledgesOf(c);
+              const setPledges = (list) => { const rest = { ...c }; delete rest.pledge; saveContact({ ...rest, pledges: list }); };
+              const asReal = (list) => list.map((x) => x.id === "legacy" ? { ...x, id: pledgeId(), legacyCount: true } : x);
+              const close = (p, how) => {
+                const st = pledgeStatus(p, c, donations, donationBelongsTo);
+                const msg = how === "written off" ? `Write off the remaining ${money(st.balance || 0)} of this pledge and close it?` : "Mark this pledge as complete? It stops showing as due.";
+                appConfirm(msg).then((ok) => { if (!ok) return; setPledges(asReal(pls).map((x, i) => (pls[i].id === p.id ? { ...x, status: how, closed: todayISO(), ...(how === "written off" ? { writtenOff: st.balance || 0 } : {}) } : x))); });
+              };
               return (
-                <Panel T={T} title="Pledge" head={<button onClick={() => setPledgeFor(c)} style={linkBtn(T)}>{p ? "Edit" : "Set pledge"}</button>}>
-                  {!p ? (
-                    <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No recurring pledge. Set one to track a recurring or campaign commitment.</p>
-                  ) : (
-                    <>
-                      <KV T={T} k="Pledged" v={`${money(p.amount)} ${p.frequency}`} />
-                      {p.total > 0 && <KV T={T} k="Campaign total" v={money(p.total)} />}
-                      {p.total > 0 && (
-                        <div style={{ margin: "10px 0 4px" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: T.textMuted, marginBottom: 5 }}><span>{money(paidToward)} received</span><span>{pct}%</span></div>
-                          <div style={{ height: 8, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: T.accent }} /></div>
+                <Panel T={T} title="Pledges" head={<button onClick={() => setPledgeFor({ c, p: null })} style={linkBtn(T)}>+ Add pledge</button>}>
+                  {pls.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No pledges. Add one to track a commitment paid over time.</p> : pls.map((p) => {
+                    const st = pledgeStatus(p, c, donations, donationBelongsTo);
+                    const pct = p.total > 0 ? Math.min(100, Math.round((st.paid / p.total) * 100)) : 0;
+                    const open = isOpen(p);
+                    return (
+                      <div key={p.id} style={{ padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
+                          <span style={{ fontWeight: 700, color: T.text, fontSize: 13.5 }}>{money(p.amount)} {p.frequency === "once" ? "one-time" : p.frequency}{p.fund ? ` \u00b7 ${p.fund}` : ""}{p.note ? <span style={{ fontWeight: 400, color: T.textMuted }}> {"\u00b7"} {p.note}</span> : null}</span>
+                          <Badge T={T} tone={!open ? T.textMuted : st.overdue ? T.orange : T.green}>{!open ? (p.status === "written off" ? "written off" : "complete") : st.overdue ? "payment overdue" : "open"}</Badge>
                         </div>
-                      )}
-                      <p style={tiny(T)}>Progress counts gifts recorded since the pledge start ({fmtDate(p.start)}). Record each payment as a normal donation.</p>
-                    </>
-                  )}
+                        <div style={{ fontSize: 12, color: T.textMuted, marginTop: 3 }}>{money(st.paid)} paid{p.total > 0 ? ` of ${money(p.total)} \u00b7 balance ${money(st.balance)}` : ""}{open && st.nextDue ? ` \u00b7 next payment ${fmtAnyDate(st.nextDue)}` : ""}{p.id === "legacy" ? " \u00b7 counts every gift since the start date" : ""}</div>
+                        {p.total > 0 && <div style={{ height: 6, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden", marginTop: 5 }}><div style={{ width: `${pct}%`, height: "100%", background: T.accent }} /></div>}
+                        <div style={{ display: "flex", gap: 10, marginTop: 5 }}>
+                          <button onClick={() => setPledgeFor({ c, p })} style={linkBtn(T)}>Edit</button>
+                          {open && <button onClick={() => close(p, "closed")} style={linkBtn(T)}>Mark complete</button>}
+                          {open && p.total > 0 && st.balance > 0 && <button onClick={() => close(p, "written off")} style={{ ...linkBtn(T), color: T.red }}>Write off balance</button>}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </Panel>
               );
             })()}
@@ -766,7 +774,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
           </div>
         </div>
       </Page>
-      {pledgeFor && pledgeFor.id === c.id && <PledgeModal T={T} contact={c} onSave={(pl) => { saveContact({ ...c, pledge: pl }); setPledgeFor(null); }} onClose={() => setPledgeFor(null)} />}
+      {pledgeFor && pledgeFor.c.id === c.id && <PledgeModal T={T} contact={c} pledge={pledgeFor.p} onSave={(pl) => { const list = pledgesOf(c).filter((x) => x.id !== (pledgeFor.p && pledgeFor.p.id)).map((x) => x.id === "legacy" ? { ...x, id: pledgeId(), legacyCount: true } : x); const rest = { ...c }; delete rest.pledge; saveContact({ ...rest, pledges: [...list, pl] }); setPledgeFor(null); }} onClose={() => setPledgeFor(null)} />}
       {renewDialog && <RenewModal T={T} contact={renewDialog.contact} duesOf={duesOf} nextRenewDate={nextRenewDate} proratedDues={proratedDues} saveContact={saveContact} setPayments={setPayments} addActivity={addActivity} onClose={() => setRenewDialog(null)} />}
       {txnEdit && <TxnEditModal T={T} kind={txnEdit.kind} rec={txnEdit.rec} setDonations={setDonations} setPayments={setPayments} addActivity={addActivity} onClose={() => setTxnEdit(null)} />}
       {giftEdit && <DonationEntryModal T={T} contacts={contacts} initial={giftEdit} onSave={(d) => { setDonations((prev) => prev.map((x) => x.id === d.id ? d : x)); if (addActivity) addActivity({ kind: "donation_edited", who: d.contact, desc: `Edited in-kind gift on ${d.date}` }); setGiftEdit(null); }} onClose={() => setGiftEdit(null)} />}
@@ -860,7 +868,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
 // ── Contact Timeline: chronological history of every interaction ──
 function ContactTimeline({ T, contact, donations, payments, volHours, events, activityLog }) {
   const [expanded, setExpanded] = useState(false);
-  const mailLog = (React.useContext(HestiaCtx) || {}).mailLog;
+  const { mailLog, visitorLog } = React.useContext(HestiaCtx) || {};
   const c = contact;
   const name = fullName(c);
   const items = useMemo(() => {
@@ -887,6 +895,14 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     (activityLog || []).filter((a) => a.who === name).forEach((a) => {
       list.push({ date: (a.ts || "").slice(0, 10), icon: "📋", label: a.kind || "Activity", detail: a.desc, id: "al" + a.id });
     });
+    // Soft credits: gifts where this person is recognized (the money is the donor's)
+    (donations || []).filter((d) => d && d.softCreditId === c.id).forEach((d) => {
+      list.push({ date: d.date, icon: "\u{1F91D}", label: "Soft credit", detail: `${money(d.amount)} from ${d.contact || "a donor"}`, id: "sc" + d.id });
+    });
+    // Museum visits recorded against this member (Visitor Log → Member visit)
+    (visitorLog || []).filter((v) => v && v.memberId === c.id).forEach((v) => {
+      list.push({ date: v.date, icon: "\u{1F3DB}\uFE0F", label: "Museum visit", detail: `${visitorTotal(v)} in the party`, id: "mv" + v.id });
+    });
     // Mailing history: letters, postcards, thank-yous, renewal notices marked as sent
     (mailLog || []).filter((e) => e && (e.ids || []).includes(c.id)).forEach((e) => {
       list.push({ date: e.date, icon: e.kind === "email" ? "\u2709\uFE0F" : e.kind === "ack" ? "\u{1F48C}" : "\u{1F4EC}", label: MAIL_KINDS[e.kind] || "Mailing", detail: e.name || e.template || "", id: "ml" + e.id });
@@ -900,7 +916,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     // plain text shuffles the timeline into the wrong order.
     list.sort((a, b) => (toISODate(b.date) || b.date || "").localeCompare(toISODate(a.date) || a.date || ""));
     return list;
-  }, [c, donations, payments, volHours, events, activityLog, mailLog]);
+  }, [c, donations, payments, volHours, events, activityLog, mailLog, visitorLog]);
   const shown = expanded ? items : items.slice(0, 8);
   if (items.length === 0) return null;
   return (

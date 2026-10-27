@@ -3,11 +3,12 @@ import { money, dayStart } from "../lib/format.js";
 import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { KV, statRow, two } from "../ui/style.jsx";
-import { bgCheckState, hasMailingAddress } from "../lib/contacts.js";
+import { bgCheckState, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
 import { incomeRows, isCashOrCheck } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 import { graceDays, welcomeList } from "../lib/terms.js";
+import { pledgesDue, recurringExpected } from "../lib/pledges.js";
 // ════ DASHBOARD ════
 // ── Giving Trends: 12-month bar chart of donations + dues ──
 function GivingTrends({ T, donations, payments }) {
@@ -106,6 +107,11 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     // donations needing acknowledgment
     const ackNeeded = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
     if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving") });
+    // pledge payments coming due, and recurring donors whose next gift is late (nothing happens on its own)
+    const pdue = pledgesDue(contacts, donations, donationBelongsTo);
+    if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact") });
+    const lateRec = recurringExpected(donations).filter((x) => x.overdue).length;
+    if (lateRec) items.push({ key: "recurring", tone: T.orange, icon: "\u{1F501}", label: `${lateRec} recurring donor${lateRec === 1 ? "'s" : "s'"} next gift is overdue`, action: () => go("giving") });
     // first-time donors and new members not yet welcomed (Reports → Welcome calls)
     const toWelcome = welcomeList(contacts, donations).length;
     if (toWelcome) items.push({ key: "welcome", tone: T.accent, icon: "\u{1F44B}", label: `${toWelcome} new donor${toWelcome === 1 ? "" : "s"} or member${toWelcome === 1 ? "" : "s"} to welcome with a call`, action: () => go("reports-contact") });

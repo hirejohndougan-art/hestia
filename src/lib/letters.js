@@ -1,5 +1,6 @@
 import { LEVELS, ORG_NAME } from "./runtime.js";
-import { displayName, formalName, greetName, householdName, householdSalutation, spouseOf } from "./contacts.js";
+import { displayName, formalName, greetName, householdName, householdSalutation, spouseOf, donationBelongsTo } from "./contacts.js";
+import { pledgesOf, isOpen, pledgeStatus } from "./pledges.js";
 import { duesForContact } from "./dues.js";
 import { fmtDate, fmtAnyDate, money, escHtml } from "./format.js";
 import { hasDuesOverride } from "./giving.js";
@@ -30,6 +31,7 @@ function giftTaxSentence(g) {
   return `In exchange for this contribution you received ${quid || "goods or services"}${v > 0 ? `, with an estimated value of ${money(v)}` : ""}. The amount of your contribution that is deductible for federal income tax purposes is limited to the excess of your contribution over the value of the goods or services provided${v > 0 ? ` (${money(Math.max(0, amt - v))})` : ""}.`;
 }
 const giftOf = (o) => (o && o.gift) || null;
+function openPledge(c, o) { const p = pledgesOf(c).find(isOpen); return p ? { p, s: pledgeStatus(p, c, (o && o.donations) || [], donationBelongsTo) } : null; }
 const LETTER_FIELDS = [
   { key: "first_name", label: "First name", get: (c) => greetName(c) },
   { key: "legal_first_name", label: "First name (legal)", get: (c) => c.first || "" },
@@ -63,6 +65,10 @@ const LETTER_FIELDS = [
   { key: "gift_date", label: "Gift date (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g ? fmtAnyDate(g.date) : ""; } },
   { key: "receipt_no", label: "Receipt number (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g && g.receiptNo ? String(g.receiptNo) : ""; } },
   { key: "gift_tax_statement", label: "Gift tax statement (thank-you letters)", get: (c, o) => { const g = giftOf(o); return g ? giftTaxSentence(g) : ""; } },
+  // pledge fields: the contact's first open pledge (Pledges panel on the contact)
+  { key: "pledge_amount", label: "Pledge payment amount", get: (c, o) => { const x = openPledge(c, o); return x ? money(Number(x.p.amount) || 0) : ""; } },
+  { key: "pledge_balance", label: "Pledge balance", get: (c, o) => { const x = openPledge(c, o); return x && x.s.balance !== null ? money(x.s.balance) : ""; } },
+  { key: "pledge_next_due", label: "Pledge next payment date", get: (c, o) => { const x = openPledge(c, o); return x && x.s.nextDue ? fmtAnyDate(x.s.nextDue) : ""; } },
   { key: "today", label: "Today's date", get: () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) },
   { key: "org_name", label: "Organization name", get: (c, o) => (o && o.orgInfo && o.orgInfo.name) || ORG_NAME || "" },
 ];

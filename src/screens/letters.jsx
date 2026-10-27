@@ -3,6 +3,7 @@ import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
 import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
 import { extraGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
 import { mailEntry } from "../lib/maillog.js";
+import { pledgesDue } from "../lib/pledges.js";
 import { RenewalRun } from "./renewals.jsx";
 import { SavedSelections } from "./selections.jsx";
 import React, { useState, useMemo } from "react";
@@ -11,7 +12,7 @@ import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart, todayI
 import { printHTML } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML, extractFloatingImgs, letterBodyPlainText, LETTER_BODY_CSS, LH_CSS, migrateFloatingImgs } from "../lib/print.js";
 import { LETTER_FIELDS, mergeLetter, letterDocHTML, customKey } from "../lib/letters.js";
-import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress } from "../lib/contacts.js";
+import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
 import { isInkind } from "../lib/giving.js";
 import qrcode from "../vendor/qrcode.mjs";
 
@@ -25,7 +26,7 @@ const onePerEmail = (list) => { const seen = new Set(); return list.filter((c) =
 // ════ LETTERS (mail-merge templates: build, edit, delete, generate, print) ════
 function Letters({ T, contacts, donations, templates, setTemplates, logo, setLogo, orgInfo, levels, letterheads, setLetterheads, intent, clearIntent, goLabels, goEnvelopes, goBatchEmail }) {
   const lctx = React.useContext(HestiaCtx) || {};
-  const mergeOpts = { orgInfo, levels: (levels && levels.length ? levels : LEVELS), contacts, customFields: lctx.customFields || [] };
+  const mergeOpts = { orgInfo, levels: (levels && levels.length ? levels : LEVELS), contacts, customFields: lctx.customFields || [], donations: donations || lctx.donations || [] };
   const [view, setView] = useState("list");     // list | edit | generate
   const [tab, setTab] = useState("letters");    // letters | invoices | headers
   const [editing, setEditing] = useState(null);  // template being edited
@@ -547,6 +548,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
     { id: "all_members", label: "All members", filter: (c) => !!c.level },
     { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
     { id: "donors", label: "All donors", filter: (c) => (c.tags || []).includes("Donor") },
+    { id: "pledges_due", label: "Pledge payments due (next 14 days or overdue)", filter: (c) => pledgesDue([c], mergeOpts.donations, donationBelongsTo).length > 0 },
     { id: "all", label: "All contacts", filter: () => true },
     ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
   ];

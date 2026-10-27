@@ -7,7 +7,7 @@ import { escHtml, fmtAnyDate, todayISO } from "../lib/format.js";
 import { fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
 import { printHTML } from "../lib/receipts.js";
 import { visitorTotal } from "../lib/giving.js";
-import { fullName } from "../lib/contacts.js";
+import { fullName, findByMemberNo } from "../lib/contacts.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function VisitorLog({ T }) {
@@ -27,6 +27,14 @@ function VisitorLog({ T }) {
     }
     ctx.setVisitorLog((prev) => [{ id: "vis" + Date.now(), ...f, adults: n(f.adults), children: n(f.children), seniors: n(f.seniors), groupSize: n(f.groupSize) }, ...(prev || [])]);
     setF({ ...blank, date: f.date });
+  };
+  // Member visits: look up by number (card scan) or name; counted as adults in the day's totals
+  const [mScan, setMScan] = useState(""); const [mId, setMId] = useState(""); const [mParty, setMParty] = useState("");
+  const addMemberVisit = () => {
+    const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return;
+    const n = Math.max(1, Number(mParty) || 1);
+    ctx.setVisitorLog((prev) => [{ id: "vis" + Date.now(), date: f.date || todayISO(), adults: n, children: 0, seniors: 0, groupName: "", groupSize: 0, notes: `Member visit: ${fullName(m)}`, memberId: m.id }, ...(prev || [])]);
+    setMId(""); setMParty("");
   };
   const remove = async (v) => { if (await appConfirm(`Delete the ${fmtAnyDate(v.date)} entry (${visitorTotal(v)} visitors)?`)) ctx.setVisitorLog((prev) => prev.filter((x) => x.id !== v.id)); };
   const fy = fiscalYearRange(0); const lfy = fiscalYearRange(-1);
@@ -55,6 +63,16 @@ function VisitorLog({ T }) {
           <button onClick={save} style={btn(T)}>Add {entryTotal > 0 ? entryTotal + " visitor" + (entryTotal === 1 ? "" : "s") : ""}</button>
         </div>
         <p style={tiny(T)}>Several entries on the same day are fine (morning and afternoon counts, or a separate line per group) — totals add them up. Group size is added to the other counts: record a school group either as its size or under Adults/Children, not both.</p>
+      </Panel>
+      <Panel T={T} title="Member visit">
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div style={{ flex: "0 0 200px" }}><Field T={T} label="Member # or scan card" value={mScan} onChange={setMScan} placeholder="then press Enter" onKeyDown={(e) => { if (e.key === "Enter") { const hit = findByMemberNo(ctx.contacts, mScan); if (hit) { setMId(hit.id); setMScan(""); } else if (mScan.trim()) appAlert(`No member has number ${mScan.trim()}.`); } }} /></div>
+          <div style={{ flex: "1 1 240px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>or find by name</label><MemberSearch T={T} contacts={(ctx.contacts || []).filter((c) => c.level && !c.deceased)} value={mId} onPick={setMId} /></div>
+          <div style={{ flex: "0 0 110px" }}><Field T={T} label="Party size" value={mParty} onChange={(v) => setMParty(v.replace(/[^0-9]/g, ""))} placeholder="1" /></div>
+          <button onClick={addMemberVisit} disabled={!mId} style={{ ...btn(T), opacity: mId ? 1 : 0.5 }}>Record visit</button>
+        </div>
+        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || m.status === "lifetime"; return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
+        <p style={tiny(T)}>Counts in the day{"\u2019"}s totals like any other entry, and shows on the member{"\u2019"}s record {"\u2014"} handy for seeing whether members use their membership.</p>
       </Panel>
       <Panel T={T} title="Recent entries">
         {log.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No visitors recorded yet.</p> : (

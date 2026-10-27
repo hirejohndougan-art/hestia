@@ -3,7 +3,8 @@ import { btn, lblS, tiny, linkBtn, two } from "../ui/style.jsx";
 import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/contacts.js";
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import React, { useState } from "react";
-import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel } from "../lib/giving.js";
+import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel, fundNames, fundCode } from "../lib/giving.js";
+import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice } from "../lib/receipts.js";
@@ -12,58 +13,53 @@ import { addTerm, graceDays } from "../lib/terms.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── set/edit a recurring or campaign pledge for a contact (in-app modal; window.prompt doesn't work in Electron) ──
-function PledgeModal({ T, contact, onSave, onClose }) {
-  const p = contact.pledge || null;
+function PledgeModal({ T, contact, pledge, onSave, onClose }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const p = pledge || null;
   const [amount, setAmount] = useState(p ? String(p.amount || "") : "");
   const [frequency, setFrequency] = useState(p ? (p.frequency || "monthly") : "monthly");
   const [total, setTotal] = useState(p && p.total ? String(p.total) : "");
   const [start, setStart] = useState(p && p.start ? p.start : todayISO());
+  const [fund, setFund] = useState(p && p.fund ? p.fund : "General");
+  const [note, setNote] = useState(p && p.note ? p.note : "");
   const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const save = () => {
     const amt = Number(amount) || 0;
-    if (amt <= 0) { appAlert("Enter a pledge amount greater than zero, or use Remove to clear the pledge."); return; }
-    onSave({ amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: Number(total) || 0, start: start || todayISO() });
+    if (amt <= 0) { appAlert("Enter a pledge amount greater than zero."); return; }
+    onSave({ ...(p || {}), id: p && p.id && p.id !== "legacy" ? p.id : pledgeId(), amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: frequency === "once" ? amt : (Number(total) || 0), start: start || todayISO(), fund, note: note.trim(), status: (p && p.status) || "open", ...(p && (p.id === "legacy" || p.legacyCount) ? { legacyCount: true } : {}) });
   };
   return (
-    <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
-        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{p ? "Edit pledge" : "Set pledge"}</div>
+    <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflowY: "auto" }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{p ? "Edit pledge" : "New pledge"}</div>
         <div style={{ fontSize: 13, color: T.textMuted, marginBottom: 16 }}>{fullName(contact)}</div>
-
-        <label style={lblS(T)}>Amount per payment</label>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="e.g. 25" autoFocus style={input} />
-
-        <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label style={lblS(T)}>How often</label>
-            <select value={frequency} onChange={(e) => setFrequency(e.target.value)} style={input}>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="yearly">Yearly</option>
-            </select>
-          </div>
-          <div style={{ flex: 1 }}>
-            <label style={lblS(T)}>Start date</label>
-            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} style={input} />
-          </div>
+        <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ flex: 1 }}><label style={lblS(T)}>{frequency === "once" ? "Amount pledged" : "Amount per payment"}</label>
+            <input aria-label="Pledge amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="e.g. 25" autoFocus style={input} /></div>
+          <div style={{ flex: 1 }}><label style={lblS(T)}>How often</label>
+            <select aria-label="Pledge frequency" value={frequency} onChange={(e) => setFrequency(e.target.value)} style={input}>
+              <option value="once">One time</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option>
+            </select></div>
         </div>
-
-        <label style={{ ...lblS(T), marginTop: 12 }}>Campaign / yearly total <span style={{ fontWeight: 400, color: T.textDim }}>(optional)</span></label>
-        <input value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" placeholder="e.g. 300 — leave blank if open-ended" style={input} />
-        <p style={tiny(T)}>Progress counts gifts recorded on or after the start date. Record each payment as a normal donation.</p>
-
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 18 }}>
-          <div>{p && <button onClick={() => onSave(null)} style={{ ...btn(T, "secondary"), color: T.red }}>Remove pledge</button>}</div>
-          <div style={{ display: "flex", gap: 10 }}>
-            <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
-            <button onClick={save} style={btn(T)}>{p ? "Save changes" : "Set pledge"}</button>
-          </div>
+        <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
+          <div style={{ flex: 1 }}><label style={lblS(T)}>{frequency === "once" ? "Due by" : "First payment"}</label><input type="date" value={start} onChange={(e) => setStart(e.target.value)} style={input} /></div>
+          <div style={{ flex: 1 }}><label style={lblS(T)}>Fund</label><select value={fund} onChange={(e) => setFund(e.target.value)} style={input}>{Array.from(new Set([...fundNames(ctx.orgInfo), fund])).map((f) => <option key={f}>{f}</option>)}</select></div>
+        </div>
+        {frequency !== "once" && <>
+          <label style={{ ...lblS(T), marginTop: 12 }}>Total pledged <span style={{ fontWeight: 400, color: T.textDim }}>(optional)</span></label>
+          <input aria-label="Pledge total" value={total} onChange={(e) => setTotal(e.target.value)} inputMode="decimal" placeholder="e.g. 300 — leave blank if open-ended" style={input} />
+        </>}
+        <label style={{ ...lblS(T), marginTop: 12 }}>Note <span style={{ fontWeight: 400, color: T.textDim }}>(optional)</span></label>
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Capital campaign 2026" style={input} />
+        <p style={tiny(T)}>Record each payment as a normal donation and choose this pledge under {"\u201c"}Toward a pledge?{"\u201d"}. The next payment date and the balance follow from what{"\u2019"}s been paid.</p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+          <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={save} style={btn(T)}>{p ? "Save changes" : "Add pledge"}</button>
         </div>
       </div>
     </div>
   );
 }
-// ── Renew membership modal — proper top-level component so hooks are always called ──
 function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveContact, setPayments, addActivity, onClose }) {
   const levelDues = hasDuesOverride(rc) ? Number(rc.duesOverride) : duesOf(rc.level);
   const today = todayISO();
@@ -454,9 +450,101 @@ function ackGift(g, contact, ctx, setDonations) {
   if (isInkind(g)) printInkindReceipt(g, contact, (entry) => done(entry, null));
   else printGiftAck(g, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] }, onSent: done });
 }
+// ── Batch entry: a stack of checks typed in one go, totalled against the deposit slip ──
+function BatchGiftEntry({ T, contacts, onSave, onClose }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const [date, setDate] = useState(todayISO());
+  const [fund, setFund] = useState("General");
+  const [method, setMethod] = useState("Check");
+  const [appealId, setAppealId] = useState("");
+  const [slip, setSlip] = useState("");
+  const blankRow = () => ({ k: Math.random().toString(36).slice(2), contactId: "", amount: "", check: "" });
+  const [rows, setRows] = useState([blankRow(), blankRow(), blankRow()]);
+  const setRow = (k, patch) => setRows((rs) => { const next = rs.map((x) => x.k === k ? { ...x, ...patch } : x); return next[next.length - 1].contactId || next[next.length - 1].amount ? [...next, blankRow()] : next; });
+  const ready = rows.filter((x) => x.contactId && Number(x.amount) > 0);
+  const total = ready.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+  const slipN = Number(slip) || 0; const diff = Math.round((slipN - total) * 100) / 100;
+  const partial = rows.filter((x) => (x.contactId || x.amount) && !(x.contactId && Number(x.amount) > 0)).length;
+  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13, color: T.text, outline: "none" };
+  const save = () => {
+    if (!ready.length) return;
+    onSave(ready.map((x, i) => { const c = (contacts || []).find((y) => y.id === x.contactId); return { id: "d" + Date.now() + i + Math.random().toString(36).slice(2, 4), contact: fullName(c), contactId: c.id, anonymous: false, amount: Number(x.amount), fund, method, date, ack: false, ...(x.check.trim() ? { checkNumber: x.check.trim(), note: `Check #${x.check.trim()}` } : {}), ...(appealId ? { appealId } : {}) }; }));
+  };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 20px", overflowY: "auto" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 720, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 32px rgba(0,0,0,.35)", padding: 24 }}>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>Enter a batch of gifts</div>
+        <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px" }}>For a stack of checks: set what they have in common once, then type each donor and amount. A new line appears as you fill the last one.</p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <div style={{ flex: "0 0 150px" }}><label style={lblS(T)}>Date received</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inp} /></div>
+          <div style={{ flex: "1 1 130px" }}><label style={lblS(T)}>Fund</label><select value={fund} onChange={(e) => setFund(e.target.value)} style={inp}>{fundNames(ctx.orgInfo).map((f) => <option key={f}>{f}</option>)}</select></div>
+          <div style={{ flex: "1 1 120px" }}><label style={lblS(T)}>Method</label><select value={method} onChange={(e) => setMethod(e.target.value)} style={inp}>{DONATION_METHODS.filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}</select></div>
+          <div style={{ flex: "1 1 160px" }}><label style={lblS(T)}>Appeal (optional)</label><select value={appealId} onChange={(e) => setAppealId(e.target.value)} style={inp}><option value="">None</option>{(ctx.appeals || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <div style={{ flex: "0 0 140px" }}><label style={lblS(T)}>Deposit slip total</label><input aria-label="Deposit slip total" value={slip} onChange={(e) => setSlip(e.target.value)} inputMode="decimal" placeholder="optional" style={inp} /></div>
+        </div>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr>{["Donor", "Amount", "Check #"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+          <tbody>{rows.map((x, i) => (
+            <tr key={x.k}>
+              <td style={{ padding: "4px 6px 4px 0" }}><MemberSearch T={T} contacts={contacts || []} value={x.contactId} onPick={(id) => setRow(x.k, { contactId: id })} /></td>
+              <td style={{ padding: "4px 6px", width: 120 }}><input aria-label={`Amount ${i + 1}`} value={x.amount} onChange={(e) => setRow(x.k, { amount: e.target.value })} inputMode="decimal" placeholder="0.00" style={inp} /></td>
+              <td style={{ padding: "4px 0 4px 6px", width: 110 }}><input aria-label={`Check number ${i + 1}`} value={x.check} onChange={(e) => setRow(x.k, { check: e.target.value })} style={inp} /></td>
+            </tr>))}</tbody>
+        </table>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, flexWrap: "wrap", gap: 10 }}>
+          <div style={{ fontSize: 13.5, color: T.text }}><strong>{ready.length}</strong> gift{ready.length === 1 ? "" : "s"} {"\u00b7"} <strong>{money(total)}</strong>
+            {slipN > 0 && <span style={{ marginLeft: 8, color: diff === 0 ? T.green : T.orange, fontWeight: 700 }}>{diff === 0 ? "\u2713 matches the deposit slip" : `${money(Math.abs(diff))} ${diff > 0 ? "short of" : "over"} the deposit slip`}</span>}
+            {partial > 0 && <span style={{ display: "block", fontSize: 12, color: T.orange }}>{partial} line{partial === 1 ? " needs" : "s need"} both a donor and an amount</span>}</div>
+          <div style={{ display: "flex", gap: 8 }}><button onClick={onClose} style={btn(T, "secondary")}>Cancel</button><button onClick={save} disabled={!ready.length || partial > 0} style={{ ...btn(T), opacity: ready.length && !partial ? 1 : 0.5 }}>Save {ready.length} gift{ready.length === 1 ? "" : "s"}</button></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+// ── Funds: the list gifts are coded to, each with an optional accounting code ──
+// Renaming a fund moves its gifts with it (as renaming a membership level moves its members).
+function FundsEditor({ T, donations, setDonations }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const o = ctx.orgInfo || {};
+  const used = Array.from(new Set((donations || []).map((d) => d.fund).filter(Boolean)));
+  const funds = Array.isArray(o.funds) && o.funds.length ? o.funds : Array.from(new Set([...DONATION_FUNDS, ...used])).map((name) => ({ name, code: "" }));
+  const [open, setOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const save = (list) => ctx.setOrgInfo && ctx.setOrgInfo({ ...o, funds: list });
+  const count = (name) => (donations || []).filter((d) => d.fund === name).length;
+  const rename = (i, to) => {
+    const from = funds[i].name; to = String(to || "").trim();
+    if (!to || to === from) return;
+    if (funds.some((f, j) => j !== i && f.name.toLowerCase() === to.toLowerCase())) { appAlert(`There is already a fund named \u201c${to}\u201d.`); return; }
+    save(funds.map((f, j) => j === i ? { ...f, name: to } : f));
+    if (count(from) && setDonations) setDonations((prev) => prev.map((d) => d.fund === from ? { ...d, fund: to } : d));
+  };
+  const add = () => { const n = newName.trim(); if (!n) return; if (funds.some((f) => f.name.toLowerCase() === n.toLowerCase())) { appAlert(`There is already a fund named \u201c${n}\u201d.`); return; } save([...funds, { name: n, code: "" }]); setNewName(""); };
+  const remove = (i) => { const n = count(funds[i].name); appConfirm(n ? `Remove \u201c${funds[i].name}\u201d from the list? Its ${n} gift${n === 1 ? " keeps" : "s keep"} the fund name; you just won\u2019t be able to pick it for new gifts.` : `Remove \u201c${funds[i].name}\u201d?`).then((ok) => { if (ok) save(funds.filter((_, j) => j !== i)); }); };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13, color: T.text, outline: "none" };
+  return (
+    <Panel T={T} title="Funds" head={<button onClick={() => setOpen(!open)} style={linkBtn(T)}>{open ? "Done" : "Edit funds"}</button>}>
+      {!open ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>{funds.map((f) => f.name + (f.code ? ` (${f.code})` : "")).join(" \u00b7 ")}</p> : <>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr>{["Fund", "Account code", "Gifts", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+          <tbody>{funds.map((f, i) => (
+            <tr key={f.name + i} style={{ borderBottom: `1px solid ${T.border}` }}>
+              <td style={{ padding: "6px 8px" }}><input aria-label={`Fund name ${f.name}`} defaultValue={f.name} onBlur={(e) => rename(i, e.target.value)} style={{ ...inp, width: "100%" }} /></td>
+              <td style={{ padding: "6px 8px", width: 150 }}><input aria-label={`Account code for ${f.name}`} value={f.code || ""} onChange={(e) => save(funds.map((x, j) => j === i ? { ...x, code: e.target.value } : x))} placeholder="e.g. 4010" style={{ ...inp, width: "100%" }} /></td>
+              <td style={{ padding: "6px 8px", width: 70, color: T.textMuted }}>{count(f.name)}</td>
+              <td style={{ padding: "6px 8px", width: 70 }}><button onClick={() => remove(i)} style={{ ...linkBtn(T), color: T.red }}>Remove</button></td>
+            </tr>))}</tbody>
+        </table>
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}><input aria-label="New fund name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New fund" style={inp} /><button onClick={add} style={btn(T, "secondary", "sm")}>+ Add fund</button></div>
+        <p style={tiny(T)}>Account codes go into Reports {"\u2192"} Financial {"\u2192"} Accounting export, so your bookkeeper can post each gift to the right account. Renaming a fund moves its gifts with it.</p>
+      </>}
+    </Panel>
+  );
+}
 function GivingPage({ T, contacts, donations, setDonations, addActivity, payments }) {
   const ctx = React.useContext(HestiaCtx);
   const [showEntry, setShowEntry] = useState(false);
+  const [batchEntry, setBatchEntry] = useState(false); // quick entry for a stack of checks
   const [editRec, setEditRec] = useState(null);
   const [q, setQ] = useState("");
   const [fundFilter, setFundFilter] = useState("All");
@@ -499,7 +587,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   const total = filtered.reduce((a, d) => a + (Number(d.amount) || 0), 0);
   // Funds actually used in the data, not just the built-in list — otherwise
   // gifts in a fund like "In-kind" (from older in-kind dues) can’t be filtered.
-  const fundList = Array.from(new Set([...DONATION_FUNDS, ...ds.map((d) => d.fund).filter(Boolean)]));
+  const fundList = Array.from(new Set([...fundNames(ctx.orgInfo), ...ds.map((d) => d.fund).filter(Boolean)]));
   // Cash and donated items are reported separately: the TV someone gave is
   // not money in the bank, and its value is the donor’s own estimate.
   const cashGifts = ds.filter((d) => !isInkind(d));
@@ -520,7 +608,9 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
             {(ctx.letterTemplates || []).filter((t) => t.kind !== "email").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </label>
+        <button onClick={() => setBatchEntry(true)} style={btn(T, "secondary")}>Enter a batch</button>
         <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button></span>}>
+      {batchEntry && <BatchGiftEntry T={T} contacts={contacts} onSave={(list) => { setDonations((prev) => { let next = prev; list.forEach((d) => { next = [withReceipt(d, next), ...next]; }); return next; }); if (addActivity) addActivity({ kind: "donation_added", who: `${list.length} gifts`, desc: `Recorded a batch of ${list.length} gifts, ${money(list.reduce((a, d) => a + d.amount, 0))}` }); setBatchEntry(false); }} onClose={() => setBatchEntry(false)} />}
 
       {/* Stats row */}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
@@ -554,10 +644,11 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
       {(() => {
         const recDonors = ds.filter((d) => d.recurring);
         if (!recDonors.length) return null;
+        const expected = recurringExpected(ds); // when each recurring donor's next gift is due (nothing is done about it on its own)
         const byDonor = new Map();
         recDonors.forEach((d) => {
           const key = d.contact || "Anonymous";
-          if (!byDonor.has(key)) byDonor.set(key, { name: key, freq: d.recurFreq || "monthly", amount: d.amount, lastDate: d.date, count: 0 });
+          if (!byDonor.has(key)) byDonor.set(key, { name: key, contactId: d.contactId, freq: d.recurFreq || "monthly", amount: d.amount, lastDate: d.date, count: 0 });
           const r = byDonor.get(key);
           r.count++;
           if ((d.date || "") > (r.lastDate || "")) { r.lastDate = d.date; r.amount = d.amount; }
@@ -567,12 +658,14 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
             {[...byDonor.values()].map((r) => (
               <div key={r.name} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
                 <span style={{ fontWeight: 600 }}>{r.name}</span>
-                <span style={{ color: T.textMuted }}>{money(r.amount)} {r.freq} · last {fmtAnyDate(r.lastDate)} · {r.count} gift{r.count === 1 ? "" : "s"}</span>
+                <span style={{ color: T.textMuted }}>{money(r.amount)} {r.freq} · last {fmtAnyDate(r.lastDate)} · {r.count} gift{r.count === 1 ? "" : "s"}{(() => { const ex = expected.find((x) => x.name === r.name || x.contactId === r.contactId); return ex ? <span style={{ color: ex.overdue ? T.orange : T.textMuted, fontWeight: ex.overdue ? 700 : 400 }}> · {ex.overdue ? "overdue \u2014 expected" : "next expected"} {fmtAnyDate(ex.expected)}</span> : null; })()}</span>
               </div>
             ))}
           </Panel>
         );
       })()}
+
+      <FundsEditor T={T} donations={donations} setDonations={setDonations} />
 
       {/* Filters */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
@@ -710,6 +803,11 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
   // give, or the board member who secured a company cheque. Reporting can
   // then thank the right people without double-counting the money.
   const [softCredit, setSoftCredit] = useState(initial?.softCredit || "");
+  const [softCreditId, setSoftCreditId] = useState(initial?.softCreditId || "");
+  // a gift toward an open pledge of this donor (one open pledge is picked for a new gift; editable)
+  const openPledges = mode === "existing" && contactId ? pledgesOf((contacts || []).find((c) => c.id === contactId)).filter((p) => isOpen(p) && p.id !== "legacy") : [];
+  const [pledgeChoice, setPledgeChoice] = useState(initial && initial.id ? (initial.pledgeId || "") : null);
+  const towardPledge = pledgeChoice === null ? (openPledges.length === 1 ? openPledges[0].id : "") : pledgeChoice;
   const [recurring, setRecurring] = useState(initial?.recurring || false);
   const [recurFreq, setRecurFreq] = useState(initial?.recurFreq || "monthly");
   // Gift of money vs donated goods (in-kind). In-kind gifts get a description
@@ -743,7 +841,8 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       amount: Number(amount) || 0,
       fund, method: inkind ? "In-kind" : (method === "In-kind" ? "Other" : method), date: dateStr, note: note.trim() || undefined, ack: initial?.ack || false,
       ...(initial?.receiptNo ? { receiptNo: initial.receiptNo } : {}),
-      ...(softCredit.trim() ? { softCredit: softCredit.trim() } : {}),
+      ...(softCredit.trim() ? { softCredit: softCredit.trim(), ...(softCreditId ? { softCreditId } : {}) } : { softCredit: undefined, softCreditId: undefined }),
+      ...(!inkind && towardPledge && openPledges.some((p) => p.id === towardPledge) ? { pledgeId: towardPledge } : { pledgeId: undefined }),
       ...(tribute !== "none" ? { tribute, honoree: honoree.trim(), notify: notify.trim() } : {}),
       ...(recurring && !inkind ? { recurring: true, recurFreq } : {}),
       appealId: appealId || undefined,
@@ -826,12 +925,21 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
 
         {inkind && <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>The receipt shows this as the donor’s own estimate. The society describes what it received but doesn’t appraise it. Leave blank if the donor hasn’t given a figure.</p>}
 
+        {!inkind && openPledges.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            {lbl("Toward a pledge?")}
+            <select aria-label="Toward pledge" value={towardPledge} onChange={(e) => setPledgeChoice(e.target.value)} style={fs}>
+              <option value="">No {"\u2014"} a separate gift</option>
+              {openPledges.map((p) => <option key={p.id} value={p.id}>{money(p.amount)} {p.frequency === "once" ? "one-time" : p.frequency} pledge{p.total ? ` (${money(p.total)} total)` : ""}{p.fund ? ` \u00b7 ${p.fund}` : ""}</option>)}
+            </select>
+          </div>
+        )}
         {/* Fund + Method */}
         <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
             {lbl("Fund")}
             <select value={fund} onChange={(e) => setFund(e.target.value)} style={fs}>
-              {Array.from(new Set([...DONATION_FUNDS, ...(fund ? [fund] : [])])).map((f) => <option key={f}>{f}</option>)}
+              {Array.from(new Set([...fundNames(ctx.orgInfo), ...(fund ? [fund] : [])])).map((f) => <option key={f}>{f}</option>)}
             </select>
           </div>
           {!inkind && <div style={{ flex: 1 }}>
@@ -860,7 +968,8 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
         {/* Soft credit */}
         <div style={{ marginBottom: 14 }}>
           {lbl("Credit to (optional)")}
-          <input value={softCredit} onChange={(e) => setSoftCredit(e.target.value)} placeholder="e.g. the member who secured this gift" style={fs} />
+          <MemberSearch T={T} placeholder="Credit to a contact: type a name…" contacts={(contacts || []).filter((c) => c.id !== contactId)} value={softCreditId} onPick={(id) => { setSoftCreditId(id); const sc = (contacts || []).find((c) => c.id === id); setSoftCredit(sc ? fullName(sc) : ""); }} />
+          {!softCreditId && <input value={softCredit} onChange={(e) => setSoftCredit(e.target.value)} placeholder="…or type a name that isn’t a contact" style={{ ...fs, marginTop: 6 }} />}
           <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>The money still counts to the donor above — this just records who should also be recognized for bringing it in (a matching-gift employee, or the board member who asked). It never double-counts the amount.</p>
         </div>
 
@@ -935,6 +1044,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
   );
 }
 function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
+  const rdctx = React.useContext(HestiaCtx) || {}; // configured funds
   const registerMode = !!onAddToSale;
   const [mode, setMode] = useState("existing");
   const [contactId, setContactId] = useState("");
@@ -986,7 +1096,7 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
           <Field T={T} label="Date" value={date} onChange={setDate} type="date" />
         </div>
         <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
-          <Select T={T} label="Fund" value={fund} onChange={setFund} options={["General", "Building", "Acquisitions", "Education", "Endowment"]} />
+          <Select T={T} label="Fund" value={fund} onChange={setFund} options={fundNames(rdctx.orgInfo)} />
           {!registerMode && <Select T={T} label="Paid by" value={method} onChange={setMethod} options={["Cash", "Credit card", "Check", "Stripe", "PayPal"]} />}
         </div>
         <div style={{ marginBottom: tribute === "none" ? 16 : 12 }}>

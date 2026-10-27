@@ -1,11 +1,11 @@
 import { Panel, HestiaCtx, Page, Select, Badge, Td, Th, Stat, Field } from "../ui/primitives.jsx";
 import { btn, linkBtn, tiny, statRow } from "../ui/style.jsx";
 import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } from "../lib/format.js";
-import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip } from "../lib/contacts.js";
+import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip, donationBelongsTo } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { sortReportHTML, defaultSort, compareNames, listName } from "../lib/tablesort.js";
 import React, { useState } from "react";
-import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck } from "../lib/giving.js";
+import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
 import { appConfirm, LEVELS, ORG_NAME, appAlert } from "../lib/runtime.js";
@@ -14,6 +14,7 @@ import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/gra
 import { HELP } from "../lib/help.js";
 import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
 import { csvCell, downloadText } from "../lib/print.js";
+import { pledgesOf, isOpen, pledgeStatus } from "../lib/pledges.js";
 import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms, welcomeList } from "../lib/terms.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -907,6 +908,14 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       ${missed.length ? `<h2 style="font-size:15px;margin-top:18px">Didn\u2019t renew</h2><table><thead><tr><th>Member</th><th>Level</th><th>Renewal date</th><th>First year?</th><th>Reason</th></tr></thead><tbody>${missed.map(({ c, t, f }) => `<tr><td>${E(fullName(c))}</td><td>${E(t.level || "")}</td><td>${fmtAnyDate(t.end)}</td><td>${f ? "Yes" : "No"}</td><td>${E(c.lapseReason ? c.lapseReason.reason : "")}</td></tr>`).join("")}</tbody></table>
       <h2 style="font-size:15px;margin-top:18px">Reasons given</h2><table><thead><tr><th>Reason</th><th>Members</th></tr></thead><tbody>${Object.entries(reasons).map(([k, n]) => `<tr><td>${E(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : ""}
       <p style="font-size:12px;color:#64748b;margin-top:12px">Renewed = paid again by the end of the grace period (Settings \u2192 Membership Levels). Only memberships with a recorded or rebuilt history are counted; a first-year rate needs the member\u2019s joining term on record.</p>`; } },
+    { id: "pledges", cat: "contact", icon: "\u{1F91D}", title: "Pledges", desc: "Every pledge with what\u2019s been paid, the balance and the next payment date \u2014 open pledges first. Print it, or use Letters \u2192 \u201cPledge payments due\u201d for reminders.", build: () => {
+      const rows = []; cs.forEach((c) => pledgesOf(c).forEach((p) => rows.push({ c, p, st: pledgeStatus(p, c, ds, donationBelongsTo) })));
+      const open = rows.filter((x) => isOpen(x.p)); const closed = rows.filter((x) => !isOpen(x.p));
+      const tot = (list, k) => list.reduce((a, x) => a + (Number(k === "total" ? x.p.total : k === "paid" ? x.st.paid : x.st.balance) || 0), 0);
+      const tr = (x) => `<tr><td>${E(fullName(x.c))}</td><td>${money(x.p.amount)} ${E(x.p.frequency === "once" ? "one-time" : x.p.frequency)}</td><td>${x.p.total ? money(x.p.total) : "open-ended"}</td><td>${money(x.st.paid)}</td><td>${x.st.balance !== null ? money(x.st.balance) : "\u2014"}</td><td>${isOpen(x.p) ? (x.st.nextDue ? fmtAnyDate(x.st.nextDue) + (x.st.overdue ? " (overdue)" : "") : "\u2014") : E(x.p.status === "written off" ? "written off" : "complete")}</td><td>${E(x.p.fund || "")}</td></tr>`;
+      const table = (list) => `<table><thead><tr><th>Donor</th><th>Pledge</th><th>Total</th><th>Paid</th><th>Balance</th><th>Next payment</th><th>Fund</th></tr></thead><tbody>${list.map(tr).join("")}</tbody></table>`;
+      return `<h1>Pledges</h1><div class="sub">${open.length} open \u00b7 ${money(tot(open, "paid"))} paid \u00b7 ${money(tot(open, "balance"))} still to come</div>
+      ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No pledges recorded. Add one from a contact\u2019s Pledges panel.</p>` : (open.length ? `<h2 style="font-size:15px">Open</h2>${table(open)}` : "") + (closed.length ? `<h2 style="font-size:15px;margin-top:18px">Complete or written off</h2>${table(closed)}` : "")}`; } },
     { id: "welcome", cat: "contact", icon: "\u{1F44B}", title: "Welcome calls", desc: "First-time donors and new members from the last 60 days who haven\u2019t had a welcome call yet \u2014 the people most likely to drift away if nobody reaches out.", special: "welcome" },
     { id: "termrebuild", cat: "contact", icon: "\u{1F5C2}\uFE0F", title: "Membership history (rebuild)", desc: "Fill in each member\u2019s membership history from their past dues payments, so renewal rates and activity reports cover earlier years. You review it before anything is saved.", special: "termrebuild" },
     { id: "memroster", cat: "contact", icon: "📋", title: "Membership roster", desc: "Every member with level, status, join date, and renewal date. Use filters to narrow by level or status, or tick \u201cOnly members with an address\u201d.", build: () => {
@@ -1305,9 +1314,10 @@ function AccountingExport({ T, payments, donations, inDateRange, filterFrom, fil
   const rows = incomeRows(payments, donations).filter((r) => inDateRange(r.date) && (withInkind || !r.noncash));
   const catLabel = Object.fromEntries(INCOME_CATS);
   const total = rows.filter((r) => !r.noncash).reduce((a, r) => a + r.amount, 0);
+  const oi = (React.useContext(HestiaCtx) || {}).orgInfo; // fund account codes (Giving → Funds)
   const download = () => {
-    const head = ["Date", "Income category", "Fund", "Received from", "Payment method", "Check/ref", "Memo", "Amount", "Non-cash"];
-    const lines = [head.join(",")].concat(rows.map((r) => [r.date, catLabel[r.cat] || r.cat, r.fund, r.who, r.method, r.ref, r.desc, (r.amount || 0).toFixed(2), r.noncash ? "yes" : ""].map(csvCell).join(",")));
+    const head = ["Date", "Income category", "Fund", "Account code", "Received from", "Payment method", "Check/ref", "Memo", "Amount", "Non-cash"];
+    const lines = [head.join(",")].concat(rows.map((r) => [r.date, catLabel[r.cat] || r.cat, r.fund, r.fund ? fundCode(r.fund, oi) : "", r.who, r.method, r.ref, r.desc, (r.amount || 0).toFixed(2), r.noncash ? "yes" : ""].map(csvCell).join(",")));
     downloadText(`hestia-income-${filterFrom || "start"}-to-${filterTo || todayISO()}.csv`, lines.join("\r\n"), "text/csv");
   };
   return (

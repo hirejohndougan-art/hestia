@@ -14,6 +14,7 @@ import { appAlert, appConfirm, GET_SNAPSHOT } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
 import { customFieldValue } from "../lib/letters.js";
 import { guessField, parseCSV } from "../lib/csvimport.js";
+import { fundNames } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags, saveContact, done }) {
@@ -730,6 +731,69 @@ function RenewalDatesEditor({ T, orgInfo, setOrgInfo, levels }) {
     </Panel>
   );
 }
+// ── Import past donations from CSV: map columns, match donors, review, then import ──
+function DonationImport({ T, contacts, done }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const [rows, setRows] = useState(null); const [head, setHead] = useState([]);
+  const [map, setMap] = useState({});
+  const [picks, setPicks] = useState({}); // row index → contact id ("" = keep the name only)
+  const [include, setInclude] = useState({}); // row index → true to import a flagged duplicate
+  const [thanked, setThanked] = useState(true);
+  const FIELDS = [["name", "Donor name"], ["email", "Email"], ["amount", "Amount"], ["date", "Date"], ["fund", "Fund"], ["method", "Payment method"], ["check", "Check / reference"], ["note", "Note"]];
+  const guess = (h) => { const x = h.toLowerCase().replace(/[^a-z]/g, ""); return /email/.test(x) ? "email" : /amount|gift|total|value/.test(x) ? "amount" : /date|received/.test(x) ? "date" : /fund|designation|campaign/.test(x) ? "fund" : /method|type|tender|payment/.test(x) ? "method" : /check|ref|transaction/.test(x) ? "check" : /note|memo|comment/.test(x) ? "note" : /name|donor|contact|from/.test(x) ? "name" : ""; };
+  const onFile = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { const all = parseCSV(String(rd.result || "")); if (!all.length) return; const h = all[0]; setHead(h); const m = {}; h.forEach((col, i) => { const g = guess(col); if (g && m[g] === undefined) m[g] = i; }); setMap(m); setRows(all.slice(1)); }; rd.readAsText(f); };
+  const cell = (r, k) => map[k] === undefined || map[k] === "" ? "" : String(r[map[k]] || "").trim();
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const parsed = (rows || []).map((r, i) => {
+    const amount = Number(String(cell(r, "amount")).replace(/[$,\s]/g, "")) || 0;
+    const date = toISODate(cell(r, "date")) || "";
+    const em = cell(r, "email").toLowerCase(); const nm = cell(r, "name");
+    const byEmail = em ? contacts.filter((c) => (c.email || "").toLowerCase() === em || (c.altEmail || "").toLowerCase() === em) : [];
+    const byName = nm ? contacts.filter((c) => norm(fullName(c)) === norm(nm) || (c.org && norm(c.org) === norm(nm))) : [];
+    const auto = byEmail.length === 1 ? byEmail[0] : byName.length === 1 ? byName[0] : null;
+    const cid = picks[i] !== undefined ? picks[i] : (auto ? auto.id : "");
+    const c = cid ? contacts.find((x) => x.id === cid) : null;
+    const dup = (ctx.donations || []).some((d) => (toISODate(d.date) || d.date) === date && Math.abs((Number(d.amount) || 0) - amount) < 0.005 && (c ? d.contactId === c.id : norm(d.contact) === norm(nm)));
+    return { i, r, amount, date, nm, c, how: picks[i] !== undefined ? "chosen" : byEmail.length === 1 ? "email" : byName.length === 1 ? "name" : (byEmail.length + byName.length) > 1 ? "several" : "none", dup, ok: amount > 0 && !!date && !!(c || nm) };
+  });
+  const toImport = parsed.filter((x) => x.ok && (!x.dup || include[x.i]));
+  const run = () => appConfirm(`Import ${toImport.length} gift${toImport.length === 1 ? "" : "s"} totalling ${money(toImport.reduce((a, x) => a + x.amount, 0))}?${thanked ? "\n\nThey\u2019ll be marked as already thanked, so they don\u2019t fill the thank-you list." : ""}`).then((ok) => {
+    if (!ok) return;
+    const fundsOk = new Set(fundNames(ctx.orgInfo));
+    const list = toImport.map((x, n) => ({ id: "d" + Date.now() + n + Math.random().toString(36).slice(2, 4), contact: x.c ? fullName(x.c) : x.nm, ...(x.c ? { contactId: x.c.id } : {}), anonymous: false, amount: x.amount, fund: cell(x.r, "fund") || "General", method: cell(x.r, "method") || "Other", date: x.date, note: [cell(x.r, "check") && `Ref ${cell(x.r, "check")}`, cell(x.r, "note")].filter(Boolean).join(" \u00b7 ") || undefined, ack: thanked, imported: todayISO() }));
+    ctx.setDonations((prev) => [...list, ...(prev || [])]);
+    const newFunds = Array.from(new Set(list.map((d) => d.fund))).filter((f) => !fundsOk.has(f));
+    appAlert(`Imported ${list.length} gift${list.length === 1 ? "" : "s"}.${newFunds.length ? ` New fund name${newFunds.length === 1 ? "" : "s"} found: ${newFunds.join(", ")} \u2014 add ${newFunds.length === 1 ? "it" : "them"} under Giving \u2192 Funds if you want ${newFunds.length === 1 ? "it" : "them"} in the list.` : ""}`).then(done);
+  });
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "5px 7px", fontSize: 12.5, color: T.text };
+  return (
+    <Panel T={T} title="Import donations" head={<button onClick={done} style={linkBtn(T)}>Cancel</button>}>
+      {!rows ? <>
+        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 10px" }}>Choose a CSV file with one gift per row. It needs at least an amount, a date, and a donor name or email.</p>
+        <input type="file" accept=".csv,text/csv" aria-label="Donations CSV file" onChange={onFile} />
+      </> : <>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          {FIELDS.map(([k, l]) => <label key={k} style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600 }}>{l}<br /><select aria-label={`Column for ${l}`} value={map[k] ?? ""} onChange={(e) => setMap({ ...map, [k]: e.target.value === "" ? "" : Number(e.target.value) })} style={inp}><option value="">(none)</option>{head.map((h, i) => <option key={i} value={i}>{h}</option>)}</select></label>)}
+        </div>
+        <div style={{ maxHeight: 380, overflow: "auto", border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead><tr>{["", "Date", "Amount", "In the file", "Contact", "Matched by"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+            <tbody>{parsed.map((x) => (
+              <tr key={x.i} style={{ borderBottom: `1px solid ${T.border}`, opacity: x.ok && (!x.dup || include[x.i]) ? 1 : 0.55 }}>
+                <Td T={T}>{!x.ok ? <span style={{ color: T.red }}>skip</span> : x.dup ? <label title="Same donor, date and amount as a gift already in Hestia"><input type="checkbox" checked={!!include[x.i]} onChange={(e) => setInclude({ ...include, [x.i]: e.target.checked })} /> duplicate?</label> : "\u2713"}</Td>
+                <Td T={T}>{x.date ? fmtDate(x.date) : <span style={{ color: T.red }}>no date</span>}</Td><Td T={T}>{x.amount ? money(x.amount) : <span style={{ color: T.red }}>no amount</span>}</Td>
+                <Td T={T}>{x.nm || cell(x.r, "email")}</Td>
+                <Td T={T}><select aria-label={`Contact for row ${x.i + 1}`} value={x.c ? x.c.id : ""} onChange={(e) => setPicks({ ...picks, [x.i]: e.target.value })} style={{ ...inp, maxWidth: 200 }}><option value="">{x.nm ? `Keep name only (${x.nm})` : "\u2014"}</option>{contacts.slice().sort((a, b) => fullName(a).localeCompare(fullName(b))).map((c) => <option key={c.id} value={c.id}>{fullName(c)}</option>)}</select></Td>
+                <Td T={T}><span style={{ color: x.how === "several" || x.how === "none" ? T.orange : T.textMuted }}>{({ email: "email", name: "exact name", chosen: "your choice", several: "several possible \u2014 pick one", none: "no match" })[x.how]}</span></Td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginTop: 10, color: T.text }}><input type="checkbox" checked={thanked} onChange={(e) => setThanked(e.target.checked)} /> These gifts were already thanked (keep them off the thank-you list)</label>
+        <div style={{ marginTop: 12 }}><button onClick={run} disabled={!toImport.length} style={{ ...btn(T), opacity: toImport.length ? 1 : 0.5 }}>Import {toImport.length} gift{toImport.length === 1 ? "" : "s"}</button></div>
+      </>}
+    </Panel>
+  );
+}
 function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, inventory, contactTags, setContactTags }) {
   const [importer, setImporter] = useState(null); // 'members' | 'contacts' | 'catalog'
   const [kindId, setKindId] = useState("contacts");
@@ -747,9 +811,11 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
   const flat = (c) => ({ ...c, ...extra(c), plannedStatus: c.planned && c.planned.status || "", plannedType: c.planned && c.planned.type || "", legacySociety: c.planned && c.planned.legacySociety ? "yes" : "", giftMembershipFrom: c.giftedBy && c.giftedBy.name || "", bgCheckDate: c.vol && c.vol.bgCheckDate || "", bgCheckExpires: c.vol && c.vol.bgCheckExpires || "" });
   const exportContacts = () => downloadText("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
   const exportMembers = () => downloadText("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
+  const exportDonations = () => downloadText("hestia-donations.csv", toCSV((ioctx.donations || []).map((d) => ({ ...d, memberNo: ((contacts.find((c) => c.id === d.contactId) || {}).memberNo) || "", inkind: d.inkind ? "yes" : "", ack: d.ack ? "yes" : "", anonymous: d.anonymous ? "yes" : "" })), ["date", "contact", "memberNo", "amount", "fund", "method", "checkNumber", "note", "receiptNo", "appealId", "anonymous", "inkind", "desc", "tribute", "honoree", "softCredit", "ack", "ackDate"]));
   const exportCatalog = () => downloadText("hestia-catalog.csv", toCSV(stock, ["code", "name", "cat", "price", "stock"]));
   const exportInventory = () => downloadText("hestia-inventory.csv", toCSV(inventory || [], ["name", "cat", "location", "qty", "value", "acquired", "source", "vendor", "receipt", "notes"]));
 
+  if (importer === "donations") return <DonationImport T={T} contacts={contacts} done={() => setImporter(null)} />;
   if (importer === "catalog") return <CatalogImport T={T} stock={stock} setStock={setStock} done={() => setImporter(null)} />;
   if (importer === "members" || importer === "contacts")
     return <CSVImport T={T} mode={importer} contacts={contacts} contactTags={contactTags} setContactTags={setContactTags} saveContact={(c) => setContacts((prev) => prev.some((x) => x.id === c.id) ? prev.map((x) => x.id === c.id ? c : x) : [...prev, c])} done={() => setImporter(null)} />;
@@ -758,6 +824,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
     { id: "contacts", icon: "🗂️", title: "Contacts", desc: "Bring your full contact list in from a spreadsheet or another system, or export everyone for backup or a mail house.", canImport: true, onImport: () => setImporter("contacts"), onExport: exportContacts, note: "Import flags possible duplicates for your review and never merges automatically." },
     { id: "members", icon: "🎟️", title: "Memberships", desc: "Import members with their level and join date, or export the current membership list.", canImport: true, onImport: () => setImporter("members"), onExport: exportMembers, note: "Imported people are tagged as members. Duplicates are flagged, never merged." },
     { id: "catalog", icon: "🧾", title: "Shop catalog", desc: "Import products and stock counts, or export your catalog with current inventory.", canImport: true, onImport: () => setImporter("catalog"), onExport: exportCatalog, note: "Columns: code, name, category, price, stock. The same shape imports cleanly." },
+    { id: "donations", icon: "\u{1F381}", title: "Donations", desc: "Bring in past gifts from a spreadsheet (an old system, a bank or online-giving export), or export every gift.", canImport: true, onImport: () => setImporter("donations"), onExport: exportDonations, note: "Each row is matched to a contact by email, then by exact name. You see every match, can fix it, and possible duplicates (same donor, date and amount as a gift already in Hestia) are left out unless you tick them." },
     { id: "inventory", icon: "📦", title: "Supplies and Equipment", desc: "Export the society's owned-asset inventory for insurance, audits, or grant reporting. Add items with photos under Supplies and Equipment.", canImport: false, onExport: exportInventory, note: "Photos and receipts stay in Hestia; the CSV holds the item details and quantities." },
   ];
   const k = kinds.find((x) => x.id === kindId) || kinds[0];
