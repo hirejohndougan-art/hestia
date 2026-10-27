@@ -178,6 +178,8 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     if (!hasDuesOverride(resolved) && hasDuesOverride(other)) resolved.duesOverride = other.duesOverride;
     if (!(resolved.planned && resolved.planned.status) && other.planned && other.planned.status) resolved.planned = other.planned;
     if (!resolved.giftedBy && other.giftedBy) resolved.giftedBy = other.giftedBy;
+    // membership history: keep both records' terms
+    { const seen = new Set(); resolved.terms = [...(master.terms || []), ...(other.terms || [])].filter((t) => t && !seen.has(t.id) && seen.add(t.id)).sort((a, b) => String(a.start || "").localeCompare(String(b.start || ""))); if (!resolved.terms.length) delete resolved.terms; }
     if (!resolved.spouseId && other.spouseId && other.spouseId !== master.id) resolved.spouseId = other.spouseId;
     // the person's own organization links: union, never drop the duplicate's
     { const seen = new Set(); resolved.orgLinks = [...(master.orgLinks || []), ...(other.orgLinks || [])].filter((l) => l && l.contactId && l.contactId !== master.id && l.contactId !== other.id && !seen.has(l.contactId) && seen.add(l.contactId)); if (!resolved.orgLinks.length) delete resolved.orgLinks; }
@@ -668,6 +670,17 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                 </Panel>
               );
             })()}
+            {(c.terms || []).length > 0 && (
+              <Panel T={T} title="Membership history" head={<Badge T={T}>{c.terms.length} term{c.terms.length === 1 ? "" : "s"}</Badge>}>
+                {c.terms.slice().sort((a, b) => String(b.start || "").localeCompare(String(a.start || ""))).map((t) => (
+                  <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+                    <span><strong style={{ color: T.text }}>{({ new: "Joined", renewal: "Renewed", rejoin: "Rejoined", upgrade: "Upgraded", downgrade: "Downgraded", unknown: "Member" })[t.kind] || t.kind}</strong> {"\u00b7"} {t.level}{t.gift ? " (gift)" : ""}{t.reconstructed ? <span style={{ color: T.textMuted, fontSize: 11.5 }}> {"\u00b7"} rebuilt from dues history</span> : null}</span>
+                    <span style={{ color: T.textMuted, whiteSpace: "nowrap" }}>{fmtAnyDate(t.start)} {"\u2013"} {t.end ? fmtAnyDate(t.end) : "no end"}{t.amount ? ` \u00b7 ${money(t.amount)}` : t.tender ? ` \u00b7 ${t.tender}` : ""}</span>
+                  </div>
+                ))}
+                {c.lapseReason && <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Lapsed {fmtAnyDate(c.lapseReason.date)}: {c.lapseReason.reason}</p>}
+              </Panel>
+            )}
             {(() => {
               const gifts = (donations || []).filter((d) => donationBelongsTo(d, c));
               const p = c.pledge;

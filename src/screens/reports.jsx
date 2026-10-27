@@ -14,6 +14,7 @@ import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/gra
 import { HELP } from "../lib/help.js";
 import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
 import { csvCell, downloadText } from "../lib/print.js";
+import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms } from "../lib/terms.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 const E = escHtml;
@@ -97,7 +98,7 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
     printHTML("Board Packet — " + meetingDate,
       '<h1>' + E(orgName || "Board Meeting") + '</h1>' +
       '<div class="sub">Meeting packet prepared ' + new Date().toLocaleDateString() + ' for ' + meetingDate + '</div>' +
-      section("Membership", row("Total members", members.length) + row("Renewals due/lapsed", due.length) + (due.length ? '<div style="font-size:12px;margin-top:6px">' + due.slice(0, 10).map((c) => E(listName(c)) + " (" + E(c.status) + ", renews " + (c.renews ? fmtDate(c.renews) : "—") + ")").join("<br>") + (due.length > 10 ? "<br>… and " + (due.length - 10) + " more" : "") + '</div>' : "")) +
+      section("Membership", row("Total members", members.length) + row("Renewals due/lapsed", due.length) + (() => { const fy = fiscalYearRange(0); const a = membershipActivity(contacts, fy.from, fy.to); const rr = renewalRates(contacts, fiscalYearRange(-1).from, fiscalYearRange(-1).to); return (contacts || []).some((c) => (c.terms || []).length) ? row(`New / renewed / rejoined (${fy.label})`, `${a.new.length} / ${a.renewal.length + a.upgrade.length + a.downgrade.length} / ${a.rejoin.length}`) + row(`Lapsed (${fy.label})`, a.lapsed.length) + (rr.overall.due ? row(`Renewal rate (${fiscalYearRange(-1).label})`, `${rr.overallPct}%${rr.firstPct !== null ? ` \u00b7 first-year ${rr.firstPct}%` : ""}`) : "") : ""; })() + (due.length ? '<div style="font-size:12px;margin-top:6px">' + due.slice(0, 10).map((c) => E(listName(c)) + " (" + E(c.status) + ", renews " + (c.renews ? fmtDate(c.renews) : "—") + ")").join("<br>") + (due.length > 10 ? "<br>… and " + (due.length - 10) + " more" : "") + '</div>' : "")) +
       section("Finances (this month)", row("Dues collected", money(monthDues)) + row("Cash donations received", money(monthDonations))) +
       section("Upcoming Events", upcoming.length ? upcoming.map((e) => '<div style="font-size:12px;margin:3px 0">' + (e.date ? fmtDate(e.date) : "") + " — " + E(e.name || e.title || "") + " (" + (e.regs || []).length + " registered)</div>").join("") : '<div style="font-size:12px;color:#64748b">None scheduled.</div>') +
       section("Open Tasks", openTasks.length ? '<table style="width:100%;font-size:12px"><thead><tr><th style="text-align:left">Task</th><th>Due</th><th>Priority</th></tr></thead><tbody>' + openTasks.map((t) => '<tr><td>' + E(t.title || "") + '</td><td>' + (t.due ? fmtDate(t.due) : "—") + '</td><td>' + E(t.priority || "normal") + '</td></tr>').join("") + '</tbody></table>' : '<div style="font-size:12px;color:#64748b">All tasks complete.</div>') +
@@ -379,9 +380,49 @@ function GivingTiersReport({ T, contacts, donations, givingTiers }) {
 // Instead this finds every member whose status disagrees with their renewal
 // date and lets you apply the change yourself, individually or in bulk. That
 // keeps the data honest without the app making membership decisions for you.
+// ── Membership history (rebuild): propose terms from past dues payments; save only on approval ──
+function TermRebuild({ T, contacts, payments, levels, saveContact }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const [saved, setSaved] = useState(0);
+  const plan = React.useMemo(() => rebuildTerms(contacts, payments, { levels, orgInfo: ctx.orgInfo }), [contacts, payments, levels, ctx.orgInfo]);
+  const total = plan.reduce((a, x) => a + x.terms.length, 0);
+  const unknown = plan.reduce((a, x) => a + x.terms.filter((t) => t.kind === "unknown").length, 0);
+  const kindLabel = { new: "New", renewal: "Renewal", rejoin: "Rejoin", upgrade: "Upgrade", downgrade: "Downgrade", unknown: "Unknown" };
+  const save = () => appConfirm(`Add ${total} rebuilt membership term${total === 1 ? "" : "s"} to ${plan.length} member${plan.length === 1 ? "" : "s"}?\n\nEach is marked \u201crebuilt\u201d so it\u2019s never confused with a membership you recorded. Statuses, dates and payments are not changed.`).then((ok) => {
+    if (!ok) return;
+    plan.forEach(({ c, terms }) => { const real = (c.terms || []).filter((t) => !t.reconstructed); saveContact({ ...c, terms: [...terms, ...real].sort((a, b) => String(a.start || "").localeCompare(String(b.start || ""))) }); });
+    setSaved(total);
+  });
+  return (
+    <Panel T={T} title="Membership history (rebuild)">
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>From now on Hestia records a membership term each time you record or renew a membership. This fills in the years before that from each member{"\u2019"}s past dues payments: one term per payment, its level from the payment description, and whether it was a renewal, rejoin or upgrade from the gaps between them. A first payment within 45 days of the member{"\u2019"}s join date counts as their joining; otherwise it{"\u2019"}s marked <strong>Unknown</strong> rather than guessed. Nothing is saved until you choose Save.</p>
+      {saved ? <p style={{ fontSize: 13, color: T.green }}>Saved {saved} rebuilt term{saved === 1 ? "" : "s"}. The Membership activity and Renewal rate reports now include them.</p>
+        : !plan.length ? <p style={{ fontSize: 13, color: T.textDim }}>Nothing to rebuild {"\u2014"} every member either already has a history or has no past dues payments on file.</p>
+        : <>
+          <p style={{ fontSize: 13, color: T.text, margin: "0 0 10px" }}><strong>{total}</strong> term{total === 1 ? "" : "s"} for <strong>{plan.length}</strong> member{plan.length === 1 ? "" : "s"}{unknown ? ` \u00b7 ${unknown} marked Unknown` : ""}.</p>
+          <div style={{ maxHeight: 360, overflow: "auto", border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead><tr>{["Member", "Paid", "Level", "Kind", "Term", "Amount"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+              <tbody>{plan.slice().sort((a, b) => byLastName(a.c, b.c)).flatMap(({ c, terms }) => terms.map((t, i) => (
+                <tr key={c.id + i} style={{ borderBottom: `1px solid ${T.border}` }}>
+                  <Td T={T} name>{i === 0 ? listName(c) : ""}</Td><Td T={T}>{fmtAnyDate(t.recorded)}</Td><Td T={T}>{t.level}</Td>
+                  <Td T={T}><span style={{ color: t.kind === "unknown" ? T.orange : T.text }}>{kindLabel[t.kind] || t.kind}</span></Td>
+                  <Td T={T}>{fmtAnyDate(t.start)} {"\u2013"} {fmtAnyDate(t.end)}</Td><Td T={T}>{money(t.amount)}{t.gift ? " (gift)" : ""}</Td>
+                </tr>)))}</tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 12 }}><button onClick={save} style={btn(T)}>Save {total} rebuilt term{total === 1 ? "" : "s"}</button></div>
+        </>}
+    </Panel>
+  );
+}
 function StatusReviewReport({ T, contacts, saveContact, levels }) {
-  const [graceDays, setGraceDays] = useState(30);
+  // one grace period for the whole app (Settings → Membership Levels); changing it here changes it there
+  const sctx = React.useContext(HestiaCtx) || {};
+  const graceDays = orgGraceDays(sctx.orgInfo);
+  const setGraceDays = (n) => sctx.setOrgInfo && sctx.setOrgInfo({ ...(sctx.orgInfo || {}), graceDays: n });
   const [picked, setPicked] = useState({});
+  const [reasons, setReasons] = useState({}); // optional lapse reasons, by contact id
   const today0 = dayStart(todayISO());
   const dayDiff = (iso) => { const d = dayStart(iso); return d ? Math.round((d - today0) / 864e5) : null; };
 
@@ -411,8 +452,8 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
     if (!list.length) return;
     appConfirm(`Update ${list.length} member${list.length === 1 ? "" : "s"} to match their renewal dates?\n\nThis only changes their status \u2014 no dates, dues, or payment records are touched.`).then((ok) => {
       if (!ok) return;
-      list.forEach((sg) => saveContact({ ...sg.c, status: sg.should }));
-      setPicked({});
+      list.forEach((sg) => saveContact({ ...sg.c, status: sg.should, ...(sg.should === "lapsed" && reasons[sg.c.id] ? { lapseReason: { reason: reasons[sg.c.id], date: todayISO() } } : {}) }));
+      setPicked({}); setReasons({});
     });
   };
 
@@ -426,7 +467,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
           <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Grace period</label>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <input type="number" min="0" max="365" value={graceDays} onChange={(e) => setGraceDays(Math.max(0, Number(e.target.value) || 0))} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13.5, color: T.text, outline: "none" }} />
-            <span style={{ fontSize: 12.5, color: T.textMuted }}>days past renewal before counting someone lapsed</span>
+            <span style={{ fontSize: 12.5, color: T.textMuted }}>days past renewal before counting someone lapsed (the same setting is under Settings {"\u2192"} Membership Levels, and decides renewal vs. rejoin)</span>
           </div>
         </div>
       </div>
@@ -444,7 +485,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
               <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 11.5 }}>
                 <th style={{ padding: "6px 8px", width: 30 }}></th>
                 <th style={{ padding: "6px 8px" }}>Member</th><th style={{ padding: "6px 8px" }}>Level</th>
-                <th style={{ padding: "6px 8px" }}>Renewal</th><th style={{ padding: "6px 8px" }}>Now</th><th style={{ padding: "6px 8px" }}>Suggested</th>
+                <th style={{ padding: "6px 8px" }}>Renewal</th><th style={{ padding: "6px 8px" }}>Now</th><th style={{ padding: "6px 8px" }}>Suggested</th><th style={{ padding: "6px 8px" }}>Why they lapsed (optional)</th>
               </tr></thead>
               <tbody>
                 {suggestions.map(({ c, should, dd }) => (
@@ -455,6 +496,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
                     <td style={{ padding: "6px 8px", color: T.textMuted }}>{fmtDate(c.renews) || "\u2014"}{dd != null && <span style={{ marginLeft: 6, fontSize: 11.5 }}>({dd < 0 ? `${-dd}d ago` : `in ${dd}d`})</span>}</td>
                     <td style={{ padding: "6px 8px", color: toneOf(c.status) }}>{label[c.status] || c.status}</td>
                     <td style={{ padding: "6px 8px", fontWeight: 700, color: toneOf(should) }}>{label[should]}</td>
+                    <td style={{ padding: "6px 8px" }}>{should === "lapsed" ? <select aria-label={`Why ${listName(c)} lapsed`} value={reasons[c.id] || ""} onChange={(e) => setReasons((x) => ({ ...x, [c.id]: e.target.value }))} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "4px 6px", fontSize: 12.5, color: T.text }}><option value="">Not known</option>{LAPSE_REASONS.map((x) => <option key={x}>{x}</option>)}</select> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -813,6 +855,37 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${c.status==="lapsed"?"Lapsed":"Due"}</td><td>${E(c.email||"—")}</td><td>${E(c.cell||c.work||c.landline||"—")}</td><td>${money(duesForContact(c, LV))}</td></tr>`).join("")}
       </tbody></table>
       <div class="row tot"><span>Total outstanding</span><span>${money(tot)}</span></div>`}`; } },
+    { id: "memactivity", cat: "contact", icon: "\u{1F4C8}", title: "Membership activity", desc: "New members, renewals, rejoins, upgrades, downgrades and lapses for a period \u2014 from the membership history Hestia records each time a membership is recorded or renewed. Uses the date filters (default: this fiscal year).", build: () => {
+      const fy = fiscalYearRange(0); const from = filterFrom || fy.from, to = filterTo || fy.to;
+      const a = membershipActivity(cs, from, to, { orgInfo: (orgInfo || {}) });
+      const rowsOf = (k, label) => `<tr><td>${label}</td><td>${a[k].length}</td></tr>`;
+      const detail = [["new", "New"], ["renewal", "Renewed"], ["upgrade", "Upgraded"], ["downgrade", "Downgraded"], ["rejoin", "Rejoined"], ["unknown", "Rebuilt from old records (kind unknown)"]]
+        .flatMap(([k, label]) => a[k].map(({ c, t }) => `<tr><td>${E(fullName(c))}</td><td>${label}</td><td>${E(t.level || "")}</td><td>${fmtAnyDate(t.recorded || t.start)}</td><td>${E(t.tender || "")}</td></tr>`))
+        .concat(a.lapsed.map((c) => `<tr><td>${E(fullName(c))}</td><td>Lapsed</td><td>${E(c.level || "")}</td><td>${fmtAnyDate(c.renews)}</td><td>${E(c.lapseReason ? c.lapseReason.reason : "")}</td></tr>`)).join("");
+      const noHistory = cs.filter((c) => c.level && !c.familyOf && !(c.terms || []).length).length;
+      return `<h1>Membership activity</h1><div class="sub">${fmtAnyDate(from)} \u2013 ${fmtAnyDate(to)}</div>
+      <table><thead><tr><th>Category</th><th>Members</th></tr></thead><tbody>
+      ${rowsOf("new", "New members")}${rowsOf("renewal", "Renewed")}${rowsOf("upgrade", "Upgraded")}${rowsOf("downgrade", "Downgraded")}${rowsOf("rejoin", "Rejoined after lapsing")}<tr><td>Lapsed (grace period ended)</td><td>${a.lapsed.length}</td></tr>${a.unknown.length ? rowsOf("unknown", "Rebuilt from old records") : ""}
+      </tbody></table>
+      ${detail ? `<h2 style="font-size:15px;margin-top:18px">Who</h2><table><thead><tr><th>Member</th><th>What happened</th><th>Level</th><th>Date</th><th>How paid / reason</th></tr></thead><tbody>${detail}</tbody></table>` : ""}
+      ${noHistory ? `<p style="font-size:12px;color:#64748b;margin-top:12px">${noHistory} member${noHistory === 1 ? " has" : "s have"} no membership history yet. Run \u201cMembership history (rebuild)\u201d to fill it in from past dues payments.</p>` : ""}`; } },
+    { id: "renewalrate", cat: "contact", icon: "\u{1F501}", title: "Renewal rate", desc: "Of the paid memberships that came up for renewal in a period, how many renewed \u2014 first-year members and longer-standing members side by side. Complimentary, free-period and in-kind memberships are left out. Uses the date filters (default: last fiscal year).", build: () => {
+      const fy = fiscalYearRange(-1); const from = filterFrom || fy.from, to = filterTo || fy.to;
+      const r = renewalRates(cs, from, to, { orgInfo: (orgInfo || {}) });
+      const pct = (x) => x === null ? "\u2014" : x + "%";
+      const missed = [...r.first.list.map((x) => ({ ...x, f: true })), ...r.later.list];
+      const reasons = {}; missed.forEach(({ c }) => { const k = c.lapseReason ? c.lapseReason.reason : "Not recorded"; reasons[k] = (reasons[k] || 0) + 1; });
+      return `<h1>Renewal rate</h1><div class="sub">Memberships that came up for renewal ${fmtAnyDate(from)} \u2013 ${fmtAnyDate(to)}</div>
+      <table><thead><tr><th>Group</th><th>Came up</th><th>Renewed</th><th>Rate</th></tr></thead><tbody>
+      <tr><td>First-year members</td><td>${r.first.due}</td><td>${r.first.renewed}</td><td>${pct(r.firstPct)}</td></tr>
+      <tr><td>Members of more than a year</td><td>${r.later.due}</td><td>${r.later.renewed}</td><td>${pct(r.laterPct)}</td></tr>
+      <tr><td>Total</td><td>${r.overall.due}</td><td>${r.overall.renewed}</td><td>${pct(r.overallPct)}</td></tr>
+      </tbody></table>
+      ${r.compsLeftOut ? `<p style="font-size:12px;color:#64748b">${r.compsLeftOut} complimentary, free-period or in-kind membership${r.compsLeftOut === 1 ? " was" : "s were"} left out.</p>` : ""}
+      ${missed.length ? `<h2 style="font-size:15px;margin-top:18px">Didn\u2019t renew</h2><table><thead><tr><th>Member</th><th>Level</th><th>Renewal date</th><th>First year?</th><th>Reason</th></tr></thead><tbody>${missed.map(({ c, t, f }) => `<tr><td>${E(fullName(c))}</td><td>${E(t.level || "")}</td><td>${fmtAnyDate(t.end)}</td><td>${f ? "Yes" : "No"}</td><td>${E(c.lapseReason ? c.lapseReason.reason : "")}</td></tr>`).join("")}</tbody></table>
+      <h2 style="font-size:15px;margin-top:18px">Reasons given</h2><table><thead><tr><th>Reason</th><th>Members</th></tr></thead><tbody>${Object.entries(reasons).map(([k, n]) => `<tr><td>${E(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : ""}
+      <p style="font-size:12px;color:#64748b;margin-top:12px">Renewed = paid again by the end of the grace period (Settings \u2192 Membership Levels). Only memberships with a recorded or rebuilt history are counted; a first-year rate needs the member\u2019s joining term on record.</p>`; } },
+    { id: "termrebuild", cat: "contact", icon: "\u{1F5C2}\uFE0F", title: "Membership history (rebuild)", desc: "Fill in each member\u2019s membership history from their past dues payments, so renewal rates and activity reports cover earlier years. You review it before anything is saved.", special: "termrebuild" },
     { id: "memroster", cat: "contact", icon: "📋", title: "Membership roster", desc: "Every member with level, status, join date, and renewal date. Use filters to narrow by level or status, or tick \u201cOnly members with an address\u201d.", build: () => {
       const noAddr = rosterNeedsAddress ? filteredMem.filter((c) => !addrLine1(c).trim()).length : 0;
       const rows = rosterNeedsAddress ? filteredMem.filter((c) => addrLine1(c).trim()) : filteredMem;
@@ -1096,6 +1169,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {current && current.special === "duespaid" && <DuesPaidReport T={T} contacts={contacts} payments={payments} levels={levels} orgName={(orgInfo || {}).name} />}
       {current && current.special === "badaddress" && <BadAddressReport T={T} contacts={contacts} saveContact={saveContact} />}
       {current && current.special === "unreachable" && <UnreachableByMailReport T={T} contacts={contacts} startBatchEmail={startBatchEmail} />}
+      {current && current.special === "termrebuild" && <TermRebuild T={T} contacts={contacts} payments={payments} levels={levels} saveContact={saveContact} />}
       {current && current.special === "statusreview" && <StatusReviewReport T={T} contacts={contacts} saveContact={saveContact} levels={levels} />}
       {current && current.special === "givingtiers" && <GivingTiersReport T={T} contacts={contacts} donations={donations} givingTiers={givingTiers} />}
       {current && current.special === "deposits" && <BankDeposits T={T} payments={payments} donations={donations} />}

@@ -717,6 +717,14 @@ function RenewalDatesEditor({ T, orgInfo, setOrgInfo, levels }) {
       )}
       {ex && ex.r && <p style={{ ...tiny(T), marginTop: 10 }}>Example: a {lv.name} membership paid today renews {fmtDate(ex.r)}{ex.p ? `; prorated dues offered: ${money(ex.p.amount)} for ${ex.p.months} month${ex.p.months === 1 ? "" : "s"} (full ${money(ex.p.full)})` : ""}.</p>}
       <p style={tiny(T)}>This sets the suggested renewal date when you record or renew a membership (on a contact, the Membership page, or the register); you can always change the date before saving. Existing members’ renewal dates aren’t changed.</p>
+      <div style={{ marginTop: 14, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
+        <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }} htmlFor="grace-days">Grace period</label>
+        <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 13, color: T.text }}>
+          <input id="grace-days" type="number" min="0" max="365" value={o.graceDays ?? 30} onChange={(e) => set({ graceDays: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} />
+          days after the renewal date
+        </span>
+        <p style={tiny(T)}>Someone who pays within this many days of their renewal date has <strong>renewed</strong>; after it, they have <strong>rejoined</strong>. The Membership status review and the Dashboard use the same number to suggest when someone has lapsed. Statuses still never change on their own.</p>
+      </div>
     </Panel>
   );
 }

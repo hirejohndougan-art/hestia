@@ -7,6 +7,7 @@ import { bgCheckState, hasMailingAddress } from "../lib/contacts.js";
 import { incomeRows, isCashOrCheck } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
+import { graceDays } from "../lib/terms.js";
 // ════ DASHBOARD ════
 // ── Giving Trends: 12-month bar chart of donations + dues ──
 function GivingTrends({ T, donations, payments }) {
@@ -74,10 +75,11 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     if (lapsed) items.push({ key: "lapsed", tone: T.red, icon: "⚠", label: `${lapsed} lapsed member${lapsed === 1 ? "" : "s"} to win back`, action: () => go("membership") });
     // reachable-by-email-only members — the ones a mailing alone would miss
     // statuses that disagree with renewal dates (same rule as the review report, 30-day grace)
+    const orgGrace = graceDays(ctx.orgInfo);
     const statusDrift = members.filter((c) => c.status !== "lifetime" && c.level !== "Life").filter((c) => {
       const r = dayStart(c.renews); if (!r) return false;
       const dd = Math.round((r - (() => { const x = new Date(); x.setHours(0,0,0,0); return x; })()) / 864e5);
-      const should = dd < -30 ? "lapsed" : dd <= 0 ? "due" : "active";
+      const should = dd < -orgGrace ? "lapsed" : dd <= 0 ? "due" : "active";
       if (should === c.status) return false;
       if (should === "active" && c.status !== "due" && c.status !== "lapsed") return false;
       return true;

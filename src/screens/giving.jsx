@@ -8,6 +8,7 @@ import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } fr
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy } from "../lib/dues.js";
+import { addTerm, graceDays } from "../lib/terms.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── set/edit a recurring or campaign pledge for a contact (in-app modal; window.prompt doesn't work in Electron) ──
@@ -77,9 +78,17 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
   const [rdMethod, setRdMethod] = React.useState("Cash");
   const [rdCheckNum, setRdCheckNum] = React.useState("");
   const [rdNote, setRdNote] = React.useState("");
+  // Paying after the renewal date but inside the grace period: the new term normally starts from
+  // the payment date; offer to continue from the old renewal date instead (never applied on its own).
+  const lateDays = rc.renews ? Math.round(((dayStart(rdDate) || 0) - (dayStart(rc.renews) || 0)) / 864e5) : 0;
+  const canContinue = rc.renews && lateDays > 0 && lateDays <= graceDays();
+  const fromOld = canContinue ? renewDateFor(rc.level, { currentRenews: rc.renews, fromISO: rc.renews }) : "";
+  const contFromOld = !!fromOld && rdNewRenews === fromOld;
   const commit = () => {
     if (amt <= 0) { appAlert(levelDues ? "Enter the dues amount paid." : `\u201c${rc.level}\u201d isn\u2019t one of your configured membership levels, so no dues amount is on file. Enter the amount paid, or fix the level under Settings \u2192 Membership Levels first.`); return; }
-    saveContact({ ...rc, status: "active", renews: rdNewRenews || rc.renews });
+    const end = rdNewRenews || rc.renews;
+    const start = rc.renews && rc.renews > rdDate ? rc.renews : contFromOld && rc.renews ? rc.renews : rdDate;
+    saveContact({ ...rc, status: "active", renews: end, terms: addTerm(rc, { level: rc.level, start, end, paidISO: rdDate, amount: amt, tender: rdMethod }) });
     if (setPayments) setPayments((prev) => [{
       id: "pay" + Date.now() + Math.random().toString(36).slice(2,5),
       who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
@@ -109,6 +118,9 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
           </div>
           <div>{lbl("New renewal date")}
             <input type="date" value={rdNewRenews} onChange={(e) => setRdNewRenews(e.target.value)} style={fs} />
+            {canContinue && (contFromOld
+              ? <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>Continuing from their old renewal date ({fmtAnyDate(rc.renews)}). <button type="button" onClick={() => setRdNewRenews(newRenews || "")} style={{ ...linkBtn(T), fontSize: 11.5 }}>Start from the payment date instead</button></div>
+              : <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>Paid {lateDays} day{lateDays === 1 ? "" : "s"} after their renewal date. <button type="button" onClick={() => setRdNewRenews(fromOld)} style={{ ...linkBtn(T), fontSize: 11.5 }}>Continue from the old renewal date ({fmtAnyDate(rc.renews)}) {"\u2192"} renews {fmtAnyDate(fromOld)}</button></div>)}
             <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>{renewalPolicy().shared ? "Defaults to your shared renewal date (Settings → Membership Levels)." : "Defaults to one term from today, or from their current renewal date if that’s later."} Edit if needed.</div>
             {(() => {
               // Proration is offered, never applied silently: if the renewal date
@@ -265,11 +277,12 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     if (mode === "existing" && contactId) {
       const c = contacts.find((x) => x.id === contactId);
       who = fullName(c); whoId = c.id;
-      doSave({ ...c, ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
+      const termArgs = { level, start: c.renews && c.level && c.renews > today ? c.renews : today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver };
+      doSave({ ...c, terms: addTerm(c, termArgs), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
     } else if (mode === "new" && newName.trim()) {
       const [first, ...rest] = newName.trim().split(" ");
       const nid = "c" + Date.now(); whoId = nid;
-      doSave({ id: nid, first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
+      doSave({ id: nid, terms: addTerm(null, { level, start: today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver }), first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
     }
 
     // Record the dues event according to how they were met:
