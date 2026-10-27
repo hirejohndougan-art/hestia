@@ -7,7 +7,7 @@ import { fullName, VOL_ROLES } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { useState } from "react";
 import { downloadText } from "../lib/print.js";
-import { compareNames } from "../lib/tablesort.js";
+import { compareNames, listName } from "../lib/tablesort.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 const E = escHtml;
@@ -311,7 +311,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
     const keyOf = (h) => groupBy === "volunteer" ? h.volId
       : groupBy === "task" ? (h.taskId || "__none__")
       : (h.role || "__none__");
-    const labelOf = (k) => groupBy === "volunteer" ? nameFor(k)
+    const labelOf = (k) => groupBy === "volunteer" ? listName(nameFor(k))
       : groupBy === "task" ? (k === "__none__" ? "No task" : taskTitleFor(k))
       : (k === "__none__" ? "No role" : k);
     const m = new Map();
@@ -330,7 +330,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
     } else {
       const sorted = [...rows].sort(byVolThenDate);
       body = `<table><thead><tr><th>Date</th><th>Volunteer</th><th>Task</th><th>Role</th><th>Hours</th></tr></thead><tbody>` +
-        sorted.map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${E(nameFor(h.volId))}</td><td>${h.taskId ? E(taskTitleFor(h.taskId)) : "—"}</td><td>${E(h.role || "—")}</td><td>${Number(h.hours).toFixed(1)}</td></tr>`).join("") +
+        sorted.map((h) => `<tr><td>${fmtDate(h.date)}</td><td>${E(listName(nameFor(h.volId)))}</td><td>${h.taskId ? E(taskTitleFor(h.taskId)) : "—"}</td><td>${E(h.role || "—")}</td><td>${Number(h.hours).toFixed(1)}</td></tr>`).join("") +
         `</tbody></table><div class="row tot"><span>Total</span><span>${total.toFixed(1)} hours</span></div>`;
     }
     printHTML("Volunteer hours report", head + body);
@@ -419,7 +419,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
               {[...rows].sort(byVolThenDate).map((h) => (
                 <tr key={h.id} style={{ borderBottom: `1px solid ${T.border}` }}>
                   <Td T={T}>{fmtDate(h.date)}</Td>
-                  <Td T={T} name>{nameFor(h.volId)}</Td>
+                  <Td T={T} name>{listName(nameFor(h.volId))}</Td>
                   <Td T={T}>{h.taskId ? taskTitleFor(h.taskId) : "—"}</Td>
                   <Td T={T}>{h.role || "—"}</Td>
                   <Td T={T}><strong style={{ color: T.text }}>{Number(h.hours).toFixed(1)}</strong></Td>

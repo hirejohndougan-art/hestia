@@ -62,18 +62,18 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     return { sort, rows: [...t.querySelectorAll('tbody tr')].map((r) => r.cells[i].textContent.trim()) }; };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // the old guess filed Van Dyke under D (before Evans) and the store under S (before Taylor)
-  const PEOPLE = ['Bob Carter', 'Dan Evans', 'Sue Taylor', 'Ann Van Dyke', 'Whitaker & Sons Hardware', 'Zed Young'];
+  const PEOPLE = ['Carter, Bob', 'Evans, Dan', 'Taylor, Sue', 'Van Dyke, Ann', 'Whitaker & Sons Hardware', 'Young, Zed'];
 
   await nav('Reports', 'Membership & contacts');
   await pick('Membership roster');
-  let r = await column('Member'); ok(same(r, PEOPLE), 'roster: "Van Dyke" under V, the hardware store under W: ' + r.join(' · '));
+  let r = await column('Member'); ok(same(r, PEOPLE), 'roster lists people "Last, First" A–Z, "Van Dyke" under V, the hardware store under W as written: ' + r.join(' · '));
   // "Only members with an address" leaves out Dan Evans and Sue Taylor (no street address), on screen and in print
   const box = p.getByLabel(/Only members with an address/);
   ok(!(await box.isChecked()), 'roster address box starts unticked (everyone listed)');
   await box.check(); await p.waitForTimeout(400);
-  r = await column('Member'); ok(same(r, ['Bob Carter', 'Ann Van Dyke', 'Whitaker & Sons Hardware', 'Zed Young']), 'ticked: members without an address are left out: ' + r.join(' · '));
+  r = await column('Member'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Whitaker & Sons Hardware', 'Young, Zed']), 'ticked: members without an address are left out: ' + r.join(' · '));
   ok(/2 without an address left out/.test(await p.locator('body').innerText()), 'the roster says how many were left out');
-  r = await previewCol('Member'); ok(same(r.rows, ['Bob Carter', 'Ann Van Dyke', 'Whitaker & Sons Hardware', 'Zed Young']), 'the printed roster leaves them out too');
+  r = await previewCol('Member'); ok(same(r.rows, ['Carter, Bob', 'Van Dyke, Ann', 'Whitaker & Sons Hardware', 'Young, Zed']), 'the printed roster leaves them out too');
   await box.uncheck(); await p.waitForTimeout(400);
   r = await column('Member'); ok(same(r, PEOPLE), 'unticked: everyone is back');
   await pick('Donor giving history');
@@ -83,18 +83,18 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await pick('Membership summary');
   r = await previewCol('Level'); ok(!/by last name/.test(r.sort) && same(r.rows, ['Individual', 'Family']), 'membership summary keeps the levels in their set order (the "Members" count column is not a name column): ' + r.sort);
   await pick('Planned giving');
-  r = await column('Name'); ok(same(r, ['Bob Carter', 'Ann Van Dyke']), 'planned giving by last name (was by first name): ' + r.join(' · '));
+  r = await column('Name'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann']), 'planned giving by last name (was by first name): ' + r.join(' · '));
   await pick('Volunteer background checks');
-  r = await column('Volunteer'); ok(same(r, ['Bob Carter', 'Ann Van Dyke', 'Zed Young']), 'background checks A–Z (was: expired first): ' + r.join(' · '));
+  r = await column('Volunteer'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'background checks A–Z (was: expired first): ' + r.join(' · '));
 
   await nav('Reports', 'Financial');
   await pick('Payments ledger');
-  r = await previewCol('From'); ok(/From \(by last name\)/.test(r.sort) && same(r.rows, ['Bob Carter', 'Ann Van Dyke', 'Zed Young']), 'payments ledger prints A–Z by name (it opened in date order before): ' + (r.rows || []).join(' · '));
+  r = await previewCol('From'); ok(/From \(by last name\)/.test(r.sort) && same(r.rows, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'payments ledger prints A–Z by name (it opened in date order before): ' + (r.rows || []).join(' · '));
   await pick('Donations & dues combined');
   r = await column('Who'); ok(same(r.filter((x, i) => r.indexOf(x) === i), PEOPLE), 'donations & dues combined grouped A–Z on screen: ' + r.join(' · '));
 
   await nav('Reports', 'Volunteer hours');
-  r = await column('Volunteer'); ok(same(r, ['Bob Carter', 'Ann Van Dyke', 'Zed Young']), 'volunteer hours by volunteer A–Z (was: most hours first): ' + r.join(' · '));
+  r = await column('Volunteer'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'volunteer hours by volunteer A–Z (was: most hours first): ' + r.join(' · '));
   await nav('Reports', 'Tasks');
   r = await column('Task'); ok(same(r, ['Audit the shop', 'Order brochures', 'Zip up the archive boxes']), 'task report A–Z by task (was: by due date): ' + r.join(' · '));
   await nav('Reports', 'Grants');

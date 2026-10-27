@@ -35,8 +35,9 @@ const cellText = (el) => String(el ? el.textContent : "").replace(/\s+/g, " ").t
 function lastNameKey(s) {
   const t = String(s || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
   const known = NAME_KEYS && typeof NAME_KEYS.get === "function" ? NAME_KEYS.get(t.toLowerCase()) : undefined;
-  if (typeof known === "string") return known;
+  if (known && typeof known.key === "string") return known.key;
   if (!t || ORG_WORDS.test(t)) return t.toLowerCase();
+  if (t.includes(",")) return t.replace(/,/g, " ").replace(/\s+/g, " ").toLowerCase(); // already "Last, First"
   const words = t.replace(/,/g, " ").split(/\s+/).filter(Boolean);
   while (words.length > 1 && SUFFIXES.test(words[words.length - 1])) words.pop();
   if (words.length < 2) return t.toLowerCase();
@@ -117,7 +118,8 @@ function defaultSort(html) {
   return null;
 }
 
-// NAME_KEYS for a contact list: every way a contact's name is printed -> its alphabetical key.
+// NAME_KEYS for a contact list: every way a contact's name is printed -> { key: its alphabetical key,
+// listed: how a report lists it ("Van Dyke, Ann"; "Adams Jr., Bob"; organisations as written) }.
 function nameKeyIndex(contacts) {
   const m = new Map();
   (Array.isArray(contacts) ? contacts : []).forEach((c) => {
@@ -126,15 +128,30 @@ function nameKeyIndex(contacts) {
     const first = String(c.first || "").trim(), last = String(c.last || "").trim(), pref = String(c.preferred || "").trim();
     const key = (org || `${last} ${first}`).replace(/\s+/g, " ").trim().toLowerCase();
     if (!key) return;
-    const add = (shown) => { const k = String(shown || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase(); if (k && !m.has(k)) m.set(k, key); };
+    const listed = org || (last ? `${[last, c.suffix].filter((x) => String(x || "").trim()).join(" ")}${first ? ", " + first : ""}` : first);
+    const add = (shown) => { const k = String(shown || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase(); if (k && !m.has(k)) m.set(k, { key, listed }); };
     if (org) add(org);
     else {
+      add(listed);
       add(`${first} ${last}`); if (pref) add(`${pref} ${last}`);
       add([c.prefix, first, last, c.suffix].filter((x) => String(x || "").trim()).join(" "));
       add([first, last, c.suffix].filter((x) => String(x || "").trim()).join(" "));
     }
   });
   return m;
+}
+
+// How a report lists a name: "Last, First" for a known person (from the contacts), organisations and
+// anything unknown ("Walk-in", "Anonymous") as written. Takes a contact or the displayed name.
+function listName(x) {
+  if (x && typeof x === "object") {
+    const org = String(x.org || "").trim(); if (org) return org;
+    const first = String(x.first || "").trim(), last = [x.last, x.suffix].filter((v) => String(v || "").trim()).join(" ").trim();
+    return last && first ? `${last}, ${first}` : last || first;
+  }
+  const t = String(x == null ? "" : x).replace(/\s+/g, " ").trim();
+  const known = NAME_KEYS && typeof NAME_KEYS.get === "function" ? NAME_KEYS.get(t.toLowerCase()) : undefined;
+  return known && typeof known.listed === "string" && known.listed ? known.listed : t;
 }
 
 // Compare two displayed names for on-screen report lists: by last name (orgs by name);
@@ -176,10 +193,15 @@ function sortReportHTML(html, sort) {
       return c ? c * dir : a.i - b.i;
     });
     if (keyed.some((x, i) => x.i !== i)) changed = true;
+    // list known people "Last, First" in every name column (cells holding only text), unless this very
+    // column was asked for "as written"
+    t.kinds.forEach((k, j) => { if (k !== "name" || (j === ci && kind === "text")) return;
+      body.forEach((r) => { const cell = r.children[j]; if (!cell || cell.children.length) return;
+        const shown = cellText(cell), listed = listName(shown); if (listed && listed !== shown) { cell.textContent = listed; changed = true; } }); });
     keyed.forEach((x) => tbody.appendChild(x.r));
     tail.forEach((r) => tbody.appendChild(r));
   });
   return changed ? doc.body.innerHTML : html;
 }
 
-export { lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames };
+export { lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName };

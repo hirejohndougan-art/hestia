@@ -3,7 +3,7 @@ import { btn, linkBtn, tiny, statRow } from "../ui/style.jsx";
 import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } from "../lib/format.js";
 import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
-import { sortReportHTML, defaultSort, compareNames } from "../lib/tablesort.js";
+import { sortReportHTML, defaultSort, compareNames, listName } from "../lib/tablesort.js";
 import React, { useState } from "react";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
@@ -97,7 +97,7 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
     printHTML("Board Packet — " + meetingDate,
       '<h1>' + E(orgName || "Board Meeting") + '</h1>' +
       '<div class="sub">Meeting packet prepared ' + new Date().toLocaleDateString() + ' for ' + meetingDate + '</div>' +
-      section("Membership", row("Total members", members.length) + row("Renewals due/lapsed", due.length) + (due.length ? '<div style="font-size:12px;margin-top:6px">' + due.slice(0, 10).map((c) => E(fullName(c)) + " (" + E(c.status) + ", renews " + (c.renews ? fmtDate(c.renews) : "—") + ")").join("<br>") + (due.length > 10 ? "<br>… and " + (due.length - 10) + " more" : "") + '</div>' : "")) +
+      section("Membership", row("Total members", members.length) + row("Renewals due/lapsed", due.length) + (due.length ? '<div style="font-size:12px;margin-top:6px">' + due.slice(0, 10).map((c) => E(listName(c)) + " (" + E(c.status) + ", renews " + (c.renews ? fmtDate(c.renews) : "—") + ")").join("<br>") + (due.length > 10 ? "<br>… and " + (due.length - 10) + " more" : "") + '</div>' : "")) +
       section("Finances (this month)", row("Dues collected", money(monthDues)) + row("Cash donations received", money(monthDonations))) +
       section("Upcoming Events", upcoming.length ? upcoming.map((e) => '<div style="font-size:12px;margin:3px 0">' + (e.date ? fmtDate(e.date) : "") + " — " + E(e.name || e.title || "") + " (" + (e.regs || []).length + " registered)</div>").join("") : '<div style="font-size:12px;color:#64748b">None scheduled.</div>') +
       section("Open Tasks", openTasks.length ? '<table style="width:100%;font-size:12px"><thead><tr><th style="text-align:left">Task</th><th>Due</th><th>Priority</th></tr></thead><tbody>' + openTasks.map((t) => '<tr><td>' + E(t.title || "") + '</td><td>' + (t.due ? fmtDate(t.due) : "—") + '</td><td>' + E(t.priority || "normal") + '</td></tr>').join("") + '</tbody></table>' : '<div style="font-size:12px;color:#64748b">All tasks complete.</div>') +
@@ -232,7 +232,7 @@ function BadAddressReport({ T, contacts, saveContact }) {
   const hesc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const flagged = (contacts || []).filter((c) => c.addressBad).slice().sort(byLastName);
   const printReport = () => {
-    const body = flagged.map((c) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(fullName(c))}</td><td style="padding:5px 6px">${hesc([c.addr1, c.addr2].filter(Boolean).join(" "))}</td><td style="padding:5px 6px">${hesc([c.city, c.state, c.zip].filter(Boolean).join(", "))}</td><td style="padding:5px 6px">${hesc(c.phone1 || c.cell || c.landline || "")}</td><td style="padding:5px 6px">${hesc(c.email || "")}</td></tr>`).join("");
+    const body = flagged.map((c) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(c))}</td><td style="padding:5px 6px">${hesc([c.addr1, c.addr2].filter(Boolean).join(" "))}</td><td style="padding:5px 6px">${hesc([c.city, c.state, c.zip].filter(Boolean).join(", "))}</td><td style="padding:5px 6px">${hesc(c.phone1 || c.cell || c.landline || "")}</td><td style="padding:5px 6px">${hesc(c.email || "")}</td></tr>`).join("");
     printHTML("Bad addresses", `<h1 style="margin:0 0 4px">Contacts with a flagged address</h1><p style="color:#666;font-size:13px;margin:0 0 12px">${flagged.length} contact${flagged.length === 1 ? "" : "s"} excluded from mailings until corrected \u00b7 printed ${hesc(fmtDate(todayISO()))}</p><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th style="padding:5px 6px">Contact</th><th style="padding:5px 6px">Address on file</th><th style="padding:5px 6px">City / State / ZIP</th><th style="padding:5px 6px">Phone</th><th style="padding:5px 6px">Email</th></tr></thead><tbody>${body}</tbody></table>`);
   };
   return (
@@ -249,7 +249,7 @@ function BadAddressReport({ T, contacts, saveContact }) {
             <tbody>
               {flagged.map((c) => (
                 <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <td style={{ padding: "6px 8px", fontWeight: 600 }}>{fullName(c)}</td>
+                  <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(c)}</td>
                   <td style={{ padding: "6px 8px" }}>{[c.addr1, c.addr2].filter(Boolean).join(" ")}</td>
                   <td style={{ padding: "6px 8px" }}>{[c.city, c.state, c.zip].filter(Boolean).join(", ")}</td>
                   <td style={{ padding: "6px 8px", color: T.textMuted }}>{c.phone1 || c.cell || c.landline || ""}</td>
@@ -450,7 +450,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
                 {suggestions.map(({ c, should, dd }) => (
                   <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
                     <td style={{ padding: "6px 8px" }}><input type="checkbox" checked={!!picked[c.id]} onChange={(e) => setPicked((p) => ({ ...p, [c.id]: e.target.checked }))} style={{ width: 15, height: 15, accentColor: T.accent }} /></td>
-                    <td style={{ padding: "6px 8px", fontWeight: 600 }}>{fullName(c)}</td>
+                    <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(c)}</td>
                     <td style={{ padding: "6px 8px" }}>{c.level}</td>
                     <td style={{ padding: "6px 8px", color: T.textMuted }}>{fmtDate(c.renews) || "\u2014"}{dd != null && <span style={{ marginLeft: 6, fontSize: 11.5 }}>({dd < 0 ? `${-dd}d ago` : `in ${dd}d`})</span>}</td>
                     <td style={{ padding: "6px 8px", color: toneOf(c.status) }}>{label[c.status] || c.status}</td>
@@ -478,7 +478,7 @@ function UnreachableByMailReport({ T, contacts, startBatchEmail }) {
   const noWayToReach = missed.filter((c) => !(c.email || "").trim());
 
   const printReport = () => {
-    const row = (c) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(fullName(c))}</td><td style="padding:5px 6px">${hesc(c.level || "")}</td><td style="padding:5px 6px">${c.addressBad ? "Address flagged bad" : "No address on file"}</td><td style="padding:5px 6px">${hesc(c.email || "")}</td><td style="padding:5px 6px">${hesc(c.cell || c.work || c.landline || "")}</td></tr>`;
+    const row = (c) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(c))}</td><td style="padding:5px 6px">${hesc(c.level || "")}</td><td style="padding:5px 6px">${c.addressBad ? "Address flagged bad" : "No address on file"}</td><td style="padding:5px 6px">${hesc(c.email || "")}</td><td style="padding:5px 6px">${hesc(c.cell || c.work || c.landline || "")}</td></tr>`;
     printHTML("Unreachable by mail", `<h1 style="margin:0 0 4px">Contacts a mailing can't reach</h1><p style="color:#666;font-size:13px;margin:0 0 12px">${scope === "members" ? "Members only" : "All contacts"} · ${missed.length} total · ${withEmail.length} reachable by email · ${noWayToReach.length} reachable by neither · printed ${hesc(fmtDate(todayISO()))}</p><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th style="padding:5px 6px">Contact</th><th style="padding:5px 6px">Level</th><th style="padding:5px 6px">Why excluded</th><th style="padding:5px 6px">Email</th><th style="padding:5px 6px">Phone</th></tr></thead><tbody>${missed.map(row).join("")}</tbody></table>`);
   };
 
@@ -504,7 +504,7 @@ function UnreachableByMailReport({ T, contacts, startBatchEmail }) {
             <tbody>
               {missed.map((c) => (
                 <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <td style={{ padding: "6px 8px", fontWeight: 600 }}>{fullName(c)}</td>
+                  <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(c)}</td>
                   <td style={{ padding: "6px 8px" }}>{c.level || ""}</td>
                   <td style={{ padding: "6px 8px", color: T.textMuted }}>{c.addressBad ? "Address flagged bad" : "No address on file"}</td>
                   <td style={{ padding: "6px 8px" }}>{c.email || <span style={{ color: T.red }}>none</span>}</td>
@@ -568,7 +568,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const yearLabel = year === "all" ? "all years" : year;
   const modeLabel = mode === "paid" ? "Members who have paid" : mode === "unpaid" ? "Members who have NOT paid" : "All members";
   const printReport = () => {
-    const body = rows.map((r) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(fullName(r.c))}</td><td style="padding:5px 6px">${hesc(r.c.level || "")}</td><td style="padding:5px 6px">${r.pay ? hesc(fmtDate(r.pay.iso)) : '<span style="color:#b91c1c">— not paid</span>'}</td><td style="padding:5px 6px;text-align:right">${r.pay ? hesc(money(r.pay.amt)) : ""}</td><td style="padding:5px 6px">${r.pay ? hesc(r.pay.type || "") : ""}</td><td style="padding:5px 6px;color:#666">${r.pay && r.pay.ref ? hesc(r.pay.ref) : ""}</td></tr>`).join("");
+    const body = rows.map((r) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(r.c))}</td><td style="padding:5px 6px">${hesc(r.c.level || "")}</td><td style="padding:5px 6px">${r.pay ? hesc(fmtDate(r.pay.iso)) : '<span style="color:#b91c1c">— not paid</span>'}</td><td style="padding:5px 6px;text-align:right">${r.pay ? hesc(money(r.pay.amt)) : ""}</td><td style="padding:5px 6px">${r.pay ? hesc(r.pay.type || "") : ""}</td><td style="padding:5px 6px;color:#666">${r.pay && r.pay.ref ? hesc(r.pay.ref) : ""}</td></tr>`).join("");
     printHTML(`Dues paid — ${yearLabel}`, `<h1 style="margin:0 0 4px">Membership dues — ${hesc(modeLabel)}</h1><p style="color:#666;font-size:13px;margin:0 0 12px">${hesc(orgName || "")}${orgName ? " · " : ""}${hesc(yearLabel)}${level ? " · " + hesc(level) : ""} · ${rows.length} member${rows.length === 1 ? "" : "s"}${mode !== "unpaid" ? " · " + hesc(money(totalPaid)) + " received" : ""} · printed ${hesc(fmtDate(todayISO()))}</p><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th style="padding:5px 6px">Member</th><th style="padding:5px 6px">Level</th><th style="padding:5px 6px">Paid on</th><th style="padding:5px 6px;text-align:right">Amount</th><th style="padding:5px 6px">Method</th><th style="padding:5px 6px">Ref</th></tr></thead><tbody>${body}</tbody></table>`);
   };
   const exportCSV = () => {
@@ -603,7 +603,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
               {rows.length === 0 && <tr><td colSpan={6} style={{ padding: 16, color: T.textDim, textAlign: "center" }}>No members match.</td></tr>}
               {rows.map((r) => (
                 <tr key={r.c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <td style={{ padding: "6px 8px", fontWeight: 600 }}>{fullName(r.c)}</td>
+                  <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(r.c)}</td>
                   <td style={{ padding: "6px 8px" }}>{r.c.level || ""}</td>
                   <td style={{ padding: "6px 8px", color: r.pay ? T.text : T.red }}>{r.pay ? fmtDate(r.pay.iso) : "— not paid"}</td>
                   <td style={{ padding: "6px 8px", textAlign: "right" }}>{r.pay ? money(r.pay.amt) : ""}</td>
@@ -842,7 +842,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       gifts.forEach((d) => { const k = `${d.tribute}|${d.honoree.trim()}`; if (!byHonoree.has(k)) byHonoree.set(k, { tribute: d.tribute, honoree: d.honoree.trim(), gifts: [] }); byHonoree.get(k).gifts.push(d); });
       const groups = Array.from(byHonoree.values()).sort((a, b) => a.tribute.localeCompare(b.tribute) || a.honoree.localeCompare(b.honoree));
       const total = gifts.reduce((a, d) => a + (Number(d.amount) || 0), 0);
-      const section = (label, kind) => { const g = groups.filter((x) => x.tribute === kind); if (!g.length) return ""; return `<h2 style="margin:18px 0 6px;font-size:15px">${label}</h2>` + g.map((grp) => `<div style="margin:8px 0 12px"><div style="font-weight:700">${e(grp.honoree)} <span style="font-weight:400;color:#64748b;font-size:12px">\u00b7 ${grp.gifts.length} gift${grp.gifts.length===1?"":"s"} \u00b7 ${money(grp.gifts.reduce((a,d)=>a+(Number(d.amount)||0),0))}</span></div><table style="margin-top:4px"><thead><tr><th>Date</th><th>Given by</th><th>Amount</th><th>Fund</th><th>Notify</th></tr></thead><tbody>${grp.gifts.map((d)=>`<tr><td>${fmtAnyDate(d.date)}</td><td>${d.anonymous ? "<em>Anonymous</em>" : e(d.contact)}</td><td style="text-align:right">${money(d.amount)}</td><td>${e(d.fund)}</td><td>${e(d.notify || "")}</td></tr>`).join("")}</tbody></table></div>`).join(""); };
+      const section = (label, kind) => { const g = groups.filter((x) => x.tribute === kind); if (!g.length) return ""; return `<h2 style="margin:18px 0 6px;font-size:15px">${label}</h2>` + g.map((grp) => `<div style="margin:8px 0 12px"><div style="font-weight:700">${e(grp.honoree)} <span style="font-weight:400;color:#64748b;font-size:12px">\u00b7 ${grp.gifts.length} gift${grp.gifts.length===1?"":"s"} \u00b7 ${money(grp.gifts.reduce((a,d)=>a+(Number(d.amount)||0),0))}</span></div><table style="margin-top:4px"><thead><tr><th>Date</th><th>Given by</th><th>Amount</th><th>Fund</th><th>Notify</th></tr></thead><tbody>${grp.gifts.map((d)=>`<tr><td>${fmtAnyDate(d.date)}</td><td>${d.anonymous ? "<em>Anonymous</em>" : e(listName(d.contact))}</td><td style="text-align:right">${money(d.amount)}</td><td>${e(d.fund)}</td><td>${e(d.notify || "")}</td></tr>`).join("")}</tbody></table></div>`).join(""); };
       return `
       <h1>Tribute gifts</h1><div class="sub">${gifts.length} gift${gifts.length===1?"":"s"} \u00b7 ${groups.length} honoree${groups.length===1?"":"s"} \u00b7 ${money(total)}</div>
       ${gifts.length===0?`<p style="font-size:14px;color:#64748b">No tribute gifts in this period.</p>`:section("In memory of", "memory") + section("In honor of", "honor")}
@@ -1176,7 +1176,7 @@ function BankDeposits({ T, payments, donations }) {
             <tbody>{pending.map((r) => { const k = r.kind + ":" + r.id; return (
               <tr key={k} style={{ borderBottom: `1px solid ${T.border}` }}>
                 <Td T={T}><input type="checkbox" checked={!excluded.has(k)} onChange={() => toggle(k)} style={{ width: 15, height: 15, accentColor: T.accent }} /></Td>
-                <Td T={T}>{fmtAnyDate(r.date)}</Td><Td T={T} name>{r.who}</Td><Td T={T}>{r.desc}</Td><Td T={T}>{r.method}</Td><Td T={T}>{/^check/i.test(r.method) ? (r.ref || <span style={{ color: T.orange }}>missing</span>) : ""}</Td>
+                <Td T={T}>{fmtAnyDate(r.date)}</Td><Td T={T} name>{listName(r.who)}</Td><Td T={T}>{r.desc}</Td><Td T={T}>{r.method}</Td><Td T={T}>{/^check/i.test(r.method) ? (r.ref || <span style={{ color: T.orange }}>missing</span>) : ""}</Td>
                 <Td T={T}>{money(r.amount)}</Td>
               </tr>); })}</tbody>
           </table>
@@ -1278,7 +1278,7 @@ function RetentionReport({ T, contacts, donations }) {
   const table = (rows) => rows.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>None.</p> : (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
       <thead><tr>{["Donor", "Last gift", "Amount", "Lifetime", "Years given"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
-      <tbody>{rows.map((r) => (<tr key={r.key} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{r.name}</Td><Td T={T}>{r.last ? fmtAnyDate(r.last.date) : ""}</Td><Td T={T}>{r.last ? money(r.last.amount) : ""}</Td><Td T={T}>{money(r.total)}</Td><Td T={T}>{[...r.years].sort().map(label).join(", ")}</Td></tr>))}</tbody>
+      <tbody>{rows.map((r) => (<tr key={r.key} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{listName(r.name)}</Td><Td T={T}>{r.last ? fmtAnyDate(r.last.date) : ""}</Td><Td T={T}>{r.last ? money(r.last.amount) : ""}</Td><Td T={T}>{money(r.total)}</Td><Td T={T}>{[...r.years].sort().map(label).join(", ")}</Td></tr>))}</tbody>
     </table>);
   const years = Array.from(new Set([thisFY, ...all.flatMap((r) => [...r.years])])).sort((a, b) => b - a);
   return (
@@ -1334,7 +1334,7 @@ function PlannedGivingReport({ T, contacts }) {
   const rows = (contacts || []).filter((c) => c.planned && c.planned.status).sort(byLastName);
   const print = () => printHTML("Planned giving", `<h1>Planned giving</h1><div class="sub">${rows.length} contact${rows.length === 1 ? "" : "s"}</div>
     <table><thead><tr><th>Name</th><th>Status</th><th>Type</th><th>Legacy society</th><th>Est. amount</th><th>Notes</th></tr></thead><tbody>
-    ${rows.map((c) => `<tr><td>${escHtml(fullName(c))}</td><td>${escHtml(c.planned.status)}</td><td>${escHtml(c.planned.type || "")}</td><td>${c.planned.legacySociety ? "Yes" : ""}</td><td>${Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</td><td>${escHtml(c.planned.notes || "")}</td></tr>`).join("")}</tbody></table>`);
+    ${rows.map((c) => `<tr><td>${escHtml(listName(c))}</td><td>${escHtml(c.planned.status)}</td><td>${escHtml(c.planned.type || "")}</td><td>${c.planned.legacySociety ? "Yes" : ""}</td><td>${Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</td><td>${escHtml(c.planned.notes || "")}</td></tr>`).join("")}</tbody></table>`);
   return (
     <Panel T={T} title="Planned giving" head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
       <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>People who have told you they plan to remember the society in a will or other estate plan. Record it on the contact’s Edit page under Membership & preferences.</p>
@@ -1342,7 +1342,7 @@ function PlannedGivingReport({ T, contacts }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr>{["Name", "Status", "Type", "Legacy society", "Est. amount", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{rows.map((c) => (<tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => ctx.openContact && ctx.openContact(c.id)}>
-            <Td T={T} name>{fullName(c)}</Td><Td T={T}>{c.planned.status}</Td><Td T={T}>{c.planned.type || ""}</Td><Td T={T}>{c.planned.legacySociety ? "Yes" : ""}</Td><Td T={T}>{Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
+            <Td T={T} name>{listName(c)}</Td><Td T={T}>{c.planned.status}</Td><Td T={T}>{c.planned.type || ""}</Td><Td T={T}>{c.planned.legacySociety ? "Yes" : ""}</Td><Td T={T}>{Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
         </table>)}
     </Panel>
   );
@@ -1359,7 +1359,7 @@ function BackgroundChecksReport({ T, contacts }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr>{["Volunteer", "Status", "Checked", "Renew by", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{rows.map(({ c, s }) => (<tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => ctx.openContact && ctx.openContact(c.id)}>
-            <Td T={T} name>{fullName(c)}</Td><Td T={T}>{lbl(s)}</Td><Td T={T}>{c.vol && c.vol.bgCheckDate ? fmtDate(c.vol.bgCheckDate) : ""}</Td><Td T={T}>{c.vol && c.vol.bgCheckExpires ? fmtDate(c.vol.bgCheckExpires) : ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
+            <Td T={T} name>{listName(c)}</Td><Td T={T}>{lbl(s)}</Td><Td T={T}>{c.vol && c.vol.bgCheckDate ? fmtDate(c.vol.bgCheckDate) : ""}</Td><Td T={T}>{c.vol && c.vol.bgCheckExpires ? fmtDate(c.vol.bgCheckExpires) : ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
         </table>)}
     </Panel>
   );
