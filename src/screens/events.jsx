@@ -6,6 +6,8 @@ import { dayStart, escHtml, fmtDate, money, todayISO, fmtAnyDate } from "../lib/
 import { fullName, addrCity, addrLine1, addrState, addrZip, byLastName, hasMailingAddress } from "../lib/contacts.js";
 import { printHTML, printTicketReceipt } from "../lib/receipts.js";
 import { useState, useContext } from "react";
+import { mailList, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
+import { listGroups, solicitOk } from "../lib/groups.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // ════ EVENT CHECK-IN (tablet-friendly tap screen) ════
@@ -103,16 +105,33 @@ function EventAssignments({ T, ev, update, contacts, setContacts, contactTags, s
 }
 // ── Postcard printing: 4x6 or 5x7, front + back ──
 function PostcardPrinter({ T, contacts, orgInfo }) {
+  const ctx = useContext(HestiaCtx) || {};
   const [size, setSize] = useState("4x6");
+  // Who gets a card: a group (same groups and rules as Labels and Envelopes) — never anyone marked
+  // "No contact", never a bad or missing address, and one card per household unless unticked.
+  const [seg, setSeg] = useState("all");
+  const [perHousehold, setPerHousehold] = useState(true);
+  const segs = [
+    { id: "all", label: "All contacts", filter: () => true },
+    { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
+    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf },
+    { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
+    ...listGroups(ctx.contactTags),
+  ];
+  const cur = segs.find((x) => x.id === seg) || segs[0];
+  const inGroup = contacts.filter(cur.filter);
+  const [isAsk, setIsAsk] = useState(false);
+  const recipients = inGroup.filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
+  const askLeft = isAsk ? inGroup.filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
+  const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold);
   const [msg, setMsg] = useState("You are invited to our upcoming event!");
   const [heading, setHeading] = useState((orgInfo || {}).name || "");
-  const mailable = contacts.filter(hasMailingAddress).slice().sort(byLastName);
   const printCards = () => {
     const w = size === "4x6" ? "6in" : "7in";
     const h = size === "4x6" ? "4in" : "5in";
     const cards = mailable.map((c) => {
       const front = '<div class="pc-front"><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
-      const back = '<div class="pc-back"><div class="pc-addr"><div>' + escHtml(fullName(c)) + '</div><div>' + escHtml(addrLine1(c) || "") + '</div><div>' + escHtml(addrCity(c) || "") + (addrState(c) ? ", " + escHtml(addrState(c)) : "") + " " + escHtml(addrZip(c) || "") + '</div></div></div>';
+      const back = '<div class="pc-back"><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c) || "") + '</div><div>' + escHtml(addrCity(c) || "") + (addrState(c) ? ", " + escHtml(addrState(c)) : "") + " " + escHtml(addrZip(c) || "") + '</div></div></div>';
       return front + back;
     });
     const css = '<style>' +
@@ -127,7 +146,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
     printHTML("Postcards (" + mailable.length + ")", css + cards.join(""));
   };
   return (
-    <Page T={T} title="Postcards" help={HELP.postcards} sub="Print a postcard for each contact with a mailing address — your message on the front, their address on the back.">
+    <Page T={T} title="Postcards" help={HELP.postcards} sub="Print a postcard for a group of contacts — your message on the front, their address on the back.">
     <Panel T={T} title="Print postcards">
       <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>Each side prints on a separate page, so you can print double-sided or run the fronts and then the backs.</p>
       <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
@@ -138,8 +157,15 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
         <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
         <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, resize: "vertical", boxSizing: "border-box" }} />
       </div>
+      <div style={{ marginBottom: 12, maxWidth: 360 }}>
+        <Select T={T} label="Send to" value={seg} onChange={setSeg} options={segs.map((x) => ({ value: x.id, label: `${x.label} (${contacts.filter(x.filter).length})` }))} />
+        <HouseholdToggle T={T} on={perHousehold} set={setPerHousehold} merged={merged} />
+        <SolicitToggle T={T} on={isAsk} set={setIsAsk} left={askLeft} />
+      </div>
       <button onClick={printCards} disabled={!mailable.length} style={{ ...btn(T), opacity: mailable.length ? 1 : 0.5 }}>Print {mailable.length} postcard{mailable.length === 1 ? "" : "s"}</button>
-      {contacts.length > mailable.length && <p style={{ ...tiny(T) }}>{contacts.length - mailable.length} contact{contacts.length - mailable.length === 1 ? " is" : "s are"} skipped — no mailing address on file, or the address is flagged bad.</p>}
+      {(() => { const noContact = inGroup.filter((c) => c.commPref === "No contact").length; const noAddr = recipients.filter((c) => !hasMailingAddress(c)).length;
+        const parts = [noAddr ? `${noAddr} with no usable mailing address (missing, flagged bad, or deceased)` : "", noContact ? `${noContact} marked \u201cNo contact\u201d` : "", perHousehold && merged ? `${merged} sharing a card with their household` : ""].filter(Boolean);
+        return parts.length ? <p style={{ ...tiny(T) }}>Skipped: {parts.join("; ")}.</p> : null; })()}
     </Panel>
     </Page>
   );

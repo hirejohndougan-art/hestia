@@ -6,7 +6,7 @@ import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel } from "../lib/giving.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
-import { printHTML, printInkindReceipt, printMemberCards } from "../lib/receipts.js";
+import { printHTML, printInkindReceipt, printMemberCards, printGiftAck } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy } from "../lib/dues.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -460,18 +460,8 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   // thanked. Now prints the same acknowledgment letter the contact's own
   // Giving panel produces, then marks it acknowledged.
   const ackDonation = (d) => {
-    const e = escHtml;
-    if (isInkind(d)) {
-      printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact));
-      setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, ack: true } : x));
-      return;
-    }
-    printHTML(`Acknowledgment, ${d.contact}`, `
-      <h1>Thank you for your gift</h1><div class="sub">${new Date().toLocaleDateString()}</div>
-      <p style="font-size:14px;line-height:1.7">Dear ${e(d.contact)},</p>
-      <p style="font-size:14px;line-height:1.7">Thank you for your generous gift of <strong>${money(d.amount)}</strong> to the ${e(d.fund)} fund, received ${fmtAnyDate(d.date)}.${d.receiptNo ? ` <span style="color:#475569">Receipt #${e(d.receiptNo)}.</span>` : ""}</p>
-      <p style="font-size:14px;line-height:1.7">No goods or services were provided in exchange for this contribution. ${e(ORG_NAME || "The organization")} is a 501(c)(3) nonprofit; this letter may serve as your tax receipt.</p>
-      <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`);
+    const contact = d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact);
+    if (isInkind(d)) printInkindReceipt(d, contact); else printGiftAck(d, contact);
     setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, ack: true } : x));
   };
 

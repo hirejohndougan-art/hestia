@@ -1,8 +1,8 @@
 import React, { useState } from "react";
-import { code128, PRINT_CSS, buildDoc, printNow } from "../lib/print.js";
+import { code128, PRINT_CSS, buildDoc, printNow, downloadText } from "../lib/print.js";
 import { btn, linkBtn } from "./style.jsx";
 import { fullName } from "../lib/contacts.js";
-import { sortOptions, defaultSort, sortReportHTML } from "../lib/tablesort.js";
+import { sortOptions, defaultSort, sortReportHTML, reportTablesCSV } from "../lib/tablesort.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Shared app context for screens that need many collections without threading
@@ -231,6 +231,9 @@ function PrintPreview({ T, job, onClose }) {
     body{padding:0;margin:0;background:transparent;max-width:none;}
   </style><div class="pp-page">${buildDoc(title, bodyHTML, headerHTML)}</div>`;
   const doPrint = () => { onClose(); setTimeout(() => printNow(title, bodyHTML, headerHTML), 60); };
+  // spreadsheet copy of the report's tables, in the order shown
+  const csv = React.useMemo(() => isLabels ? "" : reportTablesCSV(bodyHTML), [bodyHTML, isLabels]);
+  const exportCSV = () => { const name = String(title || "report").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() || "report"; downloadText(name + ".csv", "\uFEFF" + csv); };
   React.useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -258,6 +261,7 @@ function PrintPreview({ T, job, onClose }) {
               {sort && <button onClick={() => setSort({ ...sort, dir: sort.dir === "desc" ? "asc" : "desc" })} title="Reverse the order" style={btn(T, "secondary")}>{sort.dir === "desc" ? "↓ Z–A / high–low" : "↑ A–Z / low–high"}</button>}
             </div>
           )}
+          {csv && <button onClick={exportCSV} title="Save the table(s) in this report as a spreadsheet file (opens in Excel), in the order shown" style={btn(T, "secondary")}>Export CSV</button>}
           <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
           <button onClick={doPrint} style={btn(T)}>Print…</button>
         </div>

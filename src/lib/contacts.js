@@ -45,6 +45,7 @@ function spouseOf(c, contacts) {
 // "John and Jane Smith" when they share a surname, "John Smith and Jane Doe"
 // when they don't. Falls back to the single person when there's no spouse.
 function householdName(c, contacts) {
+  if ((c.addressee || "").trim()) return c.addressee.trim(); // "Addressee (override)": exactly what goes on the envelope
   const sp = spouseOf(c, contacts);
   if (!sp || sp.deceased) return displayName(c); // a widow(er)'s mail shouldn't still name the late spouse (0.9.91)
   const aF = (c.preferred || c.first || "").trim(), bF = (sp.preferred || sp.first || "").trim();
@@ -155,7 +156,8 @@ const fullName = (c) => c.org || `${c.first || ""} ${c.last || ""}`.trim();
 const displayName = (c) => c.org || [c.prefix, c.first, c.last, c.suffix].filter((x) => (x || "").trim()).join(" ").trim();
 // The name to open a letter or email with — "Goes by" wins over the legal first
 // name, so a Robert who goes by Bob gets "Dear Bob". Falls back sensibly.
-const greetName = (c) => (c.preferred || "").trim() || (c.first || "").trim() || c.org || "";
+// A "Greeting (override)" on the contact wins ("Mrs. Smith", "Father Tom", "Friends").
+const greetName = (c) => (c.salutation || "").trim() || (c.preferred || "").trim() || (c.first || "").trim() || c.org || "";
 // Formal salutation for letters: "Dr. Hayes" if a title is set, else first name.
 const formalName = (c) => ((c.prefix || "").trim() && (c.last || "").trim()) ? `${c.prefix.trim()} ${c.last.trim()}` : greetName(c);
 // Alphabetical sort key so labels, envelopes, and letters print in the SAME

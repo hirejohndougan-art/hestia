@@ -204,4 +204,28 @@ function sortReportHTML(html, sort) {
   return changed ? doc.body.innerHTML : html;
 }
 
-export { lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName };
+// Every table in a piece of report HTML as CSV text, in the order shown (so a re-sorted print
+// preview exports in that order). A report with several tables gets each one under its heading,
+// separated by a blank line. "" when there is no table. Spreadsheet formula characters at the
+// start of a cell are neutralised (a leading ', as Excel does) so a name like "=SUM" can't run.
+function reportTablesCSV(html) {
+  if (!hasDOM()) return "";
+  const doc = parse(html);
+  const cell = (v) => { let t = String(v == null ? "" : v).replace(/\s+/g, " ").trim(); if (/^[=+\-@]/.test(t) && !/^-?\$?[\d,.]+%?$/.test(t)) t = "'" + t; return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const blocks = [];
+  Array.from(doc.querySelectorAll("table")).forEach((tbl) => {
+    if (tbl.parentElement && tbl.parentElement.closest("table")) return; // nested layout tables
+    const rows = Array.from(tbl.querySelectorAll("tr")).filter((r) => r.closest("table") === tbl);
+    const lines = rows.map((r) => Array.from(r.children).filter((c) => /^(TD|TH)$/.test(c.tagName)).map((c) => cell(cellText(c))).join(",")).filter((l) => l.replace(/,/g, "") !== "");
+    if (!lines.length) return;
+    // the nearest heading before the table names the block when there are several
+    let h = tbl.previousElementSibling; let title = "";
+    for (let k = 0; h && k < 4; k++, h = h.previousElementSibling) { if (/^H[1-4]$/.test(h.tagName)) { title = cellText(h); break; } }
+    blocks.push({ title, lines });
+  });
+  if (!blocks.length) return "";
+  if (blocks.length === 1) return blocks[0].lines.join("\r\n") + "\r\n";
+  return blocks.map((b) => (b.title ? cell(b.title) + "\r\n" : "") + b.lines.join("\r\n")).join("\r\n\r\n") + "\r\n";
+}
+
+export { reportTablesCSV, lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName };

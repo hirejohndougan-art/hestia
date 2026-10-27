@@ -1,4 +1,5 @@
-import { Badge, Page, Panel, Field } from "../ui/primitives.jsx";
+import { Badge, Page, Panel, Field, HestiaCtx } from "../ui/primitives.jsx";
+import { listGroups, solicitOk } from "../lib/groups.js";
 import { HELP } from "../lib/help.js";
 import React, { useState } from "react";
 import { btn, linkBtn, tiny, two } from "../ui/style.jsx";
@@ -19,6 +20,12 @@ const mailList = (recipients, contacts, perHousehold) => {
   const list = dedupeHouseholds(base);
   return { list, nameFor: (c) => householdName(c, contacts) || fullName(c), merged: base.length - list.length };
 };
+const SolicitToggle = ({ T, on, set, left }) => (
+  <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+    <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
+    <span>This mailing asks for money (renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{on && left > 0 ? <span style={{ display: "block", fontSize: 11.5, color: T.textMuted }}>{left} left out</span> : null}</span>
+  </label>
+);
 const HouseholdToggle = ({ T, on, set, merged }) => (
   <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 10, fontSize: 13, color: T.text, cursor: "pointer" }}>
     <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
@@ -41,13 +48,16 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
+    ...listGroups((React.useContext(HestiaCtx) || {}).contactTags), // the user's own contact lists
   ];
   // synthetic segments: single contact from detail page, or letter recipients
   let segs = baseSegs;
   if (labelGroup) segs = [{ id: "fromLetters", label: labelGroup.label || "From letters", filter: (c) => fromLettersIds.has(c.id) }, ...segs];
   if (labelTarget) segs = [{ id: "one", label: `Just ${fullName(labelTarget)}`, filter: (c) => c.id === labelTarget.id }, ...segs];
   const cur = segs.find((s) => s.id === seg) || segs[0];
-  const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact");
+  const [isAsk, setIsAsk] = useState(false);
+  const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
+  const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
   const [perHousehold, setPerHousehold] = useState(true);
   const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
 
@@ -79,6 +89,7 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
             );
           })}
           {seg !== "one" && <HouseholdToggle T={T} on={perHousehold} set={setPerHousehold} merged={merged} />}
+          {seg !== "one" && <SolicitToggle T={T} on={isAsk} set={setIsAsk} left={askLeft} />}
           <p style={tiny(T)}>Contacts with no mailing address are excluded from labels. To mail-merge personalized letters or invoices, use the Letters page.</p>
           {(() => {
             // same rules as every other email list: no deceased, no opted-out, one per address
@@ -430,12 +441,15 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
+    ...listGroups((React.useContext(HestiaCtx) || {}).contactTags), // the user's own contact lists
   ];
   let segs = baseSegs;
   if (labelGroup) segs = [{ id: "fromLetters", label: labelGroup.label || "From letters", filter: (c) => fromLettersIds.has(c.id) }, ...segs];
   if (labelTarget) segs = [{ id: "one", label: `Just ${fullName(labelTarget)}`, filter: (c) => c.id === labelTarget.id }, ...segs];
   const cur = segs.find((s) => s.id === seg) || segs[0];
-  const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact");
+  const [isAsk, setIsAsk] = useState(false);
+  const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
+  const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
   const [perHousehold, setPerHousehold] = useState(true);
   const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
   const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
@@ -466,6 +480,7 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
             );
           })}
           {seg !== "one" && <HouseholdToggle T={T} on={perHousehold} set={setPerHousehold} merged={merged} />}
+          {seg !== "one" && <SolicitToggle T={T} on={isAsk} set={setIsAsk} left={askLeft} />}
           <p style={tiny(T)}>Contacts with no mailing address are excluded. Your return address comes from Settings → Organization.</p>
           {(!orgInfo || !orgInfo.addr1) && <p style={{ ...tiny(T), color: T.orange }}>Tip: fill in your organization's address under Settings → Organization so envelopes show a return address.</p>}
         </Panel>
@@ -675,4 +690,4 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
 }
 
 // ── exports ──
-export { Mailings, LabelPicker, Envelopes, EnvelopePicker };
+export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, HouseholdToggle, SolicitToggle };

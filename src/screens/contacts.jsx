@@ -8,7 +8,7 @@ import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelong
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
 import { duesForContact, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel } from "../lib/giving.js";
-import { printHTML, printInkindReceipt } from "../lib/receipts.js";
+import { printHTML, printInkindReceipt, printGiftAck } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
 import DOMPurify from "dompurify";
 import { mergeLetter } from "../lib/letters.js";
@@ -170,8 +170,8 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     // EITHER record must survive (deceased/bad address/opt-out are never
     // accidentally cleared by a merge), and title/nickname/suffix fall back to
     // the duplicate's when the master has none.
-    ["deceased", "addressBad", "emailOptOut"].forEach((k) => { resolved[k] = !!(master[k] || other[k]); });
-    ["prefix", "preferred", "suffix"].forEach((k) => { if (!(resolved[k] || "").trim() && (other[k] || "").trim()) resolved[k] = other[k]; });
+    ["deceased", "addressBad", "emailOptOut", "noSolicit"].forEach((k) => { resolved[k] = !!(master[k] || other[k]); });
+    ["prefix", "preferred", "suffix", "addressee", "salutation"].forEach((k) => { if (!(resolved[k] || "").trim() && (other[k] || "").trim()) resolved[k] = other[k]; });
     if (!resolved.vol && other.vol) resolved.vol = other.vol;
     // 0.9.89 fields: keep whichever record has them (master wins when both do)
     if (!hasDuesOverride(resolved) && hasDuesOverride(other)) resolved.duesOverride = other.duesOverride;
@@ -571,6 +571,9 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {c.giftedBy && c.giftedBy.name && <KV T={T} k="Gift membership" v={`from ${c.giftedBy.name}${c.giftedBy.date ? " · " + fmtDate(c.giftedBy.date) : ""}`} />}
             {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 12, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 12, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
             <KV T={T} k="Contact preference" v={c.commPref} />
+            {c.noSolicit && <KV T={T} k="Solicitations" v="No appeals or renewal requests" />}
+            {(c.addressee || "").trim() && <KV T={T} k="Addressee on mail" v={c.addressee} />}
+            {(c.salutation || "").trim() && <KV T={T} k="Greeting" v={`Dear ${c.salutation}`} />}
             {c.emailOptOut && <KV T={T} k="Batch email" v="Excluded from email sends" />}
             <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
             <KV T={T} k="Tags" v={<span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span>} />
@@ -599,13 +602,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {(() => {
               const gifts = (donations || []).filter((d) => donationBelongsTo(d, c));
               const total = gifts.reduce((a, g) => a + (Number(g.amount) || 0), 0);
-              const ackLetter = (g) => { const e = escHtml; if (isInkind(g)) { printInkindReceipt(g, c); if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true } : x)); return; } printHTML(`Acknowledgment, ${g.contact}`, `
-                <h1>Thank you for your gift</h1><div class="sub">${new Date().toLocaleDateString()}</div>
-                <p style="font-size:14px;line-height:1.7">Dear ${e(greetName(c) || g.contact)},</p>
-                <p style="font-size:14px;line-height:1.7">Thank you for your generous gift of <strong>${money(g.amount)}</strong> to the ${e(g.fund)} fund, received ${fmtAnyDate(g.date)}.${g.receiptNo ? ` Receipt #${e(g.receiptNo)}.` : ""} Your support helps ${ORG_NAME || "our organization"} preserve and share our community's history.</p>
-                <p style="font-size:14px;line-height:1.7">No goods or services were provided in exchange for this contribution. ${ORG_NAME || "The organization"} is a 501(c)(3) organization; please retain this letter for your tax records.</p>
-                <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`);
-                if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true } : x)); };
+              const ackLetter = (g) => { if (isInkind(g)) printInkindReceipt(g, c); else printGiftAck(g, c); if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true } : x)); };
               const delDonation = (g) => {
                 appConfirm(`Delete this ${money(g.amount)} gift to ${g.fund || "the general fund"} from ${fmtAnyDate(g.date)}?\n\nIt will be removed from giving totals and reports. You can restore it from Settings → Recently deleted.`).then((ok) => {
                   if (!ok) return;
@@ -1315,9 +1312,26 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
     if (altEmailBad) warns.push(`\u201c${c.altEmail}\u201d doesn\u2019t look like a valid alternate email address.`);
     if (zipBad) warns.push(`\u201c${c.zip}\u201d isn\u2019t a 5-digit (or ZIP+4) postal code.`);
     if (warns.length && !(await appConfirm(warns.join("\n") + "\n\nSave anyway?"))) return;
+    // A family's primary member has died: offer to hand the family membership to a surviving
+    // covered member (spouse first), so the household keeps its level, renewal date and letters.
+    // Declining leaves the old behaviour: the others lose the family coverage.
+    let saveC = c;
+    const was = (contacts || []).find((x) => x.id === c.id);
+    const covered = (contacts || []).filter((x) => x.familyOf === c.id && !x.deceased);
+    if (c.deceased && !(was && was.deceased) && covered.length && onSaveOther) {
+      const sp = covered.find((x) => x.id === c.spouseId || (x.spouseId && x.spouseId === c.id));
+      const heir = sp || covered[0];
+      const others = covered.filter((x) => x.id !== heir.id);
+      const ok = await appConfirm(`${fullName(c) || "This person"} is the primary member of a family membership that also covers ${covered.map(fullName).join(", ")}.\n\nMake ${fullName(heir)} the primary member? They take over the ${c.level || "family"} membership with the same renewal date${others.length ? `, still covering ${others.map(fullName).join(", ")}` : ""}, and renewal letters go to them.\n\nChoose Cancel to leave it: the family coverage then ends for everyone.`);
+      if (ok) {
+        const rest = { ...heir }; delete rest.familyOf;
+        onSaveOther({ ...rest, level: c.level, status: c.status, renews: c.renews || "", joined: heir.joined || c.joined || "", family: others.map((x) => x.id), ...(c.duesOverride !== undefined ? { duesOverride: c.duesOverride } : {}) });
+        saveC = { ...c, family: [] };
+      }
+    }
     // commit any staged partner records first, then this contact
     if (onSaveOther) pendingOthers.forEach((o) => onSaveOther(o));
-    onSave({ ...c, cell: fmtPhone(c.cell), work: fmtPhone(c.work), landline: fmtPhone(c.landline) });
+    onSave({ ...saveC, cell: fmtPhone(saveC.cell), work: fmtPhone(saveC.work), landline: fmtPhone(saveC.landline) });
   };
   const tabBtn = (id, label) => (
     <button key={id} onClick={() => setEdTab(id)} style={{ border: "none", borderBottom: edTab === id ? `2px solid ${T.accent}` : "2px solid transparent", background: "none", color: edTab === id ? T.accent : T.textMuted, padding: "8px 4px", marginRight: 18, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{label}</button>
@@ -1346,6 +1360,11 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
             <Field T={T} label="Organization name" value={c.org} onChange={(v) => set("org", v)} w={3} />
           )}
         </div>
+        <div style={{ display: "flex", gap: 12, marginBottom: 4 }}>
+          <Field T={T} label="Addressee on mail (optional)" value={c.addressee || ""} onChange={(v) => set("addressee", v)} w={1.5} placeholder={c.type === "Organization" ? "Attn: Treasurer" : "Mrs. John Smith"} />
+          <Field T={T} label="Greeting in letters (optional)" value={c.salutation || ""} onChange={(v) => set("salutation", v)} w={1} placeholder="Mrs. Smith" />
+        </div>
+        <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>Leave these blank and Hestia works the names out itself. Fill them in only when a person needs something specific {"\u2014"} a widow who prefers {"\u201c"}Mrs. John Smith{"\u201d"}, clergy, or a couple with different surnames. The addressee goes on envelopes, labels and postcards; the greeting replaces the first name after {"\u201c"}Dear{"\u201d"}.</p>
         <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
           <Field T={T} label="Email" value={c.email} onChange={(v) => set("email", v)} w={1.5} />
           <Field T={T} label="Alternate email" value={c.altEmail || ""} onChange={(v) => set("altEmail", v)} w={1.5} />
@@ -1460,6 +1479,11 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
             <span>Exclude from email sends (Email in batches / Batch Email)</span>
           </label>
           <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>When checked, Hestia leaves this contact out of every batch email run, including emailed invoices. They can still receive printed mail.</p>
+          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13, color: T.text, cursor: "pointer", marginTop: 12 }}>
+            <input type="checkbox" checked={!!c.noSolicit} onChange={(e) => set("noSolicit", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
+            <span>No solicitations</span>
+          </label>
+          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>They still get newsletters, receipts and thank-yous, but are left out of mailings that ask for money {"\u2014"} renewal reminders and appeals {"\u2014"} whenever that mailing is marked as an ask.</p>
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", marginTop: 12 }}>
             <input type="checkbox" checked={!!c.deceased} onChange={(e) => set("deceased", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 2 }} />
             <span>Deceased</span>

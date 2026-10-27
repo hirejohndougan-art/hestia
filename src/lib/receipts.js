@@ -1,6 +1,6 @@
 import { _printPreviewHandler, ORG_INFO, ORG_NAME } from "./runtime.js";
 import { printNow, orgAddressLine } from "./print.js";
-import { displayName, fullName, hasMailingAddress, addrLine1, addrLine2, addrCity, addrState, addrZip } from "./contacts.js";
+import { displayName, fullName, greetName, hasMailingAddress, addrLine1, addrLine2, addrCity, addrState, addrZip } from "./contacts.js";
 import { escHtml, fmtAnyDate, money, todayISO } from "./format.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -137,4 +137,23 @@ function printMemberCards(members, orgName) {
 }
 
 // ── exports ──
-export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards };
+// ── Thank-you letter for a cash gift (Giving page and a contact's Giving panel share it) ──
+// The IRS sentence follows what the gift records: "no goods or services" only when nothing was
+// received; otherwise what was received, its value, and the deductible part (Pub. 1771).
+function giftTaxSentence(g) {
+  const e = escHtml;
+  const quid = String((g && g.quidDesc) || "").trim(); const v = Number(g && g.quidValue) || 0; const amt = Number(g && g.amount) || 0;
+  if (!quid && !(v > 0)) return "No goods or services were provided in exchange for this contribution.";
+  return `In exchange for this contribution you received ${e(quid || "goods or services")}${v > 0 ? `, with an estimated value of ${money(v)}` : ""}. The amount of your contribution that is deductible for federal income tax purposes is limited to the excess of your contribution over the value of the goods or services provided${v > 0 ? ` (${money(Math.max(0, amt - v))})` : ""}.`;
+}
+function printGiftAck(g, contact) {
+  const e = escHtml; const org = ORG_NAME || "The organization";
+  const dear = (contact && greetName(contact)) || g.contact || "Friend";
+  printHTML(`Acknowledgment, ${g.contact || ""}`, `
+      <h1>Thank you for your gift</h1><div class="sub">${new Date().toLocaleDateString()}</div>
+      <p style="font-size:14px;line-height:1.7">Dear ${e(dear)},</p>
+      <p style="font-size:14px;line-height:1.7">Thank you for your generous gift of <strong>${money(g.amount)}</strong> to the ${e(g.fund || "General")} fund, received ${fmtAnyDate(g.date)}.${g.receiptNo ? ` <span style="color:#475569">Receipt #${e(g.receiptNo)}.</span>` : ""} Your support helps ${e(ORG_NAME || "our organization")} preserve and share our community\u2019s history.</p>
+      <p style="font-size:14px;line-height:1.7">${giftTaxSentence(g)} ${e(org)} is a 501(c)(3) nonprofit; please keep this letter for your tax records.</p>
+      <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`);
+}
+export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftTaxSentence };

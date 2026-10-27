@@ -8,6 +8,20 @@ import { stripFieldSpans, LETTER_BODY_CSS, LETTER_PAGE_CSS, LH_CSS, extractFloat
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── letter templates: the fields a user can drop into a custom letter ──
 // Each maps a {placeholder} to a function that reads the value off a contact.
+const levelsOf = (o) => (o && o.levels) || LEVELS;
+const levelOf = (c, o) => (c && c.level ? levelsOf(o).find((x) => x.name === c.level) : null) || null;
+// The IRS sentence for a member's dues (Pub. 1771): dues of $75 or less with routine privileges,
+// or a level with no benefits value, are fully deductible; otherwise say what the benefits are
+// worth and how much is deductible.
+function duesTaxStatement(c, o) {
+  const l = levelOf(c, o); if (!l) return "";
+  const dues = duesForContact(c, levelsOf(o)); const v = Number(l.benefitValue) || 0;
+  if (!(v > 0) || dues <= 75) return "No goods or services were provided in exchange for your membership dues other than membership privileges of insubstantial value, so the full amount is deductible as a charitable contribution to the extent allowed by law.";
+  const ded = Math.max(0, dues - v);
+  return ded > 0
+    ? `The benefits of your ${l.name} membership have an estimated value of ${money(v)}. The amount of your dues that is deductible for federal income tax purposes is limited to the excess of your dues (${money(dues)}) over that value: ${money(ded)}.`
+    : `The benefits of your ${l.name} membership have an estimated value of ${money(v)}, which equals or exceeds your dues, so no part of your dues is deductible as a charitable contribution.`;
+}
 const LETTER_FIELDS = [
   { key: "first_name", label: "First name", get: (c) => greetName(c) },
   { key: "legal_first_name", label: "First name (legal)", get: (c) => c.first || "" },
@@ -31,6 +45,9 @@ const LETTER_FIELDS = [
   { key: "joined", label: "Member since", get: (c) => fmtDate(c.joined) },
   { key: "dues", label: "Dues for level", get: (c, o) => { const L = (o && o.levels) || LEVELS; const l = L.find((x) => x.name === c.level); return (l || hasDuesOverride(c)) && c.level ? money(duesForContact(c, L)) : ""; } },
   { key: "amount_due", label: "Amount due", get: (c, o) => { const L = (o && o.levels) || LEVELS; const l = L.find((x) => x.name === c.level); return (l && !c.deceased && (c.status === "due" || c.status === "lapsed")) ? money(duesForContact(c, L)) : money(0); } },
+  { key: "benefits_value", label: "Benefits value for level", get: (c, o) => { const l = levelOf(c, o); return l && Number(l.benefitValue) > 0 ? money(Number(l.benefitValue)) : ""; } },
+  { key: "deductible_amount", label: "Deductible part of dues", get: (c, o) => { const l = levelOf(c, o); if (!l || !c.level) return ""; return money(Math.max(0, duesForContact(c, levelsOf(o)) - (Number(l.benefitValue) || 0))); } },
+  { key: "dues_tax_statement", label: "Dues tax statement (IRS wording)", get: (c, o) => duesTaxStatement(c, o) },
   { key: "term", label: "Membership term", get: (c, o) => { const L = (o && o.levels) || LEVELS; const l = L.find((x) => x.name === c.level); return l ? l.term : ""; } },
   { key: "today", label: "Today's date", get: () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) },
   { key: "org_name", label: "Organization name", get: (c, o) => (o && o.orgInfo && o.orgInfo.name) || ORG_NAME || "" },
@@ -49,4 +66,4 @@ function letterDocHTML(rawBody, contact, mergeOpts, lh) {
 }
 
 // ── exports ──
-export { LETTER_FIELDS, mergeLetter, letterDocHTML };
+export { LETTER_FIELDS, mergeLetter, letterDocHTML, duesTaxStatement };

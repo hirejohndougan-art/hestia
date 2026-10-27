@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.95 (Reports list people last name first (Van Dyke, Ann), A to Z; organizations as written. New Settings > Theme tab: every theme shown as a small picture of Hestia in its colours, Dark/Light switch, filter by background style, click to use; side/top menu choice moved there. Includes 0.9.94: alphabetical reports, family memberships, roster address box. 2026-10-26)";
+const BUILD_STAMP = "0.9.96 (Your contact lists can be picked in Letters, Labels, Envelopes, Postcards and Batch Email. Postcards now has a Send to picker and skips No contact and bad addresses, one per household. Benefits value per membership level and a {dues_tax_statement} letter field with the IRS wording. Export CSV from any report's print preview. Addressee and greeting overrides; No solicitations flag; offer to hand a family membership to the spouse when the primary dies; member discount suggested at the register; thank-you letters state goods or services received. Help corrected. 2026-10-27)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

@@ -1,13 +1,14 @@
 import { Badge, Field, Page, Panel, Stat, Select, Td, Th, Barcode } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, statRow, tiny, two, PRow, linkBtn, muted2, lblS } from "../ui/style.jsx";
-import { money, escHtml, todayISO, fmtDate } from "../lib/format.js";
+import { money, escHtml, todayISO, fmtDate, fmtAnyDate } from "../lib/format.js";
 import React, { useState } from "react";
 import { appAlert, ORG_NAME, appConfirm } from "../lib/runtime.js";
 import { printHTML } from "../lib/receipts.js";
 import { DENOMS, TENDER_TYPES } from "../lib/giving.js";
 import { RecordDonation, RecordMembership } from "./giving.jsx";
-import { fullName } from "../lib/contacts.js";
+import { fullName, byLastName } from "../lib/contacts.js";
+import { listName } from "../lib/tablesort.js";
 import { barcodeSVG } from "../lib/print.js";
 import { parseCSV } from "../lib/csvimport.js";
 import { AttImg, storeAttachment } from "../lib/attachments.js";
@@ -387,8 +388,18 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                 <label style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Member (optional)</label>
                 <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text, outline: "none" }}>
                   <option value="">Walk-in (no member)</option>
-                  {(contacts || []).filter((c) => c.tags && c.tags.includes("Member") && !c.deceased).sort((a, b) => fullName(a).localeCompare(fullName(b))).map((c) => <option key={c.id} value={c.id}>{fullName(c)}</option>)}
+                  {(contacts || []).filter((c) => c.tags && c.tags.includes("Member") && !c.deceased).sort(byLastName).map((c) => <option key={c.id} value={c.id}>{listName(c)}</option>)}
                 </select>
+                {(() => {
+                  // Suggest the member discount when a current member is attached; never apply it on its own.
+                  const m = memberId && (contacts || []).find((c) => c.id === memberId);
+                  if (!m) return null;
+                  const current = m.status === "active" || m.status === "lifetime";
+                  const md = (discounts || []).find((d) => /member/i.test(d.name || ""));
+                  if (!current) return <div style={{ fontSize: 12, color: T.orange, marginTop: 5 }}>Membership is {m.status || "not current"}{m.renews ? ` (renewal date ${fmtAnyDate(m.renews)})` : ""} {"\u2014"} member pricing doesn{"\u2019"}t apply until they renew.</div>;
+                  if (!md || discountId || !(shopSub > 0)) return null;
+                  return <button onClick={() => setDiscountId(md.id)} style={{ ...btn(T, "secondary", "sm"), marginTop: 6, width: "100%" }}>Current member {"\u2014"} apply {"\u201c"}{md.name}{"\u201d"}</button>;
+                })()}
               </div>
               <div>
                 <label style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Discount</label>

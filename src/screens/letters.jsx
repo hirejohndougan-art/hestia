@@ -1,6 +1,7 @@
 import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
-import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th } from "../ui/primitives.jsx";
+import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
+import { listGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
 import React, { useState, useMemo } from "react";
 import { btn, linkBtn, tiny, lblS } from "../ui/style.jsx";
 import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart } from "../lib/format.js";
@@ -294,6 +295,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
   const [presetLabel, setPresetLabel] = useState((intent && intent.label) || "");
   const [group, setGroup] = useState(intent && intent.ids ? "custom" : "all");
   const [step, setStep] = useState(null); // set to start the one-at-a-time stepper
+  const [isAsk, setIsAsk] = useState(false); // leave out "No solicitations" contacts
   // Consume the intent once on arrival so a later visit without one doesn't reuse stale data.
   React.useEffect(() => {
     if (intent && intent.ids) {
@@ -303,6 +305,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
       clearIntent && clearIntent();
     }
   }, [intent]);
+  const lists = listGroups((React.useContext(HestiaCtx) || {}).contactTags); // the user's own contact lists
   const groups = [
     ...(presetIds ? [{ value: "custom", label: presetLabel || `This list (${presetIds.length})` }] : []),
     { value: "all", label: "All with email" },
@@ -310,19 +313,21 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
     { value: "donors", label: "Donors" },
     { value: "volunteers", label: "Volunteers" },
     { value: "active", label: "Active members" },
+    ...lists.map((g) => ({ value: g.id, label: g.label })),
   ];
   const recipients = useMemo(() => {
     if (group === "custom" && presetIds) {
       const idSet = new Set(presetIds);
-      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased).sort(byLastName));
+      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && c.commPref !== "Print only").sort(byLastName));
     }
     let list = contacts.filter((c) => c.email && !c.emailOptOut && !c.deceased);
     if (group === "members") list = list.filter((c) => c.level);
     else if (group === "donors") list = list.filter((c) => (c.tags || []).includes("Donor"));
     else if (group === "volunteers") list = list.filter((c) => (c.tags || []).includes("Volunteer"));
     else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || c.status === "lifetime"));
-    return onePerEmail(list.sort(byLastName));
-  }, [contacts, group, presetIds]);
+    else { const g = lists.find((x) => x.id === group); if (g) list = list.filter(g.filter); }
+    return onePerEmail(list.filter((c) => c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
+  }, [contacts, group, presetIds, lists.map((g) => g.id).join("|"), isAsk]);
 
   return (
     <Page T={T} title="Batch Email" help={HELP.email} sub="Compose a message once, then open it in your email program for a batch of recipients at a time." back={onBack}>
@@ -332,6 +337,10 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
           <Panel T={T} title="Compose">
             <div style={{ marginBottom: 12 }}>
               <Select T={T} label="Send to" value={group} onChange={setGroup} options={groups} />
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+                <input type="checkbox" checked={isAsk} onChange={(e) => setIsAsk(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
+                This email asks for money {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}
+              </label>
             </div>
             <div style={{ marginBottom: 12 }}>
               <Field T={T} label="Subject" value={subject} onChange={setSubject} />
@@ -509,6 +518,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // letter instead of two to the same address. On by default: a couple getting
   // duplicate mail is the more embarrassing and more expensive mistake.
   const [onePerHousehold, setOnePerHousehold] = useState(true);
+  const [isAsk, setIsAsk] = useState(() => looksLikeAsk(template)); // leave out "No solicitations" contacts
   // Was a LOCAL check that only looked at addr1 — meaning a contact flagged
   // "bad address" (but with some addr1 text still on file) could still get
   // printed and mailed here, even though every other mailing surface
@@ -521,13 +531,14 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
     { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
     { id: "donors", label: "All donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
+    ...listGroups((React.useContext(HestiaCtx) || {}).contactTags), // the user's own contact lists
   ];
   const selectedGroup = groups.find((g) => g.id === group) || groups[0];
   // everyone in the chosen group, before the address filter
   // Honor a contact's "No contact" preference here too, matching Envelopes and
   // Labels. Was omitted before, so a "No contact" person got letters/emails
   // despite the setting.
-  const groupMatches = (scope === "one" ? cs.filter((c) => c.id === contactId) : scope === "queue" ? queue.filter((x) => x.checked).map((x) => cs.find((c) => c.id === x.id)).filter(Boolean) : cs.filter(selectedGroup.filter)).filter((c) => c.commPref !== "No contact");
+  const groupMatches = (scope === "one" ? cs.filter((c) => c.id === contactId) : scope === "queue" ? queue.filter((x) => x.checked).map((x) => cs.find((c) => c.id === x.id)).filter(Boolean) : cs.filter(selectedGroup.filter)).filter((c) => c.commPref !== "No contact").filter(scope === "group" ? solicitOk(isAsk) : () => true);
   const noContactExcluded = scope === "group" ? cs.filter(selectedGroup.filter).filter((c) => c.commPref === "No contact").length : 0;
   // for a group, optionally drop anyone without a street address (single-contact prints are never filtered)
   const addrFiltered = scope === "group" && excludeNoAddr ? groupMatches.filter(hasAddr) : groupMatches;
@@ -637,6 +648,10 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
                 <input type="checkbox" checked={onePerHousehold} onChange={(e) => setOnePerHousehold(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
                 One letter per household (couples get a single copy)
+              </label>
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+                <input type="checkbox" checked={isAsk} onChange={(e) => setIsAsk(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
+                <span>This letter asks for money (a renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{(() => { const n = cs.filter(selectedGroup.filter).filter((c) => c.noSolicit && c.commPref !== "No contact").length; return isAsk && n ? <span style={{ display: "block", fontSize: 11.5, color: T.textMuted }}>{n} left out</span> : null; })()}</span>
               </label>
               {householdMerged > 0 && <div style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0 25px" }}>{householdMerged} partner{householdMerged === 1 ? "" : "s"} merged into {householdMerged === 1 ? "their household\u2019s" : "their households\u2019"} letter. Use {"{household_name}"} in the template to address both.</div>}
               {breakdown && (

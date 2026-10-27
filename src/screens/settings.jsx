@@ -664,12 +664,13 @@ function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
       <Panel T={T} title="Membership levels" head={<button onClick={add} style={btn(T, "primary", "sm")}>+ Add level</button>}>
         <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Set the levels your society offers and the dues for each. Changes apply the next time you record or renew a membership.</p>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
-          <thead><tr>{["Level name", "Dues", "Term", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+          <thead><tr>{["Level name", "Dues", "Benefits value", "Term", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>
             {levels.map((l, i) => (
               <tr key={i} style={{ borderBottom: `1px solid ${T.border}` }}>
                 <td style={{ padding: "8px 10px" }}><input value={l.name} onFocus={() => onNameFocus(i)} onBlur={() => onNameBlur(i)} onChange={(e) => edit(i, { name: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></td>
                 <td style={{ padding: "8px 10px", width: 130 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" value={l.dues} onChange={(e) => edit(i, { dues: Number(e.target.value) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></span></td>
+                <td style={{ padding: "8px 10px", width: 130 }} title="What members get back at this level (admission, shop discount, gifts) — used for the IRS wording on dues letters. Leave blank if the benefits are only token privileges."><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" min="0" aria-label={`Benefits value for ${l.name}`} value={l.benefitValue ?? ""} placeholder="0" onChange={(e) => edit(i, { benefitValue: e.target.value === "" ? "" : Math.max(0, Number(e.target.value) || 0) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></span></td>
                 <td style={{ padding: "8px 10px", width: 150 }}>
                   <select value={l.term} onChange={(e) => edit(i, { term: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text }}>
                     <option value="1 year">1 year</option><option value="2 years">2 years</option><option value="lifetime">lifetime</option>
@@ -681,6 +682,7 @@ function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
           </tbody>
         </table>
       </Panel>
+      <p style={tiny(T)}><strong>Benefits value</strong> is what a member gets back for their dues at that level (free admission, shop discount, a gift). The IRS treats dues of $75 or less with routine privileges as fully deductible; above that, the receipt has to say what the benefits are worth and how much is deductible. Put <code>{"{dues_tax_statement}"}</code> in a dues letter (for example “Thank you for renewing”) and Hestia writes the right sentence for each member’s level.</p>
       <p style={tiny(T)}>Renaming a level moves its members with it. Removing a level does not change members already on it; they keep their current level until you renew them onto a different one.</p>
     </>
   );
