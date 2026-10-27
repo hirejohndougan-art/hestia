@@ -78,7 +78,7 @@ function analyse(doc) {
     let end = rows.length;
     while (end > 0 && /^(grand )?(sub)?total\b/i.test(cellText(rows[end - 1].children[0]))) end--;
     const body = rows.slice(0, end);
-    if (body.length < 2) return;
+    if (body.length < 1) return; // one row: nothing to re-order, but its names are still listed "Last, First"
     if (body.some((r) => r.children.length !== headers.length || Array.from(r.children).some((c) => c.colSpan > 1))) return;
     // a "Members"/"Contacts" column holding counts is a number column, not names
     const kinds = headers.map((_, i) => { const k = columnKind(body.map((r) => cellText(r.children[i]))); return k === "text" && NAME_HEADERS.test(headers[i]) ? "name" : k; });
