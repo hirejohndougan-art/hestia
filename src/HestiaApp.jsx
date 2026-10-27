@@ -150,6 +150,7 @@ export default function HestiaApp() {
   const [visitorLog, setVisitorLog] = useState([]);       // daily museum visitor counts
   const [researchRequests, setResearchRequests] = useState([]); // research / genealogy requests
   const [deposits, setDeposits] = useState([]);           // bank deposits (which payments/gifts went in each)
+  const [selections, setSelections] = useState([]);       // saved selections: named, re-runnable mailing filters (lib/groups.js)
   const [mailLog, setMailLog] = useState([]);             // mailings marked as sent: { id, date, name, kind, template, stage, ids: [contactIds] }
   const [customFields, setCustomFields] = useState([]); // user-defined contact fields [{id, label, type:"text"|"date"|"number"|"select", options:[]}]
   const addActivity = React.useCallback((entry) => {
@@ -299,6 +300,7 @@ export default function HestiaApp() {
             if (Array.isArray(d.researchRequests)) setResearchRequests(d.researchRequests);
             if (Array.isArray(d.deposits)) setDeposits(d.deposits);
             if (Array.isArray(d.mailLog)) setMailLog(d.mailLog);
+            if (Array.isArray(d.selections)) setSelections(d.selections);
             if (d.docCategories) setDocCategories(d.docCategories);
             if (d.docFolders) setDocFolders(d.docFolders);
             if (d.settings) {
@@ -323,7 +325,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -339,7 +341,7 @@ export default function HestiaApp() {
       pendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
@@ -487,6 +489,7 @@ export default function HestiaApp() {
     setResearchRequests(Array.isArray(d.researchRequests) ? d.researchRequests : []);
     setDeposits(Array.isArray(d.deposits) ? d.deposits : []);
     setMailLog(Array.isArray(d.mailLog) ? d.mailLog : []);
+    setSelections(Array.isArray(d.selections) ? d.selections : []);
     if (d.settings) {
       if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
       if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
@@ -535,15 +538,15 @@ export default function HestiaApp() {
   const binEmpty = () => setDeletedBin([]);
   // ── Undo / redo ── everything the person edits; not the activity log (a record of what
   // happened), display settings, or Document Center entries (their files are on disk).
-  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, till, posSales, drawerRefunds };
-  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
+  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds };
+  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
   const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
   undoRebaseRef.current = undo.rebase;
   const ctxValue = {
     deletedBin, binPut, binRestore, binPurge, binEmpty,
-    appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog,
-    contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo,
+    appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
+    contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
     openContact: (id) => { setSel(id); setPage("contacts"); }, setPage,
   };
 

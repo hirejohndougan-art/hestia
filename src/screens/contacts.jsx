@@ -11,7 +11,7 @@ import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES
 import { printHTML, printInkindReceipt, printTributeNotice } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
 import DOMPurify from "dompurify";
-import { mergeLetter } from "../lib/letters.js";
+import { mergeLetter, customFieldValue } from "../lib/letters.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -390,7 +390,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const tags = ["All", ...allTags];
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
-    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""}`.toLowerCase().includes(ql)));
+    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""}`.toLowerCase().includes(ql)));
   }, [contacts, tag, q]);
   // sort the filtered list by the chosen column/direction
   const sortVal = (c) => {
@@ -571,6 +571,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {c.landline && <KV T={T} k="Landline" v={c.landline} />}
             <KV T={T} k="Mailing address" v={<span style={{ textAlign: "right" }}>{c.addr1}{c.addr2 ? `, ${c.addr2}` : ""}<br />{c.city}, {c.state} {c.zip}</span>} />
             <KV T={T} k="Member since" v={fmtDate(c.joined)} />
+            {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
             {c.giftedBy && c.giftedBy.name && <KV T={T} k="Gift membership" v={`from ${c.giftedBy.name}${c.giftedBy.date ? " · " + fmtDate(c.giftedBy.date) : ""}`} />}
             {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 12, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 12, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
             <KV T={T} k="Contact preference" v={c.commPref} />
@@ -581,6 +582,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
             <KV T={T} k="Tags" v={<span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span>} />
             {c.notes && <KV T={T} k="Notes" v={c.notes} />}
+            {(ctx.customFields || []).filter((f) => customFieldValue(c, f)).map((f) => <KV key={f.id} T={T} k={f.label} v={customFieldValue(c, f)} />)}
             {c.type === "Individual" && <OrgLinksPanel T={T} person={c} contacts={contacts} onChange={saveContact} createOrg={(o) => { saveContact(o); return o.id; }} openContact={setSel} />}
           </Panel>
           <div>
@@ -589,6 +591,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                 <KV T={T} k="Level" v={c.level ? <span>{c.level} <span style={{ color: hasDuesOverride(c) ? T.orange : T.textMuted }}>{"—"} {money(duesForContact(c, LV))}{hasDuesOverride(c) ? " (custom rate)" : ""}</span></span> : c.level} />
                 <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
                 <KV T={T} k="Member since" v={fmtDate(c.joined)} />
+            {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
                 <KV T={T} k="Renews" v={c.level === "Life" || c.status === "lifetime" ? "—" : (fmtDate(c.renews) || "—")} />
                 {c.familyOf && (() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return (
                   <div style={{ marginTop: 10, fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>
@@ -667,6 +670,18 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                       </div>
                     </div>
                   ))}
+                </Panel>
+              );
+            })()}
+            {(() => {
+              const mine = (ctx.tasks || []).filter((t) => t && t.contactId === c.id && !t.done).sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")));
+              if (!mine.length) return null;
+              return (
+                <Panel T={T} title="Open tasks" head={<button onClick={() => ctx.setPage && ctx.setPage("tasks")} style={linkBtn(T)}>Tasks</button>}>
+                  {mine.map((t) => (
+                    <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+                      <span style={{ color: T.text }}>{t.title}</span><span style={{ color: T.textMuted, whiteSpace: "nowrap" }}>{t.due ? `due ${fmtAnyDate(t.due)}` : ""}</span>
+                    </div>))}
                 </Panel>
               );
             })()}
@@ -1418,6 +1433,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
           <Select T={T} label="Status" value={c.status || "active"} onChange={(v) => set("status", v)} options={Array.from(new Set(["active", "due", "lapsed", "pending", "lifetime", ...(c.status ? [c.status] : [])]))} w={1} />
           <Field T={T} label="Member since" value={c.joined} onChange={(v) => set("joined", v)} type="date" w={1} />
           <Field T={T} label="Renews on" value={c.renews} onChange={(v) => set("renews", v)} type="date" w={1} />
+          <Field T={T} label="Member #" value={c.memberNo || ""} onChange={(v) => set("memberNo", v.trim())} w={0.7} placeholder="auto" />
         </div>
         {c.level && (() => {
           const lvl = LEVELS.find((l) => l.name === c.level);

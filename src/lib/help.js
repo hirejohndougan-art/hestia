@@ -190,6 +190,7 @@ const HELP = {
     { heading: "Printing tips", body: "Set your printer\u2019s paper size to match the postcard stock and run one as a test before the whole batch. Card stock usually wants the manual feed tray." },
   ] },
   contactlists: { title: "Manage contact lists", intro: "Add, rename, and remove the lists (tags) you sort contacts into \u2014 Member, Donor, Volunteer, or anything you invent.", sections: [
+    { heading: "Saved selections", body: "Letters \u2192 Saved selections makes a reusable group from a few conditions \u2014 members or not, status, level, a contact list, renewal date within a window of days, and giving (this year, last year, last year but not this year, ever, never). It appears as \u201cSaved: \u2026\u201d in every mailing picker and is worked out fresh each time, so \u201crenewing 30 to 60 days from now\u201d is always next month\u2019s batch." },
     { heading: "What lists are for", body: "A contact can be on as many lists as you like. Every list appears as \u201cList: \u2026\u201d in the group pickers on Letters, Labels, Envelopes, Postcards, and Batch Email, so a list you build anywhere (for example with \u201cAdd to list\u201d on the Donor retention report) can be mailed straight away." },
     { heading: "Renaming", body: "Renaming a list updates it on every contact that carries it \u2014 you don\u2019t have to re-tag anyone." },
   ] },

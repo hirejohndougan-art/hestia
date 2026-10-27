@@ -5,7 +5,7 @@
 //   kind: "letter" | "labels" | "envelopes" | "postcards" | "email" | "ack" | "tribute" | "renewal"
 //   stage: for renewal-run notices, the stage id ("n1", "n2", "n3", "lapsed")
 
-const MAIL_KINDS = { letter: "Letter", labels: "Labels", envelopes: "Envelopes", postcards: "Postcard", email: "Email", ack: "Thank-you letter", tribute: "Tribute notice", renewal: "Renewal notice" };
+const MAIL_KINDS = { letter: "Letter", labels: "Labels", envelopes: "Envelopes", postcards: "Postcard", email: "Email", ack: "Thank-you letter", tribute: "Tribute notice", renewal: "Renewal notice", cards: "Membership card" };
 
 const mailId = () => "ml" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 

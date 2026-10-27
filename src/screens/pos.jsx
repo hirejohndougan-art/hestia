@@ -7,7 +7,7 @@ import { appAlert, ORG_NAME, appConfirm } from "../lib/runtime.js";
 import { printHTML } from "../lib/receipts.js";
 import { DENOMS, TENDER_TYPES } from "../lib/giving.js";
 import { RecordDonation, RecordMembership } from "./giving.jsx";
-import { fullName, byLastName } from "../lib/contacts.js";
+import { fullName, byLastName, findByMemberNo } from "../lib/contacts.js";
 import { listName } from "../lib/tablesort.js";
 import { barcodeSVG } from "../lib/print.js";
 import { parseCSV } from "../lib/csvimport.js";
@@ -94,6 +94,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
   const [openCount, setOpenCount] = useState({}); // denomination counts for opening the drawer
   const [openManual, setOpenManual] = useState(""); // manual opening amount (alternative to counting)
   const [memberId, setMemberId] = useState("");     // optional member attached to the sale
+  const [memberScan, setMemberScan] = useState(""); // member number typed or scanned from a card
   const [discountId, setDiscountId] = useState(""); // optional applied discount
   const [taxOn, setTaxOn] = useState(posSettings?.taxDefaultOn ?? true); // per-sale tax toggle
   const [regModal, setRegModal] = useState(null); // "membership" | "donation" | null — tab-launched windows
@@ -386,6 +387,9 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
               </div>
               <div>
                 <label style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Member (optional)</label>
+                <input aria-label="Member number or scan" value={memberScan} placeholder="Member # or scan card, then Enter" onChange={(e) => setMemberScan(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { const hit = findByMemberNo(contacts, memberScan); if (hit) { setMemberId(hit.id); setMemberScan(""); } else if (memberScan.trim()) appAlert(`No member has number ${memberScan.trim()}.`); } }}
+                  style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none", marginBottom: 6 }} />
                 <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text, outline: "none" }}>
                   <option value="">Walk-in (no member)</option>
                   {(contacts || []).filter((c) => c.tags && c.tags.includes("Member") && !c.deceased).sort(byLastName).map((c) => <option key={c.id} value={c.id}>{listName(c)}</option>)}

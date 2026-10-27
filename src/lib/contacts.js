@@ -266,5 +266,10 @@ function syncFamilyMembers(list, primary) {
   return changed ? next : list;
 }
 
+// ── Member numbers (0.9.99): a short number for the card, its barcode, and lookup at the desk.
+// Assigned in sequence (1001 upward) when a membership is first recorded; editable on the contact.
+const nextMemberNo = (contacts) => String(Math.max(1000, ...(contacts || []).map((c) => parseInt(c && c.memberNo, 10)).filter((n) => !isNaN(n))) + 1);
+const findByMemberNo = (contacts, no) => { const q = String(no || "").trim().replace(/^#/, ""); return q ? (contacts || []).find((c) => String(c.memberNo || "").trim() === q) || null : null; };
+
 // ── exports ──
-export { isFamilyLevel, isFamilyDependent, familyCoverage, syncFamilyMembers, fullName, displayName, greetName, formalName, sortKey, byLastName, spouseOf, householdName, householdSalutation, dedupeHouseholds, orgLinksOf, addrLine1, addrLine2, addrCity, addrState, addrZip, hasMailingAddress, findHouseholds, contactIssues, normName, splitName, VOL_FIELDS, pickVolFields, migrateVolunteers, VOL_ROLES, VOL_SKILLS, VOL_DAYS, VOL_FREQ, VOL_STATUS, teamMemberName, committeeName, donationBelongsTo, linkDonationsToContacts, bgCheckState };
+export { nextMemberNo, findByMemberNo, isFamilyLevel, isFamilyDependent, familyCoverage, syncFamilyMembers, fullName, displayName, greetName, formalName, sortKey, byLastName, spouseOf, householdName, householdSalutation, dedupeHouseholds, orgLinksOf, addrLine1, addrLine2, addrCity, addrState, addrZip, hasMailingAddress, findHouseholds, contactIssues, normName, splitName, VOL_FIELDS, pickVolFields, migrateVolunteers, VOL_ROLES, VOL_SKILLS, VOL_DAYS, VOL_FREQ, VOL_STATUS, teamMemberName, committeeName, donationBelongsTo, linkDonationsToContacts, bgCheckState };

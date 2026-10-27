@@ -1,5 +1,5 @@
-import { _printPreviewHandler, ORG_INFO, ORG_NAME } from "./runtime.js";
-import { printNow, orgAddressLine } from "./print.js";
+import { _printPreviewHandler, ORG_INFO, ORG_NAME, LEVELS } from "./runtime.js";
+import { printNow, orgAddressLine, barcodeSVG } from "./print.js";
 import { displayName, fullName, greetName, hasMailingAddress, addrLine1, addrLine2, addrCity, addrState, addrZip } from "./contacts.js";
 import { escHtml, fmtAnyDate, money, todayISO } from "./format.js";
 import { letterDocHTML, giftTaxSentence } from "./letters.js";
@@ -100,17 +100,29 @@ function printTicketReceipt(ev, reg, contact) {
 // jump to the existing screens that do the work.
 // ════════════════════════════════════════════════════════════════════
 // ── Membership Cards: print business-card-size member cards (10 per sheet) ──
-function printMemberCards(members, orgName) {
+// opts: { levels, contacts, onePerFamily (default true: a family's covered members go on the
+// primary's card instead of their own), onSent(entry) — runs after "Mark as sent" }
+function printMemberCards(members, orgName, opts) {
+  const o = opts || {}; const all = o.contacts || members;
+  const onePerFamily = o.onePerFamily !== false;
   // no cards for the deceased; dates printed readably ("Dec 31, 2026", not "2026-12-31"); text escaped
-  const cards = members.filter((c) => c.level && !c.deceased).map((c) => {
-    const exp = c.level === "Life" || c.status === "lifetime" ? "Lifetime" : (c.renews ? "Exp: " + fmtAnyDate(c.renews) : "");
+  const list = members.filter((c) => c.level && !c.deceased && !(onePerFamily && c.familyOf && all.some((p) => p.id === c.familyOf && !p.deceased)));
+  const cards = list.map((c) => {
+    const lvl = (o.levels || LEVELS || []).find((l) => l.name === c.level) || {};
+    const exp = c.level === "Life" || c.status === "lifetime" ? "Lifetime" : (c.renews ? "Valid through " + fmtAnyDate(c.renews) : "");
+    const also = onePerFamily ? all.filter((x) => x.familyOf === c.id && !x.deceased) : [];
+    const names = also.length === 1 ? `${escHtml(fullName(c))} &amp; ${escHtml(fullName(also[0]))}` : escHtml(fullName(c));
+    const recip = String(lvl.reciprocal || "").trim();
+    const no = String(c.memberNo || "").trim();
     return '<div class="mcard">' +
+      (recip ? '<div class="mc-recip">' + escHtml(recip) + '</div>' : '') +
       '<div class="mc-org">' + escHtml(orgName || "") + '</div>' +
-      '<div class="mc-name">' + escHtml(fullName(c)) + '</div>' +
+      '<div class="mc-name' + (also.length === 1 ? ' two' : '') + '">' + names + '</div>' +
+      (also.length > 1 ? '<div class="mc-also">Also: ' + also.map((x) => escHtml(fullName(x))).join(", ") + '</div>' : '') +
       '<div class="mc-level">' + escHtml(c.level || "") + ' Member</div>' +
       '<div class="mc-since">Since ' + (c.joined ? fmtAnyDate(c.joined) : "\u2014") + '</div>' +
       '<div class="mc-exp">' + exp + '</div>' +
-      '<div class="mc-id">ID: ' + (c.id || "").slice(-6) + '</div>' +
+      (no ? '<div class="mc-bar">' + barcodeSVG(no, 24, 1) + '</div>' : '<div class="mc-id">ID: ' + (c.id || "").slice(-6) + '</div>') +
       '</div>';
   });
   if (!cards.length) return;
@@ -128,15 +140,18 @@ function printMemberCards(members, orgName) {
     '.mc-sheet:last-child{break-after:auto;page-break-after:auto;}' +
     '.mc-row{display:flex;gap:0.25in;margin-bottom:0.25in;}' +
     '.mcard{width:3.5in;height:2in;border:1px solid #cbd5e1;border-radius:8px;padding:0.2in 0.25in;box-sizing:border-box;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;}' +
-    '.mc-org{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#64748b;margin-bottom:6px;}' +
-    '.mc-name{font-size:16px;font-weight:800;color:#0f172a;margin-bottom:4px;}' +
+    '.mc-org{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#64748b;margin-bottom:6px;padding-right:0.6in;}' +
+    '.mc-name{font-size:16px;font-weight:800;color:#0f172a;margin-bottom:4px;}.mc-name.two{font-size:13.5px;}' +
+    '.mc-also{font-size:10px;color:#334155;margin:-2px 0 4px;}' +
     '.mc-level{font-size:12px;font-weight:600;color:#1e40af;margin-bottom:2px;}' +
     '.mc-since{font-size:10px;color:#64748b;}' +
-    '.mc-exp{font-size:10px;color:#64748b;margin-top:2px;}' +
+    '.mc-exp{font-size:10px;color:#0f172a;font-weight:600;margin-top:2px;}' +
     '.mc-id{position:absolute;bottom:0.15in;right:0.2in;font-size:8px;color:#94a3b8;font-family:monospace;}' +
+    '.mc-bar{position:absolute;bottom:0.1in;right:0.18in;}.mc-bar svg{display:block}' +
+    '.mc-recip{position:absolute;top:0.14in;right:0.16in;border:1.5px solid #b8860b;background:#f6e7b0;color:#5c4400;border-radius:4px;padding:2px 6px;font-size:9px;font-weight:800;letter-spacing:.5px;}' +
     '@media print{.mcard{border:1px solid #e2e8f0;}}' +
     '</style><div class="label-sheet">' + sheets.join("") + '</div>';
-  printHTML("Membership Cards", body);
+  printHTML("Membership Cards", body, undefined, o.onSent ? { kind: "cards", name: `Membership card${cards.length === 1 ? "" : "s"} (${cards.length})`, ids: list.map((c) => c.id), onSent: o.onSent } : null);
 }
 
 // ── exports ──

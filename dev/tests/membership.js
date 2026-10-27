@@ -32,7 +32,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const t = await body();
   ok(new RegExp('Dues revenue \\(' + thisYear + '\\)\\s*\\$35\\.00\\s*1 payment\\b').test(t), 'dues revenue counts only this year (' + (t.match(/Dues revenue[^\n]*\n[^\n]*\n[^\n]*/) || [''])[0].replace(/\n/g, ' | ') + ')');
   // 2. member cards: no card for the deceased or the lapsed
-  await btnT(/^Print cards$/).click(); await p.waitForTimeout(500);
+  await btnT(/^Print all current/).click(); await p.waitForTimeout(500); // 0.9.99: the cards panel replaced the header button
   let doc = await lastDoc();
   ok(/Ann Alive/.test(doc) && !/Dee Departed/.test(doc) && !/Lou Lapsed/.test(doc), 'cards: living current member only');
   ok(new RegExp('Dec 31, ' + thisYear).test(doc), 'card expiry printed readably');

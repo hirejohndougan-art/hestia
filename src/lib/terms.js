@@ -122,3 +122,24 @@ function renewalRates(contacts, from, to, { orgInfo } = {}) {
 const LAPSE_REASONS = ["Cost", "Didn’t use it enough", "Moved away", "Didn’t realize it had lapsed", "Health or age", "Unhappy with the society", "Other"];
 
 export { graceDays, classifyTerm, addTerm, rebuildTerms, membershipActivity, renewalRates, isCompTerm, LAPSE_REASONS };
+
+// ── Welcome calls (0.9.99): first-time donors and new members who haven't been welcomed ──
+// A person is listed for `days` after their first gift or their joining term until someone logs
+// a call or meeting with them (contact → Communication log), or a note mentioning "welcome".
+function welcomeList(contacts, donations, { days = 60, today } = {}) {
+  const t = today || todayISO(); const since = isoAdd(t, -days);
+  const firstGift = new Map();
+  (donations || []).forEach((d) => { if (!d || !d.contactId || d.anonymous) return; const iso = todayISO(dayStart(d.date) || new Date(NaN)); if (!iso) return; const cur = firstGift.get(d.contactId); if (!cur || iso < cur.iso) firstGift.set(d.contactId, { iso, d }); });
+  const welcomedSince = (c, iso) => (c.commLog || []).some((e) => e && String(e.date || "") >= iso && (e.type === "call" || e.type === "meeting" || /welcome/i.test(e.note || "")));
+  const out = [];
+  (contacts || []).forEach((c) => {
+    if (!c || c.deceased || c.commPref === "No contact") return;
+    const fg = firstGift.get(c.id);
+    if (fg && fg.iso >= since && fg.iso <= t && !welcomedSince(c, fg.iso)) out.push({ c, why: "First gift", date: fg.iso, amount: Number(fg.d.amount) || 0 });
+    const nt = (c.terms || []).find((x) => x && x.kind === "new" && !x.reconstructed && String(x.recorded || x.start || "") >= since);
+    if (nt && !c.familyOf && !welcomedSince(c, nt.recorded || nt.start) && !out.some((o) => o.c.id === c.id)) out.push({ c, why: "New member", date: nt.recorded || nt.start, amount: nt.amount || 0 });
+  });
+  return out;
+}
+
+export { welcomeList };

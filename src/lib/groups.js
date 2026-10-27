@@ -25,4 +25,46 @@ const solicitOk = (on) => (c) => !on || !(c && c.noSolicit);
 // Letters guesses from the template name whether it asks for money; the user can change it.
 const looksLikeAsk = (t) => !!t && (t.solicit === true || (t.solicit !== false && /renew|appeal|dues|invoice|lapse|reminder|pledge|campaign/i.test(t.name || "") && !/thank|receipt|statement|welcome/i.test(t.name || "")));
 
-export { listGroups, isListGroup, LIST_PREFIX, solicitOk, looksLikeAsk };
+// ── Saved selections (0.9.99): named filters that are run fresh each time they're used ──
+// { id, name, who: "everyone"|"members"|"nonmembers", statuses: [], levels: [], list: "",
+//   renews: null | { from, to } (days from today; minus = past), gave: "any"|"this"|"last"|"lastNotThis"|"ever"|"never" }
+// Relative dates keep a monthly batch ("renewing next month") right without editing it.
+import { dayStart, todayISO } from "./format.js";
+import { fiscalYearOf } from "./dues.js";
+const SEL_PREFIX = "sel:";
+function selectionFilter(sel, donations, today) {
+  const s = sel || {}; const t = dayStart(today || todayISO());
+  const fyNow = fiscalYearOf(today || todayISO());
+  const years = new Map();
+  if (s.gave && s.gave !== "any") (donations || []).forEach((d) => { if (!d || !d.contactId) return; const y = fiscalYearOf(d.date); if (y === null) return; if (!years.has(d.contactId)) years.set(d.contactId, new Set()); years.get(d.contactId).add(y); });
+  return (c) => {
+    if (!c) return false;
+    if (s.who === "members" && !c.level) return false;
+    if (s.who === "nonmembers" && c.level) return false;
+    if ((s.statuses || []).length && !s.statuses.includes(c.status)) return false;
+    if ((s.levels || []).length && !s.levels.includes(c.level)) return false;
+    if (s.list && !(c.tags || []).includes(s.list)) return false;
+    if (s.renews && (s.renews.from !== "" || s.renews.to !== "")) {
+      const r = dayStart(c.renews); if (!r || !t) return false;
+      const dd = Math.round((r - t) / 864e5);
+      if (s.renews.from !== "" && s.renews.from !== undefined && dd < Number(s.renews.from)) return false;
+      if (s.renews.to !== "" && s.renews.to !== undefined && dd > Number(s.renews.to)) return false;
+    }
+    if (s.gave && s.gave !== "any") {
+      const ys = years.get(c.id) || new Set();
+      if (s.gave === "this" && !ys.has(fyNow)) return false;
+      if (s.gave === "last" && !ys.has(fyNow - 1)) return false;
+      if (s.gave === "lastNotThis" && !(ys.has(fyNow - 1) && !ys.has(fyNow))) return false;
+      if (s.gave === "ever" && !ys.size) return false;
+      if (s.gave === "never" && ys.size) return false;
+    }
+    return true;
+  };
+}
+const selectionGroups = (selections, donations) => (Array.isArray(selections) ? selections : []).filter((x) => x && x.id && x.name)
+  .slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+  .map((x) => ({ id: SEL_PREFIX + x.id, label: `Saved: ${x.name}`, filter: selectionFilter(x, donations) }));
+// every extra group a mailing picker offers: the user's contact lists and saved selections
+const extraGroups = (ctx) => [...listGroups((ctx || {}).contactTags), ...selectionGroups((ctx || {}).selections, (ctx || {}).donations)];
+
+export { listGroups, isListGroup, LIST_PREFIX, solicitOk, looksLikeAsk, selectionFilter, selectionGroups, extraGroups, SEL_PREFIX };

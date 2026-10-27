@@ -14,7 +14,7 @@ import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/gra
 import { HELP } from "../lib/help.js";
 import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
 import { csvCell, downloadText } from "../lib/print.js";
-import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms } from "../lib/terms.js";
+import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms, welcomeList } from "../lib/terms.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 const E = escHtml;
@@ -380,6 +380,28 @@ function GivingTiersReport({ T, contacts, donations, givingTiers }) {
 // Instead this finds every member whose status disagrees with their renewal
 // date and lets you apply the change yourself, individually or in bulk. That
 // keeps the data honest without the app making membership decisions for you.
+// ── Welcome calls: log the call (or mark welcomed another way) right from the list ──
+function WelcomeCalls({ T, contacts, donations, saveContact }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const rows = welcomeList(contacts, donations).sort((a, b) => byLastName(a.c, b.c));
+  const log = (c, type, note) => saveContact({ ...c, commLog: [{ date: todayISO(), type, note }, ...(c.commLog || [])] });
+  const phone = (c) => c.cell || c.landline || c.work || "";
+  return (
+    <Panel T={T} title="Welcome calls" head={<Badge T={T} tone={rows.length ? T.accent : undefined}>{rows.length}</Badge>}>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>A short thank-you call to a first-time donor or a new member is the single best way to see them again next year. Logging the call (or marking them welcomed another way) takes them off this list and off the Dashboard. It also appears on their communication log.</p>
+      {rows.length === 0 ? <p style={{ fontSize: 13, color: T.textDim }}>Everyone new has been welcomed.</p> : (
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr>{["Name", "Why", "Date", "Amount", "Phone", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+          <tbody>{rows.map(({ c, why, date, amount }) => (
+            <tr key={c.id + why} style={{ borderBottom: `1px solid ${T.border}` }}>
+              <Td T={T} name><button onClick={() => ctx.openContact && ctx.openContact(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, cursor: "pointer", fontSize: 13 }}>{listName(c)}</button></Td>
+              <Td T={T}>{why}</Td><Td T={T}>{fmtAnyDate(date)}</Td><Td T={T}>{amount ? money(amount) : ""}</Td><Td T={T}>{phone(c) || <span style={{ color: T.textDim }}>no phone</span>}</Td>
+              <Td T={T}><span style={{ display: "flex", gap: 8 }}><button onClick={() => log(c, "call", "Welcome call")} style={btn(T, "secondary", "sm")}>Log call</button><button onClick={() => log(c, "note", "Welcomed (not by phone)")} style={linkBtn(T)}>Welcomed another way</button></span></Td>
+            </tr>))}</tbody>
+        </table>)}
+    </Panel>
+  );
+}
 // ── Membership history (rebuild): propose terms from past dues payments; save only on approval ──
 function TermRebuild({ T, contacts, payments, levels, saveContact }) {
   const ctx = React.useContext(HestiaCtx) || {};
@@ -885,6 +907,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       ${missed.length ? `<h2 style="font-size:15px;margin-top:18px">Didn\u2019t renew</h2><table><thead><tr><th>Member</th><th>Level</th><th>Renewal date</th><th>First year?</th><th>Reason</th></tr></thead><tbody>${missed.map(({ c, t, f }) => `<tr><td>${E(fullName(c))}</td><td>${E(t.level || "")}</td><td>${fmtAnyDate(t.end)}</td><td>${f ? "Yes" : "No"}</td><td>${E(c.lapseReason ? c.lapseReason.reason : "")}</td></tr>`).join("")}</tbody></table>
       <h2 style="font-size:15px;margin-top:18px">Reasons given</h2><table><thead><tr><th>Reason</th><th>Members</th></tr></thead><tbody>${Object.entries(reasons).map(([k, n]) => `<tr><td>${E(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : ""}
       <p style="font-size:12px;color:#64748b;margin-top:12px">Renewed = paid again by the end of the grace period (Settings \u2192 Membership Levels). Only memberships with a recorded or rebuilt history are counted; a first-year rate needs the member\u2019s joining term on record.</p>`; } },
+    { id: "welcome", cat: "contact", icon: "\u{1F44B}", title: "Welcome calls", desc: "First-time donors and new members from the last 60 days who haven\u2019t had a welcome call yet \u2014 the people most likely to drift away if nobody reaches out.", special: "welcome" },
     { id: "termrebuild", cat: "contact", icon: "\u{1F5C2}\uFE0F", title: "Membership history (rebuild)", desc: "Fill in each member\u2019s membership history from their past dues payments, so renewal rates and activity reports cover earlier years. You review it before anything is saved.", special: "termrebuild" },
     { id: "memroster", cat: "contact", icon: "📋", title: "Membership roster", desc: "Every member with level, status, join date, and renewal date. Use filters to narrow by level or status, or tick \u201cOnly members with an address\u201d.", build: () => {
       const noAddr = rosterNeedsAddress ? filteredMem.filter((c) => !addrLine1(c).trim()).length : 0;
@@ -1169,6 +1192,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {current && current.special === "duespaid" && <DuesPaidReport T={T} contacts={contacts} payments={payments} levels={levels} orgName={(orgInfo || {}).name} />}
       {current && current.special === "badaddress" && <BadAddressReport T={T} contacts={contacts} saveContact={saveContact} />}
       {current && current.special === "unreachable" && <UnreachableByMailReport T={T} contacts={contacts} startBatchEmail={startBatchEmail} />}
+      {current && current.special === "welcome" && <WelcomeCalls T={T} contacts={contacts} donations={donations} saveContact={saveContact} />}
       {current && current.special === "termrebuild" && <TermRebuild T={T} contacts={contacts} payments={payments} levels={levels} saveContact={saveContact} />}
       {current && current.special === "statusreview" && <StatusReviewReport T={T} contacts={contacts} saveContact={saveContact} levels={levels} />}
       {current && current.special === "givingtiers" && <GivingTiersReport T={T} contacts={contacts} donations={donations} givingTiers={givingTiers} />}
@@ -1323,7 +1347,7 @@ function RetentionReport({ T, contacts, donations }) {
   const ctx = React.useContext(HestiaCtx);
   const thisFY = fiscalYearRange(0).year;
   const [year, setYear] = useState(thisFY);
-  const [listName, setListName] = useState("");
+  const [listLabel, setListLabel] = useState(""); // was "listName", which hid the listName() name formatter and crashed the tables
   const keyOf = (d) => d.contactId || ("name:" + (d.contact || ""));
   const byDonor = new Map();
   (donations || []).filter((d) => !d.anonymous && d.contact !== "Anonymous").forEach((d) => {
@@ -1337,11 +1361,20 @@ function RetentionReport({ T, contacts, donations }) {
   const lybunt = all.filter((r) => r.years.has(year - 1) && !r.years.has(year) && living(r)).sort((a, b) => compareNames(a.name, b.name));
   const sybunt = all.filter((r) => !r.years.has(year) && !r.years.has(year - 1) && [...r.years].some((y) => y < year - 1) && living(r)).sort((a, b) => compareNames(a.name, b.name));
   const lastYearDonors = all.filter((r) => r.years.has(year - 1)).length;
+  // the Fundraising Effectiveness Project split: new donors (first gift last year), repeat donors
+  // (gave last year and before), and donors recaptured this year after a gap
+  const firstYear = (r) => Math.min(...r.years);
+  const newLY = all.filter((r) => r.years.has(year - 1) && firstYear(r) === year - 1);
+  const repeatLY = all.filter((r) => r.years.has(year - 1) && firstYear(r) < year - 1);
+  const keptNew = newLY.filter((r) => r.years.has(year)).length, keptRepeat = repeatLY.filter((r) => r.years.has(year)).length;
+  const recaptured = all.filter((r) => r.years.has(year) && !r.years.has(year - 1) && firstYear(r) < year - 1).length;
+  const brandNew = all.filter((r) => firstYear(r) === year).length;
+  const pctOf = (a, b) => b ? Math.round((a / b) * 100) + "%" : "\u2014";
   const retained = all.filter((r) => r.years.has(year - 1) && r.years.has(year)).length;
   const label = (y) => fiscalStartMonth() === 1 ? String(y) : `FY ${y}–${String(y + 1).slice(2)}`;
   const contactFor = (r) => r.contactId ? (contacts || []).find((c) => c.id === r.contactId) : (contacts || []).find((c) => fullName(c) === r.name);
   const addToList = async (rows, kind) => {
-    const name = (listName || `${kind} ${label(year)}`).trim();
+    const name = (listLabel || `${kind} ${label(year)}`).trim();
     const ids = rows.map(contactFor).filter(Boolean).map((c) => c.id);
     if (!ids.length) { appAlert("None of these donors are linked to a contact record."); return; }
     if (!await appConfirm(`Add ${ids.length} contact(s) to the list “${name}”?\n\nUse it in Letters to send a renewal appeal. Nothing else about them changes.`)) return;
@@ -1360,9 +1393,21 @@ function RetentionReport({ T, contacts, donations }) {
       <Panel T={T} title="Donor retention">
         <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: "0 0 200px" }}><Select T={T} label="Year" value={String(year)} onChange={(v) => setYear(Number(v))} options={years.map((y) => ({ value: String(y), label: label(y) }))} /></div>
-          <div style={{ flex: "0 0 240px" }}><Field T={T} label="List name for “Add to list”" value={listName} onChange={setListName} placeholder={`e.g. LYBUNT ${label(year)}`} /></div>
+          <div style={{ flex: "0 0 240px" }}><Field T={T} label="List name for “Add to list”" value={listLabel} onChange={setListLabel} placeholder={`e.g. LYBUNT ${label(year)}`} /></div>
           <div style={{ fontSize: 13, color: T.textMuted, paddingBottom: 9 }}>Retention: <strong style={{ color: T.text }}>{lastYearDonors ? Math.round((retained / lastYearDonors) * 100) : 0}%</strong> ({retained} of {lastYearDonors} donors from {label(year - 1)} gave again in {label(year)})</div>
         </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }} data-testid="retention-split">
+          {[["New donors kept", `${pctOf(keptNew, newLY.length)}`, `${keptNew} of ${newLY.length} who first gave in ${label(year - 1)}`],
+            ["Repeat donors kept", `${pctOf(keptRepeat, repeatLY.length)}`, `${keptRepeat} of ${repeatLY.length} who also gave before ${label(year - 1)}`],
+            ["Recaptured", String(recaptured), `gave in ${label(year)} after skipping ${label(year - 1)}`],
+            ["First-time donors", String(brandNew), `first gift in ${label(year)}`]].map(([k, v, sub]) => (
+            <div key={k} style={{ flex: "1 1 170px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", background: T.surfaceAlt }}>
+              <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600 }}>{k}</div>
+              <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, color: T.text }}>{v}</div>
+              <div style={{ fontSize: 11, color: T.textMuted }}>{sub}</div>
+            </div>))}
+        </div>
+        <p style={{ ...tiny(T), marginTop: 8 }}>Nationally, first-time donors are far less likely to give again than repeat donors (Fundraising Effectiveness Project) {"\u2014"} which is why first gifts get a welcome and a call (see the Dashboard).</p>
       </Panel>
       <Panel T={T} title={`LYBUNT — gave in ${label(year - 1)}, not yet in ${label(year)} (${lybunt.length})`} head={lybunt.length ? <button onClick={() => addToList(lybunt, "LYBUNT")} style={btn(T, "secondary", "sm")}>Add to list</button> : null}>{table(lybunt)}</Panel>
       <Panel T={T} title={`SYBUNT — gave before ${label(year - 1)}, not since (${sybunt.length})`} head={sybunt.length ? <button onClick={() => addToList(sybunt, "SYBUNT")} style={btn(T, "secondary", "sm")}>Add to list</button> : null}>{table(sybunt)}</Panel>

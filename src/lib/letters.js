@@ -66,9 +66,17 @@ const LETTER_FIELDS = [
   { key: "today", label: "Today's date", get: () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) },
   { key: "org_name", label: "Organization name", get: (c, o) => (o && o.orgInfo && o.orgInfo.name) || ORG_NAME || "" },
 ];
+// custom contact fields (Settings → Custom Fields) as {custom_<label>} merge fields
+const customKey = (label) => "custom_" + String(label || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+function customFieldValue(contact, f) {
+  const v = ((contact && contact.customData) || {})[f.id];
+  if (v === undefined || v === null || v === "") return "";
+  return f.type === "date" ? fmtAnyDate(v) : String(v);
+}
 function mergeLetter(body, contact, opts) {
   if (!body) return "";
-  return stripFieldSpans(body).replace(/\{([a-z_]+)\}/g, (whole, key) => {
+  return stripFieldSpans(body).replace(/\{([a-z0-9_]+)\}/g, (whole, key) => {
+    if (key.startsWith("custom_")) { const cf = ((opts && opts.customFields) || []).find((x) => customKey(x.label) === key); return cf ? escHtml(customFieldValue(contact || {}, cf)) : whole; }
     const f = LETTER_FIELDS.find((x) => x.key === key);
     return f ? escHtml(f.get(contact || {}, opts || {})) : whole;
   });
@@ -80,4 +88,4 @@ function letterDocHTML(rawBody, contact, mergeOpts, lh) {
 }
 
 // ── exports ──
-export { LETTER_FIELDS, mergeLetter, letterDocHTML, duesTaxStatement, giftTaxSentence };
+export { LETTER_FIELDS, mergeLetter, letterDocHTML, duesTaxStatement, giftTaxSentence, customKey, customFieldValue };

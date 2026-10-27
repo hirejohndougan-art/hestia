@@ -12,6 +12,7 @@ import { fmtPhone, toISODate, todayISO, fmtDate, money } from "../lib/format.js"
 import { termMonths, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { appAlert, appConfirm, GET_SNAPSHOT } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
+import { customFieldValue } from "../lib/letters.js";
 import { guessField, parseCSV } from "../lib/csvimport.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -664,7 +665,7 @@ function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
       <Panel T={T} title="Membership levels" head={<button onClick={add} style={btn(T, "primary", "sm")}>+ Add level</button>}>
         <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Set the levels your society offers and the dues for each. Changes apply the next time you record or renew a membership.</p>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
-          <thead><tr>{["Level name", "Dues", "Benefits value", "Term", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+          <thead><tr>{["Level name", "Dues", "Benefits value", "Term", "Reciprocal program", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>
             {levels.map((l, i) => (
               <tr key={i} style={{ borderBottom: `1px solid ${T.border}` }}>
@@ -676,6 +677,7 @@ function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
                     <option value="1 year">1 year</option><option value="2 years">2 years</option><option value="lifetime">lifetime</option>
                   </select>
                 </td>
+                <td style={{ padding: "8px 10px", width: 140 }} title="If this level includes a reciprocal program (NARM, Time Travelers, ROAM…), type its name and it prints as a mark on this level's membership cards."><input aria-label={`Reciprocal program for ${l.name}`} value={l.reciprocal || ""} onChange={(e) => edit(i, { reciprocal: e.target.value })} placeholder="e.g. NARM" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} /></td>
                 <td style={{ padding: "8px 10px", width: 80 }}><button onClick={() => remove(i)} style={{ ...linkBtn(T), color: T.red }}>Remove</button></td>
               </tr>
             ))}
@@ -734,9 +736,17 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
   const members = contacts.filter((c) => c.level);
 
   // planned gift / volunteer check fields flattened into columns for export
-  const flat = (c) => ({ ...c, plannedStatus: c.planned && c.planned.status || "", plannedType: c.planned && c.planned.type || "", legacySociety: c.planned && c.planned.legacySociety ? "yes" : "", giftMembershipFrom: c.giftedBy && c.giftedBy.name || "", bgCheckDate: c.vol && c.vol.bgCheckDate || "", bgCheckExpires: c.vol && c.vol.bgCheckExpires || "" });
-  const exportContacts = () => downloadText("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires"]));
-  const exportMembers = () => downloadText("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom"]));
+  const ioctx = React.useContext(HestiaCtx) || {};
+  const cfs = ioctx.customFields || [];
+  const nameOf = (id) => { const x = id && contacts.find((y) => y.id === id); return x ? fullName(x) : ""; };
+  // links and custom fields flattened into readable columns ("custom: Label")
+  const extra = (c) => ({ spouse: nameOf(c.spouseId), coveredBy: nameOf(c.familyOf), familyMembers: contacts.filter((x) => x.familyOf === c.id).map(fullName).join("; "),
+    organizations: (c.orgLinks || []).map((l) => [nameOf(l.contactId), l.role].filter(Boolean).join(" \u2014 ")).filter(Boolean).join("; "),
+    ...Object.fromEntries(cfs.map((f) => ["custom: " + f.label, customFieldValue(c, f)])) });
+  const LINK_COLS = ["memberNo", "addressee", "salutation", "noSolicit", "spouse", "coveredBy", "familyMembers", "organizations"];
+  const flat = (c) => ({ ...c, ...extra(c), plannedStatus: c.planned && c.planned.status || "", plannedType: c.planned && c.planned.type || "", legacySociety: c.planned && c.planned.legacySociety ? "yes" : "", giftMembershipFrom: c.giftedBy && c.giftedBy.name || "", bgCheckDate: c.vol && c.vol.bgCheckDate || "", bgCheckExpires: c.vol && c.vol.bgCheckExpires || "" });
+  const exportContacts = () => downloadText("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
+  const exportMembers = () => downloadText("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
   const exportCatalog = () => downloadText("hestia-catalog.csv", toCSV(stock, ["code", "name", "cat", "price", "stock"]));
   const exportInventory = () => downloadText("hestia-inventory.csv", toCSV(inventory || [], ["name", "cat", "location", "qty", "value", "acquired", "source", "vendor", "receipt", "notes"]));
 
@@ -768,7 +778,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
         <p style={tiny(T)}>{k.note}</p>
       </Panel>
       <Panel T={T} title="About these files">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>Exports here are plain CSV you can open in any spreadsheet: contacts, memberships, catalog, and inventory. Donations, payments, and everything else Hestia holds aren't part of a CSV export — use Settings → Backup & Restore for a complete copy of everything, including those.</p>
+        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>Exports here are plain CSV you can open in any spreadsheet: contacts, memberships, catalog, and inventory. For donations and payments, use Reports → Financial → Accounting export, or Export CSV in any report's print preview. Settings → Backup & Restore makes a complete copy of everything.</p>
       </Panel>
     </>
   );

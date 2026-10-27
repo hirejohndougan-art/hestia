@@ -1,5 +1,5 @@
 import { Badge, Page, Panel, Field, HestiaCtx } from "../ui/primitives.jsx";
-import { listGroups, solicitOk } from "../lib/groups.js";
+import { extraGroups, solicitOk } from "../lib/groups.js";
 import { HELP } from "../lib/help.js";
 import React, { useState } from "react";
 import { btn, linkBtn, tiny, two } from "../ui/style.jsx";
@@ -48,7 +48,7 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
-    ...listGroups((React.useContext(HestiaCtx) || {}).contactTags), // the user's own contact lists
+    ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
   ];
   // synthetic segments: single contact from detail page, or letter recipients
   let segs = baseSegs;
@@ -441,7 +441,7 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
-    ...listGroups((React.useContext(HestiaCtx) || {}).contactTags), // the user's own contact lists
+    ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
   ];
   let segs = baseSegs;
   if (labelGroup) segs = [{ id: "fromLetters", label: labelGroup.label || "From letters", filter: (c) => fromLettersIds.has(c.id) }, ...segs];

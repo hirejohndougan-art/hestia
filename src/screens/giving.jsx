@@ -1,6 +1,6 @@
 import { appAlert, appConfirm, ORG_NAME, LEVELS } from "../lib/runtime.js";
 import { btn, lblS, tiny, linkBtn, two } from "../ui/style.jsx";
-import { fullName, syncFamilyMembers } from "../lib/contacts.js";
+import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/contacts.js";
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel } from "../lib/giving.js";
@@ -78,6 +78,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
   const [rdMethod, setRdMethod] = React.useState("Cash");
   const [rdCheckNum, setRdCheckNum] = React.useState("");
   const [rdNote, setRdNote] = React.useState("");
+  const rctx = React.useContext(HestiaCtx) || {};
   // Paying after the renewal date but inside the grace period: the new term normally starts from
   // the payment date; offer to continue from the old renewal date instead (never applied on its own).
   const lateDays = rc.renews ? Math.round(((dayStart(rdDate) || 0) - (dayStart(rc.renews) || 0)) / 864e5) : 0;
@@ -88,7 +89,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
     if (amt <= 0) { appAlert(levelDues ? "Enter the dues amount paid." : `\u201c${rc.level}\u201d isn\u2019t one of your configured membership levels, so no dues amount is on file. Enter the amount paid, or fix the level under Settings \u2192 Membership Levels first.`); return; }
     const end = rdNewRenews || rc.renews;
     const start = rc.renews && rc.renews > rdDate ? rc.renews : contFromOld && rc.renews ? rc.renews : rdDate;
-    saveContact({ ...rc, status: "active", renews: end, terms: addTerm(rc, { level: rc.level, start, end, paidISO: rdDate, amount: amt, tender: rdMethod }) });
+    saveContact({ ...rc, status: "active", renews: end, terms: addTerm(rc, { level: rc.level, start, end, paidISO: rdDate, amount: amt, tender: rdMethod }), cardDue: true, ...(rc.memberNo ? {} : { memberNo: nextMemberNo(rctx.contacts) }) });
     if (setPayments) setPayments((prev) => [{
       id: "pay" + Date.now() + Math.random().toString(36).slice(2,5),
       who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
@@ -278,11 +279,11 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
       const c = contacts.find((x) => x.id === contactId);
       who = fullName(c); whoId = c.id;
       const termArgs = { level, start: c.renews && c.level && c.renews > today ? c.renews : today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver };
-      doSave({ ...c, terms: addTerm(c, termArgs), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
+      doSave({ ...c, terms: addTerm(c, termArgs), cardDue: true, memberNo: c.memberNo || nextMemberNo(contacts), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
     } else if (mode === "new" && newName.trim()) {
       const [first, ...rest] = newName.trim().split(" ");
       const nid = "c" + Date.now(); whoId = nid;
-      doSave({ id: nid, terms: addTerm(null, { level, start: today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver }), first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
+      doSave({ id: nid, cardDue: true, memberNo: nextMemberNo(contacts), terms: addTerm(null, { level, start: today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver }), first, last: rest.join(" "), org: "", type: "Individual", email: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Member"], level, status: memberStatus, joined: today, renews: renew, commPref: "Email", notes: memberNote });
     }
 
     // Record the dues event according to how they were met:
@@ -451,7 +452,7 @@ function ackGift(g, contact, ctx, setDonations) {
   const tpl = (c.letterTemplates || []).find((t) => t.id === (c.orgInfo || {}).ackTemplateId) || null;
   const done = (entry, html) => setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "", ...(html ? { ackCopy: html } : {}) } : x));
   if (isInkind(g)) printInkindReceipt(g, contact, (entry) => done(entry, null));
-  else printGiftAck(g, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts }, onSent: done });
+  else printGiftAck(g, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] }, onSent: done });
 }
 function GivingPage({ T, contacts, donations, setDonations, addActivity, payments }) {
   const ctx = React.useContext(HestiaCtx);
@@ -1015,6 +1016,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const [recording, setRecording] = useState(false);
   const LV = (levels && levels.length ? levels : LEVELS);
   const members = (contacts || []).filter((c) => c.level && !c.deceased); // the deceased aren't counted, renewed, flagged or carded
+  const [cardFamily, setCardFamily] = useState(true); // a family's covered members go on the primary's card
   const duesOf = (name) => { const l = LV.find((x) => x.name === name); return l ? Number(l.dues) || 0 : 0; };
 
   // --- member search + filters (members only — contacts without a level are excluded) ---
@@ -1111,7 +1113,29 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 
   return (
     <Page T={T} help={HELP.membership} title="Membership" sub="How your membership program is doing — dues revenue, who's current, and renewals coming due. Member records live under People."
-      action={<><button onClick={() => printMemberCards(members.filter((c) => c.status !== "lapsed"), (orgInfo || {}).name)} disabled={!members.some((c) => c.status !== "lapsed")} title="A card for each member who isn't lapsed" style={{ ...btn(T, "secondary"), opacity: members.some((c) => c.status !== "lapsed") ? 1 : 0.5 }}>Print cards</button>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
+      action={<>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
+      {(() => {
+        // Membership cards: print the ones waiting (new or renewed since their last card), or everyone current.
+        // Mark as sent after printing clears "needs a card".
+        const current = members.filter((c) => c.status !== "lapsed");
+        const waiting = current.filter((c) => c.cardDue && !(cardFamily && c.familyOf));
+        const noNumber = members.filter((c) => !c.familyOf && !String(c.memberNo || "").trim());
+        const print = (list) => printMemberCards(list, (orgInfo || {}).name, { levels: LV, contacts, onePerFamily: cardFamily, onSent: (entry) => { const ids = new Set(entry.ids); (contacts || []).filter((c) => ids.has(c.id) || (cardFamily && ids.has(c.familyOf))).forEach((c) => c.cardDue && saveContact({ ...c, cardDue: false })); } });
+        const assign = () => appConfirm(`Give ${noNumber.length} member${noNumber.length === 1 ? "" : "s"} a member number?\n\nNumbers start after the highest one in use (${nextMemberNo(contacts)} next) and go A\u2013Z by last name. They print on cards as a barcode and can be typed or scanned at the register. You can change any number on the member\u2019s record.`).then((ok) => {
+          if (!ok) return; let n = Number(nextMemberNo(contacts));
+          noNumber.slice().sort(byLastName).forEach((c) => saveContact({ ...c, memberNo: String(n++) }));
+        });
+        return (
+          <Panel T={T} title="Membership cards" head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, color: T.textMuted }}><input type="checkbox" checked={cardFamily} onChange={(e) => setCardFamily(e.target.checked)} style={{ accentColor: T.accent }} />One card per family (both names)</label>}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <button onClick={() => print(waiting)} disabled={!waiting.length} style={{ ...btn(T), opacity: waiting.length ? 1 : 0.5 }}>Print {waiting.length} waiting</button>
+              <button onClick={() => print(current)} disabled={!current.length} style={{ ...btn(T, "secondary"), opacity: current.length ? 1 : 0.5 }}>Print all current ({current.filter((c) => !(cardFamily && c.familyOf)).length})</button>
+              {noNumber.length > 0 && <button onClick={assign} style={btn(T, "secondary")}>Give {noNumber.length} member{noNumber.length === 1 ? "" : "s"} a number</button>}
+            </div>
+            <p style={{ ...tiny(T), marginTop: 8 }}>{"\u201c"}Waiting{"\u201d"} = joined or renewed since their last card. Cards show the member number as a barcode, the date they{"\u2019"}re valid through, and a reciprocal-program mark on levels that have one (Settings {"\u2192"} Membership Levels).</p>
+          </Panel>
+        );
+      })()}
       {recording && <RecordMembership T={T} contacts={contacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} onClose={() => setRecording(false)} />}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         {stat("Dues revenue (" + yr + ")", money(ytdDues), T.green, duesPayments.length + " payment" + (duesPayments.length === 1 ? "" : "s"))}

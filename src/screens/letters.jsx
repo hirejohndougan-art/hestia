@@ -1,15 +1,16 @@
 import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
 import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
-import { listGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
+import { extraGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
 import { mailEntry } from "../lib/maillog.js";
 import { RenewalRun } from "./renewals.jsx";
+import { SavedSelections } from "./selections.jsx";
 import React, { useState, useMemo } from "react";
 import { btn, linkBtn, tiny, lblS } from "../ui/style.jsx";
 import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart, todayISO } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML, extractFloatingImgs, letterBodyPlainText, LETTER_BODY_CSS, LH_CSS, migrateFloatingImgs } from "../lib/print.js";
-import { LETTER_FIELDS, mergeLetter, letterDocHTML } from "../lib/letters.js";
+import { LETTER_FIELDS, mergeLetter, letterDocHTML, customKey } from "../lib/letters.js";
 import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress } from "../lib/contacts.js";
 import { isInkind } from "../lib/giving.js";
 import qrcode from "../vendor/qrcode.mjs";
@@ -23,7 +24,8 @@ const bodySnippet = (body, n) => { const t = decodeEntities(extractFloatingImgs(
 const onePerEmail = (list) => { const seen = new Set(); return list.filter((c) => { const k = (c.email || "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
 // ════ LETTERS (mail-merge templates: build, edit, delete, generate, print) ════
 function Letters({ T, contacts, donations, templates, setTemplates, logo, setLogo, orgInfo, levels, letterheads, setLetterheads, intent, clearIntent, goLabels, goEnvelopes, goBatchEmail }) {
-  const mergeOpts = { orgInfo, levels: (levels && levels.length ? levels : LEVELS), contacts };
+  const lctx = React.useContext(HestiaCtx) || {};
+  const mergeOpts = { orgInfo, levels: (levels && levels.length ? levels : LEVELS), contacts, customFields: lctx.customFields || [] };
   const [view, setView] = useState("list");     // list | edit | generate
   const [tab, setTab] = useState("letters");    // letters | invoices | headers
   const [editing, setEditing] = useState(null);  // template being edited
@@ -139,6 +141,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   const newTemplate = (kind) => { setTab(kind === "invoice" ? "invoices" : "letters"); setEditing({ id: "lt" + Date.now(), name: kind === "invoice" ? "New invoice" : "New letter", kind, headerId: (defaultHead && defaultHead.id) || "", body: kind === "invoice" ? "INVOICE\n\nDate: {today}\n\n{full_name}\n{full_address}\n\nAmount due: {amount_due}\n\nThank you." : "Dear {first_name},\n\n\n\n" + ((orgInfo && orgInfo.name) || "") }); setView("edit"); };
 
   if (view === "edit" && editing) return <LetterEditor T={T} initial={editing} mergeOpts={mergeOpts} headers={heads} headerHTMLFor={headerHTMLFor} onSave={saveTemplate} onCancel={() => { setEditing(null); setView("list"); }} />;
+  if (view === "selections") return <SavedSelections T={T} contacts={contacts} levels={mergeOpts.levels} onBack={() => setView("list")} />;
   if (view === "renewals") return <RenewalRun T={T} contacts={contacts} templates={templates} mergeOpts={mergeOpts} headerHTMLFor={headerHTMLFor} onBack={() => setView("list")} goLabels={goLabels} goEnvelopes={goEnvelopes} goBatchEmail={goBatchEmail} />;
   if (view === "generate" && genFor) return <LetterGenerate T={T} template={genFor} mergeOpts={mergeOpts} contacts={contacts} initialGroup={genGroup} initialContactId={genContact} headerHTML={headerHTMLFor(genFor)} orgName={(orgInfo && orgInfo.name) || ""} onBack={() => { setGenFor(null); setGenGroup(null); setView("list"); }} goLabels={goLabels} goEnvelopes={goEnvelopes} goBatchEmail={goBatchEmail} />;
 
@@ -160,7 +163,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
 
   return (
     <Page T={T} title="Letters" help={HELP.letters} sub="Build mail-merge letters and membership invoices. Click fields to drop in contact information, then generate and print for one person or a whole group."
-      action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
+      action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button><button onClick={() => setView("selections")} style={btn(T, "secondary")}>Saved selections</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         <button onClick={() => setTab("letters")} style={btn(T, tab === "letters" ? "primary" : "secondary")}>Letter templates ({letters.length})</button>
         <button onClick={() => setTab("invoices")} style={btn(T, tab === "invoices" ? "primary" : "secondary")}>Invoice templates ({invoices.length})</button>
@@ -309,7 +312,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
       clearIntent && clearIntent();
     }
   }, [intent]);
-  const lists = listGroups((React.useContext(HestiaCtx) || {}).contactTags); // the user's own contact lists
+  const lists = extraGroups(React.useContext(HestiaCtx)); // contact lists and saved selections
   const groups = [
     ...(presetIds ? [{ value: "custom", label: presetLabel || `This list (${presetIds.length})` }] : []),
     { value: "all", label: "All with email" },
@@ -545,7 +548,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
     { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
     { id: "donors", label: "All donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
-    ...listGroups((React.useContext(HestiaCtx) || {}).contactTags), // the user's own contact lists
+    ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
   ];
   const selectedGroup = groups.find((g) => g.id === group) || groups[0];
   // everyone in the chosen group, before the address filter
@@ -1072,7 +1075,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
       {/* ── Merge fields row ── */}
       <div style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 12px", borderBottom: `1px solid ${T.border}`, background: T.accentSoft || "#eff6ff", flexShrink: 0, flexWrap: "wrap", rowGap: 4 }}>
         <span style={{ fontSize: 11, color: T.accent || "#1d4ed8", fontWeight: 700, marginRight: 4, whiteSpace: "nowrap" }}>INSERT FIELD:</span>
-        {LETTER_FIELDS.map((f) => (
+        {[...LETTER_FIELDS, ...(((mergeOpts && mergeOpts.customFields) || []).map((cf) => ({ key: customKey(cf.label), label: cf.label })))].map((f) => (
           <button key={f.key} type="button"
             onMouseDown={(e) => { e.preventDefault(); insertField(f.key); }}
             title={`Insert {${f.key}}`}

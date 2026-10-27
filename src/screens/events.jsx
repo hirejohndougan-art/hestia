@@ -7,7 +7,7 @@ import { fullName, addrCity, addrLine1, addrState, addrZip, byLastName, hasMaili
 import { printHTML, printTicketReceipt } from "../lib/receipts.js";
 import { useState, useContext } from "react";
 import { mailList, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
-import { listGroups, solicitOk } from "../lib/groups.js";
+import { extraGroups, solicitOk } from "../lib/groups.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // ════ EVENT CHECK-IN (tablet-friendly tap screen) ════
@@ -116,7 +116,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
     { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf },
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
-    ...listGroups(ctx.contactTags),
+    ...extraGroups(ctx),
   ];
   const cur = segs.find((x) => x.id === seg) || segs[0];
   const inGroup = contacts.filter(cur.filter);

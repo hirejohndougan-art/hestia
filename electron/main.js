@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.98 (Membership history: each join or renewal adds a dated term (joined, renewed, rejoined, upgraded, downgraded) shown on the contact. Reports: Membership activity, Renewal rate (first-year vs. longer members, complimentary memberships left out), and Membership history (rebuild) to fill in earlier years from dues payments after you review it. One grace period setting (Settings > Membership Levels) for renewal vs. rejoin and the status review; optional lapse reason; Renew offers to continue from the old renewal date when paid a little late; Board Packet shows this year's numbers. 2026-10-27)";
+const BUILD_STAMP = "0.9.99 (Member numbers, printed on cards as a barcode, searchable in Contacts and typed or scanned at the register. Cards: one per family with both names, a reciprocal-program mark per level (e.g. NARM), and a Waiting queue of new or renewed members. Donor retention split into new, repeat and recaptured, and a fix for that report crashing when it had rows. Welcome calls report and Dashboard item for first-time donors and new members. Tasks can be about a contact and show on their page. Custom fields show on the contact, export to CSV and work as {custom_...} letter fields; the contact export now includes spouse, family and organization links. Saved selections (Letters > Saved selections) in every mailing picker. 2026-10-27)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

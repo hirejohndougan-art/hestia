@@ -7,7 +7,7 @@ import { bgCheckState, hasMailingAddress } from "../lib/contacts.js";
 import { incomeRows, isCashOrCheck } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
-import { graceDays } from "../lib/terms.js";
+import { graceDays, welcomeList } from "../lib/terms.js";
 // ════ DASHBOARD ════
 // ── Giving Trends: 12-month bar chart of donations + dues ──
 function GivingTrends({ T, donations, payments }) {
@@ -106,6 +106,9 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     // donations needing acknowledgment
     const ackNeeded = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
     if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving") });
+    // first-time donors and new members not yet welcomed (Reports → Welcome calls)
+    const toWelcome = welcomeList(contacts, donations).length;
+    if (toWelcome) items.push({ key: "welcome", tone: T.accent, icon: "\u{1F44B}", label: `${toWelcome} new donor${toWelcome === 1 ? "" : "s"} or member${toWelcome === 1 ? "" : "s"} to welcome with a call`, action: () => go("reports-contact") });
     // tribute gifts whose family hasn't been sent a notice yet (only when someone was named to notify)
     const tributesDue = ds.filter((d) => d.tribute && (d.notify || "").trim() && !d.tributeNotified).length;
     if (tributesDue) items.push({ key: "tribute", tone: T.accent, icon: "\u{1F54A}\uFE0F", label: `${tributesDue} tribute notice${tributesDue === 1 ? "" : "s"} to send to the family`, action: () => go("giving") });

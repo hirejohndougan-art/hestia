@@ -1,4 +1,4 @@
-import { Badge, Page, Panel, Td, Th, Tip } from "../ui/primitives.jsx";
+import { Badge, Page, Panel, Td, Th, Tip, MemberSearch, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, lblS, tiny } from "../ui/style.jsx";
 import { PRIORITIES, fmtReminder, nextOccurrence, priTone } from "../lib/calendar.js";
@@ -36,6 +36,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
   const [personFilter, setPersonFilter] = useState("");
   const [committeeFilter, setCommitteeFilter] = useState("");
   const [showDone, setShowDone] = useState(false);
+  const tctx = React.useContext(HestiaCtx) || {};
 
   // people assignable to tasks = contacts tagged as volunteers, shown by full name
   const assignable = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).sort((a, b) => fullName(a).localeCompare(fullName(b)));
@@ -112,8 +113,11 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
                 <option value="monthly">Monthly</option>
                 <option value="yearly">Yearly</option>
               </select></div>
-            <div style={{ flex: "1 1 200px" }}><label style={lblS(T)}>Related contact (free text)</label>
-              <input value={t.contact} onChange={(e) => set("contact", e.target.value)} placeholder="Name / phone" style={inputBase} /></div>
+            <div style={{ flex: "1 1 240px" }}><label style={lblS(T)}>About which contact (optional)</label>
+              <MemberSearch T={T} contacts={contacts || []} value={t.contactId || ""} onPick={(id) => set("contactId", id)} />
+              <p style={{ ...tiny(T), marginTop: 4 }}>The task then shows on that contact{"\u2019"}s page.</p></div>
+            <div style={{ flex: "1 1 180px" }}><label style={lblS(T)}>Contact note (optional)</label>
+              <input value={t.contact} onChange={(e) => set("contact", e.target.value)} placeholder="Phone, or who to ask for" style={inputBase} /></div>
           </div>
           <p style={{ ...tiny(T), marginTop: 12 }}>Completing a repeating task automatically creates the next one. Due-date reminders show in the notification bell and as desktop alerts (Settings → Notifications).</p>
         </Panel>
@@ -135,7 +139,8 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
             <Badge T={T} tone={t.done ? T.green : T.textMuted}>{t.done ? "✓ Complete" : "Pending"}</Badge>
           </div>
           {t.description && <KV T={T} k="Description" v={t.description} />}
-          {t.contact && <KV T={T} k="Contact" v={t.contact} />}
+          {t.contactId && (() => { const pc = (contacts || []).find((c) => c.id === t.contactId); return pc ? <KV T={T} k="About" v={<button onClick={() => tctx.openContact && tctx.openContact(pc.id)} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 13 }}>{fullName(pc)}</button>} /> : null; })()}
+          {t.contact && <KV T={T} k="Contact note" v={t.contact} />}
           {t.due && <KV T={T} k="Due" v={fmtDate(t.due)} />}
           {t.reminder && <KV T={T} k="Due time" v={fmtReminder(t.reminder)} />}
           {t.assignedTo && <KV T={T} k="Assigned to" v={assigneeName(contacts, t.assignedTo)} />}
