@@ -75,8 +75,16 @@ function Barcode({ value, height = 44, scale = 1.4, color = "#000", showText = t
   );
 }
 // ════ shared primitives ════
-const Page = ({ T, title, sub, action, back, children, help, wide }) => {
+const Page = ({ T, title, sub, action, back, children, help, wide, embedded }) => {
   const [showHelp, setShowHelp] = React.useState(false);
+  // embedded: shown inside another page that already has the title and description
+  // (Reports), so only the action buttons are drawn, not a second heading.
+  if (embedded) return (
+    <div>
+      {action && <div className="page-actions" style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginBottom: 12 }}>{action}</div>}
+      {children}
+    </div>
+  );
   return (
   <div className="page-pad" style={{ padding: "16px 26px 32px", maxWidth: wide ? "none" : 1120, margin: wide ? 0 : "0 auto" }}>
     <div className="page-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14, gap: 16, flexWrap: "wrap" }}>

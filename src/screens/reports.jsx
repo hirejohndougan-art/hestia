@@ -210,11 +210,11 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
 
   const activeCat = CATS.find((c) => c.id === cat) || CATS[0];
   return (
-    <Page T={T} title={"Reports — " + activeCat.label} sub={activeCat.desc + " Pick a different report from the Reports menu on the left."}>
+    <Page T={T} title={"Reports — " + activeCat.label} help={HELP.recordsreports} sub={activeCat.desc}>
       <div style={{ display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 420px", minWidth: 0 }}>
-          {cat === "contact" && <Reports T={T} contacts={contacts} saveContact={saveContact} donations={donations} stock={stock} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} orgInfo={orgInfo} startBatchEmail={startBatchEmail} category="contact" tabs={null} />}          {cat === "financial" && <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category="financial" tabs={null} />}
-          {cat === "pos" && <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={null} />}
+          {cat === "contact" && <Reports T={T} contacts={contacts} saveContact={saveContact} donations={donations} stock={stock} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} orgInfo={orgInfo} startBatchEmail={startBatchEmail} category="contact" tabs={null} embedded />}          {cat === "financial" && <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category="financial" tabs={null} embedded />}
+          {cat === "pos" && <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={null} embedded />}
           {cat === "volunteers" && <VolHoursReport T={T} volunteers={volunteers} volHours={volHours} tasks={tasks} nameFor={nameFor} taskTitleFor={taskTitleFor} />}
           {cat === "tasks" && <TaskReport T={T} tasks={tasks} contacts={contacts} committees={committees} />}
           {cat === "grants" && <GrantReport T={T} grants={grants} cfg={grantConfig} />}
@@ -783,7 +783,7 @@ function GrantReport({ T, grants, cfg }) {
     </>
   );
 }
-function Reports({ T, contacts, saveContact, donations, stock, payments, levels, givingTiers, inventory, drawerHistory, salesHistory, contactTags, orgInfo, startBatchEmail, category, tabs }) {
+function Reports({ T, contacts, saveContact, donations, stock, payments, levels, givingTiers, inventory, drawerHistory, salesHistory, contactTags, orgInfo, startBatchEmail, category, tabs, embedded }) {
   const cs = contacts || []; const ds = donations || [];
   const LV = (levels && levels.length ? levels : LEVELS);
   const allLists = contactTags || [];
@@ -1136,68 +1136,76 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   ];
   const visible = reports.filter((r) => (category === "contact" ? r.cat === "contact" : r.cat === "financial"));
   const isContact = category === "contact";
-  const [reportId, setReportId] = useState(visible[0] ? visible[0].id : reports[0].id);
+  const [reportId, setReportIdRaw] = useState(visible[0] ? visible[0].id : reports[0].id);
   // when the tab/category changes, snap to the first report in that category
-  React.useEffect(() => { if (visible[0] && !visible.some((r) => r.id === reportId)) setReportId(visible[0].id); /* eslint-disable-next-line */ }, [category]);
+  React.useEffect(() => { if (visible[0] && !visible.some((r) => r.id === reportId)) setReportIdRaw(visible[0].id); /* eslint-disable-next-line */ }, [category]);
   const current = visible.find((r) => r.id === reportId) || visible[0];
+  // Which of the shared filters each report actually reads (0.9.101). Before, the
+  // whole Filters bar showed on every report, including ones that ignore it and
+  // have their own boxes (Dues paid has its own Year and Level), so it looked
+  // duplicated and changing it did nothing. "renews" = the dates are renewal dates.
+  const FILTER_USE = {
+    mem: ["dates", "level", "status"], due: ["renews", "level", "status"], memroster: ["renews", "level", "status"],
+    memactivity: ["dates"], renewalrate: ["dates"], acksneeded: ["dates"], tributes: ["dates"], donors: ["dates"],
+    giving: ["dates"], dues: ["dates"], donsdues: ["dates"], sales: ["dates"], salestax: ["dates"], treasurer: ["dates"],
+    acctexport: ["dates"], appeals: ["dates"], contactroster: ["list"], listmailing: ["list"],
+  };
+  const usesOf = (r) => (r && FILTER_USE[r.id]) || [];
+  const uses = usesOf(current);
+  const usesDates = uses.includes("dates") || uses.includes("renews");
+  // Switching reports keeps a date range only when it means the same thing in the
+  // next report, and drops filters the next report can't show (so nothing hidden
+  // is still narrowing it).
+  const setReportId = (id) => {
+    const next = visible.find((r) => r.id === id); const nu = usesOf(next);
+    const dateKind = (u) => (u.includes("renews") ? "renews" : u.includes("dates") ? "dates" : null);
+    if (dateKind(nu) !== dateKind(uses)) { setFilterFrom(""); setFilterTo(""); }
+    if (!nu.includes("level")) setFilterLevel("All");
+    if (!nu.includes("status")) setFilterStatus("All");
+    if (!nu.includes("list")) setListFilter("All lists");
+    setReportIdRaw(id);
+  };
   const selStyle = { border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none" };
-  return (
-    <Page T={T} title="Reports" help={HELP.recordsreports} sub={isContact ? "Membership, donor, and contact-list reports. Filter any list, then print." : "Financial summaries: giving, dues, donations, sales, tax, payments, and the cash drawer."}>
+  const fLabel = (text) => <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>{text}</div>;
+  const body = (
+    <>
       {tabs}
 
-      {/* Custom filters bar */}
-      <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 8, padding: "12px 14px", marginBottom: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Filters</span>
-          {filtersActive && <button onClick={clearFilters} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Clear all</button>}
-        </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div>
-            <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>From date</div>
-            <input type="date" value={filterFrom} onChange={(e) => setFilterFrom(e.target.value)} style={selStyle} />
-          </div>
-          <div>
-            <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>To date</div>
-            <input type="date" value={filterTo} onChange={(e) => setFilterTo(e.target.value)} style={selStyle} />
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[0, -1].map((off) => { const fy = fiscalYearRange(off); const on = filterFrom === fy.from && filterTo === fy.to; return (
-              <button key={off} onClick={() => { setFilterFrom(fy.from); setFilterTo(fy.to); }} title={`${fmtAnyDate(fy.from)} – ${fmtAnyDate(fy.to)}`} style={btn(T, on ? "primary" : "secondary", "sm")}>{off === 0 ? "This" : "Last"} {fiscalStartMonth() === 1 ? "year" : "fiscal year"} ({fy.label})</button>
-            ); })}
-          </div>
-          {isContact && (
-            <>
-              <div>
-                <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Level</div>
-                <select value={filterLevel} onChange={(e) => setFilterLevel(e.target.value)} style={selStyle}>
-                  <option>All</option>
-                  {LV.map((l) => <option key={l.name}>{l.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Status</div>
-                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={selStyle}>
-                  {["All","active","due","lapsed","lifetime"].map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </div>
-              <div>
-                <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>List</div>
-                <select value={listFilter} onChange={(e) => setListFilter(e.target.value)} style={selStyle}>
-                  <option>All lists</option>
-                  {allLists.map((l) => <option key={l}>{l}</option>)}
-                </select>
-              </div>
-            </>
-          )}
-          {filtersActive && <div style={{ fontSize: 12, color: T.orange, alignSelf: "center", paddingBottom: 2 }}>⚠️ Filters active — report scoped to selection</div>}
-        </div>
-      </div>
-
-      <div style={{ display: "flex", gap: 12, marginBottom: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
-        <div style={{ width: 280 }}><Select T={T} label="Report" value={current ? current.title : ""} onChange={(title) => { const r = visible.find((x) => x.title === title); if (r) setReportId(r.id); }} options={visible.map((r) => r.title)} /></div>
+      {/* 1. pick the report */}
+      <div style={{ display: "flex", gap: 12, marginBottom: 6, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div style={{ width: 320, maxWidth: "100%" }}><Select T={T} label="Report" value={current ? current.title : ""} onChange={(title) => { const r = visible.find((x) => x.title === title); if (r) setReportId(r.id); }} options={visible.map((r) => r.title)} /></div>
         {current && !current.special && <button onClick={() => current && printHTML(current.title, current.build())} style={btn(T)}>Print this report</button>}
-        {current && current.id === "memroster" && <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: T.text, cursor: "pointer", paddingBottom: 9 }}><input type="checkbox" checked={rosterNeedsAddress} onChange={(e) => setRosterNeedsAddress(e.target.checked)} />Only members with an address (leave out anyone with no street address)</label>}
       </div>
+      {current && <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.5, margin: "0 0 14px", maxWidth: 720 }}>{current.desc}</p>}
+
+      {/* 2. only the filters this report uses */}
+      {(uses.length > 0 || (current && current.id === "memroster")) && (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 8, padding: "10px 14px", marginBottom: 14 }}>
+          {usesDates && <>
+            <div>{fLabel(uses.includes("renews") ? "Renews from" : "From")}<input type="date" value={filterFrom} onChange={(e) => setFilterFrom(e.target.value)} style={selStyle} /></div>
+            <div>{fLabel("To")}<input type="date" value={filterTo} onChange={(e) => setFilterTo(e.target.value)} style={selStyle} /></div>
+            {!uses.includes("renews") && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {[0, -1].map((off) => { const fy = fiscalYearRange(off); const on = filterFrom === fy.from && filterTo === fy.to; return (
+                <button key={off} onClick={() => { setFilterFrom(fy.from); setFilterTo(fy.to); }} title={`${fmtAnyDate(fy.from)} – ${fmtAnyDate(fy.to)}`} style={btn(T, on ? "primary" : "secondary", "sm")}>{off === 0 ? "This" : "Last"} {fiscalStartMonth() === 1 ? "year" : "fiscal year"} ({fy.label})</button>
+              ); })}
+            </div>}
+          </>}
+          {uses.includes("level") && <div>{fLabel("Level")}<select value={filterLevel} onChange={(e) => setFilterLevel(e.target.value)} style={selStyle}>
+            <option>All</option>
+            {LV.map((l) => <option key={l.name}>{l.name}</option>)}
+          </select></div>}
+          {uses.includes("status") && <div>{fLabel("Status")}<select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={selStyle}>
+            {["All", "active", "due", "lapsed", "lifetime"].map((st) => <option key={st}>{st}</option>)}
+          </select></div>}
+          {uses.includes("list") && <div>{fLabel("List")}<select value={listFilter} onChange={(e) => setListFilter(e.target.value)} style={selStyle}>
+            <option>All lists</option>
+            {allLists.map((l) => <option key={l}>{l}</option>)}
+          </select></div>}
+          {current && current.id === "memroster" && <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: T.text, cursor: "pointer", paddingBottom: 8 }}><input type="checkbox" checked={rosterNeedsAddress} onChange={(e) => setRosterNeedsAddress(e.target.checked)} />Only members with an address</label>}
+          {(filtersActive || listFilter !== "All lists") && <button onClick={() => { clearFilters(); setListFilter("All lists"); }} style={{ ...linkBtn(T), paddingBottom: 9 }}>Clear filters</button>}
+        </div>
+      )}
+
       {current && current.special === "duespaid" && <DuesPaidReport T={T} contacts={contacts} payments={payments} levels={levels} orgName={(orgInfo || {}).name} />}
       {current && current.special === "badaddress" && <BadAddressReport T={T} contacts={contacts} saveContact={saveContact} />}
       {current && current.special === "unreachable" && <UnreachableByMailReport T={T} contacts={contacts} startBatchEmail={startBatchEmail} />}
@@ -1212,8 +1220,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {current && current.special === "retention" && <RetentionReport T={T} contacts={contacts} donations={donations} />}
       {current && current.special === "planned" && <PlannedGivingReport T={T} contacts={contacts} />}
       {current && current.special === "bgchecks" && <BackgroundChecksReport T={T} contacts={contacts} />}
-      {current && !current.special && <Panel T={T} title={<span style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ fontSize: 18 }}>{current.icon}</span>{current.title}</span>}>
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.5, margin: "0 0 14px" }}>{current.desc}</p>
+      {current && !current.special && <Panel T={T} title={<span style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ fontSize: 18 }}>{current.icon}</span>Preview</span>}>
         <div style={{ background: "#fff", color: "#1e293b", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "22px 26px", maxHeight: "60vh", overflow: "auto" }}>
           <div dangerouslySetInnerHTML={{ __html: `<style>
             h1{font-size:20px;margin:0 0 2px;font-weight:800;}
@@ -1227,6 +1234,14 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
         </div>
         <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Lists are shown alphabetically by name. To print them in another order — by amount, date, level, or any column — choose it under “Sort rows by” in the print preview.</p>
       </Panel>}
+    </>
+  );
+  // Inside Reports (the usual way in) the outer page already has the title and
+  // description; the standalone Records & Reports page still draws its own.
+  if (embedded) return body;
+  return (
+    <Page T={T} title="Reports" help={HELP.recordsreports} sub={isContact ? "Membership, donor, and contact-list reports." : "Financial summaries: giving, dues, donations, sales, tax, payments, and the cash drawer."}>
+      {body}
     </Page>
   );
 }

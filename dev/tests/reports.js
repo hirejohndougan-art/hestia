@@ -47,8 +47,9 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.locator('select').filter({ has: p.locator('option[value="unpaid"]') }).first().selectOption('unpaid'); await p.waitForTimeout(300);
   t = await body();
   ok(/Ann Able|Able, Ann/.test(t) && !/Gina Gift|Gift, Gina/.test(t) && !/Lou Life|Life, Lou/.test(t) && !/Don Dead|Dead, Don/.test(t), 'not-paid list: gift membership credited to member, no lifetime, no deceased');
+  ok(await p.locator('select').filter({ has: p.locator('option', { hasText: 'All lists' }) }).count() === 0 && await p.locator('input[type=date]').count() === 0, 'Dues paid shows only its own boxes, not the shared filters it ignores');
+  await pick('List mailing sheet'); // 0.9.101: pick the report first; only the filters it uses appear
   await p.locator('select').filter({ has: p.locator('option', { hasText: 'All lists' }) }).first().selectOption('Newsletter'); await p.waitForTimeout(200);
-  await pick('List mailing sheet');
   t = await body();
   ok(/Gail Good|Good, Gail/.test(t) && !/Bob Bad|Bad, Bob/.test(t) && !/Don Dead|Dead, Don/.test(t), 'mailing sheet: no bad addresses, no deceased');
   await pick('Donors by giving level');
@@ -64,8 +65,15 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/Venmo\s*\$20\.00/.test(t) && /Net sales\s*\$20\.00/.test(t), 'shop sales: refund subtracted, other payment types listed');
   await p.locator('input[type=date]').nth(0).fill(Y + '-01-01'); await p.locator('input[type=date]').nth(1).fill(Y + '-12-31'); await p.waitForTimeout(200);
   await pick('Sales tax collected');
+  ok(await p.locator('input[type=date]').nth(0).inputValue() === Y + '-01-01', 'a date range carries over between reports that both use dates');
   t = await body();
   ok(/Sales tax collected\s*\$1\.50/.test(t) && /1 refunded sale excluded/.test(t), 'sales tax: date range applies, refunded sale excluded');
+  ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1, 'Financial: one page heading');
+  await nav('Reports', 'Membership & contacts'); await pick('Donors by giving level'); await p.locator('input[type=date]').count() === 0 || await p.locator('input[type=date]').nth(0).fill(Y + '-01-01');
+  await pick('Membership summary'); await p.locator('input[type=date]').nth(0).fill(Y + '-01-01'); await p.waitForTimeout(150);
+  await pick('Membership roster');
+  ok(await p.locator('input[type=date]').nth(0).inputValue() === '' && /Renews from/.test(await body()), 'switching to a report whose dates mean renewal dates clears the range and says so');
+  ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1 && !/\nReports\n/.test(await body()), 'one page heading, not a second "Reports" inside it');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

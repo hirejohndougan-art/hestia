@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.100 (Pledges: several per contact, gifts recorded toward one, balance and next payment date, mark complete or write off, Pledges report, Pledge payments due letters and Dashboard item. Recurring donors show when the next gift is expected and the Dashboard flags late ones. Soft credit can be a contact and shows on their timeline. Funds can be added, renamed (gifts move with them) and given account codes for the accounting export. Enter a batch of checks against a deposit slip total. Import past donations from CSV with matching and duplicate review; export all donations. Visitor Log: record a member visit by number, card scan or name. 2026-10-27)";
+const BUILD_STAMP = "0.9.101 (Reports: one heading and one description instead of two; pick the report first, then only the filters that report actually uses are shown (Dues paid no longer shows a second, unused set); dates say when they mean renewal dates. 2026-10-28)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

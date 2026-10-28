@@ -468,7 +468,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
     </Page>
   );
 }
-function SalesRecords({ T, salesHistory, onRefund, tabs }) {
+function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
   const [refunding, setRefunding] = useState(null); // sale being refunded (modal)
@@ -586,7 +586,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs }) {
   }
 
   return (
-    <Page T={T} title="POS Records" help={HELP.recordsreports} sub="Every completed shop sale, kept for your records. Look up a receipt by number, item, or date and reprint it."
+    <Page T={T} embedded={embedded} title="POS Records" help={HELP.recordsreports} sub="Every completed shop sale, kept for your records. Look up a receipt by number, item, or date and reprint it."
       action={<button onClick={printList} style={btn(T, "secondary")} disabled={!rows.length}>Print list</button>}>
       {tabs}
       <div className="stat-row" style={statRow}>
