@@ -1243,8 +1243,10 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {/* 1. every report, grouped, always in view */}
       <nav aria-label="Reports" style={{ flex: "0 0 230px", maxWidth: "100%", position: "sticky", top: 8 }}>
         {groups.map(([label, rs]) => (
-          <div key={label} style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: T.textDim, padding: "0 10px 4px" }}>{label}</div>
+          <div key={label} style={{ marginBottom: 14 }}>
+            {/* dark bar so each group stands out (0.9.103, John) — the theme's text colour as the
+                background and its page colour for the words, so it reads in light and dark themes */}
+            <div data-report-group={label} style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: T.bg, background: T.text, borderRadius: T.radiusSm, padding: "6px 10px", marginBottom: 4 }}>{label}</div>
             {rs.map((r) => { const on = current && current.id === r.id; return (
               <button key={r.id} data-report={r.id} onClick={() => setReportId(r.id)} aria-current={on ? "page" : undefined}
                 style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "6px 10px", marginBottom: 1, border: "none", borderRadius: T.radiusSm, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, fontSize: 13, fontWeight: on ? 700 : 500 }}>
