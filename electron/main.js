@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.105 (Visitor sign-in sheet: print a landscape sheet that collects everything the Visitor Log records plus name, email, phone, ZIP, first visit and interest boxes, with an invitation to join; type filled-in sheets back in to count visitors and put people on Membership prospect / Newsletter / Volunteer lists. Settings: call the people who pay dues members or supporters, everywhere on screen, in print and in pop-ups, with the legal and tax differences explained. 2026-10-29)";
+const BUILD_STAMP = "0.9.106 (Grant management: a grant library of every opportunity you hear about, with Excel (.xlsx) export, blank template and import with a preview; Start application turns an entry into a tracked application; yearly deadlines roll forward. Funder records with contact person, win rate and money received. Each grant gets Reporting & compliance (payments received, required reports, deliverables, linked documents, unspent restricted funds) and Tasks. Report, deliverable and library deadlines on the Calendar and in Notifications. 2026-10-29)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -977,6 +977,17 @@ function computeCandidates(snap, settings) {
     for (const g of (snap.grants || [])) {
       if (g.reportDue) { const dd = days(g.reportDue); if (dd != null && dd <= lead) out.push({ key: itemKey("grantReport", g.id, g.reportDue), kind: "grant", title: dd < 0 ? "Grant report overdue" : "Grant report due soon", body: `${g.funder || "grant"} — report due ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: g.reportDue }); }
       for (const arr of Object.values(g.checklist || {})) for (const it of (arr || [])) if (!it.done && it.due) { const dd = days(it.due); if (dd != null && dd <= lead) out.push({ key: itemKey("grantCheck", g.id, it.due + ":" + (it.label || "")), kind: "grant", title: dd < 0 ? "Grant task overdue" : "Grant task due", body: `${g.funder || "grant"}: ${it.label || "task"} — ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: it.due }); }
+      // 0.9.106: each report the funder asks for, and each promised deliverable
+      for (const r of (g.reports || [])) if (r.due && !r.submitted) { const dd = days(r.due); if (dd != null && dd <= lead) out.push({ key: itemKey("grantRep", g.id, r.id + ":" + r.due), kind: "grant", title: dd < 0 ? "Grant report overdue" : "Grant report due soon", body: `${g.funder || "grant"} \u2014 ${(r.kind || "").toLowerCase() || "the"} report ${dd < 0 ? "was due " + -dd + " days ago" : dd === 0 ? "is due today" : "is due in " + dd + " days"}`, page: "grants", refId: g.id, when: r.due }); }
+      for (const d of (g.deliverables || [])) if (d.due && !d.done) { const dd = days(d.due); if (dd != null && dd <= lead) out.push({ key: itemKey("grantDel", g.id, d.id + ":" + d.due), kind: "grant", title: dd < 0 ? "Grant deliverable overdue" : "Grant deliverable due", body: `${g.funder || "grant"}: ${d.text || "deliverable"} \u2014 ${dd < 0 ? -dd + " days ago" : dd === 0 ? "today" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: d.due }); }
+    }
+  }
+  // 0.9.106: grant library opportunities you're watching or planning to apply for (upcoming only)
+  if (settings.grantDeadlines && settings.grantDeadlines.on) {
+    const lead = Number(settings.grantDeadlines.days) || 14;
+    for (const o of (snap.grantOpps || [])) for (const [what, due] of [["Application", o.due], ["Letter of inquiry", o.loi]]) {
+      const dd = days(due); if (dd == null || dd < 0 || dd > lead) continue;
+      out.push({ key: itemKey("grantOpp", o.id, what + ":" + due), kind: "grant", title: `${what} deadline coming up`, body: `${o.funder || "grant"}${o.program ? " \u2014 " + o.program : ""} (library: ${o.status}) \u2014 ${dd === 0 ? "today" : "in " + dd + " days"}`, page: "grants", refId: o.id, when: due });
     }
   }
   if (settings.documentsExpiring && settings.documentsExpiring.on) {

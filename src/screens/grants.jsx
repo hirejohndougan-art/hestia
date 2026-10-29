@@ -1,4 +1,8 @@
-import { Badge, Page, Panel, Stat, Field, Td, Th, Select } from "../ui/primitives.jsx";
+import React from "react";
+import { Badge, Page, Panel, Stat, Field, Td, Th, Select, HestiaCtx } from "../ui/primitives.jsx";
+import { useRemembered } from "../ui/remember.js";
+import { GrantLibrary, OppEdit, OppDetail, FundersList, FunderPage, GrantCompliance, GrantTasks } from "./grantlib.jsx";
+import { blankOpp, oppToGrant, funderIndex, funderStats, newId } from "../lib/grantlib.js";
 import { DEFAULT_GRANT_CONFIG, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantStructure, stageTone, grantChecklistStats, grantPrintHTML, grantToICS, TONE_MAP, pendingStagesOf } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
@@ -19,20 +23,31 @@ function offerAwardIncome(g, stage, C, addPayment, patch) {
   const amt = g.amountAwarded > 0 ? g.amountAwarded : g.amount;
   appConfirm(`Record the ${money(amt)} award from ${g.funder} as income?`).then((ok) => {
     if (!ok) return;
-    addPayment({ who: g.funder, what: `Grant: ${g.program || g.funder}`, amt, type: "Check", ref: "", src: "grant" });
+    addPayment({ who: g.funder, what: `Grant: ${g.program || g.funder}`, amt, type: "Check", ref: "", src: "grant", grantId: g.id });
     patch({ recorded: true, amountAwarded: amt });
   });
 }
 // a Select's current value must be one of its options, or the box shows (and later saves) the first option
 const withCurrent = (opts, cur, note) => (cur && !opts.some((o) => (typeof o === "object" ? o.value : o) === cur)) ? [...opts, { value: cur, label: `${cur} (${note})` }] : opts;
-function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayment }) {
+function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayment, openId, onOpened }) {
   const [sel, setSel] = useState(null);
   const [editing, setEditing] = useState(null);
   const [showBoiler, setShowBoiler] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [view, setView] = useState("list"); // "list" | "budget"
+  const [view, setView] = useRemembered("grants:view", "list"); // "list" | "library" | "funders" | "budget"
+  const [oppSel, setOppSel] = useState(null); const [oppEditing, setOppEditing] = useState(null); const [funderSel, setFunderSel] = useState(null);
+  const ctx = React.useContext(HestiaCtx) || {};
+  const opps = ctx.grantOpps || []; const setOpps = ctx.setGrantOpps || (() => {});
+  const funders = ctx.funders || []; const setFunders = ctx.setFunders || (() => {});
   const C = cfg || DEFAULT_GRANT_CONFIG;
   const gs = grants || [];
+  // a notification (or the calendar) asked for one grant or library entry
+  React.useEffect(() => {
+    if (!openId) return;
+    if (gs.some((g) => g.id === openId)) { setOppSel(null); setFunderSel(null); setSel(openId); }
+    else if (opps.some((o) => o.id === openId)) { setSel(null); setFunderSel(null); setView("library"); setOppSel(openId); }
+    if (onOpened) onOpened();
+  }, [openId]);
   const saveGrant = (g) => {
     const prev = gs.find((x) => x.id === g.id);
     setGrants((xs) => xs.some((x) => x.id === g.id) ? xs.map((x) => x.id === g.id ? g : x) : [g, ...xs]); setEditing(null); setSel(g.id);
@@ -43,6 +58,43 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   if (editing) return <GrantEdit T={T} init={editing} cfg={C} onSave={saveGrant} onCancel={() => setEditing(null)} />;
   if (showBoiler) return <GrantBoilerplate T={T} boiler={boiler} setBoiler={setBoiler} onBack={() => setShowBoiler(false)} />;
   if (showSettings) return <GrantSettings T={T} cfg={C} setCfg={setCfg} onBack={() => setShowSettings(false)} />;
+
+  // ── library, funders ──
+  const fIndex = funderIndex(funders, gs, opps);
+  const statsOf = (e) => funderStats(e, (g) => grantStructure(g, C), ctx.payments);
+  const openGrant = (id) => { setOppSel(null); setFunderSel(null); setSel(id); };
+  const openFunderByName = (o) => { const e = fIndex.find((x) => (o.funderId && x.record && x.record.id === o.funderId) || x.opps.includes(o) || x.grants.includes(o)); if (e) { setOppSel(null); setSel(null); setFunderSel(e.key); } };
+  if (oppEditing) return <OppEdit T={T} init={oppEditing} funderNames={fIndex.map((e) => e.name)} funderTypes={C.funderTypes} onCancel={() => setOppEditing(null)}
+    onSave={(o) => { setOpps((xs) => (xs || []).some((x) => x.id === o.id) ? xs.map((x) => x.id === o.id ? o : x) : [o, ...(xs || [])]); setOppEditing(null); setOppSel(o.id); }} />;
+  if (oppSel && !sel) {
+    const o = opps.find((x) => x.id === oppSel);
+    if (!o) { queueMicrotask(() => setOppSel(null)); return null; }
+    const start = () => {
+      const rec = fIndex.find((e) => e.record && (e.record.id === o.funderId || e.name.toLowerCase() === String(o.funder).trim().toLowerCase()));
+      const g = oppToGrant(o, C, rec && rec.record ? rec.record.id : "");
+      setGrants((xs) => [g, ...(xs || [])]);
+      setOpps((xs) => xs.map((x) => x.id === o.id ? { ...x, status: "Applied", grantIds: [...(x.grantIds || []), g.id] } : x));
+      setView("list"); openGrant(g.id);
+    };
+    return <OppDetail T={T} opp={o} grants={gs} onBack={() => setOppSel(null)} onEdit={() => setOppEditing(o)} onStart={start} onOpenGrant={openGrant} onOpenFunder={() => openFunderByName(o)}
+      onDelete={() => appConfirm(`Delete ${o.funder}${o.program ? " — " + o.program : ""} from the library? Applications started from it are kept.`).then((ok) => { if (ok) { setOpps((xs) => xs.filter((x) => x.id !== o.id)); setOppSel(null); } })} />;
+  }
+  if (funderSel && !sel) {
+    const e = fIndex.find((x) => x.key === funderSel) || (funderSel === "new" ? { key: "new", name: "", record: null, grants: [], opps: [] } : null);
+    if (!e) { queueMicrotask(() => setFunderSel(null)); return null; }
+    const save = (f) => {
+      const rec = { ...f, id: f.id || newId("fd") };
+      setFunders((xs) => (xs || []).some((x) => x.id === rec.id) ? xs.map((x) => x.id === rec.id ? rec : x) : [...(xs || []), rec]);
+      // link this funder's grants and library entries to the record (and follow a rename)
+      const names = new Set([e.name, rec.name].map((n) => String(n || "").trim().toLowerCase()).filter(Boolean));
+      const hit = (x) => (x.funderId && x.funderId === rec.id) || names.has(String(x.funder || "").trim().toLowerCase());
+      setGrants((xs) => (xs || []).map((x) => hit(x) ? { ...x, funderId: rec.id, funder: rec.name } : x));
+      setOpps((xs) => (xs || []).map((x) => hit(x) ? { ...x, funderId: rec.id, funder: rec.name } : x));
+      setFunderSel("id:" + rec.id);
+    };
+    return <FunderPage key={e.key} T={T} entry={e} stats={statsOf(e)} funderTypes={C.funderTypes} contacts={ctx.contacts} onSave={save} onBack={() => setFunderSel(null)} onOpenGrant={openGrant} onOpenOpp={(id) => { setFunderSel(null); setOppSel(id); }}
+      onDelete={() => appConfirm(`Delete the funder record for ${e.name}? Its applications and library entries are kept.`).then((ok) => { if (ok) { setFunders((xs) => xs.filter((x) => x.id !== e.record.id)); setGrants((xs) => xs.map((x) => x.funderId === e.record.id ? { ...x, funderId: "" } : x)); setOpps((xs) => xs.map((x) => x.funderId === e.record.id ? { ...x, funderId: "" } : x)); setFunderSel(null); } })} />;
+  }
 
   if (sel) {
     const g = gs.find((x) => x.id === sel);
@@ -111,10 +163,17 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const barColor = (pct) => pct > 100 ? T.red : pct >= 85 ? T.orange : T.green;
 
   return (
-    <Page T={T} title="Grants" help={HELP.grants} sub="Track grant applications through the pipeline, draft narratives, manage checklists, and keep reusable boilerplate."
+    <Page T={T} title="Grants" help={HELP.grants} sub="Applications through the pipeline, a library of every grant you hear about, funders, reporting and compliance."
       action={<><button onClick={() => setShowSettings(true)} style={btn(T, "secondary")}>Default template</button><button onClick={() => setShowBoiler(true)} style={btn(T, "secondary")}>Boilerplate</button><button onClick={() => setEditing(blank())} style={btn(T)}>+ New grant</button></>}>
-      {gs.length === 0 ? (
-        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📜</div><div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No grants yet</div><div style={{ fontSize: 13, marginTop: 4 }}>Add a grant to start tracking it through the pipeline.</div></div></Panel>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }} data-grant-views>
+        {[["list", `Applications (${gs.length})`], ["library", `Grant library (${opps.length})`], ["funders", "Funders"], ["budget", "Budget overview"]].map(([id, label]) =>
+          <button key={id} data-grant-view={id} onClick={() => setView(id)} style={btn(T, view === id ? "primary" : "secondary", "sm")}>{label}</button>)}
+      </div>
+      {view === "library" ? <GrantLibrary T={T} opps={opps} onOpen={setOppSel} onAdd={() => setOppEditing(blankOpp())}
+        onImported={(next, steps) => { setOpps(next); const a = steps.filter((x) => x.kind === "new").length, u = steps.filter((x) => x.kind === "update").length; appAlert(`Imported: ${a} added, ${u} updated.`); }} />
+      : view === "funders" ? <FundersList T={T} entries={fIndex} statsOf={statsOf} onOpen={setFunderSel} onAdd={() => setFunderSel("new")} />
+      : gs.length === 0 ? (
+        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📜</div><div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No grants yet</div><div style={{ fontSize: 13, marginTop: 4 }}>Add a grant to start tracking it through the pipeline, or open the Grant library and choose Start application on an opportunity.</div></div></Panel>
       ) : (
         <>
           {/* Due Next strip */}
@@ -131,12 +190,6 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
               ))}
             </div>
           )}
-
-          {/* view toggle */}
-          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-            <button onClick={() => setView("list")} style={btn(T, view === "list" ? "primary" : "secondary", "sm")}>Grants</button>
-            <button onClick={() => setView("budget")} style={btn(T, view === "budget" ? "primary" : "secondary", "sm")}>Budget overview</button>
-          </div>
 
           {view === "list" ? (
             <>
@@ -202,7 +255,7 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
   if (wizard) return <GrantWizard T={T} grant={g} update={wizUpdate} boiler={boiler} cfg={C} onExit={() => setWizard(false)} onFinish={() => { setWizard(false); setTab("overview"); }} />;
   if (structEdit) return <GrantStructureEdit T={T} grant={g} cfg={C} update={update} onBack={() => setStructEdit(false)} />;
 
-  const tabs = [["overview", "Overview"], ["narrative", "Narrative"], ["budget", "Budget"], ["checklist", "Checklist"], ["notes", "Notes"]];
+  const tabs = [["overview", "Overview"], ["narrative", "Narrative"], ["budget", "Budget"], ["checklist", "Checklist"], ["reporting", "Reporting & compliance"], ["tasks", "Tasks"], ["notes", "Notes"]];
   return (
     <Page T={T} title={g.funder || "Grant"} sub={g.program || "Grant application"} back={onBack}
       action={<>
@@ -226,7 +279,7 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
       </Panel>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        {tabs.map(([id, label]) => <button key={id} onClick={() => setTab(id)} style={btn(T, tab === id ? "primary" : "secondary", "sm")}>{label}</button>)}
+        {tabs.map(([id, label]) => <button key={id} data-grant-tab={id} onClick={() => setTab(id)} style={btn(T, tab === id ? "primary" : "secondary", "sm")}>{label}</button>)}
       </div>
 
       {tab === "overview" && (
@@ -277,6 +330,10 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
       {tab === "budget" && <GrantBudget T={T} g={g} update={update} />}
 
       {tab === "checklist" && <GrantChecklist T={T} g={g} update={update} />}
+
+      {tab === "reporting" && <GrantCompliance T={T} g={g} update={update} />}
+
+      {tab === "tasks" && <GrantTasks T={T} g={g} />}
 
       {tab === "notes" && (
         <Panel T={T} title="Notes">

@@ -45,13 +45,30 @@ function nextOccurrence(due, rec) {
   return todayISO(d);
 }
 // build all calendar items (synthesized + user) within [from,to]
-function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks }) {
+function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks, grantOpps }) {
   const list = [];
   // user events store start/end; the views and .ics read `time` (it was never set, so timed events showed as all-day)
   (calEvents || []).forEach((ev) => expandEvent(ev, from, to).forEach((i) => list.push({ ...i, time: i.allDay ? "" : (i.start || i.time || ""), source: "user", color: CAL_COLORS.user })));
   (tasks || []).forEach((t) => { if (t.due && !t.done) { const d = parseYMD(t.due); if (d >= from && d <= to) list.push({ id: "tk-" + t.id, title: t.title, date: t.due, time: t.reminder || "", allDay: !t.reminder, source: "task", refId: t.id, color: CAL_COLORS.task, notes: t.description || "" }); } });
   (events || []).forEach((ev) => { if (ev.date) { const d = parseYMD(ev.date); if (d >= from && d <= to) list.push({ id: "ev-" + ev.id, title: ev.name, date: ev.date, time: ev.time || "", allDay: !ev.time, source: "event", refId: ev.id, color: CAL_COLORS.event, notes: ev.location || "" }); } });
   (grants || []).forEach((g) => ((g.structure && g.structure.deadlines) || grantDeadlines || GRANT_DEADLINES).forEach((d) => { const v = g.deadlines && g.deadlines[d.key]; if (!v) return; const dt = parseYMD(v); if (dt >= from && dt <= to) list.push({ id: `gr-${g.id}-${d.key}`, title: `${d.label}: ${g.funder}`, date: v, allDay: true, source: d.key === "reportDue" ? "report" : "grant", refId: g.id, color: d.key === "reportDue" ? CAL_COLORS.report : CAL_COLORS.grant, notes: g.program || "" }); }));
+  // 0.9.106: reports and deliverables promised to funders, and grant-library deadlines (yearly ones every year)
+  const inWin = (v) => { if (!v) return false; const dt = parseYMD(v); return dt && dt >= from && dt <= to; };
+  (grants || []).forEach((g) => {
+    (g.reports || []).forEach((r) => { if (!r.submitted && inWin(r.due)) list.push({ id: `grr-${g.id}-${r.id}`, title: `${r.kind || "Grant"} report: ${g.funder}`, date: r.due, allDay: true, source: "report", refId: g.id, color: CAL_COLORS.report, notes: g.program || "" }); });
+    (g.deliverables || []).forEach((d) => { if (!d.done && inWin(d.due)) list.push({ id: `grd-${g.id}-${d.id}`, title: `Deliverable: ${d.text || g.funder}`, date: d.due, allDay: true, source: "grant", refId: g.id, color: CAL_COLORS.grant, notes: g.funder || "" }); });
+  });
+  (grantOpps || []).forEach((o) => {
+    if (!(o.status === "Watching" || o.status === "Planning to apply") || o.cycle === "rolling") return;
+    const add = (v, what) => { if (inWin(v)) list.push({ id: `op-${o.id}-${what}-${v}`, title: `${what} deadline (library): ${o.funder}`, date: v, allDay: true, source: "grant", refId: o.id, color: CAL_COLORS.grant, notes: o.program || "" }); };
+    const each = (iso, what) => {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return;
+      if (o.cycle !== "yearly") { add(iso.slice(0, 10), what); return; }
+      const [y0, m, d] = iso.slice(0, 10).split("-").map(Number);
+      for (let y = Math.max(y0, from.getFullYear()); y <= to.getFullYear(); y++) { const dim = new Date(y, m, 0).getDate(); add(`${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, dim)).padStart(2, "0")}`, what); }
+    };
+    each(o.deadline, "Application"); each(o.loiDeadline, "LOI");
+  });
   (contacts || []).forEach((c) => { if (c.level && c.renews && !c.deceased && !c.familyOf && c.status !== "lifetime" && ((LEVELS.find((l) => l.name === c.level) || {}).term !== "lifetime") && c.level !== "Life") { const dt = parseYMD(c.renews); if (dt >= from && dt <= to) list.push({ id: "rn-" + c.id, title: `Renewal: ${fullName(c)}`, date: c.renews, allDay: true, source: "renewal", refId: c.id, color: CAL_COLORS.renewal, notes: `${c.level} membership` }); } });
   return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.allDay === b.allDay ? (a.time || "").localeCompare(b.time || "") : a.allDay ? -1 : 1)));
 }

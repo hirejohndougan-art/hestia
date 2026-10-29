@@ -37,7 +37,7 @@ const KINDS = {
 // non-list values
 const SINGLE = {
   orgInfo: "organization details", posSettings: "register settings", discounts: "register discounts",
-  grantConfig: "grant template", envSettings: "envelope settings", labelSettings: "label settings",
+  grantConfig: "grant template", grantOpps: "grant library", funders: "funders", envSettings: "envelope settings", labelSettings: "label settings",
   contactTags: "contact lists", letterLogo: "letter logo", mainTeamUser: "default task assignee",
   till: "cash drawer", posSales: "register sales", drawerRefunds: "drawer refunds",
 };

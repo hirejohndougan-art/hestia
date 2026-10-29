@@ -19,6 +19,7 @@ import { attachmentRefs, applyAttachmentPatches, migrateInlineAttachments } from
 import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
 import { printHTML, printInkindReceipt, printMemberCards, printTicketReceipt } from "./lib/receipts.js";
+import { nextDeadline as nextOppDeadline } from "./lib/grantlib.js";
 import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip } from "./ui/primitives.jsx";
 import { useUndoHistory, UndoNote, UndoButtons } from "./ui/undo.jsx";
 import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav } from "./ui/shell.jsx";
@@ -160,6 +161,8 @@ export default function HestiaApp() {
     { id: "gb-board", label: "Board / leadership", text: "" },
   ]);
   const [grantConfig, setGrantConfig] = useState(DEFAULT_GRANT_CONFIG); // customizable grant framework
+  const [grantOpps, setGrantOpps] = useState([]);    // grant library: opportunities learned about (0.9.106)
+  const [funders, setFunders] = useState([]);        // saved funder records (0.9.106)
   // ── Ponos: task & committee management (merged in) ──
   const [tasks, setTasks] = useState([]);            // tasks with priority, due, reminder, recurrence, assignment, notes
   const [committees, setCommittees] = useState([]);  // committees with members (contacts) + meetings
@@ -311,6 +314,8 @@ export default function HestiaApp() {
             if (d.calEvents) setCalEvents(d.calEvents);
             if (d.grantBoiler) setGrantBoiler(d.grantBoiler);
             if (d.grantConfig) setGrantConfig(d.grantConfig);
+            if (Array.isArray(d.grantOpps)) setGrantOpps(d.grantOpps);
+            if (Array.isArray(d.funders)) setFunders(d.funders);
             if (d.posSettings) setPosSettings(d.posSettings);
             if (d.discounts) setDiscounts(d.discounts);
             if (d.tasks) setTasks(d.tasks);
@@ -352,7 +357,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -368,7 +373,7 @@ export default function HestiaApp() {
       pendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
@@ -410,7 +415,9 @@ export default function HestiaApp() {
     const handle = setTimeout(() => {
       const snap = {
         contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased, familyOf: c.familyOf || "" })),
-        grants: (grants || []).map((g) => ({ id: g.id, funder: g.funder, reportDue: g.reportDue, checklist: g.checklist })),
+        grants: (grants || []).map((g) => ({ id: g.id, funder: g.funder, program: g.program, reportDue: g.reportDue || (g.deadlines && g.deadlines.reportDue) || "", checklist: g.checklist,
+          reports: (g.reports || []).map((r) => ({ id: r.id, kind: r.kind, due: r.due, submitted: r.submitted })), deliverables: (g.deliverables || []).map((d) => ({ id: d.id, text: d.text, due: d.due, done: d.done })) })),
+        grantOpps: (grantOpps || []).filter((o) => o.status === "Watching" || o.status === "Planning to apply").map((o) => ({ id: o.id, funder: o.funder, program: o.program, status: o.status, due: nextOppDeadline(o), loi: o.loiDeadline || "" })), // yearly entries already rolled forward
         documents: (documents || []).map((d) => ({ id: d.id, name: d.name, expiry: d.expiry })),
         tasks: (tasks || []).map((t) => ({ id: t.id, title: t.title || t.label, done: t.done, due: t.due, assignedTo: t.assignedTo, assignedToCommittee: t.assignedToCommittee })),
         donations: (donations || []).map((d) => ({ ack: d.ack })),
@@ -420,7 +427,7 @@ export default function HestiaApp() {
       window.hestia.notifSetSnapshot(snap);
     }, 1200);
     return () => clearTimeout(handle);
-  }, [loaded, contacts, grants, documents, tasks, donations, committees, supporterWord]);
+  }, [loaded, contacts, grants, grantOpps, documents, tasks, donations, committees, supporterWord]);
 
   // Open the page a notification (or search result) points at. For Settings the
   // reference is the tab to open (e.g. "backup"); elsewhere it selects a record.
@@ -498,6 +505,8 @@ export default function HestiaApp() {
     if (d.calEvents) setCalEvents(d.calEvents);
     if (d.grantBoiler) setGrantBoiler(d.grantBoiler);
     if (d.grantConfig) setGrantConfig(d.grantConfig);
+    if (Array.isArray(d.grantOpps)) setGrantOpps(d.grantOpps);
+    if (Array.isArray(d.funders)) setFunders(d.funders);
     if (d.posSettings) setPosSettings(d.posSettings);
     if (d.discounts) setDiscounts(d.discounts);
     if (d.tasks) setTasks(d.tasks);
@@ -566,8 +575,8 @@ export default function HestiaApp() {
   const binEmpty = () => setDeletedBin([]);
   // ── Undo / redo ── everything the person edits; not the activity log (a record of what
   // happened), display settings, or Document Center entries (their files are on disk).
-  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds };
-  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
+  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds };
+  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
   const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
   undoRebaseRef.current = undo.rebase;
@@ -575,7 +584,9 @@ export default function HestiaApp() {
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
     contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
+    grants, setGrants, grantOpps, setGrantOpps, funders, setFunders, documents, setTasks, addPayment,
     openContact: (id) => { setSel(id); setPage("contacts"); }, setPage,
+    openGrant: (id) => { setSel(id); setPage("grants"); },
   };
 
   if (readProblem) return <><DataReadProblem T={T} info={readProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
@@ -753,7 +764,7 @@ export default function HestiaApp() {
       <AlertModal T={T} req={alertReq} />
       <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
         {page === "dash" && <Dashboard T={T} payments={payments} go={setPage} contacts={contacts} donations={donations} stock={stock} grants={grants} tasks={tasks} documents={documents} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} startNoAddressEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
-        {page === "calendar" && <Calendar T={T} calEvents={calEvents} setCalEvents={setCalEvents} events={events} grants={grants} contacts={contacts} grantConfig={grantConfig} tasks={tasks} setTasks={setTasks} committees={committees} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
+        {page === "calendar" && <Calendar T={T} calEvents={calEvents} setCalEvents={setCalEvents} events={events} grants={grants} grantOpps={grantOpps} contacts={contacts} grantConfig={grantConfig} tasks={tasks} setTasks={setTasks} committees={committees} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "contacts" && returnTo && (
           <div data-return-bar style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 26px", background: T.accentSoft, borderBottom: `1px solid ${T.accentBorder || T.border}`, fontSize: 13, color: T.text }}>
             <button onClick={() => setSel(null)} style={{ background: T.accent, color: "#fff", border: "none", borderRadius: T.radiusSm, padding: "5px 12px", fontSize: 13, fontWeight: 700 }}>{"\u2190"} Back to {returnTo.label} report</button>
@@ -764,7 +775,7 @@ export default function HestiaApp() {
         {page === "volunteers" && <Volunteers T={T} contacts={contacts} setContacts={setContacts} shifts={shifts} setShifts={setShifts} volHours={volHours} setVolHours={setVolHours} tasks={tasks} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "membership" && <Membership T={T} contacts={contacts} setContacts={setContacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} payments={payments} levels={levels} setPage={setPage} setSel={setSel} addActivity={addActivity} orgInfo={orgInfo} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} />}
         {page === "events" && <Events T={T} events={events} setEvents={setEvents} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} addPayment={addPayment} />}
-        {page === "grants" && <Grants T={T} grants={grants} setGrants={setGrants} boiler={grantBoiler} setBoiler={setGrantBoiler} cfg={grantConfig} setCfg={setGrantConfig} addPayment={addPayment} />}
+        {page === "grants" && <Grants T={T} grants={grants} setGrants={setGrants} boiler={grantBoiler} setBoiler={setGrantBoiler} cfg={grantConfig} setCfg={setGrantConfig} addPayment={addPayment} openId={sel} onOpened={() => setSel(null)} />}
         {page === "tasks" && <Tasks T={T} tasks={tasks} setTasks={setTasks} contacts={contacts} committees={committees} mainTeamUser={mainTeamUser} goReports={() => setPage("reports")} />}
         {page === "committees" && <div data-noterm>{/* committee members are not dues-paying members */}<Committees T={T} committees={committees} setCommittees={setCommittees} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} tasks={tasks} setTasks={setTasks} calEvents={calEvents} setCalEvents={setCalEvents} mainTeamUser={mainTeamUser} letterheads={letterheads} orgInfo={orgInfo} letterLogo={letterLogo} go={(p, id) => { if (id) setSel(id); setPage(p); }} /></div>}
         {page === "pos" && <POS T={T} stock={stock} setStock={setStock} addPayment={addPayment} addDonation={addDonation} saveContact={saveContact} recordSale={(s) => setSalesHistory((h) => [s, ...h])} salesHistory={salesHistory} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} goEndOfDay={() => setPage("endofday")} contacts={contacts} discounts={discounts} posSettings={posSettings} />}

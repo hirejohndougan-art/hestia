@@ -157,6 +157,14 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   await call('hestia:autoBackupNow', 30, path.join(ud, 'gone-again'));
   await call('notif:setSnapshot', { ...snap }); await wait(3500);
   ok((await call('notif:list')).some((i) => i.notice === 'offsiteFail'), 'app notices survive the regular re-check');
+  // 0.9.106: grant reports, deliverables and grant-library deadlines
+  const dIn = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  await call('notif:setSnapshot', { grants: [{ id: 'gA', funder: 'Moody', reports: [{ id: 'r1', kind: 'Final', due: dIn(-2), submitted: '' }, { id: 'r2', kind: 'Interim', due: dIn(3), submitted: dIn(-1) }], deliverables: [{ id: 'd1', text: 'Digitize photos', due: dIn(6), done: false }] }],
+    grantOpps: [{ id: 'oA', funder: 'Houston Endowment', program: 'Arts', status: 'Watching', due: dIn(9), loi: '' }, { id: 'oB', funder: 'Far Off', status: 'Watching', due: dIn(90), loi: '' }] }); await wait(3500);
+  nl = (await call('notif:list')).filter((i) => i.active);
+  ok(nl.some((i) => i.key.startsWith('grantRep:gA:r1') && /overdue/.test(i.title) && /final report was due 2 days ago/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantRep:gA:r2')), 'an overdue grant report is listed; a submitted one is not');
+  ok(nl.some((i) => i.key.startsWith('grantDel:gA:d1') && /Digitize photos/.test(i.body)), 'a deliverable coming due is listed');
+  ok(nl.some((i) => i.key.startsWith('grantOpp:oA') && i.refId === 'oA' && /Houston Endowment/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantOpp:oB')), 'a grant-library deadline inside the lead time is listed; a far one is not');
   console.error = realErr;
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);
 })().catch((e) => { console.error = realErr; console.log('CRASH', e.stack.slice(0, 400)); process.exit(1); });

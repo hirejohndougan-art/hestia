@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import { fullName } from "../lib/contacts.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
-function Calendar({ T, calEvents, setCalEvents, events, grants, contacts, grantConfig, tasks, setTasks, committees, go }) {
+function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, contacts, grantConfig, tasks, setTasks, committees, go }) {
   const { isMobile } = useViewport();
   const [view, setView] = useState(isMobile ? "agenda" : "month");
   const [cursor, setCursor] = useState(new Date());
@@ -22,7 +22,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, contacts, grantC
   // wide window covering any current view
   const winFrom = useMemo(() => { const d = new Date(cursor); d.setMonth(d.getMonth() - 1); d.setDate(1); return d; }, [cursor]);
   const winTo = useMemo(() => { const d = new Date(cursor); d.setMonth(d.getMonth() + 2); d.setDate(0); return d; }, [cursor]);
-  const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks]);
+  const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks, grantOpps }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks, grantOpps]);
   const itemsOn = (d) => items.filter((i) => i.date === ymd(d));
   const today = new Date();
 

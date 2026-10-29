@@ -57,7 +57,7 @@ const SAMPLES = [
   ["2026-01-31", 1], [new Date(2026, 0, 31), new Date(2026, 0, 31)], ["14:05"], [[{ a: 1, b: "x,\"y\"" }, { a: 2, b: "z" }]],
   [{ name: "Avery 5160" }], [{ x: 10, y: 20, w: 100, h: 50, src: "data:x" }], [[{ x: 10, y: 20, w: 100, h: 50, src: "data:x" }]],
 ];
-const SKIP = new Set(["printNow", "downloadText"]); // DOM side effects only
+const SKIP = new Set(["printNow", "downloadText", "exportLibraryXLSX", "downloadLibraryTemplate", "readSheetFile", "libraryWorkbook"]); // DOM side effects only
 
 const ser = (v, depth = 0) => {
   if (typeof v === "function") return "[fn " + (v.name || "anon") + "]";

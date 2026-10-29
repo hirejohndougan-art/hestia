@@ -140,6 +140,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
           </div>
           {t.description && <KV T={T} k="Description" v={t.description} />}
           {t.contactId && (() => { const pc = (contacts || []).find((c) => c.id === t.contactId); return pc ? <KV T={T} k="About" v={<button onClick={() => tctx.openContact && tctx.openContact(pc.id)} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 13 }}>{fullName(pc)}</button>} /> : null; })()}
+          {t.grantId && (() => { const g = (tctx.grants || []).find((x) => x.id === t.grantId); return g ? <KV T={T} k="Grant" v={<button data-task-grant onClick={() => tctx.openGrant && tctx.openGrant(g.id)} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: "inherit", fontWeight: 600 }}>{g.funder}{g.program ? " — " + g.program : ""}</button>} /> : null; })()}
           {t.contact && <KV T={T} k="Contact note" v={t.contact} />}
           {t.due && <KV T={T} k="Due" v={fmtDate(t.due)} />}
           {t.reminder && <KV T={T} k="Due time" v={fmtReminder(t.reminder)} />}
