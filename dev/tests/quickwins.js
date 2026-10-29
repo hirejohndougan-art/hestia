@@ -1,4 +1,5 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const RID = {"Members due": "due", "Dues paid": "duespaid", "List mailing sheet": "listmailing", "Donors by giving level": "givingtiers", "Giving report": "giving", "Sales report": "sales", "Sales tax collected": "salestax", "Membership summary": "mem", "Membership roster": "memroster", "Dues collected": "dues", "Donor giving history": "donors", "Lists summary": "lists", "Planned giving": "planned", "Volunteer background checks": "bgchecks", "Payments ledger": "ledger", "Donations & dues combined": "donsdues", "Membership history (rebuild)": "termrebuild", "Membership activity": "memactivity", "Renewal rate": "renewalrate", "Membership status review": "statusreview", "Donor retention (LYBUNT / SYBUNT)": "retention", "Welcome calls": "welcome", "Pledges": "pledges", "Accounting export (CSV)": "acctexport", "Bad addresses": "badaddress", "Unreachable by mail": "unreachable", "Giving by appeal": "appeals", "Year over year": "yoy", "Bank deposits": "deposits", "Treasurer's report (income by category)": "treasurer", "Contact roster": "contactroster", "Acknowledgments needed": "acksneeded", "Tribute gifts": "tributes", "Payments by type": "payments", "Cash drawer history": "drawer", "People payments": "peopleledger"}; // 0.9.102: reports are picked from the grouped list by id (old names → ids)
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // 0.9.96: contact lists in every mailing picker; Postcards picker and exclusions; benefits value and
 // the dues tax statement; Export CSV from the print preview; addressee/greeting overrides;
@@ -103,8 +104,8 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 7. Export CSV from the print preview (re-sorted order, names Last, First)
   await nav('Reports', 'Membership & contacts');
-  await p.locator('select').filter({ has: p.locator('option', { hasText: 'Membership roster' }) }).first().selectOption({ label: 'Membership roster' }); await p.waitForTimeout(400);
-  await btnT(/^Print this report$/).click(); await p.waitForTimeout(600);
+  await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
+  await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   await btnT(/^Export CSV$/).click(); await p.waitForTimeout(500);
   const csv = (await p.evaluate(() => window.__dl)).pop() || '';
   const lines = csv.replace(/^﻿/, '').trim().split(/\r?\n/);

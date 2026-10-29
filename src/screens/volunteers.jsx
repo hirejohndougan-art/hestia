@@ -1,3 +1,4 @@
+import { SortTable } from "../ui/sorttable.jsx";
 import { Badge, Page, Panel, Stat, Td, Th, Field, Select } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, statRow, two, linkBtn, muted2 } from "../ui/style.jsx";
@@ -398,7 +399,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
         {rows.length === 0 ? (
           <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No hours match these filters. Widen the date range or clear a filter.</p>
         ) : groups ? (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead><tr>{[groupBy === "volunteer" ? "Volunteer" : groupBy === "task" ? "Task" : "Role", "Entries", "Hours", "Share"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {groups.map((g) => (
@@ -411,9 +412,9 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
               ))}
             </tbody>
             <tfoot><tr style={{ borderTop: `2px solid ${T.border}` }}><Td T={T} name><strong>Total</strong></Td><Td T={T}>{rows.length}</Td><Td T={T}><strong style={{ color: T.text }}>{total.toFixed(1)}</strong></Td><Td T={T}>100%</Td></tr></tfoot>
-          </table>
+          </SortTable>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead><tr>{["Date", "Volunteer", "Task", "Role", "Hours"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {[...rows].sort(byVolThenDate).map((h) => (
@@ -426,7 +427,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
                 </tr>
               ))}
             </tbody>
-          </table>
+          </SortTable>
         )}
       </Panel>
     </>

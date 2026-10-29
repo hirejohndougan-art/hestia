@@ -10,8 +10,9 @@ const addrLines = (c) => (c && hasMailingAddress(c)) ? [addrLine1(c), addrLine2(
 // Public entry point used everywhere in the app. Shows the preview overlay when available.
 // mailing (optional): { kind, name, template, ids, … } — after printing, the preview asks
 // "Mark as sent?" and only then records it in the mailing history (lib/maillog.js).
-function printHTML(title, bodyHTML, headerHTML, mailing) {
-  if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML, mailing: mailing && ((mailing.ids || []).length || typeof mailing.onSent === "function") ? mailing : null }); return; }
+// opts.sort: the order a report was in on screen, so the print preview opens in it (0.9.102)
+function printHTML(title, bodyHTML, headerHTML, mailing, opts) {
+  if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML, sort: opts && opts.sort, mailing: mailing && ((mailing.ids || []).length || typeof mailing.onSent === "function") ? mailing : null }); return; }
   printNow(title, bodyHTML, headerHTML);
 }
 function printInkindReceipt(d, contact, onSent) {

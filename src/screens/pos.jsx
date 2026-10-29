@@ -1,3 +1,4 @@
+import { SortTable } from "../ui/sorttable.jsx";
 import { Badge, Field, Page, Panel, Stat, Select, Td, Th, Barcode } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, statRow, tiny, two, PRow, linkBtn, muted2, lblS } from "../ui/style.jsx";
@@ -627,7 +628,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
         ) : rows.length === 0 ? (
           <div style={{ textAlign: "center", padding: "30px", color: T.textMuted, fontSize: 13.5 }}>No sales match your search.</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead><tr>{["Sale", "Date", "Items", "Paid by", "Total", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {rows.map((s) => (
@@ -641,7 +642,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </SortTable>
         )}
       </Panel>
       <p style={tiny(T)}>Sales records are kept even after the drawer is closed, so you always have a history. Click a sale to see its full detail, or reprint its receipt.</p>

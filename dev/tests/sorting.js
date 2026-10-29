@@ -1,4 +1,5 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const RID = {"Members due": "due", "Dues paid": "duespaid", "List mailing sheet": "listmailing", "Donors by giving level": "givingtiers", "Giving report": "giving", "Sales report": "sales", "Sales tax collected": "salestax", "Membership summary": "mem", "Membership roster": "memroster", "Dues collected": "dues", "Donor giving history": "donors", "Lists summary": "lists", "Planned giving": "planned", "Volunteer background checks": "bgchecks", "Payments ledger": "ledger", "Donations & dues combined": "donsdues", "Membership history (rebuild)": "termrebuild", "Membership activity": "memactivity", "Renewal rate": "renewalrate", "Membership status review": "statusreview", "Donor retention (LYBUNT / SYBUNT)": "retention", "Welcome calls": "welcome", "Pledges": "pledges", "Accounting export (CSV)": "acctexport", "Bad addresses": "badaddress", "Unreachable by mail": "unreachable", "Giving by appeal": "appeals", "Year over year": "yoy", "Bank deposits": "deposits", "Treasurer's report (income by category)": "treasurer", "Contact roster": "contactroster", "Acknowledgments needed": "acksneeded", "Tribute gifts": "tributes", "Payments by type": "payments", "Cash drawer history": "drawer", "People payments": "peopleledger"}; // 0.9.102: reports are picked from the grouped list by id (old names → ids)
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Printed reports: alphabetized by name by default, re-sortable by any column in the print preview.
 const mk = (id, first, last, extra) => ({ id, first, last, type: 'Individual', tags: ['Member'], family: [], level: 'Individual', status: 'active', ...extra });
@@ -29,11 +30,11 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const firstCol = (html) => { const out = []; const tb = (html.match(/<tbody>([\s\S]*?)<\/tbody>/) || [, ''])[1]; for (const m of tb.matchAll(/<tr[^>]*>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) out.push(m[1].replace(/<[^>]+>/g, '').trim()); return out; };
   const previewDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
   await nav('Reports', 'Membership & contacts');
-  await p.locator('select').filter({ has: p.locator('option', { hasText: 'Membership roster' }) }).first().selectOption({ label: 'Membership roster' }); await p.waitForTimeout(400);
+  await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   const inline = await p.evaluate(() => { const t = [...document.querySelectorAll('table')].find((x) => /Renews/i.test(x.textContent)); return t ? [...t.querySelectorAll('tbody tr')].map((r) => r.cells[0].textContent.trim()) : []; });
   const alpha = ['Adams Jr., Bob', 'Baker, Cy', 'Carter, Ann', 'Rotary Club', 'Young, Zed'];
   ok(JSON.stringify(inline) === JSON.stringify(alpha), 'on-screen roster is alphabetical by last name, listed "Last, First" (orgs by name): ' + inline.join(' · '));
-  await btnT(/^Print this report$/).click(); await p.waitForTimeout(600);
+  await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   ok(JSON.stringify(firstCol(await previewDoc())) === JSON.stringify(alpha), 'print preview opens in the same alphabetical order');
   ok(/Member \(by last name\)/.test(await p.locator('#pp-sort option:checked').innerText()), 'the sort menu shows the order being used');
   await p.locator('#pp-sort').selectOption({ label: 'Renews' }); await p.waitForTimeout(300);
@@ -55,8 +56,8 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(JSON.stringify(firstCol(printed)) === JSON.stringify(alpha), 'the printed page uses the chosen order');
   // a dated ledger keeps its date order by default; money sorts by value; total row stays last
   await nav('Reports', 'Financial');
-  await p.locator('select').filter({ has: p.locator('option', { hasText: 'Dues collected' }) }).first().selectOption({ label: 'Dues collected' }); await p.waitForTimeout(400);
-  await btnT(/^Print this report$/).click(); await p.waitForTimeout(600);
+  await p.locator('[data-report="dues"]').click(); await p.waitForTimeout(400);
+  await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   order = firstCol(await previewDoc());
   ok(JSON.stringify(order) === JSON.stringify(['Baker, Cy', 'Carter, Ann', 'Young, Zed']) && (await p.locator('#pp-sort').inputValue()) === 'Member|last', 'dues collected: alphabetized by last name: ' + order.join(' · '));
   await p.locator('#pp-sort').selectOption({ label: 'Amount' }); await p.waitForTimeout(300); await btnT(/A–Z \/ low–high/).click(); await p.waitForTimeout(300);

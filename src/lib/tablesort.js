@@ -228,4 +228,49 @@ function reportTablesCSV(html) {
   return blocks.map((b) => (b.title ? cell(b.title) + "\r\n" : "") + b.lines.join("\r\n")).join("\r\n\r\n") + "\r\n";
 }
 
-export { reportTablesCSV, lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName };
+// ── on-screen sorting (0.9.102) ──
+// For live tables built in React (SortTable in ui/sorttable.jsx): what kind of column this is,
+// judged like the printed tables (names by last name, money/numbers/dates by value, else text).
+function columnSortKind(header, values) {
+  const k = columnKind(values.map((v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim()));
+  return k === "text" && NAME_HEADERS.test(String(header || "").trim()) ? "last" : k;
+}
+// Compare two cell texts of a column of that kind; blanks ("—", "(none)") always last.
+function compareCells(a, b, kind, dir) {
+  const ta = String(a == null ? "" : a).replace(/\s+/g, " ").trim(), tb = String(b == null ? "" : b).replace(/\s+/g, " ").trim();
+  const ea = EMPTY.test(ta), eb = EMPTY.test(tb);
+  if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  const key = (t) => kind === "money" ? moneyVal(t) : kind === "number" ? numVal(t) : kind === "date" ? dateVal(t) : kind === "last" ? lastNameKey(t) : t.toLowerCase();
+  const ka = key(ta), kb = key(tb);
+  if (ka === null || kb === null) return ka === kb ? 0 : ka === null ? 1 : -1;
+  const c = typeof ka === "number" && typeof kb === "number" ? ka - kb : String(ka).localeCompare(String(kb), undefined, { numeric: true, sensitivity: "base" });
+  return dir === "desc" ? -c : c;
+}
+// The printed/preview tables' headings marked for clicking: data-sortcol on each heading of a
+// sortable table, with ▲/▼ on the one the rows are in order by.
+function markSortHeaders(html, sort) {
+  if (!hasDOM()) return html;
+  const doc = parse(html);
+  const tables = Array.from(doc.querySelectorAll("table"));
+  const found = analyse(doc);
+  if (!found.length) return html;
+  found.forEach((t) => {
+    const ths = Array.from(tables[t.index].querySelector(":scope > thead > tr").children);
+    ths.forEach((th, i) => {
+      const h = t.headers[i]; if (!h) return;
+      th.setAttribute("data-sortcol", h);
+      th.setAttribute("title", "Sort by " + h);
+      th.style.cursor = "pointer"; th.style.userSelect = "none";
+      const on = sort && String(sort.col).toLowerCase() === h.toLowerCase();
+      th.setAttribute("data-sortdir", on ? (sort.dir === "desc" ? "desc" : "asc") : "none"); // the arrow is drawn by CSS (HestiaApp), so the heading text stays as built
+    });
+  });
+  return doc.body.innerHTML;
+}
+// How a click on a heading sorts: names by last name, other columns by their kind.
+function sortForColumn(html, col) {
+  const o = sortOptions(html).find((x) => x.col.toLowerCase() === String(col).toLowerCase());
+  return o ? { col: o.col, by: o.by } : { col, by: "text" };
+}
+
+export { reportTablesCSV, lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName, columnSortKind, compareCells, markSortHeaders, sortForColumn };

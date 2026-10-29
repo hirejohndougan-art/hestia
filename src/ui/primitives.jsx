@@ -225,7 +225,7 @@ function PrintPreview({ T, job, onClose }) {
   // Report tables can be put in any column's order before printing. They open alphabetized
   // by name (by last name) unless the table is a dated ledger; "As built" keeps the report's own order.
   const sortOpts = React.useMemo(() => isLabels ? [] : sortOptions(job.bodyHTML), [job.bodyHTML, isLabels]);
-  const [sort, setSort] = useState(() => isLabels ? null : defaultSort(job.bodyHTML));
+  const [sort, setSort] = useState(() => isLabels ? null : (job.sort || defaultSort(job.bodyHTML))); // job.sort: the order chosen on screen
   const bodyHTML = React.useMemo(() => sortReportHTML(job.bodyHTML, sort), [job.bodyHTML, sort]);
   const optKey = (o) => o ? o.col + "|" + o.by : "";
   // the exact HTML the printer receives, rendered onto simulated US-Letter paper.

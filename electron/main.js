@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.101 (Reports: one heading and one description instead of two; pick the report first, then only the filters that report actually uses are shown (Dues paid no longer shows a second, unused set); dates say when they mean renewal dates. 2026-10-28)";
+const BUILD_STAMP = "0.9.102 (Reports: every report in a grouped list (Members, Donors & gifts, Lists & mailing, Clean-up; Summaries, Line by line, Shop, Bank & bookkeeping) with plain names; click any column heading to sort, again to reverse, and Print keeps that order; date ranges on Who has paid dues, Donors by giving level, Every payment, Money in by payment type and Cash drawer close-outs; People payments folded into Dues and donations. 2026-10-28)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

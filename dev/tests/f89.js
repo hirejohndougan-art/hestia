@@ -1,4 +1,5 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const RID = {"Members due": "due", "Dues paid": "duespaid", "List mailing sheet": "listmailing", "Donors by giving level": "givingtiers", "Giving report": "giving", "Sales report": "sales", "Sales tax collected": "salestax", "Membership summary": "mem", "Membership roster": "memroster", "Dues collected": "dues", "Donor giving history": "donors", "Lists summary": "lists", "Planned giving": "planned", "Volunteer background checks": "bgchecks", "Payments ledger": "ledger", "Donations & dues combined": "donsdues", "Membership history (rebuild)": "termrebuild", "Membership activity": "memactivity", "Renewal rate": "renewalrate", "Membership status review": "statusreview", "Donor retention (LYBUNT / SYBUNT)": "retention", "Welcome calls": "welcome", "Pledges": "pledges", "Accounting export (CSV)": "acctexport", "Bad addresses": "badaddress", "Unreachable by mail": "unreachable", "Giving by appeal": "appeals", "Year over year": "yoy", "Bank deposits": "deposits", "Treasurer's report (income by category)": "treasurer", "Contact roster": "contactroster", "Acknowledgments needed": "acksneeded", "Tribute gifts": "tributes", "Payments by type": "payments", "Cash drawer history": "drawer", "People payments": "peopleledger"}; // 0.9.102: reports are picked from the grouped list by id (old names → ids)
 // a background check that expires in 15 days from whenever the test runs (a fixed date went stale)
 const SOON = (() => { const d = new Date(); d.setDate(d.getDate() + 15); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
@@ -43,7 +44,7 @@ const mock = (opts) => {
   const settle = (p) => p.waitForTimeout(1300);
   const grp = async (p, g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
   const nav = async (p, g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(p, g); await it.first().click(); await p.waitForTimeout(600); };
-  const report = async (p, cat, title) => { await nav(p, 'Reports', cat); await p.locator('select').filter({ has: p.locator(`option:text-is("${title}")`) }).first().selectOption({ label: title }); await p.waitForTimeout(500); };
+  const report = async (p, cat, title) => { await nav(p, 'Reports', cat); await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(500); };
   const frameText = async (p) => { let t = ''; for (const fr of p.frames()) { try { t += await fr.locator('body').innerText(); } catch (e) {} } return t; };
   const closePreview = async (p) => { const c = p.getByText('Cancel', { exact: true }); if (await c.count()) await c.last().click(); await p.waitForTimeout(250); };
   const confirmYes = async (p) => { const btns = p.locator('button').filter({ hasText: /^(OK|Yes|Confirm|Continue)$/ }); await btns.last().click(); await p.waitForTimeout(300); };
@@ -110,7 +111,7 @@ const mock = (opts) => {
   ok(csv.split(/\r?\n/)[0].startsWith('Date,Income category') && /Membership dues/.test(csv) && /Donations/.test(csv) && !/Samsung/.test(csv), 'accounting CSV has dues + donations, excludes in-kind by default');
 
   // --- other new reports render ---
-  for (const [cat, t, needle] of [['Financial', 'Year over year', 'Total cash income'], ['Membership & contacts', 'Giving by appeal', 'Fall drive'], ['Membership & contacts', 'Donor retention (LYBUNT / SYBUNT)', 'LYBUNT'], ['Membership & contacts', 'Planned giving', 'Planned giving'], ['Membership & contacts', 'Volunteer background checks', 'expires in']]) {
+  for (const [cat, t, needle] of [['Financial', 'Year over year', 'Total cash income'], ['Membership & contacts', 'Giving by appeal', 'Fall drive'], ['Membership & contacts', 'Donor retention (LYBUNT / SYBUNT)', 'LYBUNT'], ['Membership & contacts', 'Planned giving', 'Planned gifts (bequests)'], ['Membership & contacts', 'Volunteer background checks', 'expires in']]) {
     await report(p, cat, t); ok((await p.locator('body').innerText()).includes(needle), `report renders: ${t}`);
   }
 

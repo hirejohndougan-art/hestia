@@ -570,6 +570,10 @@ export default function HestiaApp() {
         ::-webkit-scrollbar-thumb { background: ${T.borderMid}; border-radius: 10px; }
         ::-webkit-scrollbar-track { background: transparent; }
         .hrow:hover { background: ${T.surfaceAlt} !important; }
+        /* sortable report headings (0.9.102): arrow after the heading text, faint until used */
+        [data-sortdir]::after { content: " \\21C5"; opacity: .3; font-size: .85em; }
+        [data-sortdir="asc"]::after { content: " \\25B2"; opacity: 1; }
+        [data-sortdir="desc"]::after { content: " \\25BC"; opacity: 1; }
         .tile:hover:not(:disabled) { transform: translateY(-2px); box-shadow: ${T.shadowMd}; }
         /* ── responsive: phones & small windows ── */
         @media (max-width: 760px) {

@@ -1,4 +1,5 @@
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const RID = {"Members due": "due", "Dues paid": "duespaid", "List mailing sheet": "listmailing", "Donors by giving level": "givingtiers", "Giving report": "giving", "Sales report": "sales", "Sales tax collected": "salestax", "Membership summary": "mem", "Membership roster": "memroster", "Dues collected": "dues", "Donor giving history": "donors", "Lists summary": "lists", "Planned giving": "planned", "Volunteer background checks": "bgchecks", "Payments ledger": "ledger", "Donations & dues combined": "donsdues", "Membership history (rebuild)": "termrebuild", "Membership activity": "memactivity", "Renewal rate": "renewalrate", "Membership status review": "statusreview", "Donor retention (LYBUNT / SYBUNT)": "retention", "Welcome calls": "welcome", "Pledges": "pledges", "Accounting export (CSV)": "acctexport", "Bad addresses": "badaddress", "Unreachable by mail": "unreachable", "Giving by appeal": "appeals", "Year over year": "yoy", "Bank deposits": "deposits", "Treasurer's report (income by category)": "treasurer", "Contact roster": "contactroster", "Acknowledgments needed": "acksneeded", "Tribute gifts": "tributes", "Payments by type": "payments", "Cash drawer history": "drawer", "People payments": "peopleledger"}; // 0.9.102: reports are picked from the grouped list by id (old names → ids)
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // 0.9.100: several pledges with gifts toward them, reminders and write-off; recurring next-gift
 // dates; soft credit to a contact; fund editor with account codes; batch entry against a deposit
@@ -35,7 +36,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
   const db = async () => { await p.waitForTimeout(1500); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data); };
   const openContact = async (name) => { await nav('People', 'Contacts'); await p.locator(`tr.hrow:has-text("${name}")`).first().click(); await p.waitForTimeout(500); };
-  const pick = async (title) => { await p.locator('select').filter({ has: p.locator('option', { hasText: title }) }).first().selectOption({ label: title }); await p.waitForTimeout(400); };
+  const pick = async (title) => { await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(400); };
 
   // ── 1. the old single pledge still shows, with progress since its start
   await openContact('Pat Pledger');
@@ -66,7 +67,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('', 'Dashboard');
   ok(/pledge payments? due/.test(await body()), 'Dashboard lists pledge payments due');
   await nav('Reports', 'Membership & contacts'); await pick('Pledges');
-  await btnT(/^Print this report$/).click(); await p.waitForTimeout(600);
+  await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   let doc = await lastDoc();
   ok(/Pat Pledger|Pledger, Pat/.test(doc) && /\$250\.00/.test(doc) && /overdue/.test(doc), 'Pledges report lists balance and overdue payment');
   await btnT(/^Cancel$/).first().click(); await p.waitForTimeout(300);
@@ -96,7 +97,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(d.donations.find((x) => x.id === 'g3').fund === 'Building Fund' && d.orgInfo.funds.find((f) => f.name === 'General').code === '4010', 'renaming moved the gift; account code saved');
   await nav('Reports', 'Financial'); await pick('Accounting export (CSV)');
   await p.locator('input[type=date]').first().fill('2020-01-01'); await p.waitForTimeout(200);
-  await btnT(/Download|Export/).first().click(); await p.waitForTimeout(500);
+  await btnT(/^Download CSV/).first().click(); await p.waitForTimeout(500);
   const acsv = (await p.evaluate(() => window.__dl)).pop() || '';
   ok(/Account code/.test(acsv.split('\n')[0]) && /,General,4010,/.test(acsv), 'accounting export has the account code column');
 
