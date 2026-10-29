@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.106 (Grant management: a grant library of every opportunity you hear about, with Excel (.xlsx) export, blank template and import with a preview; Start application turns an entry into a tracked application; yearly deadlines roll forward. Funder records with contact person, win rate and money received. Each grant gets Reporting & compliance (payments received, required reports, deliverables, linked documents, unspent restricted funds) and Tasks. Report, deliverable and library deadlines on the Calendar and in Notifications. 2026-10-29)";
+const BUILD_STAMP = "0.9.107 (Grants: Start from library on the Applications tab searches the grant library and starts an application from the one you choose. The Excel import preview says plainly it is not imported yet, with the Import button at the top and bottom, and a preview waits for you if you leave the page. 2026-10-29)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";

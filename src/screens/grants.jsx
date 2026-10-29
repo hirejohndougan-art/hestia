@@ -1,7 +1,7 @@
 import React from "react";
 import { Badge, Page, Panel, Stat, Field, Td, Th, Select, HestiaCtx } from "../ui/primitives.jsx";
 import { useRemembered } from "../ui/remember.js";
-import { GrantLibrary, OppEdit, OppDetail, FundersList, FunderPage, GrantCompliance, GrantTasks } from "./grantlib.jsx";
+import { LibraryPicker, GrantLibrary, OppEdit, OppDetail, FundersList, FunderPage, GrantCompliance, GrantTasks } from "./grantlib.jsx";
 import { blankOpp, oppToGrant, funderIndex, funderStats, newId } from "../lib/grantlib.js";
 import { DEFAULT_GRANT_CONFIG, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantStructure, stageTone, grantChecklistStats, grantPrintHTML, grantToICS, TONE_MAP, pendingStagesOf } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
@@ -35,7 +35,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const [showBoiler, setShowBoiler] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [view, setView] = useRemembered("grants:view", "list"); // "list" | "library" | "funders" | "budget"
-  const [oppSel, setOppSel] = useState(null); const [oppEditing, setOppEditing] = useState(null); const [funderSel, setFunderSel] = useState(null);
+  const [oppSel, setOppSel] = useState(null); const [picking, setPicking] = useState(false); const [oppEditing, setOppEditing] = useState(null); const [funderSel, setFunderSel] = useState(null);
   const ctx = React.useContext(HestiaCtx) || {};
   const opps = ctx.grantOpps || []; const setOpps = ctx.setGrantOpps || (() => {});
   const funders = ctx.funders || []; const setFunders = ctx.setFunders || (() => {});
@@ -66,16 +66,19 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const openFunderByName = (o) => { const e = fIndex.find((x) => (o.funderId && x.record && x.record.id === o.funderId) || x.opps.includes(o) || x.grants.includes(o)); if (e) { setOppSel(null); setSel(null); setFunderSel(e.key); } };
   if (oppEditing) return <OppEdit T={T} init={oppEditing} funderNames={fIndex.map((e) => e.name)} funderTypes={C.funderTypes} onCancel={() => setOppEditing(null)}
     onSave={(o) => { setOpps((xs) => (xs || []).some((x) => x.id === o.id) ? xs.map((x) => x.id === o.id ? o : x) : [o, ...(xs || [])]); setOppEditing(null); setOppSel(o.id); }} />;
+  // Start application: a new tracked application filled in from a library entry, linked both ways
+  const startFrom = (o) => {
+    const rec = fIndex.find((e) => e.record && (e.record.id === o.funderId || e.name.toLowerCase() === String(o.funder).trim().toLowerCase()));
+    const g = oppToGrant(o, C, rec && rec.record ? rec.record.id : "");
+    setGrants((xs) => [g, ...(xs || [])]);
+    setOpps((xs) => xs.map((x) => x.id === o.id ? { ...x, status: "Applied", grantIds: [...(x.grantIds || []), g.id] } : x));
+    setPicking(false); setView("list"); openGrant(g.id);
+  };
+  if (picking && !sel) return <LibraryPicker T={T} opps={opps} onStart={startFrom} onCancel={() => setPicking(false)} onAddNew={() => { setPicking(false); setEditing(blank()); }} />;
   if (oppSel && !sel) {
     const o = opps.find((x) => x.id === oppSel);
     if (!o) { queueMicrotask(() => setOppSel(null)); return null; }
-    const start = () => {
-      const rec = fIndex.find((e) => e.record && (e.record.id === o.funderId || e.name.toLowerCase() === String(o.funder).trim().toLowerCase()));
-      const g = oppToGrant(o, C, rec && rec.record ? rec.record.id : "");
-      setGrants((xs) => [g, ...(xs || [])]);
-      setOpps((xs) => xs.map((x) => x.id === o.id ? { ...x, status: "Applied", grantIds: [...(x.grantIds || []), g.id] } : x));
-      setView("list"); openGrant(g.id);
-    };
+    const start = () => startFrom(o);
     return <OppDetail T={T} opp={o} grants={gs} onBack={() => setOppSel(null)} onEdit={() => setOppEditing(o)} onStart={start} onOpenGrant={openGrant} onOpenFunder={() => openFunderByName(o)}
       onDelete={() => appConfirm(`Delete ${o.funder}${o.program ? " — " + o.program : ""} from the library? Applications started from it are kept.`).then((ok) => { if (ok) { setOpps((xs) => xs.filter((x) => x.id !== o.id)); setOppSel(null); } })} />;
   }
@@ -164,7 +167,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
 
   return (
     <Page T={T} title="Grants" help={HELP.grants} sub="Applications through the pipeline, a library of every grant you hear about, funders, reporting and compliance."
-      action={<><button onClick={() => setShowSettings(true)} style={btn(T, "secondary")}>Default template</button><button onClick={() => setShowBoiler(true)} style={btn(T, "secondary")}>Boilerplate</button><button onClick={() => setEditing(blank())} style={btn(T)}>+ New grant</button></>}>
+      action={<><button onClick={() => setShowSettings(true)} style={btn(T, "secondary")}>Default template</button><button onClick={() => setShowBoiler(true)} style={btn(T, "secondary")}>Boilerplate</button><button onClick={() => setEditing(blank())} style={btn(T, "secondary")}>+ New grant</button><button data-start-from-library onClick={() => setPicking(true)} style={btn(T)}>Start from library</button></>}>
       <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }} data-grant-views>
         {[["list", `Applications (${gs.length})`], ["library", `Grant library (${opps.length})`], ["funders", "Funders"], ["budget", "Budget overview"]].map(([id, label]) =>
           <button key={id} data-grant-view={id} onClick={() => setView(id)} style={btn(T, view === id ? "primary" : "secondary", "sm")}>{label}</button>)}

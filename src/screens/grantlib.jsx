@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Badge, Page, Panel, Stat, Field, Select, Td, Th, MemberSearch, HestiaCtx } from "../ui/primitives.jsx";
 import { SortTable } from "../ui/sorttable.jsx";
+import { useRemembered } from "../ui/remember.js";
 import { btn, linkBtn, muted2, statRow, tiny, KV, two } from "../ui/style.jsx";
 import { money, fmtDate, todayISO } from "../lib/format.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
@@ -31,7 +32,7 @@ function dueText(iso) {
 // ── the library list ──
 function GrantLibrary({ T, opps, onOpen, onAdd, onImported }) {
   const [q, setQ] = useState(""); const [status, setStatus] = useState("active"); const [cycle, setCycle] = useState(""); const [minFit, setMinFit] = useState("0");
-  const [busy, setBusy] = useState(""); const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(""); const [plan, setPlan] = useRemembered("grants:importPlan", null); // a preview survives leaving the page
   const fileRef = React.useRef(null);
   const today = todayISO();
   const list = (opps || []).map((o) => ({ o, next: nextDeadline(o, today) }));
@@ -110,9 +111,14 @@ function ImportPreview({ T, plan, onApply, onCancel }) {
   const n = (k) => steps.filter((s) => s.kind === k).length;
   const withProblems = steps.filter((s) => s.problems && s.problems.length && s.kind !== "skip");
   const word = { new: "Add", update: "Update", same: "No change", skip: "Skip" };
+  const total = n("new") + n("update");
   return (
     <Page T={T} title="Import grant library" sub={`From ${plan.file}. Nothing is saved until you choose Import.`} back={onCancel}
-      action={<><button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button><button onClick={() => onApply(steps)} disabled={!n("new") && !n("update")} style={btn(T)}>Import {n("new") + n("update")} row{n("new") + n("update") === 1 ? "" : "s"}</button></>}>
+      action={<><button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button><button onClick={() => onApply(steps)} disabled={!total} style={btn(T)}>Import {total} row{total === 1 ? "" : "s"}</button></>}>
+      <div data-import-pending style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", background: T.orange + "1f", border: `1px solid ${T.orange}`, borderRadius: T.radiusMd, padding: "12px 16px", marginBottom: 14 }}>
+        <div style={{ flex: "1 1 320px", fontSize: 14, color: T.text, lineHeight: 1.5 }}><strong>Not imported yet.</strong> This is a preview of {plan.file}. The library doesn{"’"}t change until you choose <strong>Import</strong>.</div>
+        <button onClick={() => onApply(steps)} disabled={!total} style={{ ...btn(T), fontSize: 14, padding: "10px 18px" }}>Import {total} row{total === 1 ? "" : "s"}</button>
+      </div>
       <div className="stat-row" style={statRow}>
         <Stat T={T} n={n("new")} l="New" tone={n("new") ? T.green : undefined} /><Stat T={T} n={n("update")} l="Updates" tone={n("update") ? T.accent : undefined} />
         <Stat T={T} n={n("same")} l="Already the same" /><Stat T={T} n={n("skip")} l="Skipped (no funder)" tone={n("skip") ? T.orange : undefined} />
@@ -128,6 +134,10 @@ function ImportPreview({ T, plan, onApply, onCancel }) {
             <Td T={T}>{s.row}</Td><Td T={T}><Badge T={T} tone={{ new: T.green, update: T.accent, same: T.textMuted, skip: T.orange }[s.kind]}>{word[s.kind]}</Badge></Td>
             <Td T={T} name>{s.opp.funder || "—"}</Td><Td T={T}>{s.opp.program || "—"}</Td><Td T={T}>{s.kind === "update" ? s.changes.join(", ") : ""}</Td></tr>)}</tbody>
         </table></div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 14 }}>
+          <button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button>
+          <button onClick={() => onApply(steps)} disabled={!total} style={btn(T)}>Import {total} row{total === 1 ? "" : "s"}</button>
+        </div>
       </Panel>
     </Page>
   );
@@ -416,4 +426,37 @@ function GrantTasks({ T, g }) {
   );
 }
 
-export { GrantLibrary, OppEdit, OppDetail, FundersList, FunderPage, GrantCompliance, GrantTasks };
+// ── choose a library entry to start an application from ──
+function LibraryPicker({ T, opps, onStart, onCancel, onAddNew }) {
+  const [q, setQ] = useState(""); const [showAll, setShowAll] = useState(false);
+  const today = todayISO();
+  const t = q.trim().toLowerCase();
+  const list = (opps || []).filter((o) => (showAll || o.status !== "Not a fit") && (!t || [o.funder, o.program, o.focus, o.eligibility, o.geography, o.notes].join(" ").toLowerCase().includes(t)))
+    .map((o) => ({ o, next: nextDeadline(o, today) }))
+    .sort((a, b) => (a.o.status === "Applied") - (b.o.status === "Applied") || (b.o.fit || 0) - (a.o.fit || 0) || String(a.o.funder).localeCompare(String(b.o.funder)));
+  return (
+    <Page T={T} title="Start an application from the library" sub="Search the grant library, then choose Start application on the one you're applying for." back={onCancel}
+      action={<button onClick={onAddNew} style={btn(T, "secondary")}>New grant without the library</button>}>
+      <Panel T={T}>
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 12 }}>
+          <div style={{ flex: "1 1 320px" }} data-picker-search><Field T={T} label="Search the library" value={q} onChange={setQ} placeholder="Funder, program, focus, eligibility, geography…" /></div>
+          <label style={{ fontSize: 13, color: T.textMuted, display: "flex", gap: 6, alignItems: "center", paddingBottom: 10 }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include “Not a fit”</label>
+        </div>
+        {(opps || []).length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>The library is empty. Add opportunities (or import a spreadsheet) on the Grant library tab.</p>
+          : list.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Nothing in the library matches “{q}”.</p>
+          : <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 6 }}>{list.length} of {(opps || []).length}, best fit first</div>}
+        {list.map(({ o, next }) => (
+          <div key={o.id} data-pick={o.id} style={{ display: "flex", alignItems: "center", gap: 14, padding: "10px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 6, background: T.surface }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{o.funder}{o.program ? ` — ${o.program}` : ""}</div>
+              <div style={muted2(T)}>{[amountText(o, whole), o.cycle === "rolling" ? "Rolling" : next ? `due ${fmtDate(next)}` : "", fitStars(Number(o.fit) || 0), o.focus ? o.focus.slice(0, 90) + (o.focus.length > 90 ? "…" : "") : ""].filter(Boolean).join(" · ")}</div>
+            </div>
+            {o.status === "Applied" && <Badge T={T} tone={T.green}>applied</Badge>}
+            <button onClick={() => onStart(o)} style={btn(T, o.status === "Applied" ? "secondary" : "primary", "sm")}>{o.status === "Applied" ? "Start another" : "Start application"}</button>
+          </div>))}
+      </Panel>
+    </Page>
+  );
+}
+
+export { LibraryPicker, GrantLibrary, OppEdit, OppDetail, FundersList, FunderPage, GrantCompliance, GrantTasks };

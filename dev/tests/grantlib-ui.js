@@ -82,7 +82,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(await p.locator('[data-import-row="new"]').count() === 2 && await p.locator('[data-import-row="update"]').count() === 1 && await p.locator('[data-import-row="skip"]').count() === 1, 'the preview shows 2 new, 1 update, 1 skipped');
   ok(/Kempner Fund/.test(t) && /left blank/.test(t), 'a bad date is pointed out rather than guessed');
   d = await data(); ok(d.grantOpps.length === 3, 'nothing is saved before Import');
-  await btnT(/^Import 3 rows$/).click(); await p.waitForTimeout(600); await okBtn(); await p.waitForTimeout(1200);
+  await btnT(/^Import 3 rows$/).first().click(); await p.waitForTimeout(600); await okBtn(); await p.waitForTimeout(1200);
   d = await data();
   const brown = d.grantOpps.find((o) => o.funder === 'Brown Foundation');
   ok(d.grantOpps.length === 5 && brown && brown.amountMax === 15000 && brown.deadline === `${Y + 1}-03-01` && brown.cycle === 'yearly', 'Import adds new rows (amount, date and cycle read correctly)');
@@ -91,10 +91,25 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   fs.writeFileSync(path.join(tmp, 'x.csv'), 'Funder,Program,Amount max\n"Summerlee Foundation","Texas history",10000\n');
   await p.locator('[data-import-file]').setInputFiles(path.join(tmp, 'x.csv')); await p.waitForTimeout(1000);
   ok(await p.locator('[data-import-row="new"]').count() === 1, 'a .csv file imports the same way');
-  await btnT(/^Cancel$/).first().click(); await p.waitForTimeout(300);
+  ok(/Not imported yet/.test(await body()) && await btnT(/^Import 1 row$/).count() === 3, 'the preview says plainly it is not imported yet, with the Import button at the top, in the header and at the bottom');
+  await nav('Fundraising', 'Giving'); await nav('Fundraising', 'Grants'); await p.locator('[data-grant-view="library"]').click(); await p.waitForTimeout(400);
+  ok(await p.locator('[data-import-pending]').count() === 1 && (await data()).grantOpps.length === 5, 'leaving and coming back keeps the preview waiting (nothing imported, nothing lost)');
+  await btnT(/^Import 1 row$/).last().click(); await p.waitForTimeout(600); await okBtn(); await p.waitForTimeout(1200);
+  ok((await data()).grantOpps.some((o) => o.funder === 'Summerlee Foundation') && await p.locator('[data-import-pending]').count() === 0, 'Import from the bottom button adds it and closes the preview');
   const [dl2] = await Promise.all([p.waitForEvent('download'), btnT(/^Blank template$/).click()]);
   const tf = path.join(tmp, 't.xlsx'); await dl2.saveAs(tf); const twb = new ExcelJS.Workbook(); await twb.xlsx.readFile(tf);
   ok(twb.getWorksheet('Grant library').rowCount === 2, 'the blank template has the columns and one example row');
+
+  // ── 2b. start an application by searching the library
+  await p.locator('[data-grant-view="list"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-start-from-library]').click(); await p.waitForTimeout(300);
+  ok(await p.locator('[data-pick]').count() === 6, 'Start from library lists the library (best fit first)');
+  await p.locator('[data-picker-search] input').fill('texas history'); await p.waitForTimeout(300);
+  ok(await p.locator('[data-pick]').count() === 1 && /Summerlee/.test(await p.locator('[data-pick]').first().innerText()), 'searching narrows it to the match');
+  await p.locator('[data-pick]').first().locator('button').click(); await p.waitForTimeout(1500);
+  d = await data();
+  ok(d.grants.some((g) => g.funder === 'Summerlee Foundation' && g.oppId) && d.grantOpps.find((o) => o.funder === 'Summerlee Foundation').status === 'Applied' && /Reporting & compliance/.test(await body()), 'choosing one starts the application and opens it');
+  await btnT(/Back$/).first().click(); await p.waitForTimeout(400);
 
   // ── 3. funders
   await p.locator('[data-grant-view="funders"]').click(); await p.waitForTimeout(300);
