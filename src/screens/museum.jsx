@@ -8,8 +8,54 @@ import { fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
 import { printHTML } from "../lib/receipts.js";
 import { visitorTotal } from "../lib/giving.js";
 import { fullName, findByMemberNo } from "../lib/contacts.js";
+import { levelLabel } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+// ── Visitor sign-in sheet (0.9.105) ──
+// A printable sheet for the front desk that collects everything the Visitor Log records (the date,
+// adults / children / seniors in each party, a school or tour group and its size, member visits by
+// member #, notes) plus what turns a visitor into a member: name, email, phone, ZIP, first visit,
+// and boxes for membership information, the newsletter and volunteering. The bottom of the sheet
+// invites them to join, with the levels and dues from Settings. "Enter a sign-in sheet" below types
+// a filled-in sheet back into Hestia. In "Supporter" wording the printed sheet says supporter.
+function visitorSheetHTML({ org, levels, message, rows }) {
+  const e = escHtml;
+  const n = Math.max(6, Math.min(30, Number(rows) || 14));
+  const cols = [["Name", "17%"], ["Email", "18%"], ["Phone", "10%"], ["ZIP", "6%"], ["Adults", "5%"], ["Children", "5.5%"], ["Seniors", "5%"], ["First visit?", "6%"], ["Member #<br><span>if a member</span>", "7.5%"], ["Send me membership info", "6.5%"], ["Email newsletter", "6.5%"], ["I\u2019d like to volunteer", "7%"]];
+  const box = '<span class="bx"></span>';
+  const body = Array.from({ length: n }, () => `<tr>${cols.map((c, i) => `<td>${i >= 9 || i === 7 ? box : ""}</td>`).join("")}</tr>`).join("");
+  const lv = (levels || []).filter((l) => l && l.name && Number(l.dues) > 0);
+  const join = lv.length ? `<div class="join"><div class="jt">Become a member today</div>${message ? `<div class="jm">${e(message)}</div>` : ""}<div class="lv">${lv.map((l) => `<span><b>${e(l.name)}</b> $${Number(l.dues).toFixed(0)}${l.term ? " / " + e(String(l.term).replace(/^1 /, "")) : ""}</span>`).join("")}</div><div class="jm">Ask at the front desk, or tick \u201cSend me membership info\u201d and we\u2019ll be in touch.</div></div>` : "";
+  return `<div class="label-sheet"><style>
+    @page{size:11in 8.5in;margin:0.4in}
+    html,body{margin:0;padding:0}
+    .vs{font-family:Arial,Helvetica,sans-serif;color:#111;width:10.2in}
+    .vs h1{font-size:20px;margin:0}
+    .vs .top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:8px}
+    .vs .sub{font-size:12px;color:#444;margin-top:2px}
+    .vs .fill{font-size:12px;white-space:nowrap}
+    .vs .fill i{display:inline-block;border-bottom:1px solid #333;min-width:1.4in;height:14px;font-style:normal}
+    .vs table{width:100%;border-collapse:collapse;table-layout:fixed}
+    .vs th{font-size:9.5px;line-height:1.15;text-align:center;border:1px solid #333;background:#eee;padding:3px 2px;font-weight:700}
+    .vs th span{font-weight:400;font-size:8.5px}
+    .vs td{border:1px solid #333;height:27px;text-align:center;vertical-align:middle}
+    .vs .bx{display:inline-block;width:11px;height:11px;border:1.3px solid #333}
+    .vs .grp{display:flex;gap:18px;margin:8px 0 0;font-size:12px;flex-wrap:wrap}
+    .vs .join{margin-top:10px;border:2px solid #333;border-radius:6px;padding:8px 12px}
+    .vs .jt{font-size:15px;font-weight:800}
+    .vs .jm{font-size:11.5px;color:#333;margin-top:3px}
+    .vs .lv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;margin-top:5px}
+    .vs .staff{font-size:10px;color:#555;margin-top:6px}
+  </style><div class="vs">
+    <div class="top"><div><h1>Welcome to ${e(org || "our museum")}!</h1><div class="sub">Please sign in. Your information stays with us and is never sold or shared.</div></div>
+      <div class="fill">Date: <i></i></div></div>
+    <table><thead><tr>${cols.map(([h, w]) => `<th style="width:${w}">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>
+    <div class="grp"><span class="fill">School / tour group: <i style="min-width:2.6in"></i></span><span class="fill">Group size: <i style="min-width:0.7in"></i></span><span class="fill">How did you hear about us? <i style="min-width:2.4in"></i></span></div>
+    ${join}
+    <div class="staff">Staff: Notes <span style="display:inline-block;border-bottom:1px solid #777;width:6.5in"></span></div>
+  </div></div>`;
+}
+
 function VisitorLog({ T }) {
   const ctx = React.useContext(HestiaCtx);
   const log = (ctx.visitorLog || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -44,8 +90,54 @@ function VisitorLog({ T }) {
   const print = () => printHTML("Visitor log", `<h1>Museum visitors</h1><div class="sub">${escHtml(ORG_NAME || "")} · ${fy.label}: ${sumRange(fy)} visitors · table: the ${months.length} most recent month${months.length === 1 ? "" : "s"} with visits</div>
     <table><thead><tr><th>Month</th><th style="text-align:right">Adults</th><th style="text-align:right">Children</th><th style="text-align:right">Seniors</th><th style="text-align:right">Group visitors</th><th style="text-align:right">Total</th></tr></thead><tbody>
     ${months.map((m) => { const vs = log.filter((v) => monthKey(v.date) === m); const s = (k) => vs.reduce((a, v) => a + (Number(v[k]) || 0), 0); return `<tr><td>${m}</td><td style="text-align:right">${s("adults")}</td><td style="text-align:right">${s("children")}</td><td style="text-align:right">${s("seniors")}</td><td style="text-align:right">${s("groupSize")}</td><td style="text-align:right">${vs.reduce((a, v) => a + visitorTotal(v), 0)}</td></tr>`; }).join("")}</tbody></table>`);
+  // ── sign-in sheet: print a blank one, and type a filled-in one back in ──
+  const org = (ctx.orgInfo && ctx.orgInfo.name) || ORG_NAME || "";
+  const sheetMsg = (ctx.orgInfo && typeof ctx.orgInfo.visitorSheetMsg === "string") ? ctx.orgInfo.visitorSheetMsg : "Members keep the museum open and the collection cared for.";
+  const [sheetRows, setSheetRows] = useState("14");
+  const printSheet = () => printHTML("Visitor sign-in sheet", visitorSheetHTML({ org, levels: ctx.levels, message: sheetMsg, rows: sheetRows }));
+  const blankRow = { name: "", email: "", phone: "", zip: "", adults: "", children: "", seniors: "", firstVisit: false, memberNo: "", wantsInfo: false, newsletter: false, volunteer: false, heard: "" };
+  const [row, setRow] = useState(blankRow);
+  const setR = (k, v) => setRow((p) => ({ ...p, [k]: v }));
+  const [entered, setEntered] = useState([]); // what this sheet added, newest first
+  const PROSPECT = "Membership prospect";
+  const addFromSheet = () => {
+    const name = row.name.trim(); const email = row.email.trim();
+    const party = (Number(row.adults) || 0) + (Number(row.children) || 0) + (Number(row.seniors) || 0);
+    if (!name && !email && !row.memberNo.trim()) { appAlert("Enter at least a name, an email, or a member number."); return; }
+    const contacts = ctx.contacts || [];
+    // the person: their member # first, then email, then the exact name
+    let who = row.memberNo.trim() ? findByMemberNo(contacts, row.memberNo.trim()) : null;
+    if (!who && email) who = contacts.find((c) => !c.deceased && String(c.email || "").trim().toLowerCase() === email.toLowerCase()) || null;
+    if (!who && name) { const same = contacts.filter((c) => !c.deceased && fullName(c).trim().toLowerCase() === name.toLowerCase()); if (same.length === 1) who = same[0]; }
+    const tags = ["Visitor", ...(row.wantsInfo ? [PROSPECT] : []), ...(row.newsletter ? ["Newsletter"] : []), ...(row.volunteer ? ["Volunteer"] : [])];
+    const note = [row.firstVisit ? `First visit ${fmtAnyDate(f.date)}` : `Visited ${fmtAnyDate(f.date)}`, row.heard.trim() ? `heard about us: ${row.heard.trim()}` : ""].filter(Boolean).join("; ");
+    let id; let isNew = false;
+    if (who) {
+      id = who.id;
+      ctx.setContacts((prev) => prev.map((c) => c.id !== who.id ? c : {
+        ...c, tags: Array.from(new Set([...(c.tags || []), ...tags])),
+        email: c.email || email, cell: c.cell || row.phone.trim(), zip: c.zip || row.zip.trim(),
+        ...(row.volunteer && !(c.vol && c.vol.status) ? { vol: { ...(c.vol || {}), status: "Prospective" } } : {}),
+        notes: [c.notes, note].filter(Boolean).join("\n"),
+      }));
+    } else {
+      isNew = true; id = "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      const parts = name.split(/\s+/); const last = parts.length > 1 ? parts.pop() : ""; const first = parts.join(" ");
+      ctx.setContacts((prev) => [...prev, { id, first: first || name, last, org: "", type: "Individual", email, altEmail: "", cell: row.phone.trim(), work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "", zip: row.zip.trim(),
+        tags, level: "", status: "active", joined: "", renews: "", commPref: email ? "Email" : "Mail", emailOptOut: false, notes: note, ...(row.volunteer ? { vol: { status: "Prospective" } } : {}) }]);
+    }
+    if (ctx.setContactTags) ctx.setContactTags((prev) => Array.from(new Set([...(prev || []), ...tags])));
+    const isMember = !!(who && who.level);
+    if (party > 0) ctx.setVisitorLog((prev) => [{ id: "vis" + Date.now(), date: f.date || todayISO(), adults: Number(row.adults) || 0, children: Number(row.children) || 0, seniors: Number(row.seniors) || 0, groupName: "", groupSize: 0,
+      notes: `${isMember ? "Member visit" : "Sign-in"}: ${name || (who && fullName(who)) || email}`, ...(isMember ? { memberId: id } : { contactId: id }) }, ...(prev || [])]);
+    setEntered((prev) => [{ key: id + Date.now(), text: `${name || (who && fullName(who)) || email} \u2014 ${isNew ? "new contact" : "matched an existing contact"}${row.wantsInfo ? ", on the \u201c" + PROSPECT + "\u201d list" : ""}${party ? `, ${party} visitor${party === 1 ? "" : "s"} counted` : ", no visitors counted (no party size)"}` }, ...prev].slice(0, 12));
+    setRow(blankRow);
+  };
+  const prospects = (ctx.contacts || []).filter((c) => !c.deceased && !c.level && (c.tags || []).includes(PROSPECT)).length;
+  const chk = (k, label) => <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: T.text, cursor: "pointer" }}><input type="checkbox" checked={!!row[k]} onChange={(e) => setR(k, e.target.checked)} />{label}</label>;
+
   return (
-    <Page T={T} title="Visitor Log" help={HELP.visitors} sub="Daily museum attendance — the numbers grant applications and annual reports ask for." action={<button onClick={print} style={btn(T, "secondary")}>Print summary</button>}>
+    <Page T={T} title="Visitor Log" help={HELP.visitors} sub="Daily museum attendance — the numbers grant applications and annual reports ask for." action={<><button onClick={printSheet} style={btn(T)}>Print sign-in sheet</button><button onClick={print} style={btn(T, "secondary")}>Print summary</button></>}>
       <div className="stat-row" style={statRow}>
         <Stat T={T} n={(ctx.visitorLog || []).filter((v) => v.date === todayISO()).reduce((a, v) => a + visitorTotal(v), 0)} l="Today" />
         <Stat T={T} n={sumRange(fy)} l={`This year (${fy.label})`} />
@@ -74,6 +166,36 @@ function VisitorLog({ T }) {
         {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || m.status === "lifetime"; return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
         <p style={tiny(T)}>Counts in the day{"\u2019"}s totals like any other entry, and shows on the member{"\u2019"}s record {"\u2014"} handy for seeing whether members use their membership.</p>
       </Panel>
+      <Panel T={T} title="Sign-in sheet">
+        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>A landscape sheet for the front desk: name, email, phone, ZIP, how many adults, children and seniors, first visit, member #, and boxes for membership information, the newsletter and volunteering — plus the school or tour group, how they heard about you, a staff notes line, and an invitation to join with your levels and dues.</p>
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 360px" }}><Field T={T} label="Message under “Become a member today”" value={sheetMsg} onChange={(v) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), visitorSheetMsg: v })} /></div>
+          <div style={{ flex: "0 0 110px" }}><Field T={T} label="Lines" value={sheetRows} onChange={(v) => setSheetRows(v.replace(/[^0-9]/g, ""))} /></div>
+          <button onClick={printSheet} style={btn(T)}>Print sign-in sheet</button>
+        </div>
+      </Panel>
+
+      <Panel T={T} title="Enter a sign-in sheet" head={prospects ? <Badge T={T} tone={T.accent}>{prospects} membership prospect{prospects === 1 ? "" : "s"}</Badge> : null}>
+        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Type in one line of a filled-in sheet at a time (the date above is used). Each person is matched to an existing contact by member #, email or exact name, or added as a new contact on the “Visitor” list; their party is counted in the day{"’"}s visitors.</p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 200px" }}><Field T={T} label="Name" value={row.name} onChange={(v) => setR("name", v)} /></div>
+          <div style={{ flex: "1 1 200px" }}><Field T={T} label="Email" value={row.email} onChange={(v) => setR("email", v)} /></div>
+          <div style={{ flex: "0 0 140px" }}><Field T={T} label="Phone" value={row.phone} onChange={(v) => setR("phone", v)} /></div>
+          <div style={{ flex: "0 0 90px" }}><Field T={T} label="ZIP" value={row.zip} onChange={(v) => setR("zip", v)} /></div>
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 10, alignItems: "flex-end" }}>
+          {[["adults", "Adults"], ["children", "Children"], ["seniors", "Seniors"]].map(([k, l]) => <div key={k} style={{ flex: "0 0 90px" }}><Field T={T} label={l} value={row[k]} onChange={(v) => setR(k, v.replace(/[^0-9]/g, ""))} placeholder="0" /></div>)}
+          <div style={{ flex: "0 0 140px" }}><Field T={T} label="Member # (if a member)" value={row.memberNo} onChange={(v) => setR("memberNo", v)} /></div>
+          <div style={{ flex: "1 1 200px" }}><Field T={T} label="How they heard about us" value={row.heard} onChange={(v) => setR("heard", v)} /></div>
+        </div>
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 12, alignItems: "center" }}>
+          {chk("firstVisit", "First visit")}{chk("wantsInfo", "Send me membership info")}{chk("newsletter", "Email newsletter")}{chk("volunteer", "I’d like to volunteer")}
+          <button onClick={addFromSheet} style={{ ...btn(T), marginLeft: "auto" }}>Add this line</button>
+        </div>
+        {entered.length > 0 && <ul style={{ margin: "12px 0 0", paddingLeft: 18, fontSize: 12.5, color: T.textMuted, lineHeight: 1.6 }}>{entered.map((x) => <li key={x.key}>{x.text}</li>)}</ul>}
+        <p style={tiny(T)}>Ticked boxes put people on lists you can mail: “{PROSPECT}” (send them a membership letter from Letters, choosing that list), “Newsletter”, and “Volunteer” (they appear as prospective volunteers on the Volunteers page). Anyone already a member is recorded as a member visit.</p>
+      </Panel>
+
       <Panel T={T} title="Recent entries">
         {log.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No visitors recorded yet.</p> : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.104 (Reports: click a person in any report to open them; Back on their page, the Back to report bar, or saving an edit returns to the same report with its filters, dates, sort order and scroll position. LYBUNT and SYBUNT spelled out. \"Mailing addresses for one list\" is now \"Mailing list addresses\". 2026-10-29)";
+const BUILD_STAMP = "0.9.105 (Visitor sign-in sheet: print a landscape sheet that collects everything the Visitor Log records plus name, email, phone, ZIP, first visit and interest boxes, with an invitation to join; type filled-in sheets back in to count visitors and put people on Membership prospect / Newsletter / Volunteer lists. Settings: call the people who pay dues members or supporters, everywhere on screen, in print and in pop-ups, with the legal and tax differences explained. 2026-10-29)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -1049,6 +1049,22 @@ function normalizeNotifState(s) {
 }
 // Windows pop-ups for new items — only when notifications are switched on in
 // Settings (the master switch). Capped per check so first setup doesn't flood.
+// "Supporter" wording for pop-ups (0.9.105) — the same rule as src/lib/wording.js, which the main
+// process can't import: member(s)/membership become supporter(s)/support, except board, committee,
+// team, staff, family… members and "member of".
+function wordForToast(text) {
+  if (!latestSnapshot || latestSnapshot.wording !== "supporter" || !text || !/member/i.test(text)) return text;
+  const other = /\b(board|committee|committees|team|staff|council|crew|panel|family|household|cast|faculty|club|group)\s+$/i;
+  const otherShip = /\b(board|committee|committees|team|staff|council|crew|panel|cast|faculty|club|group)\s+$/i;
+  const caseOf = (src, w) => (src === src.toUpperCase() && /[A-Z]/.test(src) ? w.toUpperCase() : src[0] === src[0].toUpperCase() ? w[0].toUpperCase() + w.slice(1) : w);
+  return String(text).replace(/\b(non-?)?(member)(ship)?(s)?\b/gi, (m, non, base, ship, plural, off, whole) => {
+    if ((ship ? otherShip : other).test(whole.slice(Math.max(0, off - 24), off))) return m;
+    if (!ship && /^\s+of\b/i.test(whole.slice(off + m.length, off + m.length + 4))) return m;
+    let out = caseOf(base, ship ? "support" : plural ? "supporters" : "supporter");
+    if (non) out = caseOf(non, "non-") + out.toLowerCase();
+    return out;
+  });
+}
 function showToasts(items, state, settings) {
   if (!settings.enabled) return;
   try {
@@ -1061,7 +1077,7 @@ function showToasts(items, state, settings) {
         if (state.snoozed[it.key] && state.snoozed[it.key] > Date.now()) continue;
         if (fired >= 5) break;
         try {
-          const n = new Notification({ title: it.title, body: it.body, silent: false });
+          const n = new Notification({ title: wordForToast(it.title), body: wordForToast(it.body), silent: false });
           n.on("click", () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); mainWindow.webContents.send("notif:jump", { page: it.page, refId: it.refId }); } });
           n.show();
           fired++;

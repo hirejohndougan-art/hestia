@@ -40,6 +40,8 @@ import { GivingTiersEditor, ReportsCenter } from "./screens/reports.jsx";
 import { Contacts } from "./screens/contacts.jsx";
 import { Settings } from "./screens/settings.jsx";
 import { NotificationsPage, useNotifications } from "./screens/notifications.jsx";
+import { WordingRewriter } from "./ui/wording.jsx";
+import { setSupporterMode } from "./lib/wording.js";
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -224,6 +226,8 @@ export default function HestiaApp() {
   }));
   setORG_NAME((orgInfo && orgInfo.name) || ""); // keep org name available to non-React merge-field helpers
   setORG_INFO(orgInfo || null);
+  const supporterWord = !!orgInfo && orgInfo.memberWord === "supporter"; // Settings → Organization (0.9.105)
+  setSupporterMode(supporterWord); // printed documents read this (receipts.js printHTML)
 
   // ── Load saved data on startup (desktop only) ──
   React.useEffect(() => {
@@ -411,11 +415,12 @@ export default function HestiaApp() {
         tasks: (tasks || []).map((t) => ({ id: t.id, title: t.title || t.label, done: t.done, due: t.due, assignedTo: t.assignedTo, assignedToCommittee: t.assignedToCommittee })),
         donations: (donations || []).map((d) => ({ ack: d.ack })),
         committees: (committees || []).map((c) => ({ id: c.id, name: c.name, memberIds: c.memberIds, reminders: c.reminders })),
+        wording: supporterWord ? "supporter" : "member", // Windows pop-ups use the same word (0.9.105)
       };
       window.hestia.notifSetSnapshot(snap);
     }, 1200);
     return () => clearTimeout(handle);
-  }, [loaded, contacts, grants, documents, tasks, donations, committees]);
+  }, [loaded, contacts, grants, documents, tasks, donations, committees, supporterWord]);
 
   // Open the page a notification (or search result) points at. For Settings the
   // reference is the tab to open (e.g. "backup"); elsewhere it selects a record.
@@ -743,6 +748,7 @@ export default function HestiaApp() {
       {saveFailed && !readOnlyInfo && <SaveFailedBanner T={T} info={saveFailed} />}
       {loadError && <SaveFailedBanner T={T} info={{ error: "loading stopped partway: " + loadError + ". To protect the saved file, nothing is saved until Hestia is restarted" }} />}
 
+      <WordingRewriter on={supporterWord} />
       <ConfirmModal T={T} req={confirmReq} />
       <AlertModal T={T} req={alertReq} />
       <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
@@ -760,7 +766,7 @@ export default function HestiaApp() {
         {page === "events" && <Events T={T} events={events} setEvents={setEvents} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} addPayment={addPayment} />}
         {page === "grants" && <Grants T={T} grants={grants} setGrants={setGrants} boiler={grantBoiler} setBoiler={setGrantBoiler} cfg={grantConfig} setCfg={setGrantConfig} addPayment={addPayment} />}
         {page === "tasks" && <Tasks T={T} tasks={tasks} setTasks={setTasks} contacts={contacts} committees={committees} mainTeamUser={mainTeamUser} goReports={() => setPage("reports")} />}
-        {page === "committees" && <Committees T={T} committees={committees} setCommittees={setCommittees} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} tasks={tasks} setTasks={setTasks} calEvents={calEvents} setCalEvents={setCalEvents} mainTeamUser={mainTeamUser} letterheads={letterheads} orgInfo={orgInfo} letterLogo={letterLogo} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
+        {page === "committees" && <div data-noterm>{/* committee members are not dues-paying members */}<Committees T={T} committees={committees} setCommittees={setCommittees} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} tasks={tasks} setTasks={setTasks} calEvents={calEvents} setCalEvents={setCalEvents} mainTeamUser={mainTeamUser} letterheads={letterheads} orgInfo={orgInfo} letterLogo={letterLogo} go={(p, id) => { if (id) setSel(id); setPage(p); }} /></div>}
         {page === "pos" && <POS T={T} stock={stock} setStock={setStock} addPayment={addPayment} addDonation={addDonation} saveContact={saveContact} recordSale={(s) => setSalesHistory((h) => [s, ...h])} salesHistory={salesHistory} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} goEndOfDay={() => setPage("endofday")} contacts={contacts} discounts={discounts} posSettings={posSettings} />}
         {page === "catalog" && <CatalogManager T={T} stock={stock} setStock={setStock} />}
         {(page === "reports" || page.startsWith("reports-") || page === "recordsreports" || page === "financialreports" || page === "contactreports") && <ReportsCenter T={T} salesHistory={salesHistory} setSalesHistory={setSalesHistory} addPayment={addPayment} onCashRefund={till !== null ? (r) => setDrawerRefunds((prev) => [...prev, r]) : null} stock={stock} setStock={setStock} contacts={contacts} saveContact={saveContact} donations={donations} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} contactTags={contactTags} tasks={tasks} committees={committees} volHours={volHours} grants={grants} grantConfig={grantConfig} events={events} orgInfo={orgInfo} startBatchEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} initialCat={page.startsWith("reports-") ? page.slice(8) : page === "financialreports" ? "financial" : page === "recordsreports" ? "pos" : page === "contactreports" ? "contact" : "contact"} />}

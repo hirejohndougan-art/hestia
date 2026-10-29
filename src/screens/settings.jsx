@@ -251,6 +251,44 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   );
 }
 // ── organization info: contact, address, social — feeds letterheads ──
+// ── "Member" or "Supporter" (0.9.105) ──
+// One word, used everywhere Hestia shows or prints member / membership (see lib/wording.js).
+// The panel itself is data-noterm: it has to say both words as they are.
+function MemberWordPanel({ T, orgInfo, setOrgInfo }) {
+  const word = (orgInfo && orgInfo.memberWord) === "supporter" ? "supporter" : "member";
+  const choose = (w) => setOrgInfo && setOrgInfo({ ...(orgInfo || {}), memberWord: w });
+  const card = (w, title, sub) => (
+    <button key={w} onClick={() => choose(w)} data-memberword={w} aria-pressed={word === w}
+      style={{ flex: "1 1 240px", textAlign: "left", padding: "12px 14px", borderRadius: T.radiusMd, cursor: "pointer", border: `2px solid ${word === w ? T.accent : T.border}`, background: word === w ? T.accentSoft : T.surface, color: T.text }}>
+      <div style={{ fontSize: 14.5, fontWeight: 800, color: word === w ? T.accent : T.text }}>{word === w ? "◉ " : "○ "}{title}</div>
+      <div style={{ fontSize: 12.5, color: T.textMuted, marginTop: 3, lineHeight: 1.45 }}>{sub}</div>
+    </button>
+  );
+  const h = { fontSize: 13, fontWeight: 800, color: T.text, margin: "14px 0 4px" };
+  const p = { fontSize: 12.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 6px" };
+  return (
+    <div data-noterm>
+    <Panel T={T} title="What to call the people who pay dues">
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {card("member", "Members", "“Members”, “membership”, “member cards” — Hestia’s usual wording.")}
+        {card("supporter", "Supporters", "“Supporters”, “support”, “supporter cards” — on every screen, report, receipt and card.")}
+      </div>
+      <p style={{ ...p, marginTop: 10 }}>This changes the word only. Levels, dues, lists, renewal dates and every record stay exactly as they are, and you can switch back at any time. Board, committee and family members keep the word “member”, and the letters, emails and postcards you wrote are never reworded.</p>
+
+      <div style={h}>The legal difference (Texas nonprofit corporations)</div>
+      <p style={p}><strong>Members are a legal status, not a word.</strong> A Texas nonprofit corporation “may have one or more classes of members or may have no members” (Texas Business Organizations Code §22.151). If it has members, its certificate of formation or bylaws must name each class, say how members are elected or appointed, and set out their rights.</p>
+      <p style={p}><strong>Legal members have rights.</strong> Whatever rights the certificate or bylaws give them — commonly voting for directors or on bylaw changes, a merger or dissolution. They can also demand in writing, stating a proper purpose, to inspect the corporation’s books and records relevant to that purpose (§22.351).</p>
+      <p style={p}><strong>With no legal members, the board governs alone.</strong> People who pay yearly dues are then donors in a recognition program. Calling them “members” in that case can lead people to expect a vote or a right to inspect the records; that is why many nonprofits use “supporters” or “friends”.</p>
+      <p style={p}><strong>The word in Hestia doesn’t change anyone’s legal status.</strong> If the Society’s bylaws create members, they keep their rights whatever Hestia calls them. Changing that means the board amending the bylaws or certificate of formation as they provide — and if members vote on amendments, with their approval.</p>
+
+      <div style={h}>Taxes (IRS) — the same either way</div>
+      <p style={p}>The IRS looks at what people get back, not the label. A payment over $75 that is partly for something in return (admission, a gift, discounts) needs the written disclosure Hestia’s receipts already give, using each level’s benefits value (Settings → Membership Levels). Benefits of an annual membership of $75 or less — free or reduced admission, shop discounts, low-cost members-only events — can be disregarded (Treas. Reg. §1.170A-13(f)(8)). That rule is written about “membership”; a supporter program set up the same way should be treated the same way, but confirm with your accountant.</p>
+
+      <p style={{ ...p, marginTop: 10, color: T.textDim }}>General information, not legal advice. Before changing how you describe the people who pay dues, check the Society’s certificate of formation and bylaws and ask your attorney or accountant.</p>
+    </Panel>
+    </div>
+  );
+}
 function OrgInfoEditor({ T, orgInfo, setOrgInfo }) {
   const o = orgInfo || DEFAULT_ORG_INFO;
   const set = (k, v) => setOrgInfo({ ...o, [k]: v });
@@ -473,6 +511,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
       </div>
       {tab === "org" && <>
         <OrgInfoEditor T={T} orgInfo={orgInfo} setOrgInfo={setOrgInfo} />
+        <MemberWordPanel T={T} orgInfo={orgInfo} setOrgInfo={setOrgInfo} />
       </>}
       {tab === "theme" && <ThemePicker T={T} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} navMode={navMode} setNavMode={setNavMode} />}
       {tab === "data" && <>

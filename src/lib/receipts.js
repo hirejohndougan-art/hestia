@@ -1,4 +1,5 @@
 import { _printPreviewHandler, ORG_INFO, ORG_NAME, LEVELS } from "./runtime.js";
+import { supporterMode, supporterWording, supporterWordingHTML } from "./wording.js";
 import { printNow, orgAddressLine, barcodeSVG } from "./print.js";
 import { displayName, fullName, greetName, hasMailingAddress, addrLine1, addrLine2, addrCity, addrState, addrZip } from "./contacts.js";
 import { escHtml, fmtAnyDate, money, todayISO } from "./format.js";
@@ -12,6 +13,7 @@ const addrLines = (c) => (c && hasMailingAddress(c)) ? [addrLine1(c), addrLine2(
 // "Mark as sent?" and only then records it in the mailing history (lib/maillog.js).
 // opts.sort: the order a report was in on screen, so the print preview opens in it (0.9.102)
 function printHTML(title, bodyHTML, headerHTML, mailing, opts) {
+  if (supporterMode()) { title = supporterWording(title); bodyHTML = supporterWordingHTML(bodyHTML); } // "Supporter" wording (0.9.105); letter bodies (.lbody) untouched
   if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML, sort: opts && opts.sort, mailing: mailing && ((mailing.ids || []).length || typeof mailing.onSent === "function") ? mailing : null }); return; }
   printNow(title, bodyHTML, headerHTML);
 }
