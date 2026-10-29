@@ -3,13 +3,14 @@ import { btn, linkBtn, tiny, statRow } from "../ui/style.jsx";
 import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } from "../lib/format.js";
 import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip, donationBelongsTo } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
-import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, sortForColumn } from "../lib/tablesort.js";
+import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, sortForColumn, markRecordLinks } from "../lib/tablesort.js";
 import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
+import { useRemembered } from "../ui/remember.js";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
-import { appConfirm, LEVELS, ORG_NAME, appAlert } from "../lib/runtime.js";
+import { appConfirm, LEVELS, ORG_NAME, appAlert, OPEN_RECORD } from "../lib/runtime.js";
 import { PRIORITIES } from "../lib/calendar.js";
 import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
@@ -305,8 +306,8 @@ function GivingTiersEditor({ T, tiers, setTiers }) {
 function GivingTiersReport({ T, contacts, donations, givingTiers }) {
   const yearOf = (d) => (toISODate(d.date) || "").slice(0, 4); // older records store "Aug 12, 2026"-style dates
   const years = Array.from(new Set((donations || []).map(yearOf).filter(Boolean))).sort().reverse();
-  const [year, setYear] = useState(years[0] || String(new Date().getFullYear()));
-  const [from, setFrom] = useState(""); const [to, setTo] = useState(""); // year "custom" (0.9.102)
+  const [year, setYear] = useRemembered("givingtiers:year", years[0] || String(new Date().getFullYear()));
+  const [from, setFrom] = useRemembered("givingtiers:from", ""); const [to, setTo] = useRemembered("givingtiers:to", ""); // year "custom" (0.9.102)
   const periodLabel = year === "custom" ? `${from ? fmtDate(from) : "the start"} to ${to ? fmtDate(to) : "today"}` : year;
   const tiers = (givingTiers && givingTiers.length ? givingTiers : seedGivingTiers).slice().sort((a, b) => (Number(b.min) || 0) - (Number(a.min) || 0));
 
@@ -599,11 +600,11 @@ function UnreachableByMailReport({ T, contacts, startBatchEmail }) {
 }
 function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const thisYear = new Date().getFullYear();
-  const [year, setYear] = useState(String(thisYear));
-  const [mode, setMode] = useState("paid"); // paid | unpaid | all
-  const [level, setLevel] = useState("");
+  const [year, setYear] = useRemembered("duespaid:year", String(thisYear));
+  const [mode, setMode] = useRemembered("duespaid:mode", "paid"); // paid | unpaid | all
+  const [level, setLevel] = useRemembered("duespaid:level", "");
   const sortBy = "name"; // on screen, click a column heading to sort (0.9.102 replaced the Sort by box)
-  const [from, setFrom] = useState(""); const [to, setTo] = useState(""); // year "custom": any date range
+  const [from, setFrom] = useRemembered("duespaid:from", ""); const [to, setTo] = useRemembered("duespaid:to", ""); // year "custom": any date range
   const hesc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const members = (contacts || []).filter((c) => c.level && c.level !== "None" && !c.deceased && !c.familyOf); // family members covered by someone else's family membership pay through the primary; anyone else with a membership level (individuals and organizations); not the deceased
@@ -806,13 +807,16 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const cs = contacts || []; const ds = donations || [];
   const LV = (levels && levels.length ? levels : LEVELS);
   const allLists = contactTags || [];
-  const [listFilter, setListFilter] = useState("All lists"); // for contact reports
-  const [rosterNeedsAddress, setRosterNeedsAddress] = useState(false); // Membership roster: leave out members with no street address
+  // Remembered while Hestia is open (0.9.104): open a person from a report, come back, and the
+  // report, its filters and its order are as you left them.
+  const rkey = (name) => `reports:${category}:${name}`;
+  const [listFilter, setListFilter] = useRemembered(rkey("list"), "All lists"); // for contact reports
+  const [rosterNeedsAddress, setRosterNeedsAddress] = useRemembered(rkey("rosterAddr"), false); // Membership roster: leave out members with no street address
   // ── Custom filters ──
-  const [filterFrom, setFilterFrom] = useState("");  // YYYY-MM-DD
-  const [filterTo, setFilterTo]     = useState("");
-  const [filterLevel, setFilterLevel] = useState("All");
-  const [filterStatus, setFilterStatus] = useState("All");
+  const [filterFrom, setFilterFrom] = useRemembered(rkey("from"), "");  // YYYY-MM-DD
+  const [filterTo, setFilterTo]     = useRemembered(rkey("to"), "");
+  const [filterLevel, setFilterLevel] = useRemembered(rkey("level"), "All");
+  const [filterStatus, setFilterStatus] = useRemembered(rkey("status"), "All");
   const filtersActive = filterFrom || filterTo || filterLevel !== "All" || filterStatus !== "All";
   const clearFilters = () => { setFilterFrom(""); setFilterTo(""); setFilterLevel("All"); setFilterStatus("All"); };
   // date-range predicate (works on any YYYY-MM-DD string)
@@ -1078,7 +1082,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "listmailing", cat: "contact", icon: "✉️", title: "List mailing sheet", desc: "Mailing addresses for everyone on the selected list — ready for labels or a mail house.", build: () => {
       const rows = cs.filter(inList).filter(hasMailingAddress).filter((c) => c.commPref !== "No contact").slice().sort(byLastName); // same rule as labels/envelopes: no bad addresses, no deceased
       return `
-      <h1>Mailing addresses${listFilter === "All lists" ? "" : " — " + E(listFilter)}</h1><div class="sub">${rows.length} mailable address${rows.length === 1 ? "" : "es"}${listFilter === "All lists" ? " (all lists)" : ""}</div>
+      <h1>Mailing list addresses${listFilter === "All lists" ? "" : " — " + E(listFilter)}</h1><div class="sub">${rows.length} mailable address${rows.length === 1 ? "" : "es"}${listFilter === "All lists" ? " (all lists)" : ""}</div>
       ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No mailable addresses${listFilter === "All lists" ? "" : " on this list"}.</p>` : `
       <table><thead><tr><th>Name</th><th>Address</th><th>City</th><th>State</th><th>ZIP</th></tr></thead><tbody>
       ${rows.map(c => `<tr><td>${E(fullName(c))}</td><td>${E(addrLine1(c))}${addrLine2(c) ? ", " + E(addrLine2(c)) : ""}</td><td>${E(addrCity(c) || "—")}</td><td>${E(addrState(c) || "—")}</td><td>${E(addrZip(c) || "—")}</td></tr>`).join("")}
@@ -1149,7 +1153,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "acctexport", cat: "financial", icon: "📤", title: "Accounting export (CSV)", desc: "Every income item for QuickBooks or your bookkeeper.", special: "acctexport" },
     { id: "yoy", cat: "financial", icon: "📈", title: "Year over year", desc: "Giving, dues, events, members, visitors, and volunteer hours, five years side by side.", special: "yoy" },
     { id: "appeals", cat: "contact", icon: "📣", title: "Giving by appeal", desc: "What each letter, event, or campaign raised.", special: "appeals" },
-    { id: "retention", cat: "contact", icon: "🔁", title: "Donor retention (LYBUNT / SYBUNT)", desc: "Donors who gave last year (or some year) but not this year.", special: "retention" },
+    { id: "retention", cat: "contact", icon: "🔁", title: "Donor retention (LYBUNT / SYBUNT)", desc: "Donors who gave before but haven\u2019t given this year. LYBUNT (Last Year But Unfortunately Not This year) gave last year; SYBUNT (Some Year But Unfortunately Not This year) gave in an earlier year but not since.", special: "retention" },
     { id: "planned", cat: "contact", icon: "🕯️", title: "Planned giving", desc: "Bequests and other estate gifts people have told you about.", special: "planned" },
     { id: "bgchecks", cat: "contact", icon: "🛡️", title: "Volunteer background checks", desc: "Missing, expiring, and expired checks.", special: "bgchecks" },
   ];
@@ -1161,7 +1165,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     memactivity: "New, renewed and lapsed members", renewalrate: "Renewal rate", welcome: "Welcome calls to make",
     donors: "Giving by donor", acksneeded: "Gifts not yet thanked", givingtiers: "Donors by giving level", appeals: "Giving by appeal",
     retention: "Donors who stopped giving", pledges: "Pledges and balances", tributes: "Gifts in honor or memory", planned: "Planned gifts (bequests)",
-    contactroster: "Everyone, with addresses", listmailing: "Mailing addresses for one list", lists: "How many are on each list", unreachable: "People mail can\u2019t reach",
+    contactroster: "Everyone, with addresses", listmailing: "Mailing list addresses", lists: "How many are on each list", unreachable: "People mail can\u2019t reach",
     badaddress: "Bad addresses", statusreview: "Membership statuses to fix", bgchecks: "Volunteer background checks", termrebuild: "Rebuild membership history",
     treasurer: "Treasurer\u2019s report", yoy: "Year over year", payments: "Money in, by payment type",
     ledger: "Every payment", donsdues: "Dues and donations", giving: "Donations", dues: "Dues payments received",
@@ -1187,7 +1191,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     .concat([["More", inCat.filter((r) => !grouped.has(r.id))]]).filter(([, rs]) => rs.length);
   const visible = groups.flatMap(([, rs]) => rs);
   const isContact = category === "contact";
-  const [reportId, setReportIdRaw] = useState(visible[0] ? visible[0].id : reports[0].id);
+  const [reportId, setReportIdRaw] = useRemembered(rkey("report"), visible[0] ? visible[0].id : reports[0].id);
   // when the tab/category changes, snap to the first report in that category
   React.useEffect(() => { if (visible[0] && !visible.some((r) => r.id === reportId)) setReportIdRaw(visible[0].id); /* eslint-disable-next-line */ }, [category]);
   const current = visible.find((r) => r.id === reportId) || visible[0];
@@ -1220,7 +1224,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   };
   // The printable reports' preview: click a column heading to sort by it (again to reverse);
   // Print opens in the same order. null = the usual order (A–Z by name).
-  const [previewSort, setPreviewSort] = useState(null);
+  const [previewSort, setPreviewSort] = useRemembered(rkey("previewSort"), null);
   const previewHTML = (() => {
     if (!current || current.special) return null;
     const raw = current.build(); const sort = previewSort || defaultSort(raw);
@@ -1228,7 +1232,13 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   })();
   const onPreviewClick = (e) => {
     const th = e.target && e.target.closest ? e.target.closest("th[data-sortcol]") : null;
-    if (!th || !previewHTML) return;
+    if (!th) { // a row naming a contact: open them (0.9.104)
+      const tr = e.target && e.target.closest ? e.target.closest("tr[data-open]") : null;
+      const m = tr ? /^contact:(.+)$/.exec(tr.getAttribute("data-open") || "") : null;
+      if (m && OPEN_RECORD) OPEN_RECORD({ kind: "contact", id: m[1] });
+      return;
+    }
+    if (!previewHTML) return;
     const col = th.getAttribute("data-sortcol"); const cur = previewHTML.sort;
     const same = cur && String(cur.col).toLowerCase() === col.toLowerCase();
     setPreviewSort({ ...sortForColumn(previewHTML.raw, col), dir: same && cur.dir !== "desc" ? "desc" : "asc" });
@@ -1315,9 +1325,9 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
             td{padding:6px 8px;border-bottom:1px solid #f1f5f9;}
             .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;}
             .row .k{color:#64748b;} .tot{font-weight:800;border-bottom:none;border-top:2px solid #e2e8f0;margin-top:4px;}
-          </style>${markSortHeaders(previewHTML.sorted, previewHTML.sort)}` }} onClick={onPreviewClick} />
+          </style>${markRecordLinks(markSortHeaders(previewHTML.sorted, previewHTML.sort))}` }} onClick={onPreviewClick} />
         </div>
-        <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Click a column heading to sort by it; click again to reverse. Print keeps the order shown.</p>
+        <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Click a column heading to sort by it; click again to reverse. Print keeps the order shown. Click a person to open them; Back on their page brings you here again.</p>
       </Panel>}
       </div>
       </div>
@@ -1521,8 +1531,8 @@ function RetentionReport({ T, contacts, donations }) {
         </div>
         <p style={{ ...tiny(T), marginTop: 8 }}>Nationally, first-time donors are far less likely to give again than repeat donors (Fundraising Effectiveness Project) {"\u2014"} which is why first gifts get a welcome and a call (see the Dashboard).</p>
       </Panel>
-      <Panel T={T} title={`LYBUNT — gave in ${label(year - 1)}, not yet in ${label(year)} (${lybunt.length})`} head={lybunt.length ? <button onClick={() => addToList(lybunt, "LYBUNT")} style={btn(T, "secondary", "sm")}>Add to list</button> : null}>{table(lybunt)}</Panel>
-      <Panel T={T} title={`SYBUNT — gave before ${label(year - 1)}, not since (${sybunt.length})`} head={sybunt.length ? <button onClick={() => addToList(sybunt, "SYBUNT")} style={btn(T, "secondary", "sm")}>Add to list</button> : null}>{table(sybunt)}</Panel>
+      <Panel T={T} title={`LYBUNT (Last Year But Unfortunately Not This year) — gave in ${label(year - 1)}, not yet in ${label(year)} (${lybunt.length})`} head={lybunt.length ? <button onClick={() => addToList(lybunt, "LYBUNT")} style={btn(T, "secondary", "sm")}>Add to list</button> : null}>{table(lybunt)}</Panel>
+      <Panel T={T} title={`SYBUNT (Some Year But Unfortunately Not This year) — gave before ${label(year - 1)}, not since (${sybunt.length})`} head={sybunt.length ? <button onClick={() => addToList(sybunt, "SYBUNT")} style={btn(T, "secondary", "sm")}>Add to list</button> : null}>{table(sybunt)}</Panel>
     </>
   );
 }

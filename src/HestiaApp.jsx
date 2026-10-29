@@ -13,8 +13,8 @@ import { buildDemoData } from "./lib/demo.js";
 import { guessField, parseCSV } from "./lib/csvimport.js";
 import { HELP, NAV_GROUPS, RESEARCH_STATUSES } from "./lib/help.js";
 import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewport } from "./ui/style.jsx";
-import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setNAME_KEYS, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
-import { nameKeyIndex } from "./lib/tablesort.js";
+import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setNAME_KEYS, setCONTACT_IDS, setOPEN_RECORD, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
+import { nameKeyIndex, contactIdIndex } from "./lib/tablesort.js";
 import { attachmentRefs, applyAttachmentPatches, migrateInlineAttachments } from "./lib/attachments.js";
 import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
@@ -96,6 +96,28 @@ export default function HestiaApp() {
   // Last few contacts opened this session — a quick way back without searching.
   // Session-only on purpose: it's a convenience, not data.
   const [recentContacts, setRecentContacts] = useState([]);
+  // ── open a person from a report, and come back (0.9.104) ──
+  // A click on a name in any report opens that contact. Back on their page (or saving an edit)
+  // returns to the report, which remembers its own choices (ui/remember.js); the scroll position is
+  // put back here. Going anywhere else from the person forgets the way back.
+  const mainRef = React.useRef(null);
+  const [returnTo, setReturnTo] = useState(null); // { page, scroll, label }
+  const pageRef = React.useRef(page); pageRef.current = page;
+  setOPEN_RECORD(({ kind, id }) => {
+    if (kind !== "contact" || !id) return;
+    const from = pageRef.current;
+    const g = NAV_GROUPS.flatMap((x) => x.items).find((it) => it.id === from);
+    setReturnTo({ page: from, scroll: mainRef.current ? mainRef.current.scrollTop : 0, label: g ? g.label : "the report" });
+    setSel(id); noteRecent(id); setPage("contacts");
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  });
+  React.useEffect(() => {
+    if (!returnTo) return;
+    if (page === "contacts" && !sel) { // finished with the person: back to the report
+      const back = returnTo; setReturnTo(null); setPage(back.page);
+      setTimeout(() => { if (mainRef.current) mainRef.current.scrollTop = back.scroll || 0; }, 60);
+    } else if (page !== "contacts") setReturnTo(null); // went somewhere else instead
+  }, [page, sel, returnTo]);
   const noteRecent = (id) => { if (!id) return; setRecentContacts((prev) => [id, ...prev.filter((x) => x !== id)].slice(0, 6)); };
   const [donations, setDonations] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -183,6 +205,7 @@ export default function HestiaApp() {
   }, []);
   setLEVELS(levels); // keep the module reference in sync for all components
   React.useMemo(() => setNAME_KEYS(nameKeyIndex(contacts)), [contacts]); // report sorting files people by their real last name
+  React.useMemo(() => setCONTACT_IDS(contactIdIndex(contacts)), [contacts]); // clicking a name in a report opens that person
   const [confirmReq, setConfirmReq] = useState(null);
   // One-time: make sure the two requested thank-you templates exist in saved data
   React.useEffect(() => {
@@ -574,6 +597,9 @@ export default function HestiaApp() {
         [data-sortdir]::after { content: " \\21C5"; opacity: .3; font-size: .85em; }
         [data-sortdir="asc"]::after { content: " \\25B2"; opacity: 1; }
         [data-sortdir="desc"]::after { content: " \\25BC"; opacity: 1; }
+        /* report rows that open a person (0.9.104) */
+        tr[data-open] { cursor: pointer; }
+        tr[data-open]:hover > td { background: ${T.accentSoft}; }
         .tile:hover:not(:disabled) { transform: translateY(-2px); box-shadow: ${T.shadowMd}; }
         /* ── responsive: phones & small windows ── */
         @media (max-width: 760px) {
@@ -719,10 +745,16 @@ export default function HestiaApp() {
 
       <ConfirmModal T={T} req={confirmReq} />
       <AlertModal T={T} req={alertReq} />
-      <main style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
+      <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
         {page === "dash" && <Dashboard T={T} payments={payments} go={setPage} contacts={contacts} donations={donations} stock={stock} grants={grants} tasks={tasks} documents={documents} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} startNoAddressEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
         {page === "calendar" && <Calendar T={T} calEvents={calEvents} setCalEvents={setCalEvents} events={events} grants={grants} contacts={contacts} grantConfig={grantConfig} tasks={tasks} setTasks={setTasks} committees={committees} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
-        {page === "contacts" && <Contacts goLetter={(c) => { setLettersIntent({ contactId: c.id }); setPage("letters"); }} T={T} contacts={contacts} saveContact={saveContact} setContacts={setContacts} letterTemplates={letterTemplates} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} addActivity={addActivity} contactTags={contactTags} setContactTags={setContactTags} letterLogo={letterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} sel={sel} setSel={(id) => { setSel(id); noteRecent(id); }} recentContacts={recentContacts} go={setPage} sendToLabels={(c) => { setLabelTarget(c); setPage("mailings"); }} volHours={volHours} setVolHours={setVolHours} shifts={shifts} setShifts={setShifts} events={events} setEvents={setEvents} activityLog={activityLog} customFields={customFields} />}
+        {page === "contacts" && returnTo && (
+          <div data-return-bar style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 26px", background: T.accentSoft, borderBottom: `1px solid ${T.accentBorder || T.border}`, fontSize: 13, color: T.text }}>
+            <button onClick={() => setSel(null)} style={{ background: T.accent, color: "#fff", border: "none", borderRadius: T.radiusSm, padding: "5px 12px", fontSize: 13, fontWeight: 700 }}>{"\u2190"} Back to {returnTo.label} report</button>
+            <span style={{ color: T.textMuted }}>Opened from a report. Back, or saving an edit, takes you straight back to it.</span>
+          </div>
+        )}
+        {page === "contacts" && <Contacts fromReport={!!returnTo} goLetter={(c) => { setLettersIntent({ contactId: c.id }); setPage("letters"); }} T={T} contacts={contacts} saveContact={saveContact} setContacts={setContacts} letterTemplates={letterTemplates} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} addActivity={addActivity} contactTags={contactTags} setContactTags={setContactTags} letterLogo={letterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} sel={sel} setSel={(id) => { setSel(id); noteRecent(id); }} recentContacts={recentContacts} go={setPage} sendToLabels={(c) => { setLabelTarget(c); setPage("mailings"); }} volHours={volHours} setVolHours={setVolHours} shifts={shifts} setShifts={setShifts} events={events} setEvents={setEvents} activityLog={activityLog} customFields={customFields} />}
         {page === "volunteers" && <Volunteers T={T} contacts={contacts} setContacts={setContacts} shifts={shifts} setShifts={setShifts} volHours={volHours} setVolHours={setVolHours} tasks={tasks} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "membership" && <Membership T={T} contacts={contacts} setContacts={setContacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} payments={payments} levels={levels} setPage={setPage} setSel={setSel} addActivity={addActivity} orgInfo={orgInfo} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} />}
         {page === "events" && <Events T={T} events={events} setEvents={setEvents} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} addPayment={addPayment} />}

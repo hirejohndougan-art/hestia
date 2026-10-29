@@ -72,6 +72,37 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   ok((await column('From')).length === 2 && !(await column('From')).includes('Zane, Zed'), 'This year: last December\'s payment drops out');
   await pick('payments');
   ok(await p.locator('input[type=date]').count() === 2 && /2 payments/.test(await body()), 'Money in, by payment type keeps the range (2 payments this year)');
+  // 5. (0.9.104) click a person in a report to open them; Back / saving returns to the same report
+  await nav('Reports', 'Membership & contacts');
+  await pick('memroster');
+  ok(await p.locator('[data-report="memroster"]').getAttribute('aria-current') === 'page', 'the Member list is open');
+  await p.locator('th[data-sortcol="Renews"]').click(); await p.waitForTimeout(300); // (picking the report reset its order, so this sorts by renewal date)
+  const before = await column('Member');
+  await p.locator('tr[data-open]').filter({ hasText: 'Moss, Bea' }).first().click(); await p.waitForTimeout(600);
+  t = await body();
+  ok(/Bea Moss/.test(t) && await p.locator('[data-return-bar]').count() === 1, 'clicking a name in a printable report opens that person, with a "Back to report" bar');
+  await btnT(/^\W*Back$/).first().click(); await p.waitForTimeout(700);
+  ok(await p.locator('[data-report="memroster"]').getAttribute('aria-current') === 'page' && JSON.stringify(await column('Member')) === JSON.stringify(before), 'Back returns to the same report in the same order: ' + (await column('Member') || []).join(' · '));
+  // live table + its own date choices; saving an edit also returns
+  await pick('duespaid');
+  ok(await p.locator('select').filter({ has: p.locator('option[value="custom"]') }).first().inputValue() === 'custom' && await p.locator('input[type=date]').nth(0).inputValue() === (Y - 1) + '-12-01', 'Who has paid dues still has the dates chosen earlier');
+  await p.locator('tr[data-open]').filter({ hasText: 'Zane, Zed' }).first().click(); await p.waitForTimeout(600);
+  ok(/Zed Zane/.test(await body()), 'clicking a row in a live report opens that person');
+  await btnT(/^Edit$/).first().click(); await p.waitForTimeout(400);
+  await btnT(/^Save contact$/).first().click(); await p.waitForTimeout(700);
+  ok(await p.locator('[data-report="duespaid"]').getAttribute('aria-current') === 'page' && JSON.stringify(await column('Member')) === JSON.stringify(['Zane, Zed']), 'saving an edit goes straight back to the report, dates and all');
+  await p.locator('tr[data-open]').filter({ hasText: 'Zane, Zed' }).first().click(); await p.waitForTimeout(500);
+  await p.locator('[data-return-bar] button').click(); await p.waitForTimeout(600);
+  ok(await p.locator('[data-report="duespaid"]').getAttribute('aria-current') === 'page', 'the "Back to report" bar returns too');
+  await p.locator('tr[data-open]').filter({ hasText: 'Zane, Zed' }).first().click(); await p.waitForTimeout(500);
+  await nav('Calendar', 'Calendar'); await nav('People', 'Contacts');
+  ok(await p.locator('[data-return-bar]').count() === 0, 'going somewhere else from the person forgets the way back');
+  // wording
+  await nav('Reports', 'Membership & contacts');
+  t = await body();
+  ok(/Mailing list addresses/.test(t), '"Mailing addresses for one list" is now "Mailing list addresses"');
+  await pick('retention'); t = await body();
+  ok(/LYBUNT \(Last Year But Unfortunately Not This year\)/.test(t) && /SYBUNT \(Some Year But Unfortunately Not This year\)/.test(t), 'LYBUNT and SYBUNT are spelled out');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

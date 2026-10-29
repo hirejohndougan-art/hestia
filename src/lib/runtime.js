@@ -12,6 +12,12 @@ let ORG_INFO = null; // full org details (address, EIN) for receipts; synced fro
 // contacts so printed reports file "Whitaker & Sons Hardware" under W and "Ann Van Dyke" under V.
 let NAME_KEYS = new Map();
 
+// CONTACT_IDS: how a report prints a name (lower case) -> that contact's id, so clicking a name in a
+// report opens the person (0.9.104). A name two contacts share maps to null (can't tell which).
+let CONTACT_IDS = new Map();
+// OPEN_RECORD: set by HestiaApp; opens a record from a report and remembers the way back.
+let OPEN_RECORD = null;
+
 let GET_SNAPSHOT = null; // root sets this: () => the exact object autosave writes (every collection)
 
 // In-app confirm bridge. Native window.confirm() is a Chromium modal; after it
@@ -34,8 +40,10 @@ function setORG_NAME(v) { ORG_NAME = v; }
 function setORG_INFO(v) { ORG_INFO = v; }
 function setGET_SNAPSHOT(v) { GET_SNAPSHOT = v; }
 function setNAME_KEYS(v) { NAME_KEYS = v; }
+function setCONTACT_IDS(v) { CONTACT_IDS = v; }
+function setOPEN_RECORD(v) { OPEN_RECORD = v; }
 function setAppConfirm(v) { appConfirm = v; }
 function setAppAlert(v) { appAlert = v; }
 
 // ── exports ──
-export { LEVELS, ORG_NAME, ORG_INFO, GET_SNAPSHOT, NAME_KEYS, setNAME_KEYS, appConfirm, appAlert, _printPreviewHandler, setPrintPreviewHandler, setLEVELS, setORG_NAME, setORG_INFO, setGET_SNAPSHOT, setAppConfirm, setAppAlert };
+export { CONTACT_IDS, setCONTACT_IDS, OPEN_RECORD, setOPEN_RECORD, LEVELS, ORG_NAME, ORG_INFO, GET_SNAPSHOT, NAME_KEYS, setNAME_KEYS, appConfirm, appAlert, _printPreviewHandler, setPrintPreviewHandler, setLEVELS, setORG_NAME, setORG_INFO, setGET_SNAPSHOT, setAppConfirm, setAppAlert };

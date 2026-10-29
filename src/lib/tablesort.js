@@ -18,7 +18,7 @@
 //
 // Uses the browser's DOMParser; where there is none (node), everything returns its input.
 
-import { NAME_KEYS } from "./runtime.js";
+import { NAME_KEYS, CONTACT_IDS } from "./runtime.js";
 
 const NAME_HEADERS = /^(name|member|members|donor|donors|volunteer|volunteers|contact|contacts|person|people|who|from|given by|requester|funder|honoree|recipient|attendee|guest)$/i;
 // columns of named things (not people) that read best A–Z when a table has no name column
@@ -273,4 +273,52 @@ function sortForColumn(html, col) {
   return o ? { col: o.col, by: o.by } : { col, by: "text" };
 }
 
-export { reportTablesCSV, lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName, columnSortKind, compareCells, markSortHeaders, sortForColumn };
+// ── opening a person from a report (0.9.104) ──
+// Every way a report prints a contact's name -> the contact's id. Names two contacts share map to
+// null, so a click never opens the wrong person.
+function contactIdIndex(contacts) {
+  const m = new Map();
+  const put = (shown, id) => { const k = String(shown || "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase(); if (!k) return; if (!m.has(k)) m.set(k, id); else if (m.get(k) !== id) m.set(k, null); };
+  (Array.isArray(contacts) ? contacts : []).forEach((c) => {
+    if (!c || typeof c !== "object" || !c.id) return;
+    const org = String(c.org || "").trim();
+    const first = String(c.first || "").trim(), last = String(c.last || "").trim(), pref = String(c.preferred || "").trim();
+    if (org) put(org, c.id);
+    if (first || last) {
+      put(`${first} ${last}`, c.id); put(`${last}, ${first}`, c.id);
+      const lastSfx = [last, c.suffix].filter((x) => String(x || "").trim()).join(" ");
+      put(`${lastSfx}, ${first}`, c.id); put([first, last, c.suffix].filter((x) => String(x || "").trim()).join(" "), c.id);
+      put([c.prefix, first, last, c.suffix].filter((x) => String(x || "").trim()).join(" "), c.id);
+      if (pref) { put(`${pref} ${last}`, c.id); put(`${last}, ${pref}`, c.id); }
+    }
+  });
+  return m;
+}
+// Is this a column of people (Member, Donor, Name, Who, …)? Only those open a person when clicked,
+// so a task row doesn't open whoever it's assigned to.
+function isPersonColumn(header) { return NAME_HEADERS.test(String(header || "").replace(/\s+/g, " ").trim()); }
+// The contact a printed name belongs to, or null.
+function contactIdForName(text) {
+  const k = String(text == null ? "" : text).replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!k || !CONTACT_IDS || typeof CONTACT_IDS.get !== "function") return null;
+  return CONTACT_IDS.get(k) || null;
+}
+// Mark each table row that names a known contact (data-open="contact:<id>") so a click opens them.
+function markRecordLinks(html) {
+  if (!hasDOM() || !CONTACT_IDS || !CONTACT_IDS.size) return html;
+  const doc = parse(html); let changed = false;
+  Array.from(doc.querySelectorAll("table")).forEach((tbl) => {
+    const hr = tbl.querySelector(":scope > thead > tr"); if (!hr) return;
+    const cols = Array.from(hr.children).map((h, i) => (isPersonColumn(cellText(h)) ? i : -1)).filter((i) => i >= 0);
+    if (!cols.length) return;
+    Array.from(tbl.querySelectorAll(":scope > tbody > tr")).forEach((tr) => {
+      for (const i of cols) {
+        const td = tr.children[i]; const id = td ? contactIdForName(cellText(td)) : null;
+        if (id) { tr.setAttribute("data-open", "contact:" + id); tr.setAttribute("title", "Open " + cellText(td)); changed = true; break; }
+      }
+    });
+  });
+  return changed ? doc.body.innerHTML : html;
+}
+
+export { reportTablesCSV, lastNameKey, sortOptions, defaultSort, sortReportHTML, nameKeyIndex, compareNames, listName, columnSortKind, compareCells, markSortHeaders, sortForColumn, contactIdIndex, contactIdForName, markRecordLinks, isPersonColumn };

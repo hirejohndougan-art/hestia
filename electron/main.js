@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.103 (Reports: the group headings in the report list (Members, Donors & gifts, ...) sit on a solid bar so each section stands out. 2026-10-29)";
+const BUILD_STAMP = "0.9.104 (Reports: click a person in any report to open them; Back on their page, the Back to report bar, or saving an edit returns to the same report with its filters, dates, sort order and scroll position. LYBUNT and SYBUNT spelled out. \"Mailing addresses for one list\" is now \"Mailing list addresses\". 2026-10-29)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
