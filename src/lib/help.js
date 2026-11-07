@@ -7,6 +7,7 @@ const NAV_GROUPS = [
   { id: "notifnav", label: null, items: [{ id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" }] },
   { id: "people", label: "People", items: [
     { id: "contacts", label: "Contacts", icon: "🗂️" },
+    { id: "connections", label: "Connections", icon: "🤝" },
     { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
     { id: "committees", label: "Committees", icon: "🏛" },
     { id: "tasks", label: "Tasks", icon: "☑️" },
@@ -89,6 +90,12 @@ const HELP = {
     { heading: "How volunteers work now", body: "A volunteer is simply a contact with the “Volunteer” tag. Tap “Add volunteer” here to tag an existing contact, or tag anyone from their contact page. Their roles, skills, availability, and emergency contact live on the contact's page under “Volunteer details.”" },
     { heading: "One list, everywhere", body: "Because volunteers are contacts, the same person can be assigned to tasks, committees, and events — adding someone to a committee or event tags them as a volunteer automatically." },
     { heading: "Tips", body: ["Log hours on the Hours tab to build reports for grants and recognition.", "“Remove from volunteers” clears the tag and volunteer details and takes them off upcoming shifts. Their past hours stay in your reports, and the contact record stays."] },
+  ] },
+  connections: { title: "Connections", intro: "People and businesses worth knowing: the electrician you trust, a plumber, the printer, someone at the county or another museum. Keep their numbers, notes and tags here so you can find them when you need them.", sections: [
+    { heading: "Adding someone", body: "Choose + Add connection for someone new, or Add from Contacts to bring in someone already in Hestia. Fill in what they do (pick from the suggestions or type your own), their company, phone, email, website, address, how you know them, and notes. Only a name is required." },
+    { heading: "Tags", body: "Type any tag and press Enter: Electrician, Galveston County, Recommended, Board referral, anything. Existing tags are suggested as you type, so you don't end up with two spellings. Tags are shared with Contacts, so every contact can carry them." },
+    { heading: "Finding someone", body: "Search looks through names, companies, what they do, tags, notes, phone numbers and city; every word you type must match. Click tags to show only people with all of them, or pick a trade from What they do. Print list gives a call sheet grouped by trade." },
+    { heading: "Same person, one record", body: "A connection is an ordinary contact, so they also appear in Contacts (use Show: Connections only there). Remove from Connections takes them off this page but keeps the contact." },
   ] },
   committees: { title: "Committees", intro: "Group your volunteers into committees and track each committee's work.", sections: [
     { heading: "Members", body: "Add members from your contacts. Anyone you add is automatically tagged as a Volunteer, so committees are part of your volunteer pool." },

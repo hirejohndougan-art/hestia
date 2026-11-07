@@ -34,7 +34,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
     const out = [];
     const push = (type, icon, label, sub, page, id) => out.push({ type, icon, label, sub, page, id });
     for (const c of (search.contacts || [])) {
-      if (`${c.first || ""} ${c.last || ""} ${c.org || ""} ${c.email || ""}`.toLowerCase().includes(ql)) push("Contact", "🗂️", (c.org || `${c.first || ""} ${c.last || ""}`).trim() || "(unnamed)", c.email || c.level || "", "contacts", c.id);
+      if (`${c.first || ""} ${c.last || ""} ${c.org || ""} ${c.email || ""} ${(c.tags || []).join(" ")} ${(c.connection && (c.connection.trade + " " + c.connection.company)) || ""}`.toLowerCase().includes(ql)) push("Contact", "🗂️", (c.org || `${c.first || ""} ${c.last || ""}`).trim() || "(unnamed)", c.email || c.level || "", "contacts", c.id);
       if (out.length > 40) break;
     }
     for (const g of (search.grants || [])) if (`${g.funder || ""} ${g.program || ""}`.toLowerCase().includes(ql)) push("Grant", "📜", g.funder || "(grant)", g.program || "", "grants", g.id);
@@ -182,7 +182,7 @@ function AboutModal({ T, iconURL, buildInfo, onClose }) {
   );
 }
 function HelpOverview({ T }) {
-  const order = ["dash", "calendar", "notifications", "contacts", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "recordsreports", "settings"];
+  const order = ["dash", "calendar", "notifications", "contacts", "connections", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "recordsreports", "settings"];
   const [picked, setPicked] = React.useState("overview"); // default landing
   const [q, setQ] = React.useState("");
   const query = q.trim().toLowerCase();

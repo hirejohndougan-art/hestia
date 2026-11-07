@@ -14,6 +14,8 @@ import DOMPurify from "dompurify";
 import { mergeLetter, customFieldValue } from "../lib/letters.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus } from "../lib/pledges.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
+import { TagPicker, mergeTagList } from "../ui/tagpicker.jsx";
+import { CONNECTION_KINDS, blankConnection, isConnection } from "../lib/connections.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ════ CONTACTS (list / detail / edit / CSV import) ════
@@ -388,11 +390,13 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const [comparePair, setComparePair] = useState(null); // {a, b} being resolved
   const [page, setPage] = useState(0); // contacts list pagination (keeps each render cheap for big rosters)
   const PER_PAGE = 50;
-  const tags = ["All", ...allTags];
+  const [show, setShow] = useState("all"); // all | connections | noconnections (0.9.108)
+  const tags = ["All", ...Array.from(new Set([...allTags, ...contacts.flatMap((c) => c.tags || [])]))];
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
-    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""}`.toLowerCase().includes(ql)));
-  }, [contacts, tag, q]);
+    // search also looks at tags, what a connection does and their company (0.9.108)
+    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
+  }, [contacts, tag, q, show]);
   // sort the filtered list by the chosen column/direction
   const sortVal = (c) => {
     if (sortBy === "type") return (c.type || "").toLowerCase();
@@ -406,7 +410,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const pageCount = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const safePage = Math.min(page, pageCount - 1);
   const pagedRows = useMemo(() => rows.slice(safePage * PER_PAGE, safePage * PER_PAGE + PER_PAGE), [rows, safePage]);
-  React.useEffect(() => { setPage(0); }, [q, tag, sortBy, sortDir]);
+  React.useEffect(() => { setPage(0); }, [q, tag, show, sortBy, sortDir]);
   const toggleSort = (col) => { if (sortBy === col) { setSortDir((d) => d === "asc" ? "desc" : "asc"); } else { setSortBy(col); setSortDir("asc"); } };
 
   // Find likely duplicate pairs: same normalized name, or same non-empty email.
@@ -571,7 +575,8 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {c.work && <KV T={T} k="Work" v={c.work} />}
             {c.landline && <KV T={T} k="Landline" v={c.landline} />}
             <KV T={T} k="Mailing address" v={<span style={{ textAlign: "right" }}>{c.addr1}{c.addr2 ? `, ${c.addr2}` : ""}<br />{c.city}, {c.state} {c.zip}</span>} />
-            <KV T={T} k="Member since" v={fmtDate(c.joined)} />
+            {(!isConnection(c) || c.level || c.joined) && <KV T={T} k="Member since" v={fmtDate(c.joined)} />}
+            {isConnection(c) && <KV T={T} k="Connection" v={<span style={{ textAlign: "right" }}>{[c.connection.trade, c.connection.company].filter(Boolean).join(" · ") || "Yes"}{c.connection.howKnown ? <><br /><span style={{ fontSize: 12, color: T.textMuted }}>{c.connection.howKnown}</span></> : null}{ctx.setPage && <><br /><button onClick={() => ctx.setPage("connections")} style={linkBtn(T)}>Open Connections</button></>}</span>} />}
             {c.giftedBy && c.giftedBy.name && <KV T={T} k="Gift membership" v={`from ${c.giftedBy.name}${c.giftedBy.date ? " · " + fmtDate(c.giftedBy.date) : ""}`} />}
             {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 12, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 12, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
             <KV T={T} k="Contact preference" v={c.commPref} />
@@ -579,7 +584,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
             {(c.addressee || "").trim() && <KV T={T} k="Addressee on mail" v={c.addressee} />}
             {(c.salutation || "").trim() && <KV T={T} k="Greeting" v={`Dear ${c.salutation}`} />}
             {c.emailOptOut && <KV T={T} k="Batch email" v="Excluded from email sends" />}
-            <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
+            {(!isConnection(c) || c.level) && <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />}
             <KV T={T} k="Tags" v={<span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span>} />
             {c.notes && <KV T={T} k="Notes" v={c.notes} />}
             {(ctx.customFields || []).filter((f) => customFieldValue(c, f)).map((f) => <KV key={f.id} T={T} k={f.label} v={customFieldValue(c, f)} />)}
@@ -797,9 +802,12 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
           </tbody></table>`);
       }} style={btn(T, "secondary")} title="Print the list exactly as filtered and sorted right now — a call sheet or sign-in list">Print list</button><button onClick={() => setManageLists(true)} style={btn(T, "secondary")}>Manage lists</button><button onClick={() => setCleanup(true)} style={btn(T, "secondary")}>Clean up contacts{dupePairs.length || flaggedCount ? ` (${dupePairs.length + flaggedCount})` : ""}</button><button onClick={() => setEditing(blank)} style={btn(T)}>+ New contact</button></>}>
       <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "flex-end", position: "relative", zIndex: 2 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, nickname, email, or phone" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, nickname, email, phone, or tag" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" }} />
         <div style={{ width: 200 }}>
-          <Select T={T} label="List" value={tag} onChange={setTag} options={tags} />
+          <Select T={T} label="List / tag" value={tag} onChange={setTag} options={tags} />
+        </div>
+        <div style={{ width: 190 }} data-contacts-show>
+          <Select T={T} label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everyone" }, { value: "connections", label: "Connections only" }, { value: "noconnections", label: "Leave out connections" }]} />
         </div>
       </div>
       {(recentContacts || []).length > 0 && !q && (
@@ -1311,9 +1319,9 @@ function FamilyPanel({ T, contact, contacts, onChange, onOpen }) {
 // ── Contact create/edit form ──
 function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreateOrg, onSaveOther, customFields }) {
   const [c, setC] = useState(init);
+  const ectx = React.useContext(HestiaCtx);
   const allTags = contactTags || ["Member", "Donor", "Volunteer", "Vendor", "Board"];
   const set = (k, v) => setC({ ...c, [k]: v });
-  const toggleTag = (t) => set("tags", (c.tags || []).includes(t) ? c.tags.filter((x) => x !== t) : [...(c.tags || []), t]);
   const isNew = init.email === "" && !init.first && !init.last && !init.org;
   // Organization affiliation — for Individuals, link to an Organization contact
   // Tabbed layout: extra sections (business affiliation, volunteer, custom fields)
@@ -1378,6 +1386,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
     }
     // commit any staged partner records first, then this contact
     if (onSaveOther) pendingOthers.forEach((o) => onSaveOther(o));
+    if (ectx && ectx.setContactTags && (saveC.tags || []).some((t) => !allTags.includes(t))) ectx.setContactTags((prev) => mergeTagList(prev, saveC.tags));
     onSave({ ...saveC, cell: fmtPhone(saveC.cell), work: fmtPhone(saveC.work), landline: fmtPhone(saveC.landline) });
   };
   const tabBtn = (id, label) => (
@@ -1392,6 +1401,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
         {showBusiness && tabBtn("business", "Organizations")}
         {showVolunteer && tabBtn("volunteer", "Volunteer")}
         {showCustom && tabBtn("custom", "Custom fields")}
+        {tabBtn("connection", isConnection(c) ? "Connection ✓" : "Connection")}
       </div>
       {edTab === "basics" && <>
       <Panel T={T} title="Identity">
@@ -1514,11 +1524,8 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
           <Select T={T} label="Contact preference" value={c.commPref || "Email"} onChange={(v) => set("commPref", v)} options={Array.from(new Set(["Email", "Print", "Print only", "No contact", ...(c.commPref ? [c.commPref] : [])]))} w={1} />
           <div style={{ flex: 2 }}>
             <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Lists / tags</label>
-            <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-              {allTags.length === 0 ? <span style={{ fontSize: 12.5, color: T.textDim }}>No lists yet — add some under Contacts → Manage lists.</span> : allTags.map((t) => (
-                <button key={t} onClick={() => toggleTag(t)} style={{ border: `1px solid ${(c.tags || []).includes(t) ? T.accent : T.border}`, background: (c.tags || []).includes(t) ? T.accentSoft : T.surfaceAlt, color: (c.tags || []).includes(t) ? T.accent : T.textMuted, padding: "7px 13px", borderRadius: 99, fontSize: 12.5, fontWeight: 600 }}>{t}</button>
-              ))}
-            </div>
+            {/* 0.9.108: type any tag (new ones are added to the shared list when you save) */}
+            <TagPicker T={T} value={c.tags || []} onChange={(t) => set("tags", t)} allTags={allTags} placeholder="Type a tag and press Enter, or pick one below" />
           </div>
         </div>
         <div style={{ marginBottom: 14, padding: "11px 13px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
@@ -1607,6 +1614,31 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
           </Panel>
         );
       })()}
+      {edTab === "connection" && (
+        <Panel T={T} title="Connections">
+          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13.5, cursor: "pointer" }}>
+            <input data-is-connection type="checkbox" checked={isConnection(c)} onChange={(e) => { const nc = { ...c }; if (e.target.checked) nc.connection = { ...blankConnection(), ...(c.connection || {}) }; else delete nc.connection; setC(nc); }} style={{ width: 16, height: 16, accentColor: T.accent }} />
+            Keep {fullName(c) || c.org || "this contact"} in Connections (people worth knowing: tradespeople, people at other organizations…)
+          </label>
+          {isConnection(c) && (() => { const k = c.connection; const setK = (f, v) => setC({ ...c, connection: { ...k, [f]: v } }); return (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 200px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>What they do</label>
+                  <input list="conn-kinds-ed" value={k.trade || ""} onChange={(e) => setK("trade", e.target.value)} placeholder="Electrician, plumber, county clerk…" style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
+                  <datalist id="conn-kinds-ed">{CONNECTION_KINDS.map((x) => <option key={x} value={x} />)}</datalist></div>
+                {c.type !== "Organization" && <div style={{ flex: "1 1 200px" }}><Field T={T} label="Company / organization" value={k.company || ""} onChange={(v) => setK("company", v)} /></div>}
+                <div style={{ flex: "1 1 200px" }}><Field T={T} label="Website" value={k.website || ""} onChange={(v) => setK("website", v)} /></div>
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
+                <div style={{ flex: "2 1 260px" }}><Field T={T} label="How we know them" value={k.howKnown || ""} onChange={(v) => setK("howKnown", v)} /></div>
+                <div style={{ flex: "0 0 180px" }}><Field T={T} label="Last worked with them" type="date" value={k.lastUsed || ""} onChange={(v) => setK("lastUsed", v)} /></div>
+                <div><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Would use again</label>
+                  <div style={{ display: "flex" }}>{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setK("rating", k.rating === n ? 0 : n)} aria-label={`${n} of 5`} style={{ background: "none", border: "none", fontSize: 20, color: n <= (k.rating || 0) ? T.orange : T.textDim, cursor: "pointer", padding: "0 2px" }}>{n <= (k.rating || 0) ? "★" : "☆"}</button>)}</div></div>
+              </div>
+              <p style={{ fontSize: 11.5, color: T.textMuted, margin: "10px 0 0" }}>Tags and notes are on the Basics tab and are the same everywhere.</p>
+            </div>); })()}
+        </Panel>
+      )}
       {edTab === "custom" && (customFields || []).length > 0 && (
         <Panel T={T} title="Custom fields">
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>

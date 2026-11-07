@@ -158,7 +158,7 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   await call('notif:setSnapshot', { ...snap }); await wait(3500);
   ok((await call('notif:list')).some((i) => i.notice === 'offsiteFail'), 'app notices survive the regular re-check');
   // 0.9.106: grant reports, deliverables and grant-library deadlines
-  const dIn = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const dIn = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }; // local date, like the app
   await call('notif:setSnapshot', { grants: [{ id: 'gA', funder: 'Moody', reports: [{ id: 'r1', kind: 'Final', due: dIn(-2), submitted: '' }, { id: 'r2', kind: 'Interim', due: dIn(3), submitted: dIn(-1) }], deliverables: [{ id: 'd1', text: 'Digitize photos', due: dIn(6), done: false }] }],
     grantOpps: [{ id: 'oA', funder: 'Houston Endowment', program: 'Arts', status: 'Watching', due: dIn(9), loi: '' }, { id: 'oB', funder: 'Far Off', status: 'Watching', due: dIn(90), loi: '' }] }); await wait(3500);
   nl = (await call('notif:list')).filter((i) => i.active);

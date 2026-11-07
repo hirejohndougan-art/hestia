@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.107 (Grants: Start from library on the Applications tab searches the grant library and starts an application from the one you choose. The Excel import preview says plainly it is not imported yet, with the Import button at the top and bottom, and a preview waits for you if you leave the page. 2026-10-29)";
+const BUILD_STAMP = "0.9.108 (Connections: a People page for people worth knowing (electricians, plumbers, people at other organizations) with what they do, company, how you know them, notes, rating and tags; search every word, filter by tags and trade, print a call sheet. Tags on every contact: type any tag and press Enter, existing tags suggested, new ones join the shared list; Contacts search matches tags and Show: Connections only / leave them out. 2026-11-06)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
