@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Hestia's connector for Claude desktop (MCP over stdio). Claude desktop starts this with
-// Hestia's own program in Node mode (ELECTRON_RUN_AS_NODE=1) — see Settings › Claude.
+// Hestia's connector for Claude desktop (MCP over stdio). Since 0.9.113 Hestia installs it as a
+// Claude desktop extension (hestia.mcpb, built by server.js) and Claude desktop runs it with its
+// own Node. It can also be started by hand with Hestia's program in Node mode
+// (ELECTRON_RUN_AS_NODE=1) — see Settings › Claude › Advanced.
 // It lists Hestia's tools and passes each call to the running Hestia over this computer's
 // loopback address with the secret key in <HESTIA_DATA_DIR>/claude-connector.json. If Hestia
 // isn't open, it opens it. Nothing here touches Hestia's data itself.
@@ -12,7 +14,15 @@ const http = require("http");
 const { spawn } = require("child_process");
 const { TOOLS } = require("./tools.js");
 
-const DATA_DIR = process.env.HESTIA_DATA_DIR || "";
+const os = require("os");
+// Hestia's folder on this computer (Electron's userData for an app named "hestia")
+function defaultDataDir() {
+  const home = os.homedir();
+  if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(home, "AppData", "Roaming"), "hestia");
+  if (process.platform === "darwin") return path.join(home, "Library", "Application Support", "hestia");
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "hestia");
+}
+const DATA_DIR = process.env.HESTIA_DATA_DIR || defaultDataDir();
 const CFG_FILE = path.join(DATA_DIR, "claude-connector.json");
 const log = (...a) => { try { process.stderr.write("[hestia-mcp] " + a.join(" ") + "\n"); } catch {} };
 
@@ -49,7 +59,6 @@ function launchHestia(cfg) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function callHestia(tool, args) {
-  if (!DATA_DIR) throw new Error("This connector wasn't set up by Hestia (HESTIA_DATA_DIR is missing). In Hestia: Settings › Claude › Connect to Claude desktop.");
   let cfg = readCfg();
   if (!cfg.token) throw new Error("Hestia's Claude connector hasn't been set up on this computer. In Hestia: Settings › Claude.");
   if (!cfg.enabled) throw new Error("The Claude connector is turned off in Hestia. Turn it on in Hestia: Settings › Claude.");

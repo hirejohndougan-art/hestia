@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.112 (Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
+const BUILD_STAMP = "0.9.113 (Claude desktop connects through an extension, hestia.mcpb, that Claude desktop installs itself. 0.9.112: Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -1364,12 +1364,15 @@ const claude = createClaudeServer({
   launch: { exe: process.execPath, args: app.isPackaged || typeof app.getAppPath !== "function" ? [] : [app.getAppPath()] },
   version: app.getVersion(),
   onActivity: (a) => sendToWindow("hestia:claudeActivity", a),
+  openFile: (p) => shell.openPath(p), // "" when it opened; hestia.mcpb opens Claude desktop's install window
+  revealFile: (p) => shell.showItemInFolder(p),
 });
 ipcMain.handle("hestia:claudeStatus", async () => ({ ok: true, ...claude.status() }));
 ipcMain.handle("hestia:claudeSetEnabled", async (_e, on) => { try { return { ok: true, ...(await claude.setEnabled(!!on)) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.handle("hestia:claudeNewKey", async () => { try { return { ok: true, ...(await claude.newKey()) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.handle("hestia:claudeConnectDesktop", async () => { try { return claude.connectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.handle("hestia:claudeDisconnectDesktop", async () => { try { return claude.disconnectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeShowExtension", async () => { try { return claude.showExtensionFile(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.on("hestia:claudeReply", (_e, { callId, result, error }) => { claude.reply(callId, error ? { error } : { result }); });
 
 const gotLock = app.requestSingleInstanceLock();

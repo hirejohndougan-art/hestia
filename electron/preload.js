@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld("hestia", {
   claudeNewKey: () => ipcRenderer.invoke("hestia:claudeNewKey"),
   claudeConnectDesktop: () => ipcRenderer.invoke("hestia:claudeConnectDesktop"),
   claudeDisconnectDesktop: () => ipcRenderer.invoke("hestia:claudeDisconnectDesktop"),
+  claudeShowExtension: () => ipcRenderer.invoke("hestia:claudeShowExtension"),
   onClaudeCall: (cb) => { const h = (_e, msg) => cb(msg); ipcRenderer.on("hestia:claude-call", h); return () => ipcRenderer.removeListener("hestia:claude-call", h); },
   onClaudeActivity: (cb) => { const h = (_e, a) => cb(a); ipcRenderer.on("hestia:claudeActivity", h); return () => ipcRenderer.removeListener("hestia:claudeActivity", h); },
   claudeReply: (callId, payload) => ipcRenderer.send("hestia:claudeReply", { callId, ...payload }),

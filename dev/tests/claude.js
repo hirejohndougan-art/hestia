@@ -22,10 +22,11 @@ const mock = (seed) => {
   window.hestia = { isDesktop: true, load: async () => JSON.parse(localStorage.getItem(KEY)), save: async (d) => { localStorage.setItem(KEY, typeof d === 'string' ? d : JSON.stringify(d)); return true; }, saveSync: async (d) => { localStorage.setItem(KEY, JSON.stringify(d)); return true; }, getBuildInfo: async () => ({ version: '0.9.112' }),
     onClaudeCall: (cb) => { window.__claude = cb; return () => {}; },
     claudeReply: (id, payload) => { window.__replies[id] = payload; },
-    claudeStatus: async () => ({ ok: true, enabled: !!window.__on, running: !!window.__on, port: 4242, recent: window.__on ? [{ at: '2026-11-15T22:00:00Z', tool: 'create_record', ok: true, summary: 'add Cara' }] : [], desktop: { found: true, files: [{ file: 'C:/Users/x/AppData/Roaming/Claude/claude_desktop_config.json', connected: !!window.__conn, current: !!window.__conn }], entry: { command: 'C:/Hestia/Hestia.exe', args: ['hestia-mcp.js'], env: { ELECTRON_RUN_AS_NODE: '1' } } } }),
+    claudeStatus: async () => ({ ok: true, enabled: !!window.__on, running: !!window.__on, port: 4242, recent: window.__on ? [{ at: '2026-11-15T22:00:00Z', tool: 'create_record', ok: true, summary: 'add Cara' }] : [], desktop: { found: true, installed: !!window.__conn, current: !!window.__conn, installedVersion: window.__conn ? '0.9.113' : null, legacy: [], entry: { command: 'C:/Hestia/Hestia.exe', args: ['hestia-mcp.js'], env: { ELECTRON_RUN_AS_NODE: '1' } } } }),
     claudeSetEnabled: async (on) => { window.__on = on; return { ok: true, ...(await window.hestia.claudeStatus()) }; },
-    claudeConnectDesktop: async () => { window.__conn = true; return { ok: true, files: ['x'], failed: [] }; },
-    claudeDisconnectDesktop: async () => { window.__conn = false; return { ok: true, files: ['x'], failed: [] }; },
+    claudeConnectDesktop: async () => { window.__conn = true; return { ok: true, file: 'C:/Users/x/AppData/Roaming/hestia/hestia.mcpb', opened: true, removed: [], failed: [] }; },
+    claudeDisconnectDesktop: async () => { window.__conn = false; return { ok: true, removed: [], failed: [], stillInstalled: false }; },
+    claudeShowExtension: async () => ({ ok: true, file: 'C:/Users/x/AppData/Roaming/hestia/hestia.mcpb' }),
     onClaudeActivity: () => () => {},
     docTextSearch: async (q) => ({ ok: true, hits: /depot/i.test(q) ? [{ storedName: 's1.pdf', score: 2, snippet: 'the depot was sold' }] : [] }),
     docText: async () => ({ ok: true, text: 'WARRANTY DEED\nthe depot was sold', method: 'ocr', pages: 1, confidence: 90 }),
@@ -163,7 +164,7 @@ const mock = (seed) => {
   await btnT(/^Turn on$/).click(); await p.waitForTimeout(300);
   await btnT(/^Connect to Claude desktop$/).click(); await p.waitForTimeout(400);
   txt = await body();
-  ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /quit Claude desktop completely/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect, restart hint, recent activity');
+  ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /Click Install/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect (extension install hint), recent activity');
   ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`);

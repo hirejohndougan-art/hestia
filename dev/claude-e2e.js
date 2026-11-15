@@ -32,12 +32,23 @@ function mcpClient(entry, env) {
   await btnT(/^\W*Settings$/).first().click(); await btnT(/^Claude$/).click(); await p.waitForTimeout(800);
   ok(/Claude connector: Off/.test(await body()) && /Not connected yet/.test(await body()), 'Settings › Claude: off, Claude desktop found but not connected');
   await btnT(/^Turn on$/).click(); await p.waitForTimeout(800);
-  await btnT(/^Connect to Claude desktop$/).click(); await p.waitForTimeout(800);
-  ok(/Claude connector: On/.test(await body()) && /Claude desktop: Connected/.test(await body()), 'turned on and connected');
+  // 0.9.113: Connect builds hestia.mcpb (a Claude desktop extension) and opens it. Here nothing
+  // installs it, so do what Claude desktop does: unpack it into "Claude Extensions".
+  fs.writeFileSync(claudeCfg, JSON.stringify({ mcpServers: { other: { command: 'other-server' }, hestia: { command: 'old' } }, someSetting: true }, null, 2)); // as 0.9.112 left it
+  await btnT(/^Connect to Claude desktop$/).click(); await p.waitForTimeout(1500);
+  const mcpb = path.join(ud, 'hestia.mcpb');
+  ok(fs.existsSync(mcpb), 'Connect made hestia.mcpb in Hestia\'s folder');
   const cfgNow = JSON.parse(fs.readFileSync(claudeCfg, 'utf8'));
-  ok(cfgNow.mcpServers.other && cfgNow.someSetting === true && cfgNow.mcpServers.hestia && fs.existsSync(claudeCfg + '.before-hestia'), 'Claude desktop settings: hestia added, everything else kept, old file backed up');
-  const entry = cfgNow.mcpServers.hestia;
-  ok(entry.command === EXE && /app\.asar\.unpacked[\\/]electron[\\/]claude[\\/]hestia-mcp\.js$/.test(entry.args[0]) && fs.existsSync(entry.args[0]) && entry.env.ELECTRON_RUN_AS_NODE === '1' && entry.env.HESTIA_DATA_DIR === ud, 'the entry runs the unpacked bridge with Hestia itself: ' + JSON.stringify(entry));
+  ok(cfgNow.mcpServers.other && cfgNow.someSetting === true && !cfgNow.mcpServers.hestia && fs.existsSync(claudeCfg + '.before-hestia'), 'the old settings-file entry is removed, everything else kept, old file backed up');
+  const AdmZip = require('/home/claude/hestia/node_modules/adm-zip');
+  const extDir = path.join(cfgHome, 'Claude', 'Claude Extensions', 'local.mcpb.dickinson-historical-society.hestia');
+  new AdmZip(mcpb).extractAllTo(extDir, true);
+  const man = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
+  ok(man.name === 'hestia' && man.server.type === 'node' && man.server.mcp_config.env.HESTIA_DATA_DIR === ud && fs.existsSync(path.join(extDir, 'server', 'hestia-mcp.js')) && fs.existsSync(path.join(extDir, 'server', 'tools.js')) && man.tools.length === 25, 'the extension: manifest, bridge and tool list');
+  await btnT(/^Notifications$/).click(); await p.waitForTimeout(300); await btnT(/^Claude$/).click(); await p.waitForTimeout(800);
+  ok(/Claude connector: On/.test(await body()) && /Claude desktop: Connected/.test(await body()), 'turned on, and Connected once Claude desktop has the extension');
+  // run the bridge as Claude desktop would: its own Node, ${__dirname} = the extension's folder
+  const entry = { command: process.execPath, args: man.server.mcp_config.args.map((a) => a.replace('${__dirname}', extDir)), env: man.server.mcp_config.env };
   const conn = JSON.parse(fs.readFileSync(path.join(ud, 'claude-connector.json'), 'utf8'));
   ok(conn.enabled && conn.port > 0 && conn.token.length === 64, 'connector listening on a port with a key');
 

@@ -1,4 +1,4 @@
-// The Claude connector, desktop side (0.9.112).
+// The Claude connector, desktop side (0.9.112; installed as a Claude desktop extension since 0.9.113).
 //
 //   Claude desktop ──stdio──▶ hestia-mcp.js ──HTTP on 127.0.0.1 + secret key──▶ this server
 //        ──IPC──▶ Hestia's window (src/lib/claudetools.js runs the tool on the live data)
@@ -16,7 +16,7 @@ const crypto = require("crypto");
 const MAX_BODY = 1024 * 1024;
 const CALL_TIMEOUT_MS = 90000;
 
-function createClaudeServer({ dataDir, getWindow, storeFile, launch, version, onActivity }) {
+function createClaudeServer({ dataDir, getWindow, storeFile, launch, version, onActivity, openFile, revealFile }) {
   const file = path.join(dataDir, "claude-connector.json");
   let server = null; let port = 0;
   const pending = new Map();
@@ -117,55 +117,118 @@ function createClaudeServer({ dataDir, getWindow, storeFile, launch, version, on
   function status() { const c = read(); return { enabled: !!c.enabled, running: !!server, port, recent: recent.slice(0, 20), desktop: desktopStatus() }; }
   async function init() { if (cfg().enabled) await start(); else write({ ...read(), launch, version, dataDir }); }
 
-  // ── Claude desktop's config: add / remove the "hestia" server ──
-  function desktopConfigFiles() {
-    const files = [];
+  // ── Claude desktop ──
+  // 0.9.113: Hestia is installed as a Claude desktop extension. Connect builds hestia.mcpb
+  // (manifest + the stdio bridge) and opens it, and Claude desktop installs it through its own
+  // window, so Hestia never has to guess which settings file Claude desktop reads (the
+  // Microsoft Store version keeps its own copy). Entries that 0.9.112 wrote into
+  // claude_desktop_config.json are removed on Connect and Disconnect so Hestia isn't listed twice.
+  function claudeDirs() {
+    const dirs = [];
     if (process.platform === "win32") {
       const roaming = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-      files.push(path.join(roaming, "Claude", "claude_desktop_config.json"));
-      // the Microsoft Store version keeps its settings in its own package folder
-      try { for (const d of fs.readdirSync(path.join(local, "Packages"))) if (/^Claude_/i.test(d) || /^AnthropicClaude/i.test(d)) files.push(path.join(local, "Packages", d, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")); } catch {}
-    } else if (process.platform === "darwin") files.push(path.join(os.homedir(), "Library", "Application Support", "Claude", "claude_desktop_config.json"));
-    else files.push(path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Claude", "claude_desktop_config.json"));
-    return files;
+      dirs.push(path.join(roaming, "Claude"));
+      // the Microsoft Store version
+      try { for (const d of fs.readdirSync(path.join(local, "Packages"))) if (/^Claude_/i.test(d) || /^AnthropicClaude/i.test(d)) dirs.push(path.join(local, "Packages", d, "LocalCache", "Roaming", "Claude")); } catch {}
+    } else if (process.platform === "darwin") dirs.push(path.join(os.homedir(), "Library", "Application Support", "Claude"));
+    else dirs.push(path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Claude"));
+    return dirs;
   }
+  const desktopConfigFiles = () => claudeDirs().map((d) => path.join(d, "claude_desktop_config.json"));
   function bridgePath() { return path.join(__dirname, "hestia-mcp.js").replace(/app\.asar([\\/])/, "app.asar.unpacked$1"); }
+  // for adding Hestia to claude_desktop_config.json by hand (Settings › Claude › Advanced)
   function serverEntry() { return { command: launch.exe, args: [bridgePath()], env: { ELECTRON_RUN_AS_NODE: "1", HESTIA_DATA_DIR: dataDir } }; }
-  function desktopStatus() {
-    const out = [];
-    for (const f of desktopConfigFiles()) {
-      const installed = fs.existsSync(path.dirname(f));
-      if (!installed) continue;
-      let entry = null; try { entry = ((JSON.parse(fs.readFileSync(f, "utf8")) || {}).mcpServers || {}).hestia || null; } catch {}
-      out.push({ file: f, connected: !!entry, current: !!entry && entry.args && entry.args[0] === bridgePath() && entry.command === launch.exe });
-    }
-    return { found: out.length > 0, files: out, entry: serverEntry() };
+
+  function manifest() {
+    const { TOOLS } = require("./tools.js");
+    return {
+      manifest_version: "0.2",
+      name: "hestia",
+      display_name: "Hestia",
+      version,
+      description: "Use Hestia, the Dickinson Historical Society's app, on this computer: members, donors, gifts, events, volunteers, documents and more.",
+      long_description: "Lets Claude look things up in Hestia and add or change records. Hestia must be installed on this computer with its Claude connector turned on (Hestia › Settings › Claude). Everything Claude changes is listed in Hestia's Change history and can be undone there. Nothing is opened to the internet.",
+      author: { name: "Dickinson Historical Society" },
+      server: {
+        type: "node",
+        entry_point: "server/hestia-mcp.js",
+        mcp_config: { command: "node", args: ["${__dirname}/server/hestia-mcp.js"], env: { HESTIA_DATA_DIR: dataDir } },
+      },
+      tools: TOOLS.map((t) => ({ name: t.name, description: String(t.description || t.title || "").split(". ")[0].slice(0, 200) })),
+      compatibility: { platforms: ["win32", "darwin", "linux"], runtimes: { node: ">=16.0.0" } },
+    };
   }
-  function editDesktopConfig(fn) {
+  function buildExtension() {
+    const AdmZip = require("adm-zip");
+    const zip = new AdmZip();
+    zip.addFile("manifest.json", Buffer.from(JSON.stringify(manifest(), null, 2)));
+    // read from beside this file (inside app.asar works for reads)
+    zip.addFile("server/hestia-mcp.js", fs.readFileSync(path.join(__dirname, "hestia-mcp.js")));
+    zip.addFile("server/tools.js", fs.readFileSync(path.join(__dirname, "tools.js")));
+    fs.mkdirSync(dataDir, { recursive: true });
+    const out = path.join(dataDir, "hestia.mcpb");
+    zip.writeZip(out + ".tmp"); fs.renameSync(out + ".tmp", out);
+    return out;
+  }
+  // Is the extension installed? Claude desktop unpacks extensions into "Claude Extensions"
+  // beside its settings; look for one whose manifest is ours rather than guess its folder name.
+  function installedExtension() {
+    for (const d of claudeDirs()) {
+      const root = path.join(d, "Claude Extensions");
+      let names = []; try { names = fs.readdirSync(root); } catch { continue; }
+      for (const n of names) {
+        try {
+          const m = JSON.parse(fs.readFileSync(path.join(root, n, "manifest.json"), "utf8"));
+          if (m && m.name === "hestia") return { folder: path.join(root, n), version: m.version, current: m.version === version };
+        } catch {}
+      }
+    }
+    return null;
+  }
+  function desktopStatus() {
+    const legacy = [];
+    for (const f of desktopConfigFiles()) {
+      let entry = null; try { entry = ((JSON.parse(fs.readFileSync(f, "utf8")) || {}).mcpServers || {}).hestia || null; } catch {}
+      if (entry) legacy.push(f);
+    }
+    const ext = installedExtension();
+    return {
+      found: claudeDirs().some((d) => fs.existsSync(d)),
+      installed: !!ext, current: !!ext && ext.current, installedVersion: ext ? ext.version : null,
+      legacy, entry: serverEntry(),
+    };
+  }
+  // remove the "hestia" entry 0.9.112 put in claude_desktop_config.json (backup beside it)
+  function removeLegacyEntries() {
     const done = []; const failed = [];
-    let targets = desktopConfigFiles().filter((f) => fs.existsSync(path.dirname(f)));
-    if (!targets.length) targets = [desktopConfigFiles()[0]]; // Claude desktop not run yet: make its folder
-    for (const f of targets) {
+    for (const f of desktopConfigFiles()) {
       try {
-        let cfgJson = {};
-        if (fs.existsSync(f)) {
-          const text = fs.readFileSync(f, "utf8");
-          if (text.trim()) { try { cfgJson = JSON.parse(text); } catch { throw new Error("its settings file isn't valid JSON, so Hestia left it alone"); } }
-          fs.copyFileSync(f, f + ".before-hestia");
-        }
-        fn(cfgJson);
-        fs.mkdirSync(path.dirname(f), { recursive: true });
-        fs.writeFileSync(f + ".tmp", JSON.stringify(cfgJson, null, 2)); fs.renameSync(f + ".tmp", f);
+        if (!fs.existsSync(f)) continue;
+        const text = fs.readFileSync(f, "utf8"); if (!text.trim()) continue;
+        let c; try { c = JSON.parse(text); } catch { continue; } // not ours to fix
+        if (!c || !c.mcpServers || !c.mcpServers.hestia) continue;
+        fs.copyFileSync(f, f + ".before-hestia");
+        delete c.mcpServers.hestia;
+        fs.writeFileSync(f + ".tmp", JSON.stringify(c, null, 2)); fs.renameSync(f + ".tmp", f);
         done.push(f);
       } catch (err) { failed.push(`${f}: ${err && err.message ? err.message : err}`); }
     }
-    return { ok: done.length > 0, files: done, failed };
+    return { removed: done, failed };
   }
-  const connectDesktop = () => editDesktopConfig((c) => { c.mcpServers = { ...(c.mcpServers || {}), hestia: serverEntry() }; });
-  const disconnectDesktop = () => editDesktopConfig((c) => { if (c.mcpServers) delete c.mcpServers.hestia; });
+  async function connectDesktop() {
+    const file = buildExtension();
+    const legacy = removeLegacyEntries();
+    const err = openFile ? await openFile(file) : "Hestia can't open files here.";
+    return { ok: !err, file, opened: !err, error: err || undefined, ...legacy };
+  }
+  function disconnectDesktop() {
+    const legacy = removeLegacyEntries();
+    return { ok: legacy.failed.length === 0, ...legacy, stillInstalled: !!installedExtension() };
+  }
+  function showExtensionFile() { const f = buildExtension(); if (revealFile) revealFile(f); return { ok: true, file: f }; }
 
-  return { init, start, stop, setEnabled, newKey, status, reply, call, connectDesktop, disconnectDesktop, desktopStatus, file };
+  return { init, start, stop, setEnabled, newKey, status, reply, call, connectDesktop, disconnectDesktop, desktopStatus, showExtensionFile, file };
 }
 
 module.exports = { createClaudeServer };
