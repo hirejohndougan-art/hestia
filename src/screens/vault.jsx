@@ -1,4 +1,4 @@
-import { Badge, Page, PasswordInput } from "../ui/primitives.jsx";
+import { Badge, HestiaCtx, Page, PasswordInput } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import React, { useState } from "react";
 import { appAlert, appConfirm } from "../lib/runtime.js";
@@ -22,6 +22,9 @@ function PasswordVault({ T }) {
   const hasApi = !!(typeof window !== "undefined" && window.api && window.api.vaultList);
   const [entries, setEntries] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const ctx = React.useContext(HestiaCtx) || {};
+  // every add / edit / delete goes in Change history (names only, never a password) and can be undone there
+  const logVault = (kind, e, changeId) => ctx.logOutside && ctx.logOutside({ label: `${kind === "added" ? "new" : kind === "deleted" ? "deleting" : "edit to"} password entry ${e.title || ""}`.trim(), key: "vault", id: e.id, name: e.title || "", kind, revert: changeId || null });
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null); // entry being added/edited, or {} for new
   const [revealed, setRevealed] = useState({}); // id -> plaintext, only while shown
@@ -80,12 +83,12 @@ function PasswordVault({ T }) {
     else if (!(r && r.ok)) appAlert("Could not copy that password: " + ((r && r.error) || "unknown error"));
   };
   const doDelete = (e) => {
-    appConfirm(`Delete the saved login for "${e.title}"? This cannot be undone.`).then(async (ok) => {
+    appConfirm(`Delete the saved login for "${e.title}"? You can undo this from Change history.`).then(async (ok) => {
       if (!ok || !hasApi) return;
       setBusy(e.id);
       const r = await window.api.vaultRemove({ id: e.id });
       setBusy(null);
-      if (r && r.ok) setEntries((prev) => prev.filter((x) => x.id !== e.id));
+      if (r && r.ok) { setEntries((prev) => prev.filter((x) => x.id !== e.id)); logVault("deleted", e, r.data && r.data.changeId); }
       else appAlert("Could not delete: " + ((r && r.error) || "unknown error"));
     });
   };
@@ -152,6 +155,7 @@ function PasswordVault({ T }) {
       </p>
 
       {editing && <VaultEntryModal T={T} initial={editing} hasApi={hasApi} onSaved={(saved) => {
+        logVault(entries.some((x) => x.id === saved.id) ? "edited" : "added", saved, saved.changeId);
         setEntries((prev) => prev.some((x) => x.id === saved.id) ? prev.map((x) => x.id === saved.id ? saved : x) : [...prev, saved]);
         setEditing(null);
       }} onClose={() => setEditing(null)} />}

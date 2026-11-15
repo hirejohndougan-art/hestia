@@ -44,7 +44,7 @@ const SINGLE = {
   orgInfo: "organization details", posSettings: "register settings", discounts: "register discounts",
   grantConfig: "grant template", grantOpps: "grant library", funders: "funders", envSettings: "envelope settings", labelSettings: "label settings",
   contactTags: "contact lists", letterLogo: "letter logo", mainTeamUser: "default task assignee",
-  till: "cash drawer", posSales: "register sales", drawerRefunds: "drawer refunds",
+  till: "cash drawer", posSales: "register sales", drawerRefunds: "drawer refunds", backupCfg: "backup settings",
 };
 
 // Same state? Compares each key by reference (state is never mutated in place).
@@ -87,4 +87,4 @@ function describeChange(prev, next) {
   return phrases.length <= 2 ? phrases.join(" and ") : `${phrases.slice(0, 2).join(", ")} and ${phrases.length - 2} more change${phrases.length - 2 === 1 ? "" : "s"}`;
 }
 
-export { sameState, listDiff, describeChange };
+export { sameState, listDiff, describeChange, KINDS, SINGLE };

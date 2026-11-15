@@ -10,10 +10,11 @@ const MAX_STEPS = 50;
 const QUIET_MS = 700;
 const isEditable = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ""));
 
-function useUndoHistory({ loaded, enabled, data, apply }) {
+function useUndoHistory({ loaded, enabled, data, apply, onCommit }) {
   const hist = React.useRef({ past: [], future: [], cur: null, rebase: false });
   const dataRef = React.useRef(data); dataRef.current = data;
   const applyRef = React.useRef(apply); applyRef.current = apply;
+  const onCommitRef = React.useRef(onCommit); onCommitRef.current = onCommit;
   const [, setVer] = React.useState(0); const bump = () => setVer((v) => v + 1);
   const [note, setNote] = React.useState(null); // { text, action: "undo" | "redo" | null, id }
 
@@ -22,9 +23,12 @@ function useUndoHistory({ loaded, enabled, data, apply }) {
     const h = hist.current; const now = dataRef.current;
     if (!h.cur || h.rebase) { h.cur = now; h.rebase = false; return false; }
     if (sameState(h.cur, now)) return false;
-    const label = describeChange(h.cur, now);
+    const meta = h.meta || {}; h.meta = null; // who made it (you / Claude), set by mark() / flush()
+    const label = meta.label || describeChange(h.cur, now);
+    const before = h.cur;
     h.past.push({ data: h.cur, label }); if (h.past.length > MAX_STEPS) h.past.shift();
     h.future = []; h.cur = now; bump();
+    if (onCommitRef.current) onCommitRef.current(before, now, { ...meta, label });
     if (showNote && !isEditable(typeof document !== "undefined" ? document.activeElement : null)) setNote({ text: "Saved: " + label, action: "undo", id: Date.now() });
     return true;
   }, []);
@@ -41,18 +45,27 @@ function useUndoHistory({ loaded, enabled, data, apply }) {
     if (!enabled) return;
     commit(false); // a change still inside its quiet period becomes its own step first
     const h = hist.current; const step = h.past.pop(); if (!step) return;
+    const was = h.cur;
     h.future.push({ data: h.cur, label: step.label }); h.cur = step.data;
     applyRef.current(step.data); bump();
+    if (onCommitRef.current) onCommitRef.current(was, step.data, { label: "Undo: " + step.label });
     setNote({ text: "Undid: " + step.label, action: "redo", id: Date.now() });
   }, [enabled, commit]);
   const redo = React.useCallback(() => {
     if (!enabled) return;
     commit(false);
     const h = hist.current; const step = h.future.pop(); if (!step) return;
+    const was = h.cur;
     h.past.push({ data: h.cur, label: step.label }); h.cur = step.data;
     applyRef.current(step.data); bump();
+    if (onCommitRef.current) onCommitRef.current(was, step.data, { label: "Redo: " + step.label });
     setNote({ text: "Redid: " + step.label, action: "undo", id: Date.now() });
   }, [enabled, commit]);
+  // mark(meta): the next step is described by meta ({ by: "Claude", label, note, reverts }).
+  // flush(meta): make the change so far its own step now (returns true if there was one).
+  const mark = React.useCallback((meta) => { hist.current.meta = meta || null; }, []);
+  const flush = React.useCallback((meta) => { if (meta) hist.current.meta = meta; const r = commit(false); if (!r) hist.current.meta = null; return r; }, [commit]);
+  const current = React.useCallback(() => dataRef.current, []);
   // forget the pending difference (e.g. a start-up tidy that isn't the person's change)
   const rebase = React.useCallback(() => { hist.current.rebase = true; }, []);
 
@@ -73,7 +86,7 @@ function useUndoHistory({ loaded, enabled, data, apply }) {
   return {
     canUndo: enabled && h.past.length > 0, canRedo: enabled && h.future.length > 0,
     undoLabel: h.past.length ? h.past[h.past.length - 1].label : "", redoLabel: h.future.length ? h.future[h.future.length - 1].label : "",
-    undo, redo, rebase, note, dismissNote: () => setNote(null),
+    undo, redo, rebase, mark, flush, current, note, dismissNote: () => setNote(null),
   };
 }
 
@@ -91,12 +104,13 @@ function UndoNote({ T, u }) {
 }
 
 // Undo / Redo buttons
-function UndoButtons({ T, u, compact }) {
+function UndoButtons({ T, u, compact, onHistory }) {
   const b = (on) => ({ flex: 1, background: T.surfaceAlt, border: `1px solid ${T.border}`, color: on ? T.text : T.textDim, padding: compact ? "8px 0" : "6px 8px", borderRadius: T.radiusSm, fontSize: compact ? 14 : 12, fontWeight: 600, cursor: on ? "pointer" : "default", opacity: on ? 1 : 0.5 });
   return (
     <div style={{ display: "flex", gap: 6, width: "100%", flexDirection: compact ? "column" : "row" }}>
       <button onClick={u.undo} disabled={!u.canUndo} title={u.canUndo ? `Undo ${u.undoLabel} (Ctrl+Z)` : "Nothing to undo"} style={b(u.canUndo)}>{compact ? "↶" : "↶ Undo"}</button>
       <button onClick={u.redo} disabled={!u.canRedo} title={u.canRedo ? `Redo ${u.redoLabel} (Ctrl+Y)` : "Nothing to redo"} style={b(u.canRedo)}>{compact ? "↷" : "↷ Redo"}</button>
+      {onHistory && <button onClick={onHistory} title="Change history: every change, undoable one by one" aria-label="Change history" style={{ ...b(true), flex: compact ? 1 : "0 0 auto", padding: compact ? "8px 0" : "6px 9px" }}>🕘</button>}
     </div>
   );
 }

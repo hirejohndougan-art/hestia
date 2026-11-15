@@ -1,3 +1,4 @@
+import { ClaudeSettings } from "./claudesettings.jsx";
 import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme } from "../lib/theme.js";
 import { AboutPanel, HelpOverview } from "../ui/shell.jsx";
 import { GivingTiersEditor } from "./reports.jsx";
@@ -500,8 +501,9 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
 }
 function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInventory, levels, setLevels, givingTiers, setGivingTiers, donations, setDonations, payments, setPayments, backupCfg, setBackupCfg, letterTemplates, setLetterTemplates, letterheads, setLetterheads, letterLogo, setLetterLogo, posSettings, setPosSettings, discounts, setDiscounts, orgInfo, setOrgInfo, contactTags, setContactTags, applyFullRestore, initialTab, onTabConsumed, navMode, setNavMode, dark, setDark, accentTheme, setAccentTheme, appIconURL, buildInfo, addActivity, customFields, setCustomFields }) {
   const [tab, setTab] = useState("org");
+  const ctxS = React.useContext(HestiaCtx) || {};
   React.useEffect(() => { if (initialTab) { setTab(initialTab); onTabConsumed && onTabConsumed(); } }, [initialTab]);
-    const tabs = [["org", "Organization"], ["theme", "Theme"], ["data", "Import & Export"], ["levels", "Membership Levels"], ["pos", "Point of Sale"], ["letters", "Letter Templates"], ["letterheads", "Letterheads"], ["notifications", "Notifications"], ["deleted", "Recently deleted"], ["backup", "Backup & Restore"], ["about", "About"], ["fields", "Custom Fields"], ["help", "Help"]];
+    const tabs = [["org", "Organization"], ["theme", "Theme"], ["data", "Import & Export"], ["levels", "Membership Levels"], ["pos", "Point of Sale"], ["letters", "Letter Templates"], ["letterheads", "Letterheads"], ["notifications", "Notifications"], ["claude", "Claude"], ["deleted", "Recently deleted"], ["backup", "Backup & Restore"], ["about", "About"], ["fields", "Custom Fields"], ["help", "Help"]];
   // Apply a restored backup across all of Hestia's state (lossless — handled at the top level).
   const applyRestore = (wrapper) => { if (applyFullRestore) applyFullRestore(wrapper); };
   return (
@@ -530,6 +532,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
         </>
       )}
       {tab === "notifications" && <NotificationsSettings T={T} />}
+      {tab === "claude" && <ClaudeSettings T={T} goHistory={() => ctxS.setPage && ctxS.setPage("history")} />}
       {tab === "backup" && <BackupRestore T={T} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} applyFullRestore={applyFullRestore} cfg={backupCfg} setCfg={setBackupCfg} />}
       {tab === "deleted" && <RecentlyDeleted T={T} />}
       {tab === "fields" && <CustomFieldsEditor T={T} fields={customFields || []} setFields={setCustomFields} />}

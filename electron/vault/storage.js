@@ -16,6 +16,38 @@ function dataFolder() {
 function entriesFile() {
   return path.join(dataFolder(), "entries.json");
 }
+// Undo records (0.9.112): what each entry looked like before every add, edit and delete,
+// so one change can be undone from Hestia's Change history. Passwords stay encrypted here
+// exactly as in entries.json; nothing in this file is ever readable without Windows' keys.
+function changesFile() {
+  return path.join(dataFolder(), "changes.json");
+}
+const MAX_CHANGES = 300;
+function recordChange(id, before) {
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(changesFile(), "utf8")); if (!Array.isArray(list)) list = []; } catch { list = []; }
+  const changeId = "vch-" + crypto.randomUUID();
+  list.unshift({ changeId, at: new Date().toISOString(), id, before: before || null });
+  writeAtomic(changesFile(), JSON.stringify(list.slice(0, MAX_CHANGES)));
+  return changeId;
+}
+// Put the entry back the way it was before the change; the undo is itself recorded.
+function revertChange(changeId) {
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(changesFile(), "utf8")); } catch { list = []; }
+  const ch = (Array.isArray(list) ? list : []).find((c) => c.changeId === changeId);
+  if (!ch) throw new Error("That Password Vault change is too old to undo (only the last " + MAX_CHANGES + " are kept).");
+  const entries = readEntries();
+  const ix = entries.findIndex((e) => e.id === ch.id);
+  const now = ix >= 0 ? entries[ix] : null;
+  const undoId = recordChange(ch.id, now);
+  if (!ch.before) { if (ix >= 0) entries.splice(ix, 1); }
+  else if (ix >= 0) entries[ix] = ch.before;
+  else entries.push(ch.before);
+  writeEntries(entries);
+  const shown = ch.before ? (({ secret, ...rest }) => rest)(ch.before) : null; // eslint-disable-line no-unused-vars
+  return { changeId: undoId, entry: shown, removed: !ch.before ? ch.id : null };
+}
 function masterFile() {
   return path.join(dataFolder(), "master.json");
 }
@@ -121,8 +153,9 @@ function addEntry({ title, username, password, url, category, notes }) {
   };
   list.push(entry);
   writeEntries(list);
+  const changeId = recordChange(entry.id, null);
   const { secret, ...safe } = entry;
-  return safe;
+  return { ...safe, changeId };
 }
 
 function updateEntry(id, patch) {
@@ -146,13 +179,16 @@ function updateEntry(id, patch) {
   }
   list[idx] = next;
   writeEntries(list);
+  const changeId = recordChange(id, prev);
   const { secret, ...safe } = next;
-  return safe;
+  return { ...safe, changeId };
 }
 
 function removeEntry(id) {
-  writeEntries(readEntries().filter((e) => e.id !== id));
-  return true;
+  const list = readEntries();
+  const prev = list.find((e) => e.id === id);
+  writeEntries(list.filter((e) => e.id !== id));
+  return { changeId: prev ? recordChange(id, prev) : null };
 }
 
 // Decrypt on demand — the one place a plaintext password is ever produced.
@@ -185,6 +221,6 @@ function generatePassword(length = 20) {
 
 module.exports = {
   dataFolder, entriesFile, readEntries, writeEntries,
-  listEntries, addEntry, updateEntry, removeEntry, revealPassword, generatePassword,
+  listEntries, addEntry, updateEntry, removeEntry, revertChange, changesFile, revealPassword, generatePassword,
   hasMasterPassword, setMasterPassword, verifyMasterPassword, resetMasterPassword,
 };

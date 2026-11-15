@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.111 (Document Center: matching rules, archive serial numbers, custom document fields, Recently deleted for documents, text reader languages (Spanish, German, French, Italian, Czech), multi-page TIFF reading, export with a documents.csv. 2026-11-15)";
+const BUILD_STAMP = "0.9.112 (Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -752,6 +752,30 @@ ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
 });
 // Pick one or more files and copy them into the documents folder. Returns
 // metadata objects for each stored file (the renderer adds them to documents[]).
+// Copy files into the Document Center folder and start reading their words.
+// Returns the new document entries (the window adds them to the list).
+function storeDocFiles(filePaths) {
+  const dir = docsRoot();
+  fs.mkdirSync(dir, { recursive: true });
+  const added = [];
+  let known = {}; try { known = docPages.checksums(dir); } catch {} // storedName -> sha, for "already in the Document Center"
+  const bySha = new Map(Object.entries(known).map(([sn, sha]) => [sha, sn]));
+  for (const src of filePaths) {
+    const orig = path.basename(src);
+    const ext = path.extname(orig);
+    const id = "doc" + Date.now() + Math.random().toString(36).slice(2, 7);
+    const storedName = id + ext;
+    const dest = path.join(dir, storedName);
+    fs.copyFileSync(src, dest);
+    let size = 0; try { size = fs.statSync(dest).size; } catch {}
+    let checksum = ""; try { checksum = docPages.checksum(dest); } catch {}
+    const dupOf = checksum && bySha.get(checksum);
+    if (checksum && !dupOf) bySha.set(checksum, storedName);
+    added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "", checksum, ...(dupOf ? { duplicateOf: dupOf } : {}) });
+  }
+  docIndex.enqueue(added);
+  return added;
+}
 ipcMain.handle("hestia:addDocument", async () => {
   try {
     const { canceled, filePaths } = await dialog.showOpenDialog({
@@ -760,26 +784,7 @@ ipcMain.handle("hestia:addDocument", async () => {
       filters: [{ name: "Documents", extensions: ["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "png", "jpg", "jpeg", "gif", "tif", "tiff", "rtf", "odt", "ods"] }, { name: "All files", extensions: ["*"] }],
     });
     if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
-    const dir = docsRoot();
-    fs.mkdirSync(dir, { recursive: true });
-    const added = [];
-    let known = {}; try { known = docPages.checksums(dir); } catch {} // storedName -> sha, for "already in the Document Center"
-    const bySha = new Map(Object.entries(known).map(([sn, sha]) => [sha, sn]));
-    for (const src of filePaths) {
-      const orig = path.basename(src);
-      const ext = path.extname(orig);
-      const id = "doc" + Date.now() + Math.random().toString(36).slice(2, 7);
-      const storedName = id + ext;
-      const dest = path.join(dir, storedName);
-      fs.copyFileSync(src, dest);
-      let size = 0; try { size = fs.statSync(dest).size; } catch {}
-      let checksum = ""; try { checksum = docPages.checksum(dest); } catch {}
-      const dupOf = checksum && bySha.get(checksum);
-      if (checksum && !dupOf) bySha.set(checksum, storedName);
-      added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "", checksum, ...(dupOf ? { duplicateOf: dupOf } : {}) });
-    }
-    docIndex.enqueue(added);
-    return { ok: true, documents: added };
+    return { ok: true, documents: storeDocFiles(filePaths) };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 // Upload a NEW VERSION of an existing document: store the new file, return its
@@ -967,6 +972,7 @@ ipcMain.handle("vault:list", ipcSafe(async () => vaultStorage.listEntries()));
 ipcMain.handle("vault:add", ipcSafe(async (entry) => vaultStorage.addEntry(entry)));
 ipcMain.handle("vault:update", ipcSafe(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
 ipcMain.handle("vault:remove", ipcSafe(async ({ id }) => vaultStorage.removeEntry(id)));
+ipcMain.handle("vault:revert", ipcSafe(async ({ changeId }) => vaultStorage.revertChange(changeId)));
 ipcMain.handle("vault:reveal", ipcSafe(async ({ id }) => vaultStorage.revealPassword(id)));
 ipcMain.handle("vault:generatePassword", ipcSafe(async ({ length } = {}) => vaultStorage.generatePassword(length || 20)));
 ipcMain.handle("vault:hasMasterPassword", ipcSafe(async () => vaultStorage.hasMasterPassword()));
@@ -1348,6 +1354,24 @@ ipcMain.handle("notif:runNow", () => runNotificationCheck(true));
 // Single-instance lock: if you launch Hestia again (say, from the Start menu
 // while it's running in the tray), just show the existing window instead of
 // starting a second process.
+// ── Claude connector (0.9.112): Claude desktop on this computer can use Hestia ──
+// electron/claude/server.js; the tools run in the window (src/lib/claudetools.js).
+const { createClaudeServer } = require("./claude/server");
+const claude = createClaudeServer({
+  dataDir,
+  getWindow: () => mainWindow,
+  storeFile: (p) => storeDocFiles([p])[0],
+  launch: { exe: process.execPath, args: app.isPackaged || typeof app.getAppPath !== "function" ? [] : [app.getAppPath()] },
+  version: app.getVersion(),
+  onActivity: (a) => sendToWindow("hestia:claudeActivity", a),
+});
+ipcMain.handle("hestia:claudeStatus", async () => ({ ok: true, ...claude.status() }));
+ipcMain.handle("hestia:claudeSetEnabled", async (_e, on) => { try { return { ok: true, ...(await claude.setEnabled(!!on)) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeNewKey", async () => { try { return { ok: true, ...(await claude.newKey()) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeConnectDesktop", async () => { try { return claude.connectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeDisconnectDesktop", async () => { try { return claude.disconnectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.on("hestia:claudeReply", (_e, { callId, result, error }) => { claude.reply(callId, error ? { error } : { result }); });
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -1364,6 +1388,7 @@ if (!gotLock) {
     createWindow();
     startBackupScheduler(); // begin checking whether a scheduled backup is due
     docIntake.start();      // look in the scan folder, if one is set
+    claude.init().catch((err) => console.error("Claude connector:", err)); // listens only if turned on in Settings › Claude
     applyNotifSettings(loadSettings()); // wire tray/auto-start based on saved settings
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -1371,7 +1396,7 @@ if (!gotLock) {
     });
   });
 
-  app.on("before-quit", () => { isQuitting = true; releaseLock(); docIntake.stop(); docIndex.stop(); });
+  app.on("before-quit", () => { isQuitting = true; releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
 
   app.on("window-all-closed", () => {
     // With close-to-tray in effect, `close` on the main window is prevented, so

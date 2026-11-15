@@ -23,6 +23,9 @@ import { nextDeadline as nextOppDeadline } from "./lib/grantlib.js";
 import { Connections } from "./screens/connections.jsx";
 import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip } from "./ui/primitives.jsx";
 import { useUndoHistory, UndoNote, UndoButtons } from "./ui/undo.jsx";
+import { ChangeHistory } from "./screens/changelog.jsx";
+import { runClaudeTool } from "./lib/claudetools.js";
+import { makeEntry, makeOutsideEntry, addEntry, canUndo, planUndo } from "./lib/changelog.js";
 import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav } from "./ui/shell.jsx";
 import { Dashboard } from "./screens/dashboard.jsx";
 import { DonationEntryModal, GivingPage, Membership, PledgeModal, RecordDonation, RecordMembership, RenewModal, TxnEditModal } from "./screens/giving.jsx";
@@ -189,6 +192,7 @@ export default function HestiaApp() {
   const [docViews, setDocViews] = useState([]); // saved Document Center views [{id, name, filters}] (0.9.110)
   const [docRules, setDocRules] = useState([]); // matching rules: words → filing suggestions (0.9.111)
   const [docFields, setDocFields] = useState([]); // custom fields for documents [{id, name, type, options}] (0.9.111)
+  const [changeLog, setChangeLog] = useState([]); // every change, by you or Claude, with before/after, undoable one by one (0.9.112)
   const [loaded, setLoaded] = useState(false);
   // Shared-folder + single-writer state (desktop): another computer may own the
   // data file, or the configured shared folder may be unreachable.
@@ -342,6 +346,7 @@ export default function HestiaApp() {
             if (Array.isArray(d.docViews)) setDocViews(d.docViews);
             if (Array.isArray(d.docRules)) setDocRules(d.docRules);
             if (Array.isArray(d.docFields)) setDocFields(d.docFields);
+            if (Array.isArray(d.changeLog)) setChangeLog(d.changeLog);
             if (d.settings) {
               if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
               if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
@@ -364,7 +369,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -381,6 +386,14 @@ export default function HestiaApp() {
     }, 800);
     return () => clearTimeout(handle);
   }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+
+  // The change log rides along with each save above (it's updated just before it). On its own
+  // (a Password Vault change, an undo marker) it's saved after a short pause.
+  React.useEffect(() => {
+    if (!loaded || readOnlyInfo || !(typeof window !== "undefined" && window.hestia && window.hestia.save)) return undefined;
+    const handle = setTimeout(() => { if (!pendingRef.current) window.hestia.save(snapshotRef.current()); }, 2500);
+    return () => clearTimeout(handle);
+  }, [changeLog]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
@@ -527,6 +540,7 @@ export default function HestiaApp() {
     if (Array.isArray(d.docViews)) setDocViews(d.docViews);
     if (Array.isArray(d.docRules)) setDocRules(d.docRules);
     if (Array.isArray(d.docFields)) setDocFields(d.docFields);
+    if (Array.isArray(d.changeLog)) setChangeLog(d.changeLog);
     if (d.activityLog) setActivityLog(d.activityLog);
     if (d.customFields) setCustomFields(d.customFields);
     // A restore REPLACES these (an older backup without them means "none").
@@ -599,12 +613,69 @@ export default function HestiaApp() {
   const binEmpty = () => { purgeDocFiles(deletedBin || []); setDeletedBin([]); };
   // ── Undo / redo ── everything the person edits; not the activity log (a record of what
   // happened), display settings, or Document Center entries (their files are on disk).
-  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, documents, docFolders, docViews, docRules, docFields };
-  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds, documents: setDocuments, docFolders: setDocFolders, docViews: setDocViews, docRules: setDocRules, docFields: setDocFields };
-  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData,
+  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, documents, docFolders, docViews, docRules, docFields, backupCfg };
+  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds, documents: setDocuments, docFolders: setDocFolders, docViews: setDocViews, docRules: setDocRules, docFields: setDocFields, backupCfg: setBackupCfg };
+  // The change log: each undo step (yours or Claude's) is kept with what changed, so it can be undone later.
+  const onCommit = React.useCallback((before, after, meta) => {
+    const entry = makeEntry(before, after, meta);
+    if (!entry) return;
+    setChangeLog((prev) => {
+      let next = addEntry(prev, entry);
+      if (meta.reverts) next = next.map((e) => (e.id === meta.reverts ? { ...e, undone: entry.id } : e));
+      return next;
+    });
+  }, []);
+  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData, onCommit,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
+  // a change outside the saved data (Password Vault) goes in the log too
+  const logOutside = React.useCallback((info) => setChangeLog((prev) => addEntry(prev, makeOutsideEntry(info))), []);
+  // wait until React has drawn the latest state, so the undo history sees it
+  const settle = () => new Promise((res) => { const start = undo.current(); let n = 0; const tick = () => { if (undo.current() !== start || ++n > 20) res(); else setTimeout(tick, 15); }; setTimeout(tick, 0); });
+  // Undo one change from the change log. Returns { ok, conflicts } — with conflicts and no force, nothing is changed.
+  const undoFromLog = async (entryId, { force = false, by } = {}) => {
+    const entry = changeLog.find((e) => e.id === entryId);
+    if (!entry) return { ok: false, conflicts: ["That change isn't in the log any more."] };
+    if (!canUndo(entry)) return { ok: false, conflicts: [entry.undone ? "That change was already undone." : "This change can't be undone from the log."] };
+    const plan = planUndo(entry, undo.current(), { force });
+    if (plan.conflicts.length && !force) return { ok: false, conflicts: plan.conflicts };
+    for (const c of plan.outside) {
+      if (c.key === "vault" && c.revert && window.api && window.api.vaultRevert) {
+        const r = await window.api.vaultRevert({ changeId: c.revert }).catch((e) => ({ ok: false, error: String(e) }));
+        if (!r || r.ok === false) return { ok: false, conflicts: [`The Password Vault change couldn't be undone: ${(r && r.error) || "unknown error"}`] };
+        setChangeLog((prev) => addEntry(prev.map((e) => (e.id === entry.id ? { ...e, undone: true } : e)), makeOutsideEntry({ by, label: "Undo: " + entry.label, key: "vault", id: c.id, name: c.name, kind: "undo" })));
+      }
+    }
+    const keys = Object.keys(plan.patch);
+    if (keys.length) {
+      undo.flush(); // anything still pending is its own step
+      for (const k of keys) undoSetters[k](() => plan.patch[k]);
+      await settle();
+      undo.flush({ label: "Undo from the change log: " + entry.label, reverts: entry.id, ...(by ? { by } : {}) });
+    }
+    return { ok: true, conflicts: plan.conflicts };
+  };
   undoRebaseRef.current = undo.rebase;
+  // ── Claude connector: run tools Claude desktop sends (src/lib/claudetools.js) ──
+  const claudeRef = React.useRef(null);
+  claudeRef.current = {
+    ...undoData, changeLog, activityLog, version: buildInfo && buildInfo.version,
+    S: undoSetters, saveContact, addDonation, addPayment, binPut, binRestore, addActivity, undoFromLog,
+    readOnly: !!readOnlyInfo, locked: appLocked !== false,
+    flush: (meta) => undo.flush(meta), settle,
+    show: (pg, id) => jumpTo(pg, id),
+  };
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !window.hestia || !window.hestia.onClaudeCall) return undefined;
+    let queue = Promise.resolve(); // one call at a time, in order, so each change is its own step
+    return window.hestia.onClaudeCall(({ callId, tool, args }) => {
+      queue = queue.then(async () => {
+        try { window.hestia.claudeReply(callId, { result: await runClaudeTool(tool, args, claudeRef.current) }); }
+        catch (err) { window.hestia.claudeReply(callId, { error: (err && err.message) || String(err) }); }
+      });
+    });
+  }, []);
   const ctxValue = {
+    changeLog, undoFromLog, logOutside,
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
     contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
@@ -768,7 +839,7 @@ export default function HestiaApp() {
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.green }} />{orgInfo.name}
             </div>
           )}
-          <UndoButtons T={T} u={undo} compact={navCollapsed && !isMobile} />
+          <UndoButtons T={T} u={undo} compact={navCollapsed && !isMobile} onHistory={() => setPage("history")} />
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 11.5, fontWeight: 600, cursor: "pointer", width: "100%" }}>
             {navCollapsed && !isMobile ? (dark ? "☀" : "🌙") : (dark ? "☀ Light theme" : "🌙 Dark theme")}
@@ -819,6 +890,7 @@ export default function HestiaApp() {
         {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
+        {page === "history" && <Page T={T} title="Change history" sub="Every change to Hestia's data, by you or by Claude. Open one to see what it changed, or undo it on its own."><ChangeHistory T={T} /></Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
       </main>
