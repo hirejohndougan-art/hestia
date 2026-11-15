@@ -6,11 +6,13 @@ import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, lbl, linkBtn } from "../ui/style.jsx";
 import { fmtDate, humanBytes, dayStart } from "../lib/format.js";
 import { fullName, byLastName } from "../lib/contacts.js";
+import { RulesManager, FieldsManager, FieldInputs, LanguagesPanel, ExportDialog, fmtAsn, nextAsn, fieldText } from "./docsetup.jsx";
+import { HestiaCtx } from "../ui/primitives.jsx";
 import { useThumbs, DocThumb, DocPreview, canPreview, hasPreview } from "./docpreview.jsx";
 import { ScanFolderPanel, TextStatusBar, TextBadge, Suggestions, TextViewer, FilingFields, highlight, hasDocText, hasIntake } from "./doctext.jsx";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
-function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, views, setViews, grants, contacts, events, activityLog }) {
+function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, views, setViews, rules, setRules, fields, setFields, grants, contacts, events, activityLog }) {
   const [q, setQ] = useState("");
   const [activeFolder, setActiveFolder] = useState("all"); // "all" | "unfiled" | folderId
   const [tagFilter, setTagFilter] = useState("");
@@ -34,6 +36,11 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const [fFrom, setFFrom] = useState(""); const [fType, setFType] = useState(""); const [fDateA, setFDateA] = useState(""); const [fDateB, setFDateB] = useState(""); const [fText, setFText] = useState("");
   const [naming, setNaming] = useState(null);         // { kind: "view"|"merge", value }
   const VIEWS = Array.isArray(views) ? views : [];
+  const RULES = Array.isArray(rules) ? rules : [];
+  const FIELDS = Array.isArray(fields) ? fields : [];
+  const ctx = React.useContext(HestiaCtx) || {};
+  const binDocs = (ctx.deletedBin || []).filter((e) => e.kind === "document");
+  const [panel, setPanel] = useState(""); // "rules" | "fields" | "langs" | "export" | "trash"
   const hasBridge = !!(typeof window !== "undefined" && window.hestia && window.hestia.addDocument);
 
   // ---- one-time migration: seed folders from old categories, map files over ----
@@ -122,7 +129,9 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       else if (visible) { if (!visible.has(d.folderId)) return false; }
       if (tagFilter && !(d.tags || []).includes(tagFilter)) return false;
       if (ql) {
-        const hay = `${d.name || ""} ${(d.tags || []).join(" ")} ${d.description || ""} ${d.correspondent || ""} ${d.docType || ""}`.toLowerCase();
+        const asnQ = /^#?0*(\d+)$/.exec(ql);
+        const hay = `${d.name || ""} ${(d.tags || []).join(" ")} ${d.description || ""} ${d.correspondent || ""} ${d.docType || ""} ${FIELDS.map((f) => fieldText(f, (d.fields || {})[f.id])).join(" ")} ${d.asn ? fmtAsn(d.asn) : ""}`.toLowerCase();
+        if (asnQ && d.asn && Number(asnQ[1]) === Number(d.asn)) return true;
         if (!hay.includes(ql) && !(contentHits && contentHits.has(d.storedName))) return false;
       }
       return true;
@@ -132,12 +141,13 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       if (sortBy === "size") return (Number(b.size) || 0) - (Number(a.size) || 0);
       if (sortBy === "ext") return (a.ext || "").localeCompare(b.ext || "");
       if (sortBy === "expiry") { const ea = a.expiry || "9999"; const eb = b.expiry || "9999"; return ea.localeCompare(eb); }
+      if (sortBy === "asn") { const ea = a.asn ? Number(a.asn) : 1e12; const eb = b.asn ? Number(b.asn) : 1e12; return ea - eb; }
       if (sortBy === "docDate") { const ea = a.docDate || "9999"; const eb = b.docDate || "9999"; return ea.localeCompare(eb) || (a.name || "").localeCompare(b.name || ""); }
       if (sortBy === "relevance" && contentHits) { const ra = contentHits.has(a.storedName) ? 0 : 1; const rb = contentHits.has(b.storedName) ? 0 : 1; if (ra !== rb) return ra - rb; }
       return (b.added || "").localeCompare(a.added || ""); // newest first
     });
     return list;
-  }, [docs, q, activeFolder, tagFilter, sortBy, FOLDERS, contentHits, fFrom, fType, fDateA, fDateB, fText, textInfo]);
+  }, [docs, q, activeFolder, tagFilter, sortBy, FOLDERS, contentHits, fFrom, fType, fDateA, fDateB, fText, textInfo, FIELDS]);
   const thumbs = useThumbs(hasPreview() ? filtered.slice(0, 120) : []);
   const fromChoices = [...new Set(docs.map((d) => d.correspondent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const typeChoices = [...new Set(docs.map((d) => d.docType).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -188,10 +198,16 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   // The library entry is removed either way; if the file itself couldn't be deleted
   // (open in another program, permissions), say so instead of silently leaving it on disk.
   const reportDeleteFailure = (r) => { if (r && r.ok === false) setErr(`Removed from the library, but a file couldn't be deleted from this computer (${r.error || "unknown error"}). It may be open in another program — use "📂 Open folder" to delete it yourself.`); };
+  const toBin = (list) => { for (const d of list) ctx.binPut({ kind: "document", label: d.name, record: d }); };
   const removeDoc = async (d) => {
-    if (!await appConfirm(`Remove "${d.name}"? This deletes the stored file (and earlier versions) from this computer.`)) return;
-    const names = [d.storedName, ...((d.history || []).map((h) => h.storedName))].filter(Boolean);
-    if (hasBridge) reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
+    if (ctx.binPut) {
+      if (!await appConfirm(`Move "${d.name}" to Recently deleted? You can put it back from there until it's deleted for good.`)) return;
+      toBin([d]);
+    } else {
+      if (!await appConfirm(`Remove "${d.name}"? This deletes the stored file (and earlier versions) from this computer.`)) return;
+      const names = [d.storedName, ...((d.history || []).map((h) => h.storedName))].filter(Boolean);
+      if (hasBridge) reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
+    }
     setDocuments((prev) => prev.filter((x) => x.id !== d.id));
     setSel((s) => { const n = new Set(s); n.delete(d.id); return n; });
   };
@@ -205,7 +221,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     const now = Date.now();
     const made = files.map((f, k) => ({ id: "doc" + now + k + Math.random().toString(36).slice(2, 6), ...f, version: 1, history: [], tags: [...(d.tags || [])], description: d.description || "", folderId: d.folderId || null, linkRef: d.linkRef || null, expiry: "", correspondent: d.correspondent || "", docType: d.docType || "", docDate: "", inbox: !!d.inbox, source: "split from " + d.name }));
     setDocuments((prev) => { const i = prev.findIndex((x) => x.id === d.id); const out = [...prev]; out.splice(i < 0 ? 0 : i + 1, 0, ...made); return removeOriginal ? out.filter((x) => x.id !== d.id) : out; });
-    if (removeOriginal && hasBridge) {
+    if (removeOriginal && ctx.binPut) toBin([d]);
+    else if (removeOriginal && hasBridge) {
       const names = [d.storedName, ...((d.history || []).map((h) => h.storedName))].filter(Boolean);
       reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
     }
@@ -229,12 +246,25 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const saveView = (name) => { const n = String(name || "").trim(); if (!n || !setViews) return; setViews([...VIEWS.filter((v) => v.name !== n), { id: "v" + Date.now(), name: n, filters: currentView() }]); };
   const bulkRemove = async () => {
     const chosen = docs.filter((d) => sel.has(d.id));
-    if (chosen.length === 0 || !await appConfirm(`Remove ${chosen.length} document(s)? This deletes the stored files.`)) return;
-    const names = chosen.flatMap((d) => [d.storedName, ...((d.history || []).map((h) => h.storedName))]).filter(Boolean);
-    if (hasBridge) reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
+    if (chosen.length === 0) return;
+    if (ctx.binPut) {
+      if (!await appConfirm(`Move ${chosen.length} document(s) to Recently deleted? You can put them back from there.`)) return;
+      toBin(chosen);
+    } else {
+      if (!await appConfirm(`Remove ${chosen.length} document(s)? This deletes the stored files.`)) return;
+      const names = chosen.flatMap((d) => [d.storedName, ...((d.history || []).map((h) => h.storedName))]).filter(Boolean);
+      if (hasBridge) reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
+    }
     setDocuments((prev) => prev.filter((x) => !sel.has(x.id)));
     setSel(new Set());
   };
+  const numberSelected = () => {
+    let n = nextAsn(docs);
+    const order = filtered.filter((d) => sel.has(d.id) && !d.asn).map((d) => d.id);
+    const give = new Map(order.map((id) => [id, n++]));
+    setDocuments((prev) => prev.map((d) => give.has(d.id) ? { ...d, asn: give.get(d.id) } : d)); setSel(new Set());
+  };
+  const asnTaken = (n, id) => n !== "" && n != null && docs.some((x) => x.id !== id && Number(x.asn) === Number(n));
   const bulkMove = (folderId) => { setDocuments((prev) => prev.map((d) => sel.has(d.id) ? { ...d, folderId } : d)); setSel(new Set()); };
   const openFolderOnDisk = () => { if (hasBridge) window.hestia.openDocumentsFolder(); };
   const chooseFolder = async () => {
@@ -334,6 +364,13 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
 
       <ScanFolderPanel T={T} onTaken={takeIntake} />
       <TextStatusBar T={T} status={textStatus} unread={unreadDocs.length} onReadAll={() => readText(unreadDocs)} />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        <button onClick={() => setPanel("rules")} style={btn(T, "secondary", "sm")} title="Rules that turn words in a document into filing suggestions">Matching rules{RULES.length ? ` (${RULES.length})` : ""}</button>
+        <button onClick={() => setPanel("fields")} style={btn(T, "secondary", "sm")} title="Extra details for every document, like Box number">Custom fields{FIELDS.length ? ` (${FIELDS.length})` : ""}</button>
+        {window.hestia && window.hestia.docTextSettings && <button onClick={() => setPanel("langs")} style={btn(T, "secondary", "sm")} title="Languages the text reader knows">Text reader languages</button>}
+        {window.hestia && window.hestia.docExport && <button onClick={() => setPanel("export")} style={btn(T, "secondary", "sm")} title="Copies of the files with a spreadsheet of every detail">Export…</button>}
+        {ctx.binPut && <button onClick={() => setPanel("trash")} style={btn(T, "secondary", "sm")} title="Deleted documents, waiting to be put back or deleted for good">🗑 Recently deleted{binDocs.length ? ` (${binDocs.length})` : ""}</button>}
+      </div>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         {[...(inboxCount ? [{ label: "In the Inbox", value: inboxCount, tone: T.accent }] : []), { label: "Documents", value: docs.length }, { label: "Folders", value: FOLDERS.length }, { label: "Total size", value: humanBytes(totalBytes) || "0 B" }, { label: "Expiring ≤30d", value: expirySoon, tone: expirySoon > 0 ? T.orange : undefined }].map((s, i) => (
@@ -399,6 +436,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <option value="ext">File type</option>
               <option value="expiry">Expiry date</option>
               <option value="docDate">Date on the document</option>
+              <option value="asn">Archive number</option>
               {contentHits && <option value="relevance">Best match first</option>}
             </select>
             <button onClick={() => setMore(!more)} style={{ ...btn(T, "secondary", "sm"), ...(moreActive ? { borderColor: T.accent, color: T.accent } : {}) }}>{more ? "Fewer filters" : moreActive ? "Filters (on)" : "More filters"}</button>
@@ -459,6 +497,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 <option value="__unfiled">Unfiled</option>
                 {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
+              {docs.some((d) => sel.has(d.id) && !d.asn) && <button onClick={numberSelected} title={`Give the selected documents the next archive numbers, from ${fmtAsn(nextAsn(docs))}, in list order`} style={btn(T, "secondary", "sm")}>Number them</button>}
               {window.hestia && window.hestia.docMerge && docs.filter((d) => sel.has(d.id) && String(d.ext).toLowerCase() === "pdf").length >= 2 && <button onClick={() => { const first = filtered.find((d) => sel.has(d.id) && String(d.ext).toLowerCase() === "pdf"); setNaming({ kind: "merge", value: (first ? first.name.replace(/\.pdf$/i, "") : "Combined") + " (combined).pdf" }); }} title="Make one PDF from the selected PDFs, in list order. The originals stay." style={btn(T, "secondary", "sm")}>Combine PDFs</button>}
               {docs.some((d) => sel.has(d.id) && d.inbox) && <button onClick={() => { setDocuments((prev) => prev.map((d) => sel.has(d.id) ? { ...d, inbox: false } : d)); setSel(new Set()); }} style={btn(T, "secondary", "sm")}>Mark as filed</button>}
               <button onClick={bulkRemove} style={{ ...btn(T, "secondary", "sm"), color: T.red, borderColor: T.red }}>Delete</button>
@@ -495,6 +534,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                         </div>
                         <div style={{ fontSize: 11.5, color: T.textMuted, display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
                           <span>{d.sizeLabel || humanBytes(d.size)}</span>
+                          {d.asn ? <span style={{ fontFamily: "ui-monospace, Consolas, monospace", fontWeight: 700, color: T.text }} title="Archive number">· {fmtAsn(d.asn)}</span> : null}
                           {d.inbox && <span style={{ color: T.accent, fontWeight: 700 }}>· In the Inbox</span>}
                           {d.correspondent && <span>· From {d.correspondent}</span>}
                           {d.docType && <span>· {d.docType}</span>}
@@ -534,8 +574,17 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}><span style={{ fontSize: 20 }}>{docIcon(d.ext)}</span> Document details</div>
               <label style={lbl(T)}>Name</label>
               <input value={d.name} onChange={(e) => set({ name: e.target.value })} style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
-              {d.storedName && hasDocText() && <Suggestions T={T} doc={d} docs={docs} contacts={contacts} folderPath={folderPath} fullName={fullName} onAccept={set} />}
+              {d.storedName && hasDocText() && <Suggestions T={T} doc={d} docs={docs} contacts={contacts} rules={RULES} folderPath={folderPath} fullName={fullName} onAccept={set} />}
               <FilingFields T={T} d={d} set={set} docs={docs} contacts={contacts} fullName={fullName} selStyle={selStyle} />
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 10, marginBottom: 12 }}>
+                <div style={{ flex: "0 0 150px" }}>
+                  <label style={lbl(T)}>Archive number</label>
+                  <input type="number" min="1" value={d.asn ?? ""} onChange={(e) => set({ asn: e.target.value === "" ? null : Math.max(1, Math.floor(Number(e.target.value))) })} placeholder="none" style={{ ...selStyle, width: "100%", boxSizing: "border-box" }} />
+                </div>
+                {!d.asn && <button onClick={() => set({ asn: nextAsn(docs) })} style={btn(T, "secondary", "sm")}>Give it the next number ({fmtAsn(nextAsn(docs))})</button>}
+                {d.asn && asnTaken(d.asn, d.id) ? <span style={{ fontSize: 12, color: T.orange }}>Another document already has {fmtAsn(d.asn)}.</span> : d.asn ? <span style={{ fontSize: 12, color: T.textMuted }}>Write {fmtAsn(d.asn)} on the paper original (or its sticker) to match.</span> : null}
+              </div>
+              <FieldInputs T={T} fields={FIELDS} d={d} set={set} selStyle={selStyle} />
               <label style={lbl(T)}>Folder</label>
               <select value={d.folderId || ""} onChange={(e) => set({ folderId: e.target.value || null })} style={{ ...selStyle, width: "100%", marginBottom: 12 }}>
                 <option value="">Unfiled</option>
@@ -575,6 +624,25 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         );
       })()}
 
+      {panel === "rules" && <RulesManager T={T} rules={RULES} setRules={setRules} folders={FOLDERS} folderPath={folderPath} docs={docs} selStyle={selStyle} onClose={() => setPanel("")} />}
+      {panel === "fields" && <FieldsManager T={T} fields={FIELDS} setFields={setFields} docs={docs} setDocuments={setDocuments} selStyle={selStyle} onClose={() => setPanel("")} />}
+      {panel === "langs" && <LanguagesPanel T={T} onReadAll={() => readText(docs.filter((d) => { const ti = textInfo[d.storedName]; return ti && (ti.method === "ocr" || ti.method === "mixed"); }), true)} onClose={() => setPanel("")} />}
+      {panel === "export" && <ExportDialog T={T} shown={filtered} all={docs} folderPath={folderPath} fields={FIELDS} textInfo={textInfo} linkLabel={(ref) => (ref ? linkLabel(ref) : "")} onClose={() => setPanel("")} />}
+      {panel === "trash" && (
+        <div onClick={() => setPanel("")} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "50px 20px", overflow: "auto" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 620, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
+            <div style={{ display: "flex", alignItems: "center" }}><div style={{ flex: 1, fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>Recently deleted documents</div><button onClick={() => setPanel("")} style={btn(T, "sm")}>Close</button></div>
+            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "4px 0 12px" }}>Deleted documents keep their files until they're deleted for good, here or in Settings › Recently deleted.</p>
+            {binDocs.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted }}>Nothing here.</p> : binDocs.map((e) => (
+              <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600 }}>{docIcon(e.record && e.record.ext)} {e.label}</div><div style={{ fontSize: 12, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}</div></div>
+                <button onClick={() => { const r = ctx.binRestore(e.id); if (r && !r.ok) appAlert(r.msg); }} style={btn(T, "secondary", "sm")}>Restore</button>
+                <button onClick={async () => { if (await appConfirm(`Delete "${e.label}" for good? Its file is removed from this computer.`)) ctx.binPurge(e.id); }} style={{ ...linkBtn(T), color: T.red }}>Delete for good</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {previewDoc && <DocPreview T={T} doc={previewDoc} onClose={() => setPreviewDoc(null)} onOpen={openDoc} onNewVersion={(file, note) => applyNewVersion(previewDoc, file, note)} onSplit={(files, rm) => applySplit(previewDoc, files, rm)} />}
       {viewText && <TextViewer T={T} doc={viewText} onClose={() => setViewText(null)} onReread={() => readText([viewText], true)} />}
 

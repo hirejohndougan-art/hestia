@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.110 (Document Center: thumbnails and a page-by-page preview; PDF page tools (turn, leave out, split, split at printed separator sheets, combine), each saved as a new version or new documents; duplicate files recognized (scan folder skips them, adding warns); filters by From, Type, dated range and text, with saved views; Dashboard shows the Inbox. 2026-11-15)";
+const BUILD_STAMP = "0.9.111 (Document Center: matching rules, archive serial numbers, custom document fields, Recently deleted for documents, text reader languages (Spanish, German, French, Italian, Czech), multi-page TIFF reading, export with a documents.csv. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -835,7 +835,11 @@ ipcMain.handle("hestia:openDocumentsFolder", () => {
 const { createIndex } = require("./docindex");
 const { createIntake } = require("./docindex/intake");
 function sendToWindow(ch, payload) { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); } catch {} }
-const docIndex = createIndex({ docsRoot, cacheDir: path.join(dataDir, "ocr-cache"), onStatus: (st) => sendToWindow("hestia:docTextStatus", st) });
+// OCR languages (English always; others chosen in the Document Center): <userData>/doc-text-settings.json
+const docTextSettingsFile = path.join(dataDir, "doc-text-settings.json");
+const { LANGUAGES: OCR_LANGUAGES } = require("./docindex/extract");
+function docTextSettings() { let s = {}; try { s = JSON.parse(fs.readFileSync(docTextSettingsFile, "utf8")) || {}; } catch {} const langs = ["eng", ...(Array.isArray(s.langs) ? s.langs : []).filter((l) => l !== "eng" && OCR_LANGUAGES[l])]; return { langs: [...new Set(langs)] }; }
+const docIndex = createIndex({ docsRoot, cacheDir: path.join(dataDir, "ocr-cache"), langs: docTextSettings().langs, onStatus: (st) => sendToWindow("hestia:docTextStatus", st) });
 const docPages = require("./docindex/pages");
 const docIntake = createIntake({
   dataDir, docsRoot, humanSize,
@@ -905,6 +909,39 @@ ipcMain.handle("hestia:docMerge", docAsync(async ({ storedNames, name }) => {
   return { ok: true, file };
 }));
 ipcMain.handle("hestia:docChecksums", docArgs(({ storedNames }) => ({ ok: true, checksums: docPages.checksums(docsRoot(), storedNames) })));
+ipcMain.handle("hestia:docTextSettings", docArgs(() => ({ ok: true, ...docTextSettings(), available: OCR_LANGUAGES })));
+ipcMain.handle("hestia:docTextSetLanguages", docArgs(({ langs }) => {
+  const clean = ["eng", ...[...new Set(langs || [])].filter((l) => l !== "eng" && OCR_LANGUAGES[l])];
+  fs.writeFileSync(docTextSettingsFile, JSON.stringify({ langs: clean }, null, 2), "utf8");
+  docIndex.setLanguages(clean);
+  return { ok: true, langs: clean, available: OCR_LANGUAGES };
+}));
+ipcMain.handle("hestia:docRuleTest", docArgs(({ rule, within }) => ({ ok: true, matches: docIndex.ruleMatches(rule, within) })));
+// Export: copies of the files (in folders like the Document Center's) + documents.csv with every detail.
+ipcMain.handle("hestia:docExport", docAsync(async ({ files, csv, texts }) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose where to put the export", properties: ["openDirectory", "createDirectory"] });
+  if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
+  const stamp = new Date().toISOString().slice(0, 10);
+  let out = path.join(filePaths[0], `Hestia documents ${stamp}`); let n = 1;
+  while (fs.existsSync(out)) { n++; out = path.join(filePaths[0], `Hestia documents ${stamp} (${n})`); }
+  fs.mkdirSync(out, { recursive: true });
+  const safe = (p) => String(p || "").split(/[\\/]+/).map((part) => part.replace(/[<>:"|?*\x00-\x1f]/g, "_").replace(/^\.+$/, "_").replace(/[. ]+$/, "").slice(0, 120) || "_").join(path.sep);
+  const unique = (rel) => { let p = path.join(out, safe(rel)); const ext = path.extname(p); const base = p.slice(0, p.length - ext.length); let k = 1; while (fs.existsSync(p)) { k++; p = `${base} (${k})${ext}`; } return p; };
+  let copied = 0; const failed = []; const where = {};
+  for (const f of files || []) {
+    try { const dest = unique(f.relPath); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(storedPath(f.storedName), dest); if (!where[f.storedName]) where[f.storedName] = path.relative(out, dest); copied++; }
+    catch (err) { failed.push(`${f.relPath}: ${err.code || err.message}`); }
+  }
+  for (const t of texts || []) {
+    const r = docIndex.get(t.storedName); if (!r || !(r.text || "").trim()) continue;
+    try { const dest = unique(t.relPath); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, r.text, "utf8"); } catch {}
+  }
+  // the CSV names each copy where it really landed (a clash may have added " (2)")
+  const finalCsv = String(csv || "").replace(/\{\{file:([^}]+)\}\}/g, (_, sn) => (where[sn] || "").replace(/"/g, '""'));
+  fs.writeFileSync(path.join(out, "documents.csv"), "\ufeff" + finalCsv, "utf8");
+  shell.openPath(out);
+  return { ok: true, dir: out, copied, failed };
+}));
 ipcMain.handle("hestia:separatorSheet", docAsync(async () => {
   const dest = path.join(dataDir, "Hestia separator sheet.pdf");
   await docPages.separatorSheet(dest); shell.openPath(dest);

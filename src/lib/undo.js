@@ -33,6 +33,11 @@ const KINDS = {
   grantBoiler: ["boilerplate text", "boilerplate texts", (r) => r.label || ""],
   volunteers: ["volunteer", "volunteers", (r) => r.name || ""],
   deletedBin: ["recently deleted entry", "recently deleted entries", (r) => r.label || ""],
+  documents: ["document", "documents", (r) => r.name || ""],
+  docFolders: ["document folder", "document folders", (r) => r.name || ""],
+  docViews: ["saved view", "saved views", (r) => r.name || ""],
+  docRules: ["matching rule", "matching rules", (r) => r.name || ""],
+  docFields: ["document field", "document fields", (r) => r.name || ""],
 };
 // non-list values
 const SINGLE = {

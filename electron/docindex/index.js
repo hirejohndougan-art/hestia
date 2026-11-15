@@ -13,13 +13,13 @@ const fs = require("fs");
 const path = require("path");
 const { Worker } = require("worker_threads");
 const { canRead } = require("./extract");
-const { suggest, fold } = require("./suggest");
+const { suggest, fold, matchRule } = require("./suggest");
 const { findSeparators } = require("./pages");
 
 const TEXT_DIR = ".hestia-text";
 const THUMB_DIR = ".hestia-thumbs";
 
-function createIndex({ docsRoot, cacheDir, onStatus }) {
+function createIndex({ docsRoot, cacheDir, onStatus, langs = ["eng"] }) {
   const textDir = () => path.join(docsRoot(), TEXT_DIR);
   const textFile = (storedName) => path.join(textDir(), path.basename(String(storedName || "")) + ".json");
   const cache = new Map();       // storedName -> record (lazy)
@@ -27,6 +27,8 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
   const queue = [];              // [{ storedName, ext, name }]
   const queued = new Set();
   let worker = null; let current = null; let progress = null; let done = 0; let failed = 0;
+  let currentLangs = langs;
+  function setLanguages(list) { currentLangs = list; if (worker) worker.postMessage({ type: "setup", langs: list }); }
 
   function status() {
     return { busy: !!current || queue.length > 0, current: current ? { storedName: current.storedName, name: current.name, ...(progress || {}) } : null, waiting: queue.length, done, failed };
@@ -69,7 +71,7 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
   function ensureWorker() {
     if (worker) return worker;
     worker = new Worker(path.join(__dirname, "worker.js"));
-    worker.postMessage({ type: "setup", cacheDir });
+    worker.postMessage({ type: "setup", cacheDir, langs: currentLangs });
     worker.on("message", (msg) => {
       if (!msg || !current) return;
       if (msg.type === "progress" && msg.id === current.storedName) { progress = { page: msg.page, pages: msg.pages }; tell(); }
@@ -161,12 +163,19 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
     return hits.sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
+  /** Which documents' words match a matching rule (for "this rule matches N documents"). */
+  function ruleMatches(rule, within) {
+    loadAll(); const allow = within ? new Set(within.map((x) => path.basename(String(x)))) : null; const out = [];
+    for (const [k, r] of cache) { if (allow && !allow.has(k)) continue; if (r && r.text && matchRule(rule, r.text)) out.push(k); }
+    return out;
+  }
+
   /** Filing suggestions for one document (see suggest.js). */
-  function suggestFor({ storedName, current = {}, filed = [], names = [] }) {
+  function suggestFor({ storedName, current = {}, filed = [], names = [], rules = [] }) {
     const r = get(storedName); if (!r || !r.text) return { ok: true, none: true };
     const filedWithText = [];
     for (const f of filed || []) { const fr = get(f.storedName); if (fr && fr.text) filedWithText.push({ ...f, text: fr.text }); }
-    return { ok: true, suggestions: suggest({ text: r.text, filed: filedWithText, names, current }) };
+    return { ok: true, suggestions: suggest({ text: r.text, filed: filedWithText, names, current, rules }) };
   }
 
   async function stop() {
@@ -208,7 +217,7 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
     return r && Array.isArray(r.pageTexts) ? findSeparators(r.pageTexts) : { separators: [], groups: [] };
   }
 
-  return { enqueue, summary, search, get, remove, status, suggestFor, stop, moveTo, textDir, thumbs, saveThumb, separatorsFor };
+  return { enqueue, summary, search, get, remove, status, suggestFor, stop, moveTo, textDir, thumbs, saveThumb, separatorsFor, setLanguages, ruleMatches };
 }
 
 module.exports = { createIndex, TEXT_DIR, THUMB_DIR };

@@ -5,8 +5,8 @@
 const fs = require("fs"); const path = require("path"); const os = require("os"); const Module = require("module");
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? "PASS " : "FAIL ") + m); };
 const root = path.resolve(__dirname, "../..");
-const { findDates, findNames, suggest, tokens } = require(path.join(root, "electron/docindex/suggest.js"));
-const { extractFile, closeOcr, setCacheDir, canRead } = require(path.join(root, "electron/docindex/extract.js"));
+const { findDates, findNames, suggest, tokens, matchRule, ruleError } = require(path.join(root, "electron/docindex/suggest.js"));
+const { extractFile, closeOcr, setCacheDir, canRead, setLanguages, LANGUAGES } = require(path.join(root, "electron/docindex/extract.js"));
 const { createIndex } = require(path.join(root, "electron/docindex/index.js"));
 const { createIntake } = require(path.join(root, "electron/docindex/intake.js"));
 const pages = require(path.join(root, "electron/docindex/pages.js"));
@@ -227,6 +227,29 @@ function imagePdf(pngBuf) {
   ok(fs.existsSync(path.join(scan3, "Imported", "again.txt")) && !fs.existsSync(path.join(scan3, "again.txt")), "its original still moves to Imported");
   intake3.stop();
 
+  // ── 5b. 0.9.111: matching rules, languages, multi-page TIFF ──
+  ok(matchRule({ how: "phrase", words: "County Clerk" }, "Filed with the COUNTY clerk's office") && !matchRule({ how: "phrase", words: "County Clerk" }, "county and the clerk"), "a phrase rule matches the words together, any case");
+  ok(matchRule({ how: "any", words: "deed abstract" }, "an abstract of title") && !matchRule({ how: "all", words: "deed abstract" }, "an abstract of title"), "any / all rules");
+  ok(matchRule({ how: "any", words: "cafe" }, "Café Dickinson") && !matchRule({ how: "any", words: "dep" }, "depot"), "accents folded, whole words only");
+  ok(matchRule({ how: "pattern", words: "invoice\\s*#\\d+" }, "Invoice #4471") && ruleError({ how: "pattern", words: "(" }) && !matchRule({ how: "pattern", words: "(" }, "("), "pattern rules; a broken pattern is reported, never a crash");
+  {
+    const filed = [1, 2, 3].map((i) => ({ text: "minutes of the board meeting quorum motion carried " + i, docType: "Minutes", tags: ["board"] }));
+    const rules = [{ name: "Clerk deeds", how: "phrase", words: "county clerk", set: { docType: "Deed", tags: ["deeds"], correspondent: "Galveston County Clerk" } }];
+    const r = suggest({ text: "Recorded by the County Clerk. Minutes of the board meeting quorum motion carried.", filed, names: [], current: {}, rules });
+    ok(r.docType && r.docType.value === "Deed" && r.docType.rule === "Clerk deeds", "a rule's suggestion wins over the learned one, and says which rule: " + JSON.stringify(r.docType));
+    ok(r.tags[0].value === "deeds" && r.tags[0].rule === "Clerk deeds" && r.correspondent.value === "Galveston County Clerk", "rule tags come first; rule From suggested");
+    const r2 = suggest({ text: "Recorded by the County Clerk", filed: [], names: [], current: { docType: "Deed", tags: ["deeds"] }, rules });
+    ok(!r2.docType && !(r2.tags || []).length, "nothing is suggested that the document already has");
+  }
+  ok(LANGUAGES.spa === "Spanish" && LANGUAGES.ces === "Czech", "other text reader languages offered");
+  const tif = await extractFile(path.join(__dirname, "fixtures/two-page.tif"), ".tif");
+  ok(tif.pages === 2 && tif.pageTexts.length === 2 && /railroad/i.test(tif.pageTexts[0]) && /separator/i.test(tif.pageTexts[1]), "a multi-page TIFF: every page is read: " + JSON.stringify({ pages: tif.pages, err: tif.error, p: (tif.pageTexts || []).map((t) => t.slice(0, 40)) }));
+  ok(pages.findSeparators(tif.pageTexts).separators.join() === "1", "a separator sheet is found inside a TIFF too");
+  setLanguages(["spa"]);
+  const es = await extractFile(path.join(__dirname, "fixtures/spanish-scan.png"), ".png");
+  ok(/Muñoz/.test(es.text) && /pagó/.test(es.text) && /año/.test(es.text), "with Spanish on, accents are read: " + JSON.stringify(es.text));
+  setLanguages([]); await closeOcr();
+
   // ── 6. through the real electron/main.js ──
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), "hdocmain-")); const handlers = {}; let readyCb = null; let pickFiles = [];
   class BW { constructor() { this.webContents = { on() {}, send() {}, setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
@@ -285,6 +308,26 @@ function imagePdf(pngBuf) {
   ok(Object.keys((await call("hestia:thumbGet", { storedNames: [sn3, "nope.pdf"] })).thumbs).join() === sn3, "thumbnails over IPC");
   await call("hestia:deleteDocument", [sn3]); ok(!fs.existsSync(path.join(ud, "documents", ".hestia-thumbs", sn3 + ".jpg")), "deleting a document deletes its thumbnail");
   const shI = await call("hestia:separatorSheet"); ok(shI.ok && fs.existsSync(shI.file), "Print a separator sheet makes the PDF");
+  // 0.9.111 over IPC
+  pickFiles = [W("Benson again.docx", docx(["Dear Mr. Benson", "More photographs of the depot."]))];
+  const snX = (await call("hestia:addDocument")).documents[0].storedName;
+  await until(async () => (await call("hestia:docTextStatus", { storedNames: [snX] })).files[snX].state === "read");
+  const ls0 = await call("hestia:docTextSettings"); ok(ls0.ok && ls0.langs.join() === "eng" && ls0.available.deu === "German", "languages: English only at first");
+  const ls1 = await call("hestia:docTextSetLanguages", { langs: ["deu", "eng", "xx", "deu"] });
+  ok(ls1.langs.join() === "eng,deu" && (await call("hestia:docTextSettings")).langs.join() === "eng,deu", "choosing German is saved; unknown languages ignored");
+  await call("hestia:docTextSetLanguages", { langs: [] });
+  const rt = await call("hestia:docRuleTest", { rule: { how: "all", words: "depot benson" }, within: [snX, "nope.pdf"] });
+  ok(rt.ok && rt.matches.join() === snX, "Test a rule on my documents: " + JSON.stringify(rt));
+  ok((await call("hestia:docRuleTest", { rule: { how: "pattern", words: "(" }, within: [snX] })).matches.length === 0, "a broken pattern tests as no matches");
+  const exDir = fs.mkdtempSync(path.join(os.tmpdir(), "hexp-")); pickFiles = [exDir];
+  const csvIn = '"File",Name\r\n"{{file:' + snX + '}}",Benson letter\r\n"{{file:' + snX + '}}",Copy';
+  const ex = await call("hestia:docExport", { files: [{ storedName: snX, relPath: "Letters/Benson: letter.docx" }, { storedName: snX, relPath: "Letters/Benson: letter.docx" }, { storedName: "nope.pdf", relPath: "x.pdf" }], texts: [{ storedName: snX, relPath: "Letters/Benson letter (text).txt" }], csv: csvIn });
+  const exOut = ex.dir || "";
+  ok(ex.ok && ex.copied === 2 && ex.failed.length === 1 && fs.existsSync(path.join(exOut, "Letters", "Benson_ letter.docx")) && fs.existsSync(path.join(exOut, "Letters", "Benson_ letter (2).docx")), "export copies files into folders, cleans unsafe names, never overwrites: " + JSON.stringify(ex));
+  const exCsv = fs.readFileSync(path.join(exOut, "documents.csv"), "utf8");
+  ok(exCsv.charCodeAt(0) === 0xfeff && exCsv.includes(path.join("Letters", "Benson_ letter.docx")) && !exCsv.includes("{{file:"), "documents.csv names where each copy really is (and opens right in Excel)");
+  ok(/depot/.test(fs.readFileSync(path.join(exOut, "Letters", "Benson letter (text).txt"), "utf8")), "the words read can go along as .txt");
+  pickFiles = []; const exC = await call("hestia:docExport", { files: [], csv: "" }); ok(exC.canceled, "cancelling the folder choice does nothing");
   console.error = realErr; Module._load = origLoad;
 
   console.log(`\n${pass} passed, ${fail} failed`);

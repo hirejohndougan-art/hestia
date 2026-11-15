@@ -29,18 +29,33 @@ function pdfjs() {
 }
 
 // ── OCR (one tesseract worker, reused; created on first use) ──
+// Languages that ship with Hestia. English is always on; others are added by choice
+// (Document Center › OCR languages), e.g. Spanish or German for older Texas records.
+const LANGUAGES = { eng: "English", spa: "Spanish", deu: "German", fra: "French", ita: "Italian", ces: "Czech" };
 let ocrWorker = null;
 let ocrCacheDir = null;
+let ocrLangs = ["eng"];
 function setCacheDir(dir) { ocrCacheDir = dir; }
+async function setLanguages(list) {
+  const next = ["eng", ...[...new Set(list || [])].filter((l) => l !== "eng" && LANGUAGES[l])];
+  if (next.join("+") === ocrLangs.join("+")) return ocrLangs;
+  ocrLangs = next; await closeOcr(); // the next page read starts a reader with the new languages
+  return ocrLangs;
+}
+const langFile = (l) => require.resolve(`@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`);
+/** tesseract.js reads every language from one folder: gather the chosen ones there. */
 function langDir() {
-  return path.dirname(require.resolve("@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz"));
+  if (ocrLangs.length === 1 || !ocrCacheDir) return path.dirname(langFile(ocrLangs[0]));
+  const dir = path.join(ocrCacheDir, "lang"); fs.mkdirSync(dir, { recursive: true });
+  for (const l of ocrLangs) { const dest = path.join(dir, `${l}.traineddata.gz`); const src = langFile(l); try { if (!fs.existsSync(dest) || fs.statSync(dest).size !== fs.statSync(src).size) fs.copyFileSync(src, dest); } catch {} }
+  return dir;
 }
 async function ocrImage(buf) {
   if (!ocrWorker) {
     const { createWorker } = require("tesseract.js");
     const opts = { langPath: langDir(), gzip: true };
     if (ocrCacheDir) { fs.mkdirSync(ocrCacheDir, { recursive: true }); opts.cachePath = ocrCacheDir; }
-    ocrWorker = await createWorker("eng", 1, opts);
+    ocrWorker = await createWorker(ocrLangs.join("+"), 1, opts);
   }
   const { data } = await ocrWorker.recognize(buf);
   return { text: (data && data.text) || "", confidence: Math.round((data && data.confidence) || 0) };
@@ -112,6 +127,33 @@ async function extractPdf(buf, onProgress) {
   } finally { try { await doc.destroy(); } catch {} }
   const method = ocrPages && textPages ? "mixed" : ocrPages ? "ocr" : textPages ? "text" : "none";
   return { text: parts.join("\n\n"), pageTexts: parts.length > 1 ? parts : undefined, method, pages: doc.numPages, ocrPages, confidence: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : null, note };
+}
+
+// ── TIFF: every page (scanners and fax machines often make one TIFF per stack) ──
+function tiffPages(buf) {
+  const UTIF = require("utif2");
+  const ifds = UTIF.decode(buf).filter((f) => f.t256 && f.t257); // image width and height present
+  return { UTIF, ifds };
+}
+function tiffPagePng(UTIF, buf, ifd) {
+  UTIF.decodeImage(buf, ifd);
+  const rgba = UTIF.toRGBA8(ifd);
+  const { PNG } = require("pngjs"); const png = new PNG({ width: ifd.width, height: ifd.height });
+  png.data = Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  return PNG.sync.write(png);
+}
+async function extractTiff(buf, onProgress) {
+  let pages;
+  try { pages = tiffPages(buf); } catch { pages = null; }
+  if (!pages || !pages.ifds.length) { const r = await ocrImage(buf); return { text: r.text.trim(), method: "ocr", pages: 1, ocrPages: 1, confidence: r.confidence }; }
+  const parts = []; const confs = []; let note = "";
+  for (let i = 0; i < pages.ifds.length; i++) {
+    if (i >= MAX_OCR_PAGES) { note = `Only the first ${MAX_OCR_PAGES} pages were read.`; break; }
+    if (onProgress) onProgress({ page: i + 1, pages: pages.ifds.length });
+    let png; try { png = tiffPagePng(pages.UTIF, buf, pages.ifds[i]); } catch { parts.push(""); continue; }
+    const r = await ocrImage(png); parts.push(r.text.trim()); confs.push(r.confidence);
+  }
+  return { text: parts.join("\n\n"), pageTexts: parts.length > 1 ? parts : undefined, method: "ocr", pages: pages.ifds.length, ocrPages: confs.length, confidence: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : null, note };
 }
 
 // ── Office files: the text is XML inside a zip ──
@@ -188,16 +230,17 @@ function decodeText(buf) {
 
 /** Read the words out of one file. Never throws: problems come back as { method: "none", error }. */
 async function extractFile(file, ext, onProgress) {
-  ext = String(ext || path.extname(file).slice(1)).toLowerCase();
+  ext = String(ext || path.extname(file)).toLowerCase().replace(/^\./, "");
   try {
     const st = fs.statSync(file);
     if (st.size > MAX_BYTES) return { text: "", method: "none", note: "File is too large to read (over 200 MB)." };
     const buf = fs.readFileSync(file);
     if (ext === "pdf") return await extractPdf(buf, onProgress);
+    if (ext === "tif" || ext === "tiff") return await extractTiff(buf, onProgress);
     if (IMAGE_EXT.has(ext)) {
       if (onProgress) onProgress({ page: 1, pages: 1 });
       const r = await ocrImage(buf);
-      return { text: r.text.trim(), method: "ocr", pages: 1, ocrPages: 1, confidence: r.confidence, note: (ext === "tif" || ext === "tiff") ? "Only the first page of a TIFF is read." : "" };
+      return { text: r.text.trim(), method: "ocr", pages: 1, ocrPages: 1, confidence: r.confidence, note: "" };
     }
     if (["docx", "xlsx", "pptx", "odt", "ods", "odp"].includes(ext)) return { text: extractZipXml(buf, ext), method: "text", pages: null };
     if (ext === "rtf") return { text: rtfText(buf.toString("latin1")), method: "text", pages: null };
@@ -213,4 +256,4 @@ function canRead(ext) {
   return ext === "pdf" || IMAGE_EXT.has(ext) || PLAIN_EXT.has(ext) || ["docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf"].includes(ext);
 }
 
-module.exports = { extractFile, canRead, closeOcr, setCacheDir, imageToPng, xmlText, rtfText };
+module.exports = { extractFile, canRead, closeOcr, setCacheDir, setLanguages, imageToPng, xmlText, rtfText, tiffPages, tiffPagePng, LANGUAGES };

@@ -111,16 +111,16 @@ function TextBadge({ T, info }) {
 }
 
 /** Filing suggestions. props.onAccept(patch) applies one; nothing changes until a button is clicked. */
-function Suggestions({ T, doc, docs, contacts, folderPath, fullName, onAccept }) {
+function Suggestions({ T, doc, docs, contacts, rules, folderPath, fullName, onAccept }) {
   const [res, setRes] = useState(null);
   const [state, setState] = useState("loading");
-  const key = doc.storedName + "|" + (doc.tags || []).join(",") + "|" + doc.folderId + "|" + doc.docType + "|" + doc.correspondent + "|" + doc.docDate + "|" + (doc.linkRef ? doc.linkRef.id : "");
+  const key = JSON.stringify(rules || []) + "|" + doc.storedName + "|" + (doc.tags || []).join(",") + "|" + doc.folderId + "|" + doc.docType + "|" + doc.correspondent + "|" + doc.docDate + "|" + (doc.linkRef ? doc.linkRef.id : "");
   useEffect(() => {
     if (!bridge().docSuggest) { setState("none"); return; }
     let live = true; setState("loading");
     const filed = (docs || []).filter((d) => d.id !== doc.id && !d.inbox && d.storedName).map((d) => ({ storedName: d.storedName, tags: d.tags || [], folderId: d.folderId || null, docType: d.docType || "", correspondent: d.correspondent || "" }));
     const names = (contacts || []).map((c) => ({ id: c.id, name: fullName(c), alt: [c.org || "", c.last && c.first ? `${c.last}, ${c.first}` : ""].filter(Boolean) }));
-    bridge().docSuggest({ storedName: doc.storedName, current: { tags: doc.tags || [], folderId: doc.folderId || null, docType: doc.docType || "", correspondent: doc.correspondent || "", docDate: doc.docDate || "", contactIds: doc.linkRef && doc.linkRef.type === "contact" ? [doc.linkRef.id] : [] }, filed, names })
+    bridge().docSuggest({ storedName: doc.storedName, current: { tags: doc.tags || [], folderId: doc.folderId || null, docType: doc.docType || "", correspondent: doc.correspondent || "", docDate: doc.docDate || "", contactIds: doc.linkRef && doc.linkRef.type === "contact" ? [doc.linkRef.id] : [] }, filed, names, rules: rules || [] })
       .then((r) => { if (!live) return; if (r && r.ok && r.suggestions) { setRes(r.suggestions); setState("ready"); } else setState(r && r.none ? "unread" : "none"); })
       .catch(() => live && setState("none"));
     return () => { live = false; };
@@ -131,10 +131,11 @@ function Suggestions({ T, doc, docs, contacts, folderPath, fullName, onAccept })
   if (state !== "ready" || !res) return null;
   const items = [];
   if (res.date) items.push({ k: "date", label: `Date: ${fmtDate(res.date.iso)}`, why: `“${res.date.text}” is written in it`, patch: { docDate: res.date.iso } });
-  if (res.correspondent) items.push({ k: "from", label: `From: ${res.correspondent.value}`, why: res.correspondent.named ? "named in it" : "like other documents from them", patch: { correspondent: res.correspondent.value } });
-  if (res.docType) items.push({ k: "type", label: `Type: ${res.docType.value}`, why: "like your other documents of this type", patch: { docType: res.docType.value } });
-  if (res.folderId && folderPath(res.folderId.value)) items.push({ k: "folder", label: `Folder: ${folderPath(res.folderId.value)}`, why: "like the documents in it", patch: { folderId: res.folderId.value } });
-  for (const t of res.tags || []) items.push({ k: "tag:" + t.value, label: `Tag: ${t.value}`, why: "like documents with this tag", patch: { tags: [...new Set([...(doc.tags || []), t.value])] } });
+  const ruleWhy = (x, other) => (x.rule ? `rule: ${x.rule}` : other);
+  if (res.correspondent) items.push({ k: "from", label: `From: ${res.correspondent.value}`, why: ruleWhy(res.correspondent, res.correspondent.named ? "named in it" : "like other documents from them"), patch: { correspondent: res.correspondent.value } });
+  if (res.docType) items.push({ k: "type", label: `Type: ${res.docType.value}`, why: ruleWhy(res.docType, "like your other documents of this type"), patch: { docType: res.docType.value } });
+  if (res.folderId && folderPath(res.folderId.value)) items.push({ k: "folder", label: `Folder: ${folderPath(res.folderId.value)}`, why: ruleWhy(res.folderId, "like the documents in it"), patch: { folderId: res.folderId.value } });
+  for (const t of res.tags || []) items.push({ k: "tag:" + t.value, label: `Tag: ${t.value}`, why: ruleWhy(t, "like documents with this tag"), patch: { tags: [...new Set([...(doc.tags || []), t.value])] } });
   const linked = doc.linkRef && doc.linkRef.type === "contact";
   for (const c of (res.contacts || []).slice(0, linked ? 0 : 3)) items.push({ k: "contact:" + c.id, label: `Link to ${c.name}`, why: doc.linkRef ? "named in it (replaces the current link)" : "named in it", patch: { linkRef: { type: "contact", id: c.id } } });
   if (!items.length) return <div style={{ fontSize: 12, color: T.textMuted, margin: "4px 0 12px" }}>No suggestions for this one. Suggestions get better as more documents are filed.</div>;

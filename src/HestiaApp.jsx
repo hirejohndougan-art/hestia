@@ -187,6 +187,8 @@ export default function HestiaApp() {
   const [docCategories, setDocCategories] = useState(DOC_CATEGORIES); // legacy; migrated into folders
   const [docFolders, setDocFolders] = useState([]); // [{id, name, parent}] tree; files carry folderId
   const [docViews, setDocViews] = useState([]); // saved Document Center views [{id, name, filters}] (0.9.110)
+  const [docRules, setDocRules] = useState([]); // matching rules: words → filing suggestions (0.9.111)
+  const [docFields, setDocFields] = useState([]); // custom fields for documents [{id, name, type, options}] (0.9.111)
   const [loaded, setLoaded] = useState(false);
   // Shared-folder + single-writer state (desktop): another computer may own the
   // data file, or the configured shared folder may be unreachable.
@@ -338,6 +340,8 @@ export default function HestiaApp() {
             if (d.docCategories) setDocCategories(d.docCategories);
             if (d.docFolders) setDocFolders(d.docFolders);
             if (Array.isArray(d.docViews)) setDocViews(d.docViews);
+            if (Array.isArray(d.docRules)) setDocRules(d.docRules);
+            if (Array.isArray(d.docFields)) setDocFields(d.docFields);
             if (d.settings) {
               if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
               if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
@@ -360,7 +364,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -376,7 +380,7 @@ export default function HestiaApp() {
       pendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
@@ -521,6 +525,8 @@ export default function HestiaApp() {
     if (d.docCategories) setDocCategories(d.docCategories);
     if (d.docFolders) setDocFolders(d.docFolders);
     if (Array.isArray(d.docViews)) setDocViews(d.docViews);
+    if (Array.isArray(d.docRules)) setDocRules(d.docRules);
+    if (Array.isArray(d.docFields)) setDocFields(d.docFields);
     if (d.activityLog) setActivityLog(d.activityLog);
     if (d.customFields) setCustomFields(d.customFields);
     // A restore REPLACES these (an older backup without them means "none").
@@ -570,17 +576,31 @@ export default function HestiaApp() {
     } else if (e.kind === "event") {
       if ((events || []).some((x) => x.id === r.id)) return { ok: false, msg: "That event is already back in Events." };
       setEvents((prev) => [r, ...(prev || [])]);
+    } else if (e.kind === "document") {
+      if ((documents || []).some((x) => x.id === r.id)) return { ok: false, msg: "That document is already back in the Document Center." };
+      setDocuments((prev) => [r, ...(prev || [])]);
     }
     setDeletedBin((prev) => prev.filter((x) => x.id !== entryId));
     addActivity({ kind: "restored", who: e.label || "", desc: `Restored ${e.kind} from Recently deleted: ${e.label || ""}` });
     return { ok: true };
   };
-  const binPurge = (entryId) => setDeletedBin((prev) => prev.filter((x) => x.id !== entryId));
-  const binEmpty = () => setDeletedBin([]);
+  // A document waits in the bin with its file; deleting it for good removes the file too.
+  const purgeDocFiles = (entries) => {
+    const names = entries.filter((e) => e.kind === "document" && e.record).flatMap((e) => [e.record.storedName, ...((e.record.history || []).map((h) => h.storedName))]).filter(Boolean);
+    const inUse = new Set((documents || []).flatMap((d) => [d.storedName, ...((d.history || []).map((h) => h.storedName))]));
+    const gone = names.filter((n) => !inUse.has(n)); // never a file a live document still uses
+    if (gone.length && typeof window !== "undefined" && window.hestia && window.hestia.deleteDocument) {
+      window.hestia.deleteDocument(gone).catch((e) => ({ ok: false, error: String(e) })).then((r) => {
+        if (r && r.ok === false) appAlert(`A document's file couldn't be deleted from this computer (${r.error || "unknown error"}). It may be open in another program — open the Document Center's folder (📂 Open folder) to delete it yourself.`);
+      });
+    }
+  };
+  const binPurge = (entryId) => { purgeDocFiles((deletedBin || []).filter((x) => x.id === entryId)); setDeletedBin((prev) => prev.filter((x) => x.id !== entryId)); };
+  const binEmpty = () => { purgeDocFiles(deletedBin || []); setDeletedBin([]); };
   // ── Undo / redo ── everything the person edits; not the activity log (a record of what
   // happened), display settings, or Document Center entries (their files are on disk).
-  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds };
-  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
+  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, documents, docFolders, docViews, docRules, docFields };
+  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds, documents: setDocuments, docFolders: setDocFolders, docViews: setDocViews, docRules: setDocRules, docFields: setDocFields };
   const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
   undoRebaseRef.current = undo.rebase;
@@ -796,7 +816,7 @@ export default function HestiaApp() {
         {page === "envelopes" && <Envelopes T={T} contacts={contacts} orgInfo={orgInfo} letterLogo={letterLogo} labelTarget={labelTarget} clearLabelTarget={() => setLabelTarget(null)} labelGroup={labelGroup} clearLabelGroup={() => setLabelGroup(null)} envSettings={envSettings} setEnvSettings={setEnvSettings} />}
         {page === "batchemail" && <BatchEmail T={T} contacts={contacts} orgInfo={orgInfo} intent={batchEmailIntent} clearIntent={() => setBatchEmailIntent(null)} onBack={() => setPage("letters")} />}
         {page === "letters" && <Letters T={T} contacts={contacts} donations={donations} templates={letterTemplates} setTemplates={setLetterTemplates} logo={letterLogo} setLogo={setLetterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} setLetterheads={setLetterheads} intent={lettersIntent} clearIntent={() => setLettersIntent(null)} goLabels={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("mailings"); }} goEnvelopes={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("envelopes"); }} goBatchEmail={(ids, label) => { if (ids && ids.length) setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
-        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
+        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}

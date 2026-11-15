@@ -544,7 +544,7 @@ function RecentlyDeleted({ T }) {
   const bin = ctx.deletedBin || [];
   const [kind, setKind] = useState("all");
   const shown = bin.filter((e) => kind === "all" || e.kind === kind);
-  const icon = { contact: "👤", donation: "🎁", payment: "🎟️" };
+  const icon = { contact: "👤", donation: "🎁", payment: "🎟️", event: "📅", document: "📄" };
   const restore = async (e) => {
     const r = ctx.binRestore(e.id);
     if (!r.ok) appAlert(r.msg);
@@ -557,9 +557,9 @@ function RecentlyDeleted({ T }) {
   };
   return (
     <Panel T={T} title="Recently deleted" head={bin.length > 0 ? <button onClick={emptyAll} style={{ ...linkBtn(T), color: T.red }}>Empty</button> : null}>
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Deleted contacts, gifts, dues payments, and events wait here until you restore them or empty this list. Nothing is cleared automatically. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse/family/organization links.</p>
+      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Deleted contacts, gifts, dues payments, events, and documents wait here until you restore them or empty this list. Nothing is cleared automatically. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse/family/organization links.</p>
       <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}>
-        {[["all", "All"], ["contact", "Contacts"], ["donation", "Gifts"], ["payment", "Payments"], ["event", "Events"]].map(([k, l]) => (
+        {[["all", "All"], ["contact", "Contacts"], ["donation", "Gifts"], ["payment", "Payments"], ["event", "Events"], ["document", "Documents"]].map(([k, l]) => (
           <button key={k} onClick={() => setKind(k)} style={btn(T, kind === k ? "primary" : "secondary", "sm")}>{l} ({k === "all" ? bin.length : bin.filter((e) => e.kind === k).length})</button>
         ))}
       </div>

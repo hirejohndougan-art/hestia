@@ -119,6 +119,29 @@ function rank(model, kind, v) {
   return out.sort((a, b) => b.score - a.score);
 }
 
+// ── matching rules, set by hand: "if the words … appear, suggest …" ──
+// rule: { id, name, words, how: "any" | "all" | "phrase" | "pattern", set: { tags, folderId, docType, correspondent } }
+//   any     at least one of the words      all    every word (any order)
+//   phrase  the words together, in order   pattern a regular expression (advanced)
+// Words match whole words, ignoring capitals and accents.
+function matchRule(rule, text) {
+  if (!rule || !text) return false;
+  const words = String(rule.words || "").trim(); if (!words) return false;
+  const t = fold(text);
+  if (rule.how === "pattern") { try { return new RegExp(words, "i").test(text); } catch { return false; } }
+  const wordRe = (w) => new RegExp(`(^|[^a-z0-9])${escRe(fold(w))}(?=$|[^a-z0-9])`);
+  if (rule.how === "phrase") return wordRe(words.replace(/\s+/g, " ")).test(t.replace(/\s+/g, " "));
+  const list = words.split(/[\s,]+/).filter(Boolean);
+  return rule.how === "all" ? list.every((w) => wordRe(w).test(t)) : list.some((w) => wordRe(w).test(t));
+}
+function ruleError(rule) {
+  if (!String(rule.words || "").trim()) return "Type the words to look for.";
+  if (rule.how === "pattern") { try { new RegExp(rule.words, "i"); } catch { return "That pattern has a mistake in it."; } }
+  const set = rule.set || {};
+  if (!(set.tags || []).length && !set.folderId && !set.docType && !set.correspondent) return "Choose at least one thing to suggest.";
+  return "";
+}
+
 /**
  * Suggestions for one document.
  *  text      its words
@@ -126,7 +149,7 @@ function rank(model, kind, v) {
  *  names     [{ id, name, alt }] — contacts to look for
  *  current   the document's own current values (suggestions it already has are left out)
  */
-function suggest({ text, filed = [], names = [], current = {}, now = new Date() }) {
+function suggest({ text, filed = [], names = [], current = {}, now = new Date(), rules = [] }) {
   const out = { date: null, contacts: [], correspondent: null, docType: null, folderId: null, tags: [] };
   if (!text || !text.trim()) return out;
   const head = text.slice(0, 3000);
@@ -146,7 +169,22 @@ function suggest({ text, filed = [], names = [], current = {}, now = new Date() 
     out.tags = rank(model, "tags", v).filter((t) => !have.has(t.value)).slice(0, 4);
   }
   if (named && named.c !== current.correspondent) out.correspondent = { value: named.c, score: 1, named: true };
+  // Rules set by hand come first: they say exactly what the person wants.
+  const have = new Set(current.tags || []);
+  for (const rule of rules || []) {
+    if (ruleError(rule) || !matchRule(rule, text)) continue;
+    const set = rule.set || {}; const why = { rule: rule.name || rule.words };
+    if (set.docType && set.docType !== current.docType && !(out.docType && out.docType.rule)) out.docType = { value: set.docType, score: 1, ...why };
+    if (set.folderId && set.folderId !== current.folderId && !(out.folderId && out.folderId.rule)) out.folderId = { value: set.folderId, score: 1, ...why };
+    if (set.correspondent && set.correspondent !== current.correspondent && !(out.correspondent && out.correspondent.rule)) out.correspondent = { value: set.correspondent, score: 1, ...why };
+    for (const tag of set.tags || []) {
+      if (have.has(tag)) continue;
+      const i = out.tags.findIndex((x) => x.value === tag);
+      if (i >= 0) out.tags.splice(i, 1);
+      out.tags.unshift({ value: tag, score: 1, ...why });
+    }
+  }
   return out;
 }
 
-module.exports = { suggest, findDates, findNames, tokens, fold };
+module.exports = { suggest, findDates, findNames, tokens, fold, matchRule, ruleError };

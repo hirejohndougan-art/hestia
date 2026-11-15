@@ -23,7 +23,7 @@ const mock = (opts) => {
     docTextRead: async (docs, force) => { window.__calls.read.push({ docs, force }); return { ok: true, queued: docs.length, status: { busy: true, current: { name: docs[0].name, page: 1, pages: 3 }, waiting: docs.length - 1, done: 2, failed: 0 } }; },
     docTextSearch: async (q) => ({ ok: true, hits: /railroad/i.test(q) ? [{ storedName: 's2.pdf', score: 3, snippet: '…minutes: the Santa Fe Railroad depot will be moved…' }] : [] }),
     docText: async (sn) => ({ ok: true, text: sn === 's9.pdf' ? 'WARRANTY DEED\nGalveston County Clerk\nMarch 4, 1921\nAnn Van Dyke' : 'text', method: 'ocr', confidence: 91, ocrPages: 1 }),
-    docSuggest: async (p) => { window.__calls.suggest.push(p); return { ok: true, suggestions: { date: { iso: '1921-03-04', text: 'March 4, 1921' }, contacts: [{ id: 'c1', name: 'Ann Van Dyke' }], correspondent: { value: 'Galveston County Clerk', score: 1, named: true }, docType: { value: 'Deed', score: 0.5 }, folderId: { value: 'f-deeds', score: 0.4 }, tags: [{ value: 'deeds', score: 0.4 }] } }; },
+    docSuggest: async (p) => { window.__calls.suggest.push(p); return { ok: true, suggestions: { date: { iso: '1921-03-04', text: 'March 4, 1921' }, contacts: [{ id: 'c1', name: 'Ann Van Dyke' }], correspondent: { value: 'Galveston County Clerk', score: 1, named: true }, docType: { value: 'Deed', score: 0.5, rule: (p.rules && p.rules[0]) ? p.rules[0].name : undefined }, folderId: { value: 'f-deeds', score: 0.4 }, tags: [{ value: 'deeds', score: 0.4 }] } }; },
     onDocTextStatus: (cb) => { window.__statusCb = cb; return () => {}; },
     intakeInfo: async () => ({ ok: true, dir: 'C:/Scans', enabled: true, exists: true, pending: 0, waitingInFolder: 0, lastError: '', skipped: [{ name: 'Scan 0007.pdf', duplicateOf: 's1.pdf' }] }),
     intakeTake: async () => { window.__calls.intakeTake++; const d = intakeWaiting; intakeWaiting = []; return { ok: true, documents: d }; },
@@ -38,6 +38,10 @@ const mock = (opts) => {
     docSplit: async (a) => { (window.__calls.split = window.__calls.split || []).push(a); return { ok: true, files: a.groups.map((g, k) => ({ name: a.name.replace(/\.pdf$/, '') + ` (part ${k + 1} of ${a.groups.length}).pdf`, storedName: 'p' + k + '.pdf', ext: 'pdf', size: 5, sizeLabel: '5 B', added: '2026-11-15T11:00:00Z', checksum: 'c' + k })) }; },
     docMerge: async (a) => { (window.__calls.merge = window.__calls.merge || []).push(a); return { ok: true, file: { name: a.name, storedName: 'm.pdf', ext: 'pdf', size: 7, sizeLabel: '7 B', added: '2026-11-15T11:00:00Z' } }; },
     separatorSheet: async () => ({ ok: true }),
+    docTextSettings: async () => ({ ok: true, langs: window.__langs || ['eng'], available: { eng: 'English', spa: 'Spanish', deu: 'German' } }),
+    docTextSetLanguages: async (l) => { window.__langs = ['eng', ...l.filter((x) => x !== 'eng')]; return { ok: true, langs: window.__langs }; },
+    docRuleTest: async (rule, within) => { (window.__calls.ruleTest = window.__calls.ruleTest || []).push(rule); return { ok: true, matches: /clerk/i.test(rule.words) ? (within || []).slice(0, 1) : [] }; },
+    docExport: async (pl) => { window.__calls.exp = pl; return { ok: true, dir: 'C:/Out/Hestia documents', copied: pl.files.length, failed: [] }; },
   };
   window.api = { openInClient: async () => ({}) };
 };
@@ -178,6 +182,94 @@ const mock = (opts) => {
   t = await body(); ok(!/Budget\.xlsx/.test(t) && /Scan 0099\.pdf/.test(t), 'clicking the saved view brings its filters back');
   const views = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.docViews);
   ok(views && views[0].filters.from === 'Galveston County Clerk' && views[0].filters.dateB === '1930-12-31', 'saved views are kept with the data');
+
+  // ── 0.9.111 ──
+  await btnT(/^Clear$/).click(); await p.waitForTimeout(300);
+  const modal = () => p.locator('.modal-wrap').last();
+  // matching rules
+  await btnT(/^Matching rules$/).click(); await btnT(/^\+ New rule$/).click();
+  await modal().locator('input[aria-label="Words"]').fill('County Clerk');
+  ok(/Choose at least one thing to suggest/.test(await body()), 'a rule needs something to suggest');
+  await modal().locator('input[aria-label="Type"]').fill('Deed'); await modal().locator('input[aria-label="Tags"]').fill('deeds, recorded');
+  await modal().locator('input').first().fill('Clerk deeds');
+  await btnT(/^Test on my documents$/).click(); await p.waitForTimeout(300);
+  ok(/Matches 1 document you have: /.test(await body()), 'Test on my documents lists the matches');
+  await btnT(/^Save rule$/).click(); await p.waitForTimeout(200);
+  ok(/Clerk deeds/.test(await body()) && /“County Clerk” → Type Deed · Tags deeds, recorded/.test(await body()), 'the rule is listed in words');
+  await modal().locator('button', { hasText: 'Close' }).click(); await p.waitForTimeout(1600);
+  let dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
+  ok(dd.docRules && dd.docRules[0].name === 'Clerk deeds' && dd.docRules[0].how === 'phrase' && dd.docRules[0].set.tags.join() === 'deeds,recorded', 'rules are kept with the data');
+  ok(/Matching rules \(1\)/.test(await body()), 'the button counts the rules');
+  // the rules go to the suggestion maker, and the reason names the rule
+  const detailsOf = (name) => p.locator('div', { has: p.locator(`text=${name}`) }).filter({ has: p.locator('button', { hasText: /^Details$/ }) }).last().locator('button', { hasText: /^Details$/ });
+  await btnT(/^Details$/).first().click(); await p.waitForTimeout(600);
+  const lastSug = (await p.evaluate(() => window.__calls.suggest)).slice(-1)[0];
+  ok(lastSug && lastSug.rules && lastSug.rules[0].name === 'Clerk deeds', 'rules are passed to the suggestions');
+  ok(/rule: Clerk deeds/.test(await body()), 'a suggestion from a rule says which rule');
+  // archive number
+  await btnT(/^Give it the next number \(#00001\)$/).click(); await p.waitForTimeout(300);
+  ok(/Write #00001 on the paper original/.test(await body()), 'next archive number given: #00001');
+  await btnT(/^Done$|^Later$/).first().click(); await p.waitForTimeout(1600);
+  dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
+  const numbered = dd.documents.find((d) => d.asn === 1); ok(!!numbered, 'archive number saved');
+  ok((await body()).includes('#00001'), 'the list shows the archive number');
+  await p.locator('input[placeholder*="Search"]').first().fill('#1'); await p.waitForTimeout(400);
+  ok(new RegExp(numbered.name.replace(/[.()]/g, '\\$&')).test(await body()) && !/Budget\.xlsx/.test(await body()), 'searching #1 finds it by number');
+  await p.locator('input[placeholder*="Search"]').first().fill(''); await p.waitForTimeout(300);
+  // custom fields
+  await btnT(/^Custom fields$/).click();
+  await modal().locator('input[aria-label="Field name"]').fill('Shelf'); await btnT(/^Add field$/).click();
+  await modal().locator('input[aria-label="Field name"]').fill('Condition'); await modal().locator('select[aria-label="Field type"]').selectOption('choice');
+  await modal().locator('input[aria-label="Choices"]').fill('Good, Fair, Poor'); await btnT(/^Add field$/).click(); await p.waitForTimeout(200);
+  ok(/Shelf · Text/.test(await body()) && /Condition · Choice from a list: Good, Fair, Poor/.test(await body()), 'custom fields listed with their kinds');
+  await modal().locator('button', { hasText: 'Close' }).click(); await p.waitForTimeout(300);
+  await detailsOf('Budget.xlsx').click(); await p.waitForTimeout(400);
+  const shelf = p.locator('label', { hasText: /^Shelf$/ }).locator('xpath=following-sibling::input');
+  await shelf.fill('Cabinet B-4'); await p.locator('label', { hasText: /^Condition$/ }).locator('xpath=following-sibling::select').selectOption('Fair'); await p.waitForTimeout(1600);
+  dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
+  const bud = dd.documents.find((d) => d.name === 'Budget.xlsx'); const F = Object.fromEntries(dd.docFields.map((f) => [f.name, f.id]));
+  ok(bud.fields && bud.fields[F.Shelf] === 'Cabinet B-4' && bud.fields[F.Condition] === 'Fair', 'custom field values saved on the document');
+  await btnT(/^Done$|^Later$/).first().click(); await p.waitForTimeout(300);
+  await p.locator('input[placeholder*="Search"]').first().fill('cabinet b-4'); await p.waitForTimeout(400);
+  ok(/Budget\.xlsx/.test(await body()) && !/Old deed\.pdf/.test(await body()), 'search finds documents by custom field values');
+  await p.locator('input[placeholder*="Search"]').first().fill(''); await p.waitForTimeout(300);
+  // export
+  await btnT(/^Export…$/).click(); await btnT(/^Export \d+…$/).click(); await p.waitForTimeout(400);
+  const exp = await p.evaluate(() => window.__calls.exp);
+  const lines = exp.csv.split('\r\n'); const head = lines[0].split(',');
+  ok(head.includes('Archive number') && head.includes('Shelf') && head.includes('Condition') && lines.length === exp.files.length + 1, 'export CSV has a column per detail and a row per document');
+  const budLine = lines.find((l) => l.includes('Budget.xlsx'));
+  ok(budLine.includes('{{file:s3.xlsx}}') && budLine.includes('Cabinet B-4') && budLine.includes('Fair'), 'custom values in the CSV');
+  ok(exp.files.some((f) => f.relPath === 'Deeds/Old deed.pdf') && exp.files.some((f) => f.relPath === 'Budget.xlsx'), 'copies go in folders like the Document Center\'s');
+  ok(/Exported \d+ files? to C:\/Out/.test(await body()), 'says where it went');
+  await modal().locator('button', { hasText: 'Close' }).first().click(); await p.waitForTimeout(200);
+  // languages
+  await btnT(/^Text reader languages$/).click(); await p.waitForTimeout(300);
+  await modal().locator('label', { hasText: 'Spanish' }).locator('input').check(); await p.waitForTimeout(300);
+  ok((await p.evaluate(() => window.__langs)).join() === 'eng,spa' && /read all scanned documents again/.test(await body()), 'choosing Spanish is saved, with an offer to read again');
+  const readsBefore = (await p.evaluate(() => window.__calls.read)).length;
+  await btnT(/^read all scanned documents again$/).click(); await p.waitForTimeout(300);
+  const lastRead = (await p.evaluate(() => window.__calls.read)).slice(-1)[0];
+  ok((await p.evaluate(() => window.__calls.read)).length === readsBefore + 1 && lastRead.force === true && lastRead.docs.some((d) => d.storedName === 's2.pdf'), 'reading again uses the new languages on the scans');
+  // delete → Recently deleted → restore → delete for good
+  const delBefore = ((await p.evaluate(() => window.__calls.del)) || []).length;
+  const oldRow = p.locator('div', { has: p.locator('text=Old deed.pdf') }).filter({ has: p.locator('button[title="Remove"]') }).last();
+  await oldRow.locator('button[title="Remove"]').click(); await p.waitForTimeout(300);
+  ok(/Move "Old deed\.pdf" to Recently deleted\?/.test(await body()), 'deleting asks, and says it can be put back');
+  await btnT(/^OK$/).first().click(); await p.waitForTimeout(1600);
+  dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
+  ok(!dd.documents.some((d) => d.id === 'd1') && dd.deletedBin.some((e) => e.kind === 'document' && e.record.id === 'd1') && ((await p.evaluate(() => window.__calls.del)) || []).length === delBefore, 'the document goes to Recently deleted; its file is kept');
+  await btnT(/Recently deleted \(1\)$/).click(); await p.waitForTimeout(300);
+  await modal().locator('button', { hasText: /^Restore$/ }).click(); await p.waitForTimeout(1600);
+  dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
+  ok(dd.documents.some((d) => d.id === 'd1' && d.asn === numbered.asn || d.id === 'd1') && !dd.deletedBin.some((e) => e.kind === 'document'), 'Restore puts it back');
+  await modal().locator('button', { hasText: 'Close' }).click().catch(() => {}); await p.waitForTimeout(200);
+  await oldRow.locator('button[title="Remove"]').click(); await btnT(/^OK$/).first().click(); await p.waitForTimeout(400);
+  await btnT(/Recently deleted \(1\)$/).click(); await p.waitForTimeout(300);
+  await modal().locator('button', { hasText: /^Delete for good$/ }).click(); await p.waitForTimeout(300);
+  await btnT(/^OK$/).last().click(); await p.waitForTimeout(1600);
+  const dels = await p.evaluate(() => window.__calls.del);
+  ok(dels.length === delBefore + 1 && dels[dels.length - 1].length >= 1, 'Delete for good removes the file: ' + JSON.stringify(dels.slice(-1)));
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });
