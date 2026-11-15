@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.109 (Document Center reads documents: the words in PDFs, Word/Excel files and scanned pages (OCR, on this computer) are searchable, with the line shown; scan folder brings new scans into an Inbox; filing suggestions (date, From, Type, folder, tags, contacts named) each accepted by hand; From/Type/Date on the document fields. 2026-11-15)";
+const BUILD_STAMP = "0.9.110 (Document Center: thumbnails and a page-by-page preview; PDF page tools (turn, leave out, split, split at printed separator sheets, combine), each saved as a new version or new documents; duplicate files recognized (scan folder skips them, adding warns); filters by From, Type, dated range and text, with saved views; Dashboard shows the Inbox. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -763,6 +763,8 @@ ipcMain.handle("hestia:addDocument", async () => {
     const dir = docsRoot();
     fs.mkdirSync(dir, { recursive: true });
     const added = [];
+    let known = {}; try { known = docPages.checksums(dir); } catch {} // storedName -> sha, for "already in the Document Center"
+    const bySha = new Map(Object.entries(known).map(([sn, sha]) => [sha, sn]));
     for (const src of filePaths) {
       const orig = path.basename(src);
       const ext = path.extname(orig);
@@ -771,7 +773,10 @@ ipcMain.handle("hestia:addDocument", async () => {
       const dest = path.join(dir, storedName);
       fs.copyFileSync(src, dest);
       let size = 0; try { size = fs.statSync(dest).size; } catch {}
-      added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "" });
+      let checksum = ""; try { checksum = docPages.checksum(dest); } catch {}
+      const dupOf = checksum && bySha.get(checksum);
+      if (checksum && !dupOf) bySha.set(checksum, storedName);
+      added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "", checksum, ...(dupOf ? { duplicateOf: dupOf } : {}) });
     }
     docIndex.enqueue(added);
     return { ok: true, documents: added };
@@ -831,8 +836,10 @@ const { createIndex } = require("./docindex");
 const { createIntake } = require("./docindex/intake");
 function sendToWindow(ch, payload) { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); } catch {} }
 const docIndex = createIndex({ docsRoot, cacheDir: path.join(dataDir, "ocr-cache"), onStatus: (st) => sendToWindow("hestia:docTextStatus", st) });
+const docPages = require("./docindex/pages");
 const docIntake = createIntake({
   dataDir, docsRoot, humanSize,
+  duplicateOf: (file) => { const sha = docPages.checksum(file); const all = docPages.checksums(docsRoot()); return Object.keys(all).find((sn) => all[sn] === sha) || null; },
   canRun: () => !readOnly, // a second computer viewing shared data read-only leaves the scan folder alone
   onNew: (docs) => { docIndex.enqueue(docs); sendToWindow("hestia:intakeReady", { count: docs.length }); },
 });
@@ -863,6 +870,46 @@ ipcMain.handle("hestia:intakeCheckNow", async () => {
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 ipcMain.handle("hestia:intakeTake", docArgs(() => ({ ok: true, documents: docIntake.take() })));
+// ── previews, thumbnails, page tools, duplicates ──
+const storedPath = (sn) => path.join(docsRoot(), path.basename(String(sn || "")));
+const newStored = (ext) => "doc" + Date.now() + Math.random().toString(36).slice(2, 7) + ext;
+const fileMeta = (storedName, name) => { let size = 0; try { size = fs.statSync(path.join(docsRoot(), storedName)).size; } catch {} let checksum = ""; try { checksum = docPages.checksum(path.join(docsRoot(), storedName)); } catch {} return { name, storedName, ext: path.extname(storedName).slice(1).toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), checksum }; };
+const docAsync = (fn) => async (_evt, arg) => { try { return await fn(arg || {}); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } };
+ipcMain.handle("hestia:docBytes", docArgs(({ storedName }) => {
+  const p = storedPath(storedName); if (!fs.existsSync(p)) return { ok: false, error: "File not found — it may have been moved or deleted." };
+  const size = fs.statSync(p).size; if (size > 80 * 1024 * 1024) return { ok: false, error: "This file is too large to preview here. Open it instead." };
+  return { ok: true, bytes: new Uint8Array(fs.readFileSync(p)) };
+}));
+ipcMain.handle("hestia:thumbGet", docArgs(({ storedNames }) => ({ ok: true, thumbs: docIndex.thumbs(storedNames || []) })));
+ipcMain.handle("hestia:thumbSave", docArgs(({ storedName, dataUrl }) => { docIndex.saveThumb(storedName, dataUrl); return { ok: true }; }));
+ipcMain.handle("hestia:docPageInfo", docAsync(async ({ storedName }) => ({ ok: true, pages: await docPages.pageCount(storedPath(storedName)), ...docIndex.separatorsFor(storedName) })));
+ipcMain.handle("hestia:docEditPages", docAsync(async ({ storedName, name, rotate, remove }) => {
+  const sn = newStored(".pdf");
+  const r = await docPages.editPages(storedPath(storedName), path.join(docsRoot(), sn), { rotate, remove });
+  docIndex.enqueue([{ storedName: sn, ext: "pdf", name }]);
+  return { ok: true, pages: r.pages, file: fileMeta(sn, name) };
+}));
+ipcMain.handle("hestia:docSplit", docAsync(async ({ storedName, name, groups }) => {
+  const base = String(name || "Document").replace(/\.pdf$/i, "");
+  const made = [];
+  const parts = await docPages.splitPdf(storedPath(storedName), groups, () => { const sn = newStored(".pdf"); made.push(sn); return path.join(docsRoot(), sn); });
+  const files = parts.map((p, k) => fileMeta(made[k], `${base} (part ${k + 1} of ${parts.length}).pdf`));
+  docIndex.enqueue(files);
+  return { ok: true, files };
+}));
+ipcMain.handle("hestia:docMerge", docAsync(async ({ storedNames, name }) => {
+  const sn = newStored(".pdf");
+  await docPages.mergePdfs((storedNames || []).map(storedPath), path.join(docsRoot(), sn));
+  const file = fileMeta(sn, /\.pdf$/i.test(name || "") ? name : (name || "Combined") + ".pdf");
+  docIndex.enqueue([file]);
+  return { ok: true, file };
+}));
+ipcMain.handle("hestia:docChecksums", docArgs(({ storedNames }) => ({ ok: true, checksums: docPages.checksums(docsRoot(), storedNames) })));
+ipcMain.handle("hestia:separatorSheet", docAsync(async () => {
+  const dest = path.join(dataDir, "Hestia separator sheet.pdf");
+  await docPages.separatorSheet(dest); shell.openPath(dest);
+  return { ok: true, file: dest };
+}));
 ipcMain.handle("hestia:intakeOpenFolder", docArgs(() => { const c = docIntake.config(); if (c.dir) shell.openPath(c.dir); return { ok: !!c.dir }; }));
 
 

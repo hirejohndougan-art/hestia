@@ -111,7 +111,7 @@ async function extractPdf(buf, onProgress) {
     }
   } finally { try { await doc.destroy(); } catch {} }
   const method = ocrPages && textPages ? "mixed" : ocrPages ? "ocr" : textPages ? "text" : "none";
-  return { text: parts.join("\n\n"), method, pages: doc.numPages, ocrPages, confidence: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : null, note };
+  return { text: parts.join("\n\n"), pageTexts: parts.length > 1 ? parts : undefined, method, pages: doc.numPages, ocrPages, confidence: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : null, note };
 }
 
 // ── Office files: the text is XML inside a zip ──

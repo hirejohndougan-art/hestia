@@ -64,10 +64,16 @@ function ScanFolderPanel({ T, onTaken }) {
         <button onClick={() => setOpen(!open)} style={linkBtn(T)}>{open ? "Less" : "How it works"}</button>
       </div>
       {(msg || info.lastError) && <div style={{ marginTop: 6, color: info.lastError && !msg ? T.orange : T.text }}>{msg || info.lastError}</div>}
+      {(info.skipped || []).length > 0 && (
+        <div style={{ marginTop: 6, color: T.textMuted }}>
+          Not added again (already in the Document Center): {info.skipped.slice(0, 5).map((x) => x.name).join(", ")}{info.skipped.length > 5 ? ` and ${info.skipped.length - 5} more` : ""}. The originals are in Imported.
+        </div>
+      )}
       {open && (
         <div style={{ marginTop: 8, color: T.textMuted, lineHeight: 1.55 }}>
           Every 20 seconds or so Hestia looks in this folder. Each finished file is copied into the Document Center and the original moves to an <strong>Imported</strong> folder inside it, so nothing is deleted and nothing comes in twice. New files wait in the <strong>Inbox</strong> with suggestions for where they go, and nothing is filed until you say so. Hestia reads the words in each one (scanned pages included) so you can search them.
-          <br />To bring in email attachments, save them into this folder.
+          <br />To bring in email attachments, save them into this folder. A file that's already in the Document Center (the very same file) isn't added twice.
+          <br />Scanning a stack of letters in one go? Put a separator sheet between them and Hestia offers to split the scan there. {bridge().separatorSheet && <button onClick={() => bridge().separatorSheet()} style={linkBtn(T)}>Print a separator sheet</button>}
         </div>
       )}
     </div>

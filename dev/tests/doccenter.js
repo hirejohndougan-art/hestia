@@ -17,30 +17,47 @@ const mock = (opts) => {
   window.__calls = { read: [], suggest: [], intakeTake: 0 };
   let intakeWaiting = [{ id: 'dN', name: 'Scan 0099.pdf', storedName: 's9.pdf', ext: 'pdf', size: 5000, sizeLabel: '5 KB', added: '2026-11-15T10:00:00Z', version: 1, history: [], tags: [], description: '', folderId: null, linkRef: null, expiry: '', inbox: true, source: 'scan folder' }];
   window.hestia = { isDesktop: true, load: async () => JSON.parse(localStorage.getItem(KEY)), save: async (d) => { localStorage.setItem(KEY, typeof d === 'string' ? d : JSON.stringify(d)); return true; }, saveSync: async (d) => { localStorage.setItem(KEY, JSON.stringify(d)); return true; }, getBuildInfo: async () => ({}), getIconDataURL: async () => null, listBackups: async () => [], autoBackupNow: async () => ({}), appLockStatus: async () => ({ enabled: false }), notifGetSettings: async () => ({}), notifSaveSettings: async () => ({}), notifSetSnapshot: async () => ({}), notifList: async () => [], onNotifUpdate: () => () => {}, onNotifJump: () => () => {},
-    addDocument: async () => ({ ok: false }), getDocumentsRoot: async () => ({ ok: true, dir: 'C:/docs', isDefault: true }), deleteDocument: async () => ({ ok: true }), openDocument: async () => ({ ok: true }),
+    addDocument: async () => ({ ok: true, documents: [{ id: 'dA', name: 'Old deed copy.pdf', storedName: 'sA.pdf', ext: 'pdf', size: 1000, sizeLabel: '1 KB', added: '2026-11-15T12:00:00Z', version: 1, history: [], tags: [], checksum: 'abc', duplicateOf: 's1.pdf' }] }),
+    deleteDocument: async (names) => { (window.__calls.del = window.__calls.del || []).push(names); return { ok: true }; }, getDocumentsRoot: async () => ({ ok: true, dir: 'C:/docs', isDefault: true }), openDocument: async () => ({ ok: true }),
     docTextStatus: async (names) => ({ ok: true, status: { busy: false, current: null, waiting: 0, done: 2, failed: 0 }, files: names ? Object.fromEntries(names.map((n) => [n, n === 's2.pdf' ? { state: 'read', method: 'ocr', confidence: 62 } : n === 's3.xlsx' ? { state: 'unread' } : { state: 'read', method: 'text' }])) : undefined }),
     docTextRead: async (docs, force) => { window.__calls.read.push({ docs, force }); return { ok: true, queued: docs.length, status: { busy: true, current: { name: docs[0].name, page: 1, pages: 3 }, waiting: docs.length - 1, done: 2, failed: 0 } }; },
     docTextSearch: async (q) => ({ ok: true, hits: /railroad/i.test(q) ? [{ storedName: 's2.pdf', score: 3, snippet: '…minutes: the Santa Fe Railroad depot will be moved…' }] : [] }),
     docText: async (sn) => ({ ok: true, text: sn === 's9.pdf' ? 'WARRANTY DEED\nGalveston County Clerk\nMarch 4, 1921\nAnn Van Dyke' : 'text', method: 'ocr', confidence: 91, ocrPages: 1 }),
     docSuggest: async (p) => { window.__calls.suggest.push(p); return { ok: true, suggestions: { date: { iso: '1921-03-04', text: 'March 4, 1921' }, contacts: [{ id: 'c1', name: 'Ann Van Dyke' }], correspondent: { value: 'Galveston County Clerk', score: 1, named: true }, docType: { value: 'Deed', score: 0.5 }, folderId: { value: 'f-deeds', score: 0.4 }, tags: [{ value: 'deeds', score: 0.4 }] } }; },
     onDocTextStatus: (cb) => { window.__statusCb = cb; return () => {}; },
-    intakeInfo: async () => ({ ok: true, dir: 'C:/Scans', enabled: true, exists: true, pending: 0, waitingInFolder: 0, lastError: '' }),
+    intakeInfo: async () => ({ ok: true, dir: 'C:/Scans', enabled: true, exists: true, pending: 0, waitingInFolder: 0, lastError: '', skipped: [{ name: 'Scan 0007.pdf', duplicateOf: 's1.pdf' }] }),
     intakeTake: async () => { window.__calls.intakeTake++; const d = intakeWaiting; intakeWaiting = []; return { ok: true, documents: d }; },
     intakeCheckNow: async () => ({ ok: true, taken: 0, dir: 'C:/Scans', enabled: true, exists: true, pending: 0 }),
     intakeSet: async (en) => ({ ok: true, dir: 'C:/Scans', enabled: en, exists: true }), intakeChoose: async () => ({ ok: false, canceled: true }), intakeOpenFolder: async () => ({ ok: true }),
     onIntakeReady: () => () => {},
+    docBytes: async (sn) => { window.__calls.bytes = (window.__calls.bytes || 0) + 1; const b = atob(opts.pdf); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { ok: true, bytes: u }; },
+    thumbGet: async () => ({ ok: true, thumbs: {} }),
+    thumbSave: async (sn, url) => { (window.__calls.thumbs = window.__calls.thumbs || []).push(sn); return { ok: url.startsWith('data:image/jpeg') }; },
+    docPageInfo: async (sn) => ({ ok: true, pages: 3, separators: sn === 's2.pdf' ? [1] : [], groups: sn === 's2.pdf' ? [[0], [2]] : [] }),
+    docEditPages: async (a) => { (window.__calls.edit = window.__calls.edit || []).push(a); return { ok: true, pages: 3, file: { name: a.name, storedName: 'e1.pdf', ext: 'pdf', size: 9, sizeLabel: '9 B', added: '2026-11-15T11:00:00Z', checksum: 'x' } }; },
+    docSplit: async (a) => { (window.__calls.split = window.__calls.split || []).push(a); return { ok: true, files: a.groups.map((g, k) => ({ name: a.name.replace(/\.pdf$/, '') + ` (part ${k + 1} of ${a.groups.length}).pdf`, storedName: 'p' + k + '.pdf', ext: 'pdf', size: 5, sizeLabel: '5 B', added: '2026-11-15T11:00:00Z', checksum: 'c' + k })) }; },
+    docMerge: async (a) => { (window.__calls.merge = window.__calls.merge || []).push(a); return { ok: true, file: { name: a.name, storedName: 'm.pdf', ext: 'pdf', size: 7, sizeLabel: '7 B', added: '2026-11-15T11:00:00Z' } }; },
+    separatorSheet: async () => ({ ok: true }),
   };
   window.api = { openInClient: async () => ({}) };
 };
 (async () => {
+  const { PDFDocument, StandardFonts } = require(require('path').resolve(__dirname, '../../node_modules/pdf-lib'));
+  const pd = await PDFDocument.create(); const font = await pd.embedFont(StandardFonts.HelveticaBold);
+  for (const t of ['First page', 'HESTIA SEPARATOR', 'Third page']) { const pg = pd.addPage([612, 792]); pg.drawText(t, { x: 80, y: 600, size: 40, font }); }
+  const pdfB64 = Buffer.from(await pd.save()).toString('base64');
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
-  const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
+  const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED, pdf: pdfB64 });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const saved = async () => { await p.waitForTimeout(1600); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.documents); };
   await btnT(/^\W*Document Center\s*\d*$/).first().click(); await p.waitForTimeout(800);
+  await btnT(/^\W*Dashboard\s*\d*$/).first().click(); await p.waitForTimeout(600);
+  ok(/1 document waiting in the Document Center Inbox/.test(await body()), 'the Dashboard says a document is waiting in the Inbox');
+  await btnT(/^\W*Document Center\s*\d*$/).first().click(); await p.waitForTimeout(800);
+  ok(/Not added again \(already in the Document Center\): Scan 0007\.pdf/.test(await body()), 'the scan folder reports files it skipped as duplicates');
 
   // scan folder + Inbox
   let t = await body();
@@ -101,6 +118,66 @@ const mock = (opts) => {
   const order = await p.locator('div[title="Open"], span[title="Open"]').count();
   const names = (await body()).match(/(Old deed\.pdf|Scan 0099\.pdf|Scan 0042\.pdf|Budget\.xlsx)/g);
   ok(names && names.indexOf('Old deed.pdf') < names.indexOf('Budget.xlsx') && order >= 0, 'sort by the date on the document puts dated records first');
+  await p.locator('select').filter({ has: p.locator('option[value="docDate"]') }).selectOption('added'); await p.waitForTimeout(200);
+
+  // thumbnails are made for PDFs and kept
+  await p.waitForTimeout(2500);
+  const th = await p.evaluate(() => window.__calls.thumbs || []);
+  ok(th.includes('s1.pdf') && th.includes('s2.pdf') && !th.includes('s3.xlsx'), 'thumbnails are made for PDFs (not for a spreadsheet): ' + JSON.stringify(th));
+  ok(await p.locator('img[src^="data:image/jpeg"]').count() >= 2, 'and shown on the rows');
+
+  // preview + page tools
+  const previewOf = (name) => p.locator(`xpath=//div[@title="Preview"][following-sibling::div[1][starts-with(normalize-space(.), "${name}")]]`).first();
+  await previewOf('Old deed.pdf').click(); await p.waitForTimeout(1500);
+  t = await body();
+  ok(/3 pages/.test(t) && /Page 1 of 3/.test(t) && await p.locator('.modal-wrap canvas').count() >= 4, 'the preview draws the pages (big page + page strip)');
+  await btnT(/^⟳ Turn right$/).click(); await p.waitForTimeout(500);
+  ok(/1 page turned/.test(await body()), 'turning a page is only marked, not saved');
+  await btnT(/^Save as a new version$/).click(); await p.waitForTimeout(500);
+  let ed = await p.evaluate(() => window.__calls.edit);
+  ok(ed && ed.length === 1 && JSON.stringify(ed[0].rotate) === '{"0":90}' && ed[0].remove.length === 0, 'Save sends the turn: ' + JSON.stringify(ed));
+  docs = await saved(); let first = docs.find((d) => d.storedName === 'e1.pdf');
+  ok(first && first.id === 'd1' && first.version === 2 && first.history[0].storedName && /before: 1 page turned/.test(first.history[0].note), 'it becomes a new version; the old file is kept in its history');
+  // separators in the scan → split
+  await previewOf('Scan 0042.pdf').click(); await p.waitForTimeout(1500);
+  t = await body();
+  ok(/Found 1 separator sheet in this scan\. Split it into 2 documents there\?/.test(t), 'separator sheets found in a scan are pointed out');
+  await btnT(/^Mark the splits$/).click(); await p.waitForTimeout(400);
+  t = await body(); ok(/Split into 2 documents \(1 \+ 1 pages\), leaving out 1 page/.test(t), 'marking the splits leaves the separator page out');
+  await btnT(/^Split into 2$/).click(); await p.waitForTimeout(600);
+  const spl = await p.evaluate(() => window.__calls.split);
+  ok(spl && JSON.stringify(spl[0].groups) === '[[0],[2]]', 'Split sends the page groups: ' + JSON.stringify(spl && spl[0].groups));
+  docs = await saved();
+  const partsSaved = docs.filter((d) => /\(part \d of 2\)/.test(d.name));
+  ok(partsSaved.length === 2 && partsSaved.every((d) => d.folderId === 'f-min') && docs.some((d) => d.id === 'd2'), 'the parts are added in the same folder, and the original stays (not ticked to remove)');
+  // combine
+  await p.locator('input[type="checkbox"]').nth(1).check(); await p.locator('input[type="checkbox"]').nth(2).check(); await p.waitForTimeout(200);
+  await btnT(/^Combine PDFs$/).click(); await p.waitForTimeout(200);
+  await p.locator('input[placeholder="Combined.pdf"]').fill('All minutes.pdf'); await btnT(/^Combine$/).click(); await p.waitForTimeout(500);
+  const mg = await p.evaluate(() => window.__calls.merge);
+  ok(mg && mg[0].storedNames.length === 2 && mg[0].name === 'All minutes.pdf', 'Combine PDFs makes one PDF from the selected ones');
+  docs = await saved(); ok(docs.some((d) => d.name === 'All minutes.pdf' && /Combined from/.test(d.description)), 'and adds it, saying what it was combined from');
+  // duplicates on add
+  await btnT(/Add document/).first().click(); await p.waitForTimeout(500);
+  t = await body(); ok(/Old deed copy\.pdf is the same file as Old deed\.pdf/.test(t), 'adding a file that is already here is pointed out');
+  await btnT(/^Remove the new copy$/).click(); await p.waitForTimeout(400);
+  docs = await saved(); const del = await p.evaluate(() => window.__calls.del || []);
+  ok(!docs.some((d) => d.id === 'dA') && JSON.stringify(del[del.length - 1]) === '["sA.pdf"]', 'Remove the new copy deletes only the new file');
+  // filters + saved views
+  await btnT(/^More filters$/).click(); await p.waitForTimeout(200);
+  await p.locator('select[aria-label="From"]').selectOption('Galveston County Clerk'); await p.waitForTimeout(300);
+  t = await body(); ok(/3 documents/.test(t) && /Scan 0099\.pdf/.test(t) && /All minutes\.pdf/.test(t) && !/Budget\.xlsx/.test(t), 'filter by From (the combined PDF kept From too)');
+  await p.locator('input[aria-label="Dated to"]').fill('1920-12-31'); await p.waitForTimeout(300);
+  ok(/0 documents|Try another folder/.test(await body()), 'a date range that excludes them leaves nothing');
+  await p.locator('input[aria-label="Dated to"]').fill('1930-12-31'); await p.waitForTimeout(300);
+  await btnT(/^Save view$/).click(); await p.locator('input[placeholder="e.g. Deeds before 1930"]').fill('Clerk records to 1930'); await btnT(/^Save$/).click(); await p.waitForTimeout(300);
+  ok(/🔖 Clerk records to 1930/.test(await body()), 'the view is listed in the sidebar');
+  await btnT(/^Clear$/).click(); await p.waitForTimeout(300);
+  ok(/Budget\.xlsx/.test(await body()), 'clearing the filters shows everything again');
+  await p.locator('span', { hasText: '🔖 Clerk records to 1930' }).click(); await p.waitForTimeout(300);
+  t = await body(); ok(!/Budget\.xlsx/.test(t) && /Scan 0099\.pdf/.test(t), 'clicking the saved view brings its filters back');
+  const views = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.docViews);
+  ok(views && views[0].filters.from === 'Galveston County Clerk' && views[0].filters.dateB === '1930-12-31', 'saved views are kept with the data');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

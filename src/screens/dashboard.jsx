@@ -99,6 +99,8 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     // documents expiring
     const docs = documents || [];
     const expiring = docs.filter((d) => d.expiry && days(d.expiry) <= 30).length;
+    const inbox = docs.filter((d) => d.inbox).length;
+    if (inbox) items.push({ key: "docinbox", tone: T.accent, icon: "📥", label: `${inbox} document${inbox === 1 ? "" : "s"} waiting in the Document Center Inbox`, action: () => go("documents") });
     if (expiring) items.push({ key: "docs", tone: docs.some((d) => d.expiry && days(d.expiry) < 0) ? T.red : T.orange, icon: "📄", label: `${expiring} document${expiring === 1 ? "" : "s"} expiring or past review`, action: () => go("documents") });
     // open tasks due
     const tk = tasks || [];

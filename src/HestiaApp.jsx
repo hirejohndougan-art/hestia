@@ -186,6 +186,7 @@ export default function HestiaApp() {
   }, []);
   const [docCategories, setDocCategories] = useState(DOC_CATEGORIES); // legacy; migrated into folders
   const [docFolders, setDocFolders] = useState([]); // [{id, name, parent}] tree; files carry folderId
+  const [docViews, setDocViews] = useState([]); // saved Document Center views [{id, name, filters}] (0.9.110)
   const [loaded, setLoaded] = useState(false);
   // Shared-folder + single-writer state (desktop): another computer may own the
   // data file, or the configured shared folder may be unreachable.
@@ -336,6 +337,7 @@ export default function HestiaApp() {
             if (Array.isArray(d.selections)) setSelections(d.selections);
             if (d.docCategories) setDocCategories(d.docCategories);
             if (d.docFolders) setDocFolders(d.docFolders);
+            if (Array.isArray(d.docViews)) setDocViews(d.docViews);
             if (d.settings) {
               if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
               if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
@@ -358,7 +360,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -374,7 +376,7 @@ export default function HestiaApp() {
       pendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
@@ -518,6 +520,7 @@ export default function HestiaApp() {
     if (d.documents) setDocuments(d.documents);
     if (d.docCategories) setDocCategories(d.docCategories);
     if (d.docFolders) setDocFolders(d.docFolders);
+    if (Array.isArray(d.docViews)) setDocViews(d.docViews);
     if (d.activityLog) setActivityLog(d.activityLog);
     if (d.customFields) setCustomFields(d.customFields);
     // A restore REPLACES these (an older backup without them means "none").
@@ -793,7 +796,7 @@ export default function HestiaApp() {
         {page === "envelopes" && <Envelopes T={T} contacts={contacts} orgInfo={orgInfo} letterLogo={letterLogo} labelTarget={labelTarget} clearLabelTarget={() => setLabelTarget(null)} labelGroup={labelGroup} clearLabelGroup={() => setLabelGroup(null)} envSettings={envSettings} setEnvSettings={setEnvSettings} />}
         {page === "batchemail" && <BatchEmail T={T} contacts={contacts} orgInfo={orgInfo} intent={batchEmailIntent} clearIntent={() => setBatchEmailIntent(null)} onBack={() => setPage("letters")} />}
         {page === "letters" && <Letters T={T} contacts={contacts} donations={donations} templates={letterTemplates} setTemplates={setLetterTemplates} logo={letterLogo} setLogo={setLetterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} setLetterheads={setLetterheads} intent={lettersIntent} clearIntent={() => setLettersIntent(null)} goLabels={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("mailings"); }} goEnvelopes={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("envelopes"); }} goBatchEmail={(ids, label) => { if (ids && ids.length) setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
-        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
+        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}

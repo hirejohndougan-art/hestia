@@ -6,10 +6,11 @@ import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, lbl, linkBtn } from "../ui/style.jsx";
 import { fmtDate, humanBytes, dayStart } from "../lib/format.js";
 import { fullName, byLastName } from "../lib/contacts.js";
+import { useThumbs, DocThumb, DocPreview, canPreview, hasPreview } from "./docpreview.jsx";
 import { ScanFolderPanel, TextStatusBar, TextBadge, Suggestions, TextViewer, FilingFields, highlight, hasDocText, hasIntake } from "./doctext.jsx";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
-function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, grants, contacts, events, activityLog }) {
+function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, views, setViews, grants, contacts, events, activityLog }) {
   const [q, setQ] = useState("");
   const [activeFolder, setActiveFolder] = useState("all"); // "all" | "unfiled" | folderId
   const [tagFilter, setTagFilter] = useState("");
@@ -27,6 +28,12 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const [textStatus, setTextStatus] = useState(null); // background reading progress
   const [contentHits, setContentHits] = useState(null); // storedName -> snippet, for words found inside documents
   const [viewText, setViewText] = useState(null);     // doc whose words are shown
+  const [previewDoc, setPreviewDoc] = useState(null); // doc shown in the preview / page tools
+  const [dups, setDups] = useState([]);               // just-added files that were already here: [{ id, name, of }]
+  const [more, setMore] = useState(false);            // the extra filters row
+  const [fFrom, setFFrom] = useState(""); const [fType, setFType] = useState(""); const [fDateA, setFDateA] = useState(""); const [fDateB, setFDateB] = useState(""); const [fText, setFText] = useState("");
+  const [naming, setNaming] = useState(null);         // { kind: "view"|"merge", value }
+  const VIEWS = Array.isArray(views) ? views : [];
   const hasBridge = !!(typeof window !== "undefined" && window.hestia && window.hestia.addDocument);
 
   // ---- one-time migration: seed folders from old categories, map files over ----
@@ -106,6 +113,10 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     const visible = (activeFolder !== "all" && activeFolder !== "unfiled" && activeFolder !== "inbox") ? new Set(descendants(activeFolder)) : null;
     let list = docs.filter((d) => {
       // folder scope
+      if (fFrom && (d.correspondent || "") !== fFrom) return false;
+      if (fType && (d.docType || "") !== fType) return false;
+      if ((fDateA || fDateB) && (!d.docDate || (fDateA && d.docDate < fDateA) || (fDateB && d.docDate > fDateB))) return false;
+      if (fText) { const ti = textInfo[d.storedName]; const st = ti ? ti.state : "unread"; if (fText === "scanned" && !(ti && (ti.method === "ocr" || ti.method === "mixed"))) return false; if (fText === "none" && !["empty", "error", "unsupported"].includes(st)) return false; if (fText === "unread" && !["unread", "waiting", "reading"].includes(st)) return false; if (fText === "low" && !(ti && ti.confidence != null && ti.confidence < 70)) return false; }
       if (activeFolder === "inbox") { if (!d.inbox) return false; }
       else if (activeFolder === "unfiled") { if (d.folderId) return false; }
       else if (visible) { if (!visible.has(d.folderId)) return false; }
@@ -126,7 +137,11 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       return (b.added || "").localeCompare(a.added || ""); // newest first
     });
     return list;
-  }, [docs, q, activeFolder, tagFilter, sortBy, FOLDERS, contentHits]);
+  }, [docs, q, activeFolder, tagFilter, sortBy, FOLDERS, contentHits, fFrom, fType, fDateA, fDateB, fText, textInfo]);
+  const thumbs = useThumbs(hasPreview() ? filtered.slice(0, 120) : []);
+  const fromChoices = [...new Set(docs.map((d) => d.correspondent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const typeChoices = [...new Set(docs.map((d) => d.docType).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const moreActive = !!(fFrom || fType || fDateA || fDateB || fText);
 
   const totalBytes = docs.reduce((a, d) => a + (Number(d.size) || 0), 0);
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -141,8 +156,11 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       const r = await window.hestia.addDocument();
       if (r && r.ok && r.documents) {
         const folderId = (activeFolder !== "all" && activeFolder !== "unfiled") ? activeFolder : null;
-        const stamped = r.documents.map((d) => ({ ...d, folderId, tags: d.tags || [], description: "", linkRef: null, expiry: "" }));
+        const stamped = r.documents.map((d) => { const { duplicateOf, ...rest } = d; return { ...rest, folderId, tags: d.tags || [], description: "", linkRef: null, expiry: "" }; });
+        const owner = (sn) => (documents || []).find((x) => x.storedName === sn || (x.history || []).some((h) => h.storedName === sn)) || stamped.find((x) => x.storedName === sn);
+        const found = r.documents.filter((d) => d.duplicateOf).map((d) => { const o = owner(d.duplicateOf); return { id: d.id, name: d.name, of: o ? o.name : "an earlier copy" }; });
         setDocuments((prev) => [...stamped, ...(prev || [])]);
+        setDups(found);
       } else if (r && r.error) setErr(r.error);
     } catch (e) { setErr(String(e)); } finally { setBusy(false); }
   };
@@ -177,6 +195,38 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     setDocuments((prev) => prev.filter((x) => x.id !== d.id));
     setSel((s) => { const n = new Set(s); n.delete(d.id); return n; });
   };
+  // page tools results
+  const applyNewVersion = (d, file, note) => setDocuments((prev) => prev.map((x) => x.id === d.id ? {
+    ...x,
+    history: [{ storedName: x.storedName, name: x.name, size: x.size, sizeLabel: x.sizeLabel, added: x.added, version: x.version || 1, note: note ? "before: " + note : "" }, ...(x.history || [])],
+    storedName: file.storedName, ext: file.ext, size: file.size, sizeLabel: file.sizeLabel, added: file.added, checksum: file.checksum, version: (x.version || 1) + 1,
+  } : x));
+  const applySplit = async (d, files, removeOriginal) => {
+    const now = Date.now();
+    const made = files.map((f, k) => ({ id: "doc" + now + k + Math.random().toString(36).slice(2, 6), ...f, version: 1, history: [], tags: [...(d.tags || [])], description: d.description || "", folderId: d.folderId || null, linkRef: d.linkRef || null, expiry: "", correspondent: d.correspondent || "", docType: d.docType || "", docDate: "", inbox: !!d.inbox, source: "split from " + d.name }));
+    setDocuments((prev) => { const i = prev.findIndex((x) => x.id === d.id); const out = [...prev]; out.splice(i < 0 ? 0 : i + 1, 0, ...made); return removeOriginal ? out.filter((x) => x.id !== d.id) : out; });
+    if (removeOriginal && hasBridge) {
+      const names = [d.storedName, ...((d.history || []).map((h) => h.storedName))].filter(Boolean);
+      reportDeleteFailure(await window.hestia.deleteDocument(names).catch((e) => ({ ok: false, error: String(e) })));
+    }
+  };
+  const mergeSelected = async (name) => {
+    const chosen = filtered.filter((d) => sel.has(d.id) && String(d.ext).toLowerCase() === "pdf");
+    if (chosen.length < 2) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await window.hestia.docMerge({ storedNames: chosen.map((d) => d.storedName), name });
+      if (r && r.ok) {
+        const first = chosen[0];
+        const doc = { id: "doc" + Date.now() + Math.random().toString(36).slice(2, 6), ...r.file, version: 1, history: [], tags: [...new Set(chosen.flatMap((d) => d.tags || []))], description: "Combined from: " + chosen.map((d) => d.name).join(", "), folderId: first.folderId || null, linkRef: first.linkRef || null, expiry: "", correspondent: first.correspondent || "", docType: first.docType || "", docDate: first.docDate || "" };
+        setDocuments((prev) => [doc, ...prev]); setSel(new Set());
+      } else setErr((r && r.error) || "Couldn't combine them.");
+    } finally { setBusy(false); }
+  };
+  const removeDup = async (dupId) => { const d = docs.find((x) => x.id === dupId); if (d) { if (hasBridge) await window.hestia.deleteDocument([d.storedName]).catch(() => {}); setDocuments((prev) => prev.filter((x) => x.id !== dupId)); } setDups((ds) => ds.filter((x) => x.id !== dupId)); };
+  const currentView = () => ({ q, folder: activeFolder, tag: tagFilter, sortBy, from: fFrom, type: fType, dateA: fDateA, dateB: fDateB, text: fText });
+  const applyView = (v) => { const f = v.filters || {}; setQ(f.q || ""); setActiveFolder(f.folder || "all"); setTagFilter(f.tag || ""); setSortBy(f.sortBy || "added"); setFFrom(f.from || ""); setFType(f.type || ""); setFDateA(f.dateA || ""); setFDateB(f.dateB || ""); setFText(f.text || ""); if (f.from || f.type || f.dateA || f.dateB || f.text) setMore(true); };
+  const saveView = (name) => { const n = String(name || "").trim(); if (!n || !setViews) return; setViews([...VIEWS.filter((v) => v.name !== n), { id: "v" + Date.now(), name: n, filters: currentView() }]); };
   const bulkRemove = async () => {
     const chosen = docs.filter((d) => sel.has(d.id));
     if (chosen.length === 0 || !await appConfirm(`Remove ${chosen.length} document(s)? This deletes the stored files.`)) return;
@@ -310,6 +360,17 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
           <div style={{ height: 1, background: T.border, margin: "6px 0" }} />
           {renderFolderRows(null, 0)}
           {FOLDERS.length === 0 && <p style={{ fontSize: 11.5, color: T.textMuted, padding: "4px 8px", margin: 0 }}>No folders yet. Use + to add one.</p>}
+          {VIEWS.length > 0 && (
+            <>
+              <div style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "12px 0 4px" }}>Saved views</div>
+              {VIEWS.map((v) => (
+                <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 8px", borderRadius: T.radiusSm, fontSize: 13 }}>
+                  <span onClick={() => applyView(v)} title="Show this view" style={{ flex: 1, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🔖 {v.name}</span>
+                  <button onClick={() => setViews(VIEWS.filter((x) => x.id !== v.id))} title="Forget this view" style={{ ...linkBtn(T), fontSize: 11, color: T.textMuted }}>✕</button>
+                </div>
+              ))}
+            </>
+          )}
 
           {newFolderFor !== undefined && (
             <div style={{ marginTop: 8, padding: 8, background: T.surfaceAlt, borderRadius: T.radiusSm }}>
@@ -340,7 +401,54 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <option value="docDate">Date on the document</option>
               {contentHits && <option value="relevance">Best match first</option>}
             </select>
+            <button onClick={() => setMore(!more)} style={{ ...btn(T, "secondary", "sm"), ...(moreActive ? { borderColor: T.accent, color: T.accent } : {}) }}>{more ? "Fewer filters" : moreActive ? "Filters (on)" : "More filters"}</button>
+            {setViews && <button onClick={() => setNaming({ kind: "view", value: "" })} title="Keep these filters as a saved view in the sidebar" style={btn(T, "secondary", "sm")}>Save view</button>}
           </div>
+          {more && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10, fontSize: 12.5 }}>
+              <select value={fFrom} onChange={(e) => setFFrom(e.target.value)} style={{ ...selStyle, flex: "1 1 150px" }} aria-label="From">
+                <option value="">From: anyone</option>
+                {fromChoices.map((f) => <option key={f} value={f}>From: {f}</option>)}
+              </select>
+              <select value={fType} onChange={(e) => setFType(e.target.value)} style={{ ...selStyle, flex: "1 1 130px" }} aria-label="Type">
+                <option value="">Type: any</option>
+                {typeChoices.map((t) => <option key={t} value={t}>Type: {t}</option>)}
+              </select>
+              <span style={{ color: T.textMuted }}>Dated</span>
+              <input type="date" value={fDateA} onChange={(e) => setFDateA(e.target.value)} aria-label="Dated from" style={{ ...selStyle, width: 150 }} />
+              <span style={{ color: T.textMuted }}>to</span>
+              <input type="date" value={fDateB} onChange={(e) => setFDateB(e.target.value)} aria-label="Dated to" style={{ ...selStyle, width: 150 }} />
+              {hasDocText() && (
+                <select value={fText} onChange={(e) => setFText(e.target.value)} style={{ ...selStyle, flex: "1 1 150px" }} aria-label="Text">
+                  <option value="">Text: any</option>
+                  <option value="scanned">Scanned (read with OCR)</option>
+                  <option value="low">OCR under 70% sure</option>
+                  <option value="none">No text found</option>
+                  <option value="unread">Not read yet</option>
+                </select>
+              )}
+              {moreActive && <button onClick={() => { setFFrom(""); setFType(""); setFDateA(""); setFDateB(""); setFText(""); }} style={linkBtn(T)}>Clear</button>}
+            </div>
+          )}
+          {naming && (
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 10px" }}>
+              <span style={{ fontSize: 12.5, color: T.textMuted }}>{naming.kind === "view" ? "Name this view:" : "Name the combined PDF:"}</span>
+              <input autoFocus value={naming.value} onChange={(e) => setNaming({ ...naming, value: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.nextSibling.click(); if (e.key === "Escape") setNaming(null); }} style={{ ...selStyle, flex: 1 }} placeholder={naming.kind === "view" ? "e.g. Deeds before 1930" : "Combined.pdf"} />
+              <button onClick={() => { const v = naming.value.trim(); if (!v) return; if (naming.kind === "view") saveView(v); else mergeSelected(v); setNaming(null); }} style={btn(T, "primary", "sm")}>{naming.kind === "view" ? "Save" : "Combine"}</button>
+              <button onClick={() => setNaming(null)} style={btn(T, "secondary", "sm")}>Cancel</button>
+            </div>
+          )}
+          {dups.length > 0 && (
+            <div style={{ background: T.surface, border: `1px solid ${T.orange}`, borderRadius: T.radiusMd, padding: "8px 12px", marginBottom: 10, fontSize: 12.5 }}>
+              {dups.map((x) => (
+                <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}>
+                  <span style={{ flex: 1 }}>⚠ <strong>{x.name}</strong> is the same file as <strong>{x.of}</strong>, which is already in the Document Center.</span>
+                  <button onClick={() => removeDup(x.id)} style={btn(T, "secondary", "sm")}>Remove the new copy</button>
+                  <button onClick={() => setDups((ds) => ds.filter((y) => y.id !== x.id))} style={btn(T, "secondary", "sm")}>Keep both</button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {sel.size > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.accentSoft, border: `1px solid ${T.accent}`, borderRadius: T.radiusMd, padding: "8px 12px", marginBottom: 10 }}>
@@ -351,6 +459,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 <option value="__unfiled">Unfiled</option>
                 {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
+              {window.hestia && window.hestia.docMerge && docs.filter((d) => sel.has(d.id) && String(d.ext).toLowerCase() === "pdf").length >= 2 && <button onClick={() => { const first = filtered.find((d) => sel.has(d.id) && String(d.ext).toLowerCase() === "pdf"); setNaming({ kind: "merge", value: (first ? first.name.replace(/\.pdf$/i, "") : "Combined") + " (combined).pdf" }); }} title="Make one PDF from the selected PDFs, in list order. The originals stay." style={btn(T, "secondary", "sm")}>Combine PDFs</button>}
               {docs.some((d) => sel.has(d.id) && d.inbox) && <button onClick={() => { setDocuments((prev) => prev.map((d) => sel.has(d.id) ? { ...d, inbox: false } : d)); setSel(new Set()); }} style={btn(T, "secondary", "sm")}>Mark as filed</button>}
               <button onClick={bulkRemove} style={{ ...btn(T, "secondary", "sm"), color: T.red, borderColor: T.red }}>Delete</button>
               <button onClick={() => setSel(new Set())} style={linkBtn(T)}>Clear</button>
@@ -378,7 +487,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                   return (
                     <div key={d.id} style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 14px", borderTop: `1px solid ${T.border}`, background: sel.has(d.id) ? T.accentSoft : "transparent" }}>
                       <input type="checkbox" checked={sel.has(d.id)} onChange={() => toggleSel(d.id)} style={{ width: 15, height: 15, accentColor: T.accent, flexShrink: 0 }} />
-                      <span onClick={() => openDoc(d.storedName)} style={{ fontSize: 18, flexShrink: 0, cursor: "pointer" }} title="Open">{docIcon(d.ext)}</span>
+                      {hasPreview() ? <DocThumb T={T} url={thumbs[d.storedName]} icon={docIcon(d.ext)} title={canPreview(String(d.ext).toLowerCase()) ? "Preview" : "Open"} onClick={() => (canPreview(String(d.ext).toLowerCase()) ? setPreviewDoc(d) : openDoc(d.storedName))} />
+                        : <span onClick={() => openDoc(d.storedName)} style={{ fontSize: 18, flexShrink: 0, cursor: "pointer" }} title="Open">{docIcon(d.ext)}</span>}
                       <div onClick={() => openDoc(d.storedName)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
                         <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {d.name}{vers > 1 && <span style={{ fontSize: 11, color: T.accent, marginLeft: 7, fontWeight: 700 }}>v{vers}</span>}
@@ -454,6 +564,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 <div style={{ display: "flex", gap: 8 }}>
                   <button onClick={() => { addVersion(d); }} style={btn(T, "secondary")}>+ New version</button>
                   {d.storedName && hasDocText() && <button onClick={() => setViewText(d)} style={btn(T, "secondary")} title="See the words Hestia read from this document">Text</button>}
+                  {d.storedName && hasPreview() && canPreview(String(d.ext).toLowerCase()) && <button onClick={() => setPreviewDoc(d)} style={btn(T, "secondary")} title="See the pages; turn, remove or split them">Pages</button>}
                 </div>
                 {d.inbox
                   ? <div style={{ display: "flex", gap: 8 }}><button onClick={() => setEditDoc(null)} style={btn(T, "secondary")}>Later</button><button onClick={() => { set({ inbox: false }); setEditDoc(null); }} style={btn(T)}>File it</button></div>
@@ -464,6 +575,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         );
       })()}
 
+      {previewDoc && <DocPreview T={T} doc={previewDoc} onClose={() => setPreviewDoc(null)} onOpen={openDoc} onNewVersion={(file, note) => applyNewVersion(previewDoc, file, note)} onSplit={(files, rm) => applySplit(previewDoc, files, rm)} />}
       {viewText && <TextViewer T={T} doc={viewText} onClose={() => setViewText(null)} onReread={() => readText([viewText], true)} />}
 
       {/* folder rename / delete confirmation */}

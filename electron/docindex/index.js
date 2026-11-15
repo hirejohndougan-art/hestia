@@ -14,8 +14,10 @@ const path = require("path");
 const { Worker } = require("worker_threads");
 const { canRead } = require("./extract");
 const { suggest, fold } = require("./suggest");
+const { findSeparators } = require("./pages");
 
 const TEXT_DIR = ".hestia-text";
+const THUMB_DIR = ".hestia-thumbs";
 
 function createIndex({ docsRoot, cacheDir, onStatus }) {
   const textDir = () => path.join(docsRoot(), TEXT_DIR);
@@ -37,7 +39,7 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
     cache.clear(); cacheLoadedFrom = dir;
     if (!fs.existsSync(dir)) return;
     for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith(".json")) continue;
+      if (!f.endsWith(".json") || f.startsWith("_")) continue;
       try { cache.set(f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))); } catch {}
     }
   }
@@ -58,6 +60,7 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
     for (const sn of [].concat(storedNames || [])) {
       const k = path.basename(String(sn || "")); cache.delete(k);
       try { fs.unlinkSync(textFile(k)); } catch {}
+      try { fs.unlinkSync(thumbFile(k)); } catch {}
       const i = queue.findIndex((q) => q.storedName === k); if (i >= 0) { queue.splice(i, 1); queued.delete(k); }
     }
     tell();
@@ -74,7 +77,7 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
         const job = current; const r = msg.result || {};
         let st = null; try { st = fs.statSync(path.join(docsRoot(), job.storedName)); } catch {}
         try {
-          put(job.storedName, { text: r.text || "", method: r.method || "none", pages: r.pages ?? null, ocrPages: r.ocrPages || 0, confidence: r.confidence ?? null, note: r.note || "", error: r.error || "", size: st ? st.size : null, mtimeMs: st ? st.mtimeMs : null, readAt: new Date().toISOString() });
+          put(job.storedName, { text: r.text || "", pageTexts: r.pageTexts, method: r.method || "none", pages: r.pages ?? null, ocrPages: r.ocrPages || 0, confidence: r.confidence ?? null, note: r.note || "", error: r.error || "", size: st ? st.size : null, mtimeMs: st ? st.mtimeMs : null, readAt: new Date().toISOString() });
           if (r.error) failed++; else done++;
         } catch { failed++; }
         current = null; progress = null; next();
@@ -174,15 +177,38 @@ function createIndex({ docsRoot, cacheDir, onStatus }) {
 
   /** The documents folder moved: carry the index across. */
   function moveTo(oldRoot, newRoot) {
-    const from = path.join(oldRoot, TEXT_DIR); const to = path.join(newRoot, TEXT_DIR);
-    if (!fs.existsSync(from) || path.resolve(from) === path.resolve(to)) return;
-    fs.mkdirSync(to, { recursive: true });
-    for (const f of fs.readdirSync(from)) { try { fs.copyFileSync(path.join(from, f), path.join(to, f)); fs.unlinkSync(path.join(from, f)); } catch {} }
-    try { fs.rmdirSync(from); } catch {}
+    for (const sub of [TEXT_DIR, THUMB_DIR]) {
+      const from = path.join(oldRoot, sub); const to = path.join(newRoot, sub);
+      if (!fs.existsSync(from) || path.resolve(from) === path.resolve(to)) continue;
+      fs.mkdirSync(to, { recursive: true });
+      for (const f of fs.readdirSync(from)) { try { fs.copyFileSync(path.join(from, f), path.join(to, f)); fs.unlinkSync(path.join(from, f)); } catch {} }
+      try { fs.rmdirSync(from); } catch {}
+    }
     cacheLoadedFrom = null;
   }
 
-  return { enqueue, summary, search, get, remove, status, suggestFor, stop, moveTo, textDir };
+  // ── thumbnails: small JPEG pictures of each document's first page, made by the window ──
+  const thumbFile = (sn) => path.join(docsRoot(), THUMB_DIR, path.basename(String(sn || "")) + ".jpg");
+  function thumbs(storedNames) {
+    const out = {};
+    for (const sn of storedNames || []) { try { out[path.basename(String(sn))] = "data:image/jpeg;base64," + fs.readFileSync(thumbFile(sn)).toString("base64"); } catch {} }
+    return out;
+  }
+  function saveThumb(storedName, dataUrl) {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+    if (!m) throw new Error("Not a JPEG picture.");
+    const buf = Buffer.from(m[1], "base64"); if (buf.length > 400 * 1024) throw new Error("Thumbnail too large.");
+    fs.mkdirSync(path.join(docsRoot(), THUMB_DIR), { recursive: true });
+    fs.writeFileSync(thumbFile(storedName), buf);
+  }
+
+  /** Pages of a PDF from its stored words: separator sheets and the groups between them. */
+  function separatorsFor(storedName) {
+    const r = get(storedName);
+    return r && Array.isArray(r.pageTexts) ? findSeparators(r.pageTexts) : { separators: [], groups: [] };
+  }
+
+  return { enqueue, summary, search, get, remove, status, suggestFor, stop, moveTo, textDir, thumbs, saveThumb, separatorsFor };
 }
 
-module.exports = { createIndex, TEXT_DIR };
+module.exports = { createIndex, TEXT_DIR, THUMB_DIR };

@@ -9,6 +9,8 @@ const { findDates, findNames, suggest, tokens } = require(path.join(root, "elect
 const { extractFile, closeOcr, setCacheDir, canRead } = require(path.join(root, "electron/docindex/extract.js"));
 const { createIndex } = require(path.join(root, "electron/docindex/index.js"));
 const { createIntake } = require(path.join(root, "electron/docindex/intake.js"));
+const pages = require(path.join(root, "electron/docindex/pages.js"));
+const { PDFDocument, degrees } = require(path.join(root, "node_modules/pdf-lib"));
 const AdmZip = require(path.join(root, "node_modules/adm-zip"));
 const { PNG } = require(path.join(root, "node_modules/pngjs"));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hdoc-"));
@@ -175,6 +177,56 @@ function imagePdf(pngBuf) {
   ok(/can't be found/.test(intake.info().lastError) && intake.info().exists === false, "a missing folder (unplugged drive) is reported");
   intake.stop();
 
+  // ── 7. page tools, separator sheets, duplicates ──
+  const P = (n) => path.join(tmp, "pg-" + n);
+  async function textPdfN(texts) { const { StandardFonts } = require(path.join(root, "node_modules/pdf-lib")); const d = await PDFDocument.create(); const f = await d.embedFont(StandardFonts.Helvetica); for (const t of texts) { const pg = d.addPage([612, 792]); pg.drawText(t, { x: 72, y: 700, size: 18, font: f }); } return Buffer.from(await d.save()); }
+  async function scanPdf(pngs) { const d = await PDFDocument.create(); for (const b of pngs) { const im = await d.embedPng(b); const pg = d.addPage([im.width, im.height]); pg.drawImage(im, { x: 0, y: 0, width: im.width, height: im.height }); } return Buffer.from(await d.save()); }
+  fs.writeFileSync(P("three.pdf"), await textPdfN(["Page one of the minutes", "Page two of the minutes", "Page three of the minutes"]));
+  let e = await pages.editPages(P("three.pdf"), P("edited.pdf"), { rotate: { 0: 90, 2: -90 }, remove: [1] });
+  const ed = await PDFDocument.load(fs.readFileSync(P("edited.pdf")));
+  ok(e.pages === 2 && ed.getPageCount() === 2 && ed.getPage(0).getRotation().angle === 90 && ed.getPage(1).getRotation().angle === 270, "pages turned (right and left) and one left out");
+  ok(fs.readFileSync(P("three.pdf")).length > 0 && (await pages.pageCount(P("three.pdf"))) === 3, "the original file is not changed");
+  let threw = ""; try { await pages.editPages(P("three.pdf"), P("x.pdf"), { remove: [0, 1, 2] }); } catch (err) { threw = err.message; } ok(/At least one page/.test(threw), "can't leave out every page");
+  threw = ""; try { await pages.editPages(P("three.pdf"), P("x.pdf"), { rotate: { 0: 45 } }); } catch (err) { threw = err.message; } ok(/quarter turns/.test(threw), "only quarter turns");
+  const parts = await pages.splitPdf(P("three.pdf"), [[0], [1, 2]], (k) => P("part" + k + ".pdf"));
+  ok(parts.length === 2 && (await pages.pageCount(P("part0.pdf"))) === 1 && (await pages.pageCount(P("part1.pdf"))) === 2, "split into 1 + 2 pages");
+  threw = ""; try { await pages.splitPdf(P("three.pdf"), [[0, 1, 2]], (k) => P("p" + k)); } catch (err) { threw = err.message; } ok(/more than one part/.test(threw), "a split needs two parts");
+  const m = await pages.mergePdfs([P("part1.pdf"), P("part0.pdf")], P("merged.pdf"));
+  ok(m.pages === 3 && (await extractFile(P("merged.pdf"), "pdf")).text.indexOf("Page two") < (await extractFile(P("merged.pdf"), "pdf")).text.indexOf("Page one"), "combined in the order given");
+  fs.writeFileSync(P("bad.pdf"), "not a pdf"); threw = ""; try { await pages.pageCount(P("bad.pdf")); } catch (err) { threw = err.message; } ok(/couldn't be opened/.test(threw), "a damaged PDF gives a plain message");
+  await pages.separatorSheet(P("sheet.pdf"));
+  ok((await pages.pageCount(P("sheet.pdf"))) === 1 && pages.SEPARATOR_WORDS.test((await extractFile(P("sheet.pdf"), "pdf")).text), "the separator sheet is a one-page PDF Hestia recognizes");
+  ok(JSON.stringify(pages.findSeparators(["a", "HESTIA SEPARATOR", "b", "c", "hestia  separator", "d"])) === JSON.stringify({ separators: [1, 4], groups: [[0], [2, 3], [5]] }), "separator pages divide the pages into groups");
+  ok(JSON.stringify(pages.findSeparators(["HESTIA SEPARATOR", "a", "b"]).groups) === "[[1,2]]", "a separator first in the stack makes no empty part");
+  // a real batch scan: letter, separator sheet, letter — all pictures, read with OCR
+  const sepPng = fs.readFileSync(path.join(__dirname, "fixtures/separator-scan.png"));
+  let docsDir2 = path.join(tmp, "docs3"); fs.mkdirSync(docsDir2);
+  fs.writeFileSync(path.join(docsDir2, "batch.pdf"), await scanPdf([scanPng, sepPng, scanPng]));
+  const idx2 = createIndex({ docsRoot: () => docsDir2, cacheDir: path.join(tmp, "ocr-cache"), onStatus: () => {} });
+  idx2.enqueue([{ storedName: "batch.pdf" }]); await until(() => !idx2.status().busy, 120000);
+  const sp = idx2.separatorsFor("batch.pdf");
+  ok(JSON.stringify(sp) === JSON.stringify({ separators: [1], groups: [[0], [2]] }), "in a scanned batch the separator sheet is found by OCR: " + JSON.stringify(sp));
+  idx2.saveThumb("batch.pdf", "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64"));
+  ok(/^data:image\/jpeg;base64,/.test(idx2.thumbs(["batch.pdf"])["batch.pdf"] || ""), "thumbnails are kept and returned");
+  threw = ""; try { idx2.saveThumb("batch.pdf", "data:text/html;base64,PGI+"); } catch (err) { threw = err.message; } ok(/JPEG/.test(threw), "only JPEG thumbnails are accepted");
+  idx2.remove(["batch.pdf"]); ok(!fs.existsSync(path.join(docsDir2, ".hestia-thumbs", "batch.pdf.jpg")), "removing a document removes its thumbnail");
+  await idx2.stop();
+  // checksums
+  fs.writeFileSync(path.join(docsDir2, "a.txt"), "same"); fs.writeFileSync(path.join(docsDir2, "b.txt"), "same"); fs.writeFileSync(path.join(docsDir2, "c.txt"), "other");
+  let cs = pages.checksums(docsDir2);
+  ok(cs["a.txt"] === cs["b.txt"] && cs["a.txt"] !== cs["c.txt"] && fs.existsSync(path.join(docsDir2, ".hestia-text", "_checksums.json")), "identical files have the same fingerprint; fingerprints are cached");
+  fs.writeFileSync(path.join(docsDir2, "b.txt"), "changed now"); fs.utimesSync(path.join(docsDir2, "b.txt"), new Date(), new Date(Date.now() + 5000));
+  cs = pages.checksums(docsDir2); ok(cs["a.txt"] !== cs["b.txt"], "a changed file gets a new fingerprint");
+  // scan folder skips a file that's already here
+  const scan3 = path.join(tmp, "scans3"); fs.mkdirSync(scan3); const appData3 = path.join(tmp, "appdata3"); fs.mkdirSync(appData3);
+  const intake3 = createIntake({ dataDir: appData3, docsRoot: () => docsDir2, humanSize: (b) => b + " B", intervalMs: 999999, settleMs: 1000, duplicateOf: (file) => { const sha = pages.checksum(file); const all = pages.checksums(docsDir2); return Object.keys(all).find((k) => all[k] === sha) || null; } });
+  intake3.setConfig({ dir: scan3, enabled: true });
+  fs.writeFileSync(path.join(scan3, "again.txt"), "same"); fs.writeFileSync(path.join(scan3, "new.txt"), "brand new");
+  const t3 = Date.now() + 5000; intake3.scan({ now: t3 }); const got3 = intake3.scan({ now: t3 + 20000 });
+  ok(got3.length === 1 && got3[0].name === "new.txt" && got3[0].checksum && intake3.info().skipped[0].name === "again.txt" && intake3.info().skipped[0].duplicateOf === "a.txt", "a file already in the Document Center isn't added again (and it's reported): " + JSON.stringify(intake3.info().skipped));
+  ok(fs.existsSync(path.join(scan3, "Imported", "again.txt")) && !fs.existsSync(path.join(scan3, "again.txt")), "its original still moves to Imported");
+  intake3.stop();
+
   // ── 6. through the real electron/main.js ──
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), "hdocmain-")); const handlers = {}; let readyCb = null; let pickFiles = [];
   class BW { constructor() { this.webContents = { on() {}, send() {}, setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
@@ -214,6 +266,25 @@ function imagePdf(pngBuf) {
   const tk = await call("hestia:intakeTake"); ok(tk.documents.length === 1 && tk.documents[0].inbox, "and hands it to the app for the Inbox");
   ok(await until(async () => (await call("hestia:docTextSearch", { query: "railroad depot" })).hits.length === 1), "scanned files from the folder are read (OCR) and searchable");
   await call("hestia:intakeSet", { enabled: false });
+  // page tools and duplicates through IPC
+  pickFiles = [P("three.pdf")]; const a1 = await call("hestia:addDocument");
+  pickFiles = [P("three.pdf")]; const a2 = await call("hestia:addDocument");
+  ok(a1.documents[0].checksum && !a1.documents[0].duplicateOf && a2.documents[0].duplicateOf === a1.documents[0].storedName, "adding the same file twice is flagged as a duplicate of the first");
+  const sn3 = a1.documents[0].storedName;
+  const pi = await call("hestia:docPageInfo", { storedName: sn3 }); ok(pi.ok && pi.pages === 3, "page count over IPC");
+  const by = await call("hestia:docBytes", { storedName: sn3 }); ok(by.ok && by.bytes.length === fs.statSync(P("three.pdf")).size, "the window can get the file's bytes for previews");
+  ok(!(await call("hestia:docBytes", { storedName: "nope.pdf" })).ok, "missing file: plain error");
+  const edI = await call("hestia:docEditPages", { storedName: sn3, name: "Minutes.pdf", rotate: { 0: 180 }, remove: [2] });
+  ok(edI.ok && edI.pages === 2 && edI.file.storedName !== sn3 && edI.file.name === "Minutes.pdf" && fs.existsSync(path.join(ud, "documents", sn3)), "page changes make a new file; the old one stays (it becomes the older version)");
+  const spI = await call("hestia:docSplit", { storedName: sn3, name: "Minutes.pdf", groups: [[0], [1, 2]] });
+  ok(spI.ok && spI.files.length === 2 && spI.files[1].name === "Minutes (part 2 of 2).pdf" && spI.files.every((f) => f.checksum), "split over IPC, parts named in order");
+  const mgI = await call("hestia:docMerge", { storedNames: spI.files.map((f) => f.storedName), name: "Back together" });
+  ok(mgI.ok && mgI.file.name === "Back together.pdf" && (await call("hestia:docPageInfo", { storedName: mgI.file.storedName })).pages === 3, "combine over IPC");
+  ok(!(await call("hestia:docSplit", { storedName: sn3, name: "x", groups: [[0, 1, 2]] })).ok, "a bad split returns an error, not a crash");
+  await call("hestia:thumbSave", { storedName: sn3, dataUrl: "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64") });
+  ok(Object.keys((await call("hestia:thumbGet", { storedNames: [sn3, "nope.pdf"] })).thumbs).join() === sn3, "thumbnails over IPC");
+  await call("hestia:deleteDocument", [sn3]); ok(!fs.existsSync(path.join(ud, "documents", ".hestia-thumbs", sn3 + ".jpg")), "deleting a document deletes its thumbnail");
+  const shI = await call("hestia:separatorSheet"); ok(shI.ok && fs.existsSync(shI.file), "Print a separator sheet makes the PDF");
   console.error = realErr; Module._load = origLoad;
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -16,11 +16,12 @@ const path = require("path");
 const SKIP = /^(~\$|\.|thumbs\.db$|desktop\.ini$)|\.(tmp|part|crdownload|download|partial|lnk)$/i;
 const IMPORTED = "Imported";
 
-function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true, intervalMs = 20000, settleMs = 3000 }) {
+function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true, intervalMs = 20000, settleMs = 3000, duplicateOf = () => null }) {
   const cfgFile = path.join(dataDir, "doc-intake.json");
   const pendingFile = path.join(dataDir, "doc-intake-pending.json");
   const seen = new Map(); // file name -> "size:mtime" from the previous look (a file must stop changing before it is taken)
   let timer = null; let scanning = false; let lastCheck = null; let lastError = "";
+  let skipped = []; // [{ name, duplicateOf, at }] files already in the Document Center (left in Imported, not added again)
 
   const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
   const writeJSON = (f, v) => { const tmp = f + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(v, null, 2), "utf8"); fs.renameSync(tmp, f); };
@@ -31,7 +32,7 @@ function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true
     const c = config();
     let waiting = 0; let exists = false;
     if (c.dir) { try { exists = fs.statSync(c.dir).isDirectory(); if (exists) waiting = fs.readdirSync(c.dir, { withFileTypes: true }).filter((e) => e.isFile() && !SKIP.test(e.name)).length; } catch {} }
-    return { ...c, exists, waitingInFolder: waiting, pending: pending().length, lastCheck, lastError, running: !!timer };
+    return { ...c, exists, waitingInFolder: waiting, pending: pending().length, lastCheck, lastError, running: !!timer, skipped: skipped.slice(0, 20) };
   }
 
   function uniqueName(dir, name) {
@@ -65,6 +66,13 @@ function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true
         // Only take a file once it has stopped changing (the scanner may still be writing it).
         if (before !== sig || now - st.mtimeMs < settleMs || st.size === 0) continue;
         const ext = path.extname(e.name);
+        // Already in the Document Center (same bytes)? Don't add it twice; the original still moves to Imported.
+        let dup = null; try { dup = duplicateOf(src); } catch {}
+        if (dup) {
+          try { fs.mkdirSync(doneDir, { recursive: true }); moveFile(src, path.join(doneDir, uniqueName(doneDir, e.name))); seen.delete(e.name); skipped = [{ name: e.name, duplicateOf: dup, at: new Date(now).toISOString() }, ...skipped].slice(0, 50); }
+          catch (err) { lastError = `"${e.name}" couldn't be moved to Imported (${err.code || err.message}). It will be tried again.`; seen.delete(e.name); }
+          continue;
+        }
         const id = "doc" + now + Math.random().toString(36).slice(2, 7);
         const storedName = id + ext;
         try {
@@ -78,7 +86,8 @@ function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true
             seen.delete(e.name); continue;
           }
           seen.delete(e.name);
-          taken.push({ id, name: e.name, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size: st.size, sizeLabel: humanSize(st.size), added: new Date(now).toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "", inbox: true, source: "scan folder" });
+          let checksum = ""; try { checksum = require("./pages").checksum(path.join(store, storedName)); } catch {}
+          taken.push({ id, checksum, name: e.name, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size: st.size, sizeLabel: humanSize(st.size), added: new Date(now).toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "", inbox: true, source: "scan folder" });
         } catch (err) { lastError = `"${e.name}" couldn't be copied (${err.code || err.message}).`; }
       }
       for (const k of [...seen.keys()]) if (!names.has(k)) seen.delete(k);
