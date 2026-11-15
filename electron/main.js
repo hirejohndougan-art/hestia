@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.108 (Connections: a People page for people worth knowing (electricians, plumbers, people at other organizations) with what they do, company, how you know them, notes, rating and tags; search every word, filter by tags and trade, print a call sheet. Tags on every contact: type any tag and press Enter, existing tags suggested, new ones join the shared list; Contacts search matches tags and Show: Connections only / leave them out. 2026-11-06)";
+const BUILD_STAMP = "0.9.109 (Document Center reads documents: the words in PDFs, Word/Excel files and scanned pages (OCR, on this computer) are searchable, with the line shown; scan folder brings new scans into an Inbox; filing suggestions (date, From, Type, folder, tags, contacts named) each accepted by hand; From/Type/Date on the document fields. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -742,8 +742,9 @@ ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
     if (fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(newDir)) {
       for (const f of fs.readdirSync(oldDir)) {
         const from = path.join(oldDir, f), to = path.join(newDir, f);
-        try { fs.copyFileSync(from, to); fs.unlinkSync(from); moved++; } catch {}
+        try { if (!fs.statSync(from).isFile()) continue; fs.copyFileSync(from, to); fs.unlinkSync(from); moved++; } catch {}
       }
+      try { docIndex.moveTo(oldDir, newDir); } catch {}
     }
     fs.writeFileSync(docsRootFile, JSON.stringify({ dir: newDir }, null, 2), "utf8");
     return { ok: true, dir: newDir, moved };
@@ -772,6 +773,7 @@ ipcMain.handle("hestia:addDocument", async () => {
       let size = 0; try { size = fs.statSync(dest).size; } catch {}
       added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "" });
     }
+    docIndex.enqueue(added);
     return { ok: true, documents: added };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -794,6 +796,7 @@ ipcMain.handle("hestia:addDocumentVersion", async (_evt, forName) => {
     const storedName = id + ext;
     fs.copyFileSync(src, path.join(dir, storedName));
     let size = 0; try { size = fs.statSync(path.join(dir, storedName)).size; } catch {}
+    docIndex.enqueue([{ storedName, ext: ext.replace(/^\./, ""), name: orig }]);
     return { ok: true, file: { name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString() } };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -812,6 +815,7 @@ ipcMain.handle("hestia:deleteDocument", (_evt, storedNames) => {
     // try every file (one locked file used to stop the rest from being deleted)
     const failed = [];
     for (const sn of list) { const p = path.join(docsRoot(), path.basename(sn || "")); try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (err) { failed.push(path.basename(sn || "") + ": " + (err && err.code || err)); } }
+    try { docIndex.remove(list); } catch {}
     return failed.length ? { ok: false, error: failed.length + " file" + (failed.length === 1 ? "" : "s") + " not deleted (" + failed.join("; ") + ")" } : { ok: true };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -819,6 +823,47 @@ ipcMain.handle("hestia:openDocumentsFolder", () => {
   try { const dir = docsRoot(); fs.mkdirSync(dir, { recursive: true }); shell.openPath(dir); return { ok: true }; }
   catch (err) { return { ok: false, error: String(err) }; }
 });
+
+// ── Document text: reading words out of documents (incl. OCR of scans), search,
+// filing suggestions, and the scan folder. See electron/docindex/. Everything runs
+// on this computer; nothing is sent anywhere.
+const { createIndex } = require("./docindex");
+const { createIntake } = require("./docindex/intake");
+function sendToWindow(ch, payload) { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); } catch {} }
+const docIndex = createIndex({ docsRoot, cacheDir: path.join(dataDir, "ocr-cache"), onStatus: (st) => sendToWindow("hestia:docTextStatus", st) });
+const docIntake = createIntake({
+  dataDir, docsRoot, humanSize,
+  canRun: () => !readOnly, // a second computer viewing shared data read-only leaves the scan folder alone
+  onNew: (docs) => { docIndex.enqueue(docs); sendToWindow("hestia:intakeReady", { count: docs.length }); },
+});
+const docArgs = (fn) => (_evt, arg) => { try { return fn(arg || {}); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } };
+ipcMain.handle("hestia:docTextRead", docArgs(({ documents, force }) => ({ ok: true, queued: docIndex.enqueue(documents || [], { force: !!force }), status: docIndex.status() })));
+ipcMain.handle("hestia:docTextStatus", docArgs(({ storedNames }) => ({ ok: true, status: docIndex.status(), files: storedNames ? docIndex.summary(storedNames) : undefined })));
+ipcMain.handle("hestia:docTextSearch", docArgs(({ query, within }) => ({ ok: true, hits: docIndex.search(query, { within }) })));
+ipcMain.handle("hestia:docText", docArgs(({ storedName }) => { const r = docIndex.get(storedName); return r ? { ok: true, ...r } : { ok: false, error: "This document hasn't been read yet." }; }));
+ipcMain.handle("hestia:docSuggest", docArgs((a) => docIndex.suggestFor(a)));
+ipcMain.handle("hestia:intakeInfo", docArgs(() => ({ ok: true, ...docIntake.info() })));
+ipcMain.handle("hestia:intakeSet", docArgs(({ enabled }) => ({ ok: true, ...docIntake.setConfig({ enabled: !!enabled }) })));
+ipcMain.handle("hestia:intakeChoose", async () => {
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose the scan folder", properties: ["openDirectory", "createDirectory"] });
+    if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
+    const dir = filePaths[0];
+    if (path.resolve(dir) === path.resolve(docsRoot()) || path.resolve(dir).startsWith(path.resolve(docsRoot()) + path.sep)) return { ok: false, error: "Choose a different folder: this one is where Hestia keeps its own copies of documents." };
+    return { ok: true, ...docIntake.setConfig({ dir, enabled: true }) };
+  } catch (err) { return { ok: false, error: String(err) }; }
+});
+ipcMain.handle("hestia:intakeCheckNow", async () => {
+  try {
+    // A file must look the same twice before it is taken (the scanner may still be writing it).
+    let taken = docIntake.scan();
+    await new Promise((r) => setTimeout(r, 3500));
+    taken = taken.concat(docIntake.scan());
+    return { ok: true, taken: taken.length, ...docIntake.info() };
+  } catch (err) { return { ok: false, error: String(err) }; }
+});
+ipcMain.handle("hestia:intakeTake", docArgs(() => ({ ok: true, documents: docIntake.take() })));
+ipcMain.handle("hestia:intakeOpenFolder", docArgs(() => { const c = docIntake.config(); if (c.dir) shell.openPath(c.dir); return { ok: !!c.dir }; }));
 
 
 // ── Password vault + letter-to-desktop-email handoff ─────────────────────────
@@ -1234,6 +1279,7 @@ if (!gotLock) {
     loadLiveNotices();
     createWindow();
     startBackupScheduler(); // begin checking whether a scheduled backup is due
+    docIntake.start();      // look in the scan folder, if one is set
     applyNotifSettings(loadSettings()); // wire tray/auto-start based on saved settings
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -1241,7 +1287,7 @@ if (!gotLock) {
     });
   });
 
-  app.on("before-quit", () => { isQuitting = true; releaseLock(); });
+  app.on("before-quit", () => { isQuitting = true; releaseLock(); docIntake.stop(); docIndex.stop(); });
 
   app.on("window-all-closed", () => {
     // With close-to-tray in effect, `close` on the main window is prevented, so

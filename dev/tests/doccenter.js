@@ -1,0 +1,106 @@
+// dev/tests/doccenter.js — Document Center: Inbox from the scan folder, search inside
+// documents, reading progress, filing suggestions (nothing applied without a click),
+// From / Type / Date fields, the text viewer. Desktop bridge mocked.
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+const SEED = { app: 'Hestia', version: 1, data: {
+  contacts: [{ id: 'c1', first: 'Ann', last: 'Van Dyke', type: 'Individual', tags: [], family: [] }, { id: 'c2', first: '', last: '', org: 'Galveston County Clerk', type: 'Organization', tags: [], family: [] }],
+  levels: [],
+  docFolders: [{ id: 'f-deeds', name: 'Deeds', parent: null }, { id: 'f-min', name: 'Minutes', parent: null }],
+  documents: [
+    { id: 'd1', name: 'Old deed.pdf', storedName: 's1.pdf', ext: 'pdf', size: 1000, added: '2026-01-01T00:00:00Z', folderId: 'f-deeds', tags: ['deeds'], docType: 'Deed', correspondent: 'Galveston County Clerk', docDate: '1921-03-04' },
+    { id: 'd2', name: 'Scan 0042.pdf', storedName: 's2.pdf', ext: 'pdf', size: 2000, added: '2026-02-01T00:00:00Z', folderId: 'f-min', tags: [] },
+    { id: 'd3', name: 'Budget.xlsx', storedName: 's3.xlsx', ext: 'xlsx', size: 3000, added: '2026-03-01T00:00:00Z', folderId: null, tags: [] },
+  ] } };
+const mock = (opts) => {
+  const KEY = 'hx'; if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(opts.seed));
+  window.__calls = { read: [], suggest: [], intakeTake: 0 };
+  let intakeWaiting = [{ id: 'dN', name: 'Scan 0099.pdf', storedName: 's9.pdf', ext: 'pdf', size: 5000, sizeLabel: '5 KB', added: '2026-11-15T10:00:00Z', version: 1, history: [], tags: [], description: '', folderId: null, linkRef: null, expiry: '', inbox: true, source: 'scan folder' }];
+  window.hestia = { isDesktop: true, load: async () => JSON.parse(localStorage.getItem(KEY)), save: async (d) => { localStorage.setItem(KEY, typeof d === 'string' ? d : JSON.stringify(d)); return true; }, saveSync: async (d) => { localStorage.setItem(KEY, JSON.stringify(d)); return true; }, getBuildInfo: async () => ({}), getIconDataURL: async () => null, listBackups: async () => [], autoBackupNow: async () => ({}), appLockStatus: async () => ({ enabled: false }), notifGetSettings: async () => ({}), notifSaveSettings: async () => ({}), notifSetSnapshot: async () => ({}), notifList: async () => [], onNotifUpdate: () => () => {}, onNotifJump: () => () => {},
+    addDocument: async () => ({ ok: false }), getDocumentsRoot: async () => ({ ok: true, dir: 'C:/docs', isDefault: true }), deleteDocument: async () => ({ ok: true }), openDocument: async () => ({ ok: true }),
+    docTextStatus: async (names) => ({ ok: true, status: { busy: false, current: null, waiting: 0, done: 2, failed: 0 }, files: names ? Object.fromEntries(names.map((n) => [n, n === 's2.pdf' ? { state: 'read', method: 'ocr', confidence: 62 } : n === 's3.xlsx' ? { state: 'unread' } : { state: 'read', method: 'text' }])) : undefined }),
+    docTextRead: async (docs, force) => { window.__calls.read.push({ docs, force }); return { ok: true, queued: docs.length, status: { busy: true, current: { name: docs[0].name, page: 1, pages: 3 }, waiting: docs.length - 1, done: 2, failed: 0 } }; },
+    docTextSearch: async (q) => ({ ok: true, hits: /railroad/i.test(q) ? [{ storedName: 's2.pdf', score: 3, snippet: '…minutes: the Santa Fe Railroad depot will be moved…' }] : [] }),
+    docText: async (sn) => ({ ok: true, text: sn === 's9.pdf' ? 'WARRANTY DEED\nGalveston County Clerk\nMarch 4, 1921\nAnn Van Dyke' : 'text', method: 'ocr', confidence: 91, ocrPages: 1 }),
+    docSuggest: async (p) => { window.__calls.suggest.push(p); return { ok: true, suggestions: { date: { iso: '1921-03-04', text: 'March 4, 1921' }, contacts: [{ id: 'c1', name: 'Ann Van Dyke' }], correspondent: { value: 'Galveston County Clerk', score: 1, named: true }, docType: { value: 'Deed', score: 0.5 }, folderId: { value: 'f-deeds', score: 0.4 }, tags: [{ value: 'deeds', score: 0.4 }] } }; },
+    onDocTextStatus: (cb) => { window.__statusCb = cb; return () => {}; },
+    intakeInfo: async () => ({ ok: true, dir: 'C:/Scans', enabled: true, exists: true, pending: 0, waitingInFolder: 0, lastError: '' }),
+    intakeTake: async () => { window.__calls.intakeTake++; const d = intakeWaiting; intakeWaiting = []; return { ok: true, documents: d }; },
+    intakeCheckNow: async () => ({ ok: true, taken: 0, dir: 'C:/Scans', enabled: true, exists: true, pending: 0 }),
+    intakeSet: async (en) => ({ ok: true, dir: 'C:/Scans', enabled: en, exists: true }), intakeChoose: async () => ({ ok: false, canceled: true }), intakeOpenFolder: async () => ({ ok: true }),
+    onIntakeReady: () => () => {},
+  };
+  window.api = { openInClient: async () => ({}) };
+};
+(async () => {
+  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
+  const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
+  await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
+  const btnT = (re) => p.locator('button').filter({ hasText: re });
+  const body = async () => p.locator('body').innerText();
+  const saved = async () => { await p.waitForTimeout(1600); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.documents); };
+  await btnT(/^\W*Document Center\s*\d*$/).first().click(); await p.waitForTimeout(800);
+
+  // scan folder + Inbox
+  let t = await body();
+  ok(/Scan folder:\s*C:\/Scans/.test(t) && /\bOn\b/.test(t), 'scan folder shown, on');
+  ok(await p.evaluate(() => window.__calls.intakeTake) >= 1 && /In the Inbox\s*1/.test(t), 'a file picked up from the scan folder is taken in on opening: Inbox count 1');
+  ok(/Scan 0099\.pdf/.test(t) && /In the Inbox/.test(t), 'it is listed, marked In the Inbox');
+  let docs = await saved();
+  ok(docs.length === 4 && docs.find((d) => d.id === 'dN').inbox === true, 'and saved with the data');
+  await p.locator('div').filter({ hasText: /^📥 Inbox1$/ }).first().click(); await p.waitForTimeout(300);
+  t = await body(); ok(/1 document in the Inbox/.test(t) && !/Old deed\.pdf/.test(t), 'the Inbox view shows only waiting documents');
+
+  // filing: suggestions are offered, nothing applied until accepted
+  await btnT(/^File it$/).first().click(); await p.waitForTimeout(500);
+  t = await body();
+  ok(/Date: Mar 4, 1921/.test(t) || /Date: 03\/04\/1921/.test(t) || /Date:.*1921/.test(t), 'date suggestion shown');
+  ok(/From: Galveston County Clerk · named in it/.test(t) && /Type: Deed/.test(t) && /Folder: Deeds/.test(t) && /Tag: deeds/.test(t) && /Link to Ann Van Dyke/.test(t), 'from, type, folder, tag and contact suggestions shown with reasons');
+  const sp = (await p.evaluate(() => window.__calls.suggest))[0];
+  ok(sp && sp.storedName === 's9.pdf' && sp.filed.length === 3 && sp.filed.every((f) => f.storedName !== 's9.pdf') && sp.names.some((n) => n.name === 'Ann Van Dyke'), 'suggestions learn from the filed documents and look for contacts');
+  docs = await saved(); ok(!docs.find((d) => d.id === 'dN').docType, 'nothing is applied before a click');
+  await p.locator('div').filter({ hasText: /^Type: Deed/ }).locator('button', { hasText: 'Accept' }).click(); await p.waitForTimeout(300);
+  ok(await p.locator('input[list="hestia-doc-type"]').inputValue() === 'Deed', 'accepting one suggestion fills that field');
+  await btnT(/^Accept all$/).click(); await p.waitForTimeout(300);
+  ok(await p.locator('input[list="hestia-doc-from"]').inputValue() === 'Galveston County Clerk' && await p.locator('input[type="date"]').first().inputValue() === '1921-03-04', 'Accept all fills From and the date');
+  // text viewer
+  await btnT(/^Text$/).click(); await p.waitForTimeout(400);
+  ok(/Text in this document/.test(await body()) && (await p.locator('textarea[readonly]').inputValue()).includes('WARRANTY DEED'), 'the Text button shows the words Hestia read');
+  await btnT(/^Read again$/).click(); await p.waitForTimeout(300);
+  const rd = await p.evaluate(() => window.__calls.read);
+  ok(rd.length === 1 && rd[0].force === true && rd[0].docs[0].storedName === 's9.pdf', 'Read again asks for a fresh reading');
+  ok(/Reading text: Scan 0099\.pdf/.test(await body()), 'progress bar shows the reading');
+  await p.evaluate(() => window.__statusCb({ busy: false, current: null, waiting: 0, done: 3, failed: 0 })); await p.waitForTimeout(300);
+  ok(!/Reading text:/.test(await body()), 'and goes away when the desktop side reports it is done');
+  await p.locator('.modal-wrap button').filter({ hasText: /^File it$/ }).click(); await p.waitForTimeout(300);
+  docs = await saved(); const dn = docs.find((d) => d.id === 'dN');
+  ok(dn.inbox === false && dn.docType === 'Deed' && dn.correspondent === 'Galveston County Clerk' && dn.docDate === '1921-03-04' && dn.folderId === 'f-deeds' && dn.tags.includes('deeds') && dn.linkRef && dn.linkRef.id === 'c1', 'File it saves the accepted values and leaves the Inbox: ' + JSON.stringify(dn));
+  ok(/Nothing waiting/.test(await body()), 'the Inbox is empty afterwards');
+
+  // all documents: badges, unread bar, search inside documents
+  await p.locator('div').filter({ hasText: /^🗂️ All documents\d+$/ }).first().click(); await p.waitForTimeout(400);
+  t = await body();
+  ok(/scanned text 62%/.test(t), 'OCR documents carry a badge with how sure the reader was');
+  ok(/From Galveston County Clerk\s*·\s*Deed\s*·\s*dated/.test(t), 'rows show From, Type and the date on the document');
+  ok(/1 document hasn't been read yet/.test(t), 'documents not yet read are counted');
+  await btnT(/^Read it$/).click(); await p.waitForTimeout(400);
+  const rd2 = await p.evaluate(() => window.__calls.read);
+  ok(rd2.length === 2 && rd2[1].docs.map((d) => d.storedName).join() === 's3.xlsx' && !rd2[1].force, 'Read it reads only the unread one');
+  ok(/Reading text: Budget\.xlsx \(page 1 of 3\)/.test(await body()), 'reading progress is shown');
+  await p.evaluate(() => window.__statusCb({ busy: false, current: null, waiting: 0, done: 4, failed: 0 })); await p.waitForTimeout(300);
+  await p.locator('input[placeholder^="Search names"]').fill('railroad'); await p.waitForTimeout(800);
+  t = await body();
+  ok(/Scan 0042\.pdf/.test(t) && !/Budget\.xlsx/.test(t) && /Santa Fe Railroad depot/.test(t), 'search finds a document by the words inside it and shows the line');
+  ok(await p.locator('mark').filter({ hasText: /Railroad/ }).count() === 1, 'the searched word is highlighted');
+  ok(/words found inside 1/.test(t), 'the count says how many were found by their contents');
+  await p.locator('input[placeholder^="Search names"]').fill('clerk'); await p.waitForTimeout(800);
+  t = await body(); ok(/Old deed\.pdf/.test(t) && /Scan 0099\.pdf/.test(t) && !/Scan 0042/.test(t), 'search also matches From and Type');
+  await p.locator('input[placeholder^="Search names"]').fill(''); await p.waitForTimeout(400);
+  await p.locator('select').filter({ has: p.locator('option[value="docDate"]') }).selectOption('docDate'); await p.waitForTimeout(300);
+  const order = await p.locator('div[title="Open"], span[title="Open"]').count();
+  const names = (await body()).match(/(Old deed\.pdf|Scan 0099\.pdf|Scan 0042\.pdf|Budget\.xlsx)/g);
+  ok(names && names.indexOf('Old deed.pdf') < names.indexOf('Budget.xlsx') && order >= 0, 'sort by the date on the document puts dated records first');
+  ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
+  console.log(`\n${pass} passed, ${fail} failed`); await b.close();
+})().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

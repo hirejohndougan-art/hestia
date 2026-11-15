@@ -1,0 +1,188 @@
+// electron/docindex/index.js — the document text index, on the desktop side.
+//
+// Each stored document's words are kept in a small JSON file beside the
+// documents: <documents folder>/.hestia-text/<storedName>.json
+//   { text, method, pages, ocrPages, confidence, note, error, size, mtimeMs, readAt }
+// The words can always be read again from the file, so this folder is not in
+// backups and nothing breaks if it is deleted.
+//
+// Reading happens in one background thread (worker.js), one document at a time.
+
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { Worker } = require("worker_threads");
+const { canRead } = require("./extract");
+const { suggest, fold } = require("./suggest");
+
+const TEXT_DIR = ".hestia-text";
+
+function createIndex({ docsRoot, cacheDir, onStatus }) {
+  const textDir = () => path.join(docsRoot(), TEXT_DIR);
+  const textFile = (storedName) => path.join(textDir(), path.basename(String(storedName || "")) + ".json");
+  const cache = new Map();       // storedName -> record (lazy)
+  let cacheLoadedFrom = null;
+  const queue = [];              // [{ storedName, ext, name }]
+  const queued = new Set();
+  let worker = null; let current = null; let progress = null; let done = 0; let failed = 0;
+
+  function status() {
+    return { busy: !!current || queue.length > 0, current: current ? { storedName: current.storedName, name: current.name, ...(progress || {}) } : null, waiting: queue.length, done, failed };
+  }
+  function tell() { try { onStatus && onStatus(status()); } catch {} }
+
+  function loadAll() {
+    const dir = textDir();
+    if (cacheLoadedFrom === dir) return;
+    cache.clear(); cacheLoadedFrom = dir;
+    if (!fs.existsSync(dir)) return;
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith(".json")) continue;
+      try { cache.set(f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))); } catch {}
+    }
+  }
+  function get(storedName) {
+    loadAll();
+    const k = path.basename(String(storedName || ""));
+    if (cache.has(k)) return cache.get(k);
+    try { const r = JSON.parse(fs.readFileSync(textFile(k), "utf8")); cache.set(k, r); return r; } catch { return null; }
+  }
+  function put(storedName, rec) {
+    const k = path.basename(String(storedName || ""));
+    fs.mkdirSync(textDir(), { recursive: true });
+    const tmp = textFile(k) + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(rec), "utf8"); fs.renameSync(tmp, textFile(k));
+    loadAll(); cache.set(k, rec);
+  }
+  function remove(storedNames) {
+    for (const sn of [].concat(storedNames || [])) {
+      const k = path.basename(String(sn || "")); cache.delete(k);
+      try { fs.unlinkSync(textFile(k)); } catch {}
+      const i = queue.findIndex((q) => q.storedName === k); if (i >= 0) { queue.splice(i, 1); queued.delete(k); }
+    }
+    tell();
+  }
+
+  function ensureWorker() {
+    if (worker) return worker;
+    worker = new Worker(path.join(__dirname, "worker.js"));
+    worker.postMessage({ type: "setup", cacheDir });
+    worker.on("message", (msg) => {
+      if (!msg || !current) return;
+      if (msg.type === "progress" && msg.id === current.storedName) { progress = { page: msg.page, pages: msg.pages }; tell(); }
+      if (msg.type === "done" && msg.id === current.storedName) {
+        const job = current; const r = msg.result || {};
+        let st = null; try { st = fs.statSync(path.join(docsRoot(), job.storedName)); } catch {}
+        try {
+          put(job.storedName, { text: r.text || "", method: r.method || "none", pages: r.pages ?? null, ocrPages: r.ocrPages || 0, confidence: r.confidence ?? null, note: r.note || "", error: r.error || "", size: st ? st.size : null, mtimeMs: st ? st.mtimeMs : null, readAt: new Date().toISOString() });
+          if (r.error) failed++; else done++;
+        } catch { failed++; }
+        current = null; progress = null; next();
+      }
+    });
+    worker.on("error", (err) => {
+      // A crash while reading one file marks that file and carries on with a fresh thread.
+      const job = current; worker = null; current = null; progress = null; failed++;
+      if (job) { try { put(job.storedName, { text: "", method: "none", error: "Reading stopped: " + String(err && err.message || err).slice(0, 200), readAt: new Date().toISOString() }); } catch {} }
+      next();
+    });
+    worker.on("exit", () => { worker = null; });
+    return worker;
+  }
+  function next() {
+    if (current) return;
+    const job = queue.shift();
+    if (!job) { tell(); return; }
+    queued.delete(job.storedName);
+    const file = path.join(docsRoot(), job.storedName);
+    if (!fs.existsSync(file)) { failed++; next(); return; }
+    current = job; progress = null; tell();
+    ensureWorker().postMessage({ type: "job", id: job.storedName, file, ext: job.ext });
+  }
+
+  /** Queue documents for reading. Already-read files are skipped unless force. */
+  function enqueue(list, { force = false } = {}) {
+    let added = 0;
+    for (const d of list || []) {
+      const storedName = path.basename(String(d.storedName || "")); if (!storedName) continue;
+      const ext = String(d.ext || path.extname(storedName).slice(1)).toLowerCase();
+      if (!canRead(ext) || queued.has(storedName) || (current && current.storedName === storedName)) continue;
+      if (!force && get(storedName)) continue;
+      queue.push({ storedName, ext, name: d.name || storedName }); queued.add(storedName); added++;
+    }
+    if (added) next(); else tell();
+    return added;
+  }
+
+  /** Which of these stored files have been read, and how. */
+  function summary(storedNames) {
+    const out = {};
+    for (const sn of storedNames || []) {
+      const k = path.basename(String(sn || "")); const r = get(k);
+      if (queued.has(k)) out[k] = { state: "waiting" };
+      else if (current && current.storedName === k) out[k] = { state: "reading", ...(progress || {}) };
+      else if (r) out[k] = { state: r.error ? "error" : r.method === "none" && !(r.text || "").trim() ? "empty" : "read", method: r.method, chars: (r.text || "").length, pages: r.pages, ocrPages: r.ocrPages, confidence: r.confidence, note: r.note || "", error: r.error || "", readAt: r.readAt };
+      else out[k] = { state: canRead(path.extname(k).slice(1)) ? "unread" : "unsupported" };
+    }
+    return out;
+  }
+
+  // ── search: every word (or "quoted phrase") must appear; accents and case ignored ──
+  function parseQuery(q) {
+    const terms = []; const s = fold(q || "");
+    for (const m of s.matchAll(/"([^"]+)"|(\S+)/g)) { const t = (m[1] || m[2] || "").trim(); if (t) terms.push(t); }
+    return terms;
+  }
+  function search(q, { limit = 500, within = null } = {}) {
+    const terms = parseQuery(q); if (!terms.length) return [];
+    loadAll();
+    const allow = within ? new Set(within.map((s) => path.basename(String(s)))) : null;
+    const hits = [];
+    for (const [k, r] of cache) {
+      if (allow && !allow.has(k)) continue;
+      const raw = r && r.text; if (!raw) continue;
+      const t = fold(raw);
+      let score = 0; let first = -1; let all = true;
+      for (const term of terms) {
+        let i = t.indexOf(term); if (i < 0) { all = false; break; }
+        if (first < 0 || i < first) first = i;
+        let n = 0; while (i >= 0 && n < 50) { n++; i = t.indexOf(term, i + term.length); }
+        score += n;
+      }
+      if (!all) continue;
+      // folding keeps the same length for ordinary text; clamp in case it didn't
+      const start = Math.max(0, first - 70); const end = Math.min(raw.length, first + 130);
+      const snippet = (start > 0 ? "…" : "") + raw.slice(start, end).replace(/\s+/g, " ").trim() + (end < raw.length ? "…" : "");
+      hits.push({ storedName: k, score, snippet });
+    }
+    return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
+  /** Filing suggestions for one document (see suggest.js). */
+  function suggestFor({ storedName, current = {}, filed = [], names = [] }) {
+    const r = get(storedName); if (!r || !r.text) return { ok: true, none: true };
+    const filedWithText = [];
+    for (const f of filed || []) { const fr = get(f.storedName); if (fr && fr.text) filedWithText.push({ ...f, text: fr.text }); }
+    return { ok: true, suggestions: suggest({ text: r.text, filed: filedWithText, names, current }) };
+  }
+
+  async function stop() {
+    queue.length = 0; queued.clear();
+    if (worker) { const w = worker; worker = null; try { await w.terminate(); } catch {} }
+    current = null;
+  }
+
+  /** The documents folder moved: carry the index across. */
+  function moveTo(oldRoot, newRoot) {
+    const from = path.join(oldRoot, TEXT_DIR); const to = path.join(newRoot, TEXT_DIR);
+    if (!fs.existsSync(from) || path.resolve(from) === path.resolve(to)) return;
+    fs.mkdirSync(to, { recursive: true });
+    for (const f of fs.readdirSync(from)) { try { fs.copyFileSync(path.join(from, f), path.join(to, f)); fs.unlinkSync(path.join(from, f)); } catch {} }
+    try { fs.rmdirSync(from); } catch {}
+    cacheLoadedFrom = null;
+  }
+
+  return { enqueue, summary, search, get, remove, status, suggestFor, stop, moveTo, textDir };
+}
+
+module.exports = { createIndex, TEXT_DIR };

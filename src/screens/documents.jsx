@@ -6,6 +6,7 @@ import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, lbl, linkBtn } from "../ui/style.jsx";
 import { fmtDate, humanBytes, dayStart } from "../lib/format.js";
 import { fullName, byLastName } from "../lib/contacts.js";
+import { ScanFolderPanel, TextStatusBar, TextBadge, Suggestions, TextViewer, FilingFields, highlight, hasDocText, hasIntake } from "./doctext.jsx";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, grants, contacts, events, activityLog }) {
@@ -22,6 +23,10 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const [newFolderFor, setNewFolderFor] = useState(undefined); // undefined=closed, null=top-level, id=subfolder
   const [newFolderName, setNewFolderName] = useState("");
   const [folderAction, setFolderAction] = useState(null); // { mode:"rename"|"delete", id, name }
+  const [textInfo, setTextInfo] = useState({});      // storedName -> how its words were read (desktop app)
+  const [textStatus, setTextStatus] = useState(null); // background reading progress
+  const [contentHits, setContentHits] = useState(null); // storedName -> snippet, for words found inside documents
+  const [viewText, setViewText] = useState(null);     // doc whose words are shown
   const hasBridge = !!(typeof window !== "undefined" && window.hestia && window.hestia.addDocument);
 
   // ---- one-time migration: seed folders from old categories, map files over ----
@@ -35,6 +40,53 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   }, []); // run once
 
   React.useEffect(() => { if (hasBridge && window.hestia.getDocumentsRoot) window.hestia.getDocumentsRoot().then((r) => { if (r && r.ok) setRoot(r); }).catch(() => {}); }, [hasBridge]);
+
+  // ---- scan folder: take in files the desktop side picked up (they land in the Inbox) ----
+  const takeIntake = React.useCallback(async () => {
+    if (!hasIntake()) return;
+    const r = await window.hestia.intakeTake().catch(() => null);
+    if (r && r.ok && r.documents && r.documents.length) {
+      setDocuments((prev) => { const have = new Set((prev || []).map((d) => d.id)); return [...r.documents.filter((d) => !have.has(d.id)).map((d) => ({ ...d, inbox: true })), ...(prev || [])]; });
+    }
+  }, [setDocuments]);
+  React.useEffect(() => {
+    if (!hasIntake()) return undefined;
+    takeIntake();
+    return window.hestia.onIntakeReady ? window.hestia.onIntakeReady(() => takeIntake()) : undefined;
+  }, [takeIntake]);
+
+  // ---- words inside documents: reading progress, per-file state, search ----
+  React.useEffect(() => {
+    if (!hasDocText()) return undefined;
+    window.hestia.docTextStatus().then((r) => { if (r && r.ok) setTextStatus(r.status); }).catch(() => {});
+    return window.hestia.onDocTextStatus ? window.hestia.onDocTextStatus((st) => setTextStatus(st)) : undefined;
+  }, []);
+  const storedKey = (documents || []).map((d) => d.storedName).join("|");
+  const statusKey = textStatus ? `${textStatus.done}:${textStatus.failed}:${textStatus.waiting}:${textStatus.current ? textStatus.current.storedName + textStatus.current.page : ""}` : "";
+  React.useEffect(() => {
+    if (!hasDocText()) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      const names = (documents || []).map((d) => d.storedName).filter(Boolean);
+      window.hestia.docTextStatus(names).then((r) => { if (live && r && r.ok && r.files) setTextInfo(r.files); }).catch(() => {});
+    }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [storedKey, statusKey]);
+  React.useEffect(() => {
+    if (!hasDocText()) return undefined;
+    const query = q.trim();
+    if (query.length < 2) { setContentHits(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      window.hestia.docTextSearch(query).then((r) => { if (live && r && r.ok) setContentHits(new Map((r.hits || []).map((h) => [h.storedName, h.snippet]))); }).catch(() => {});
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, statusKey]);
+  const readText = async (list, force) => {
+    if (!hasDocText()) return;
+    const r = await window.hestia.docTextRead(list.map((d) => ({ storedName: d.storedName, ext: d.ext, name: d.name })), !!force).catch(() => null);
+    if (r && r.ok && r.status) setTextStatus(r.status);
+  };
 
   const FOLDERS = folders || [];
   const docs = documents || [];
@@ -51,15 +103,16 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const filtered = useMemo(() => {
     const ql = q.trim().toLowerCase();
     // Compute the visible-folder set ONCE, not per document (was O(docs × folders)).
-    const visible = (activeFolder !== "all" && activeFolder !== "unfiled") ? new Set(descendants(activeFolder)) : null;
+    const visible = (activeFolder !== "all" && activeFolder !== "unfiled" && activeFolder !== "inbox") ? new Set(descendants(activeFolder)) : null;
     let list = docs.filter((d) => {
       // folder scope
-      if (activeFolder === "unfiled") { if (d.folderId) return false; }
+      if (activeFolder === "inbox") { if (!d.inbox) return false; }
+      else if (activeFolder === "unfiled") { if (d.folderId) return false; }
       else if (visible) { if (!visible.has(d.folderId)) return false; }
       if (tagFilter && !(d.tags || []).includes(tagFilter)) return false;
       if (ql) {
-        const hay = `${d.name || ""} ${(d.tags || []).join(" ")} ${d.description || ""}`.toLowerCase();
-        if (!hay.includes(ql)) return false;
+        const hay = `${d.name || ""} ${(d.tags || []).join(" ")} ${d.description || ""} ${d.correspondent || ""} ${d.docType || ""}`.toLowerCase();
+        if (!hay.includes(ql) && !(contentHits && contentHits.has(d.storedName))) return false;
       }
       return true;
     });
@@ -68,10 +121,12 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       if (sortBy === "size") return (Number(b.size) || 0) - (Number(a.size) || 0);
       if (sortBy === "ext") return (a.ext || "").localeCompare(b.ext || "");
       if (sortBy === "expiry") { const ea = a.expiry || "9999"; const eb = b.expiry || "9999"; return ea.localeCompare(eb); }
+      if (sortBy === "docDate") { const ea = a.docDate || "9999"; const eb = b.docDate || "9999"; return ea.localeCompare(eb) || (a.name || "").localeCompare(b.name || ""); }
+      if (sortBy === "relevance" && contentHits) { const ra = contentHits.has(a.storedName) ? 0 : 1; const rb = contentHits.has(b.storedName) ? 0 : 1; if (ra !== rb) return ra - rb; }
       return (b.added || "").localeCompare(a.added || ""); // newest first
     });
     return list;
-  }, [docs, q, activeFolder, tagFilter, sortBy, FOLDERS]);
+  }, [docs, q, activeFolder, tagFilter, sortBy, FOLDERS, contentHits]);
 
   const totalBytes = docs.reduce((a, d) => a + (Number(d.size) || 0), 0);
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -181,7 +236,9 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     for (const top of (kidsOf.get(null) || [])) walk(top);
     return { totals, unfiled };
   }, [docs, FOLDERS]);
-  const countIn = (scope) => scope === "all" ? docs.length : scope === "unfiled" ? folderCounts.unfiled : (folderCounts.totals.get(scope) || 0);
+  const inboxCount = docs.filter((d) => d.inbox).length;
+  const countIn = (scope) => scope === "all" ? docs.length : scope === "inbox" ? inboxCount : scope === "unfiled" ? folderCounts.unfiled : (folderCounts.totals.get(scope) || 0);
+  const unreadDocs = docs.filter((d) => d.storedName && textInfo[d.storedName] && textInfo[d.storedName].state === "unread");
 
   // Folder tree rows as a plain render function — NOT a component defined inside
   // this component (that gets a new identity every render, remounting the whole
@@ -209,7 +266,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   };
 
   return (
-    <Page T={T} title="Document Center" help={HELP.documents} sub="Central file library — folders, tags, notes, and version history."
+    <Page T={T} title="Document Center" help={HELP.documents} sub="Central file library — folders, tags, notes, version history, and search inside every document."
       action={<>
         <button onClick={openFolderOnDisk} style={btn(T, "secondary")}>📂 Open folder</button>
         <button onClick={addDocs} disabled={busy} style={{ ...btn(T), opacity: busy ? 0.6 : 1 }}>{busy ? "Adding…" : "+ Add document"}</button>
@@ -225,8 +282,11 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         </div>
       )}
 
+      <ScanFolderPanel T={T} onTaken={takeIntake} />
+      <TextStatusBar T={T} status={textStatus} unread={unreadDocs.length} onReadAll={() => readText(unreadDocs)} />
+
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-        {[{ label: "Documents", value: docs.length }, { label: "Folders", value: FOLDERS.length }, { label: "Total size", value: humanBytes(totalBytes) || "0 B" }, { label: "Expiring ≤30d", value: expirySoon, tone: expirySoon > 0 ? T.orange : undefined }].map((s, i) => (
+        {[...(inboxCount ? [{ label: "In the Inbox", value: inboxCount, tone: T.accent }] : []), { label: "Documents", value: docs.length }, { label: "Folders", value: FOLDERS.length }, { label: "Total size", value: humanBytes(totalBytes) || "0 B" }, { label: "Expiring ≤30d", value: expirySoon, tone: expirySoon > 0 ? T.orange : undefined }].map((s, i) => (
           <div key={i} style={{ flex: "1 1 110px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 13px" }}>
             <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600 }}>{s.label}</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, lineHeight: 1.1, color: s.tone || T.text }}>{s.value}</div>
@@ -241,9 +301,9 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
             <span style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Folders</span>
             <button onClick={() => setNewFolderFor(null)} title="New top-level folder" style={{ ...btn(T, "secondary", "sm"), padding: "2px 8px" }}>+</button>
           </div>
-          {[["all", "All documents"], ["unfiled", "Unfiled"]].map(([id, label]) => (
+          {[...(inboxCount > 0 || hasIntake() ? [["inbox", "Inbox"]] : []), ["all", "All documents"], ["unfiled", "Unfiled"]].map(([id, label]) => (
             <div key={id} onClick={() => setActiveFolder(id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", borderRadius: T.radiusSm, cursor: "pointer", background: activeFolder === id ? T.accentSoft : "transparent", color: activeFolder === id ? T.accent : T.text, fontSize: 13 }}>
-              <span style={{ flex: 1 }}>{id === "all" ? "🗂️" : "📭"} {label}</span>
+              <span style={{ flex: 1, fontWeight: id === "inbox" && inboxCount ? 700 : undefined }}>{id === "all" ? "🗂️" : id === "inbox" ? "📥" : "📭"} {label}</span>
               <span style={{ fontSize: 11, color: T.textMuted }}>{countIn(id)}</span>
             </div>
           ))}
@@ -266,7 +326,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         {/* file list */}
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, tag, or note…" style={{ ...selStyle, flex: "2 1 200px" }} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={hasDocText() ? "Search names, tags, notes and the words inside documents…" : "Search name, tag, or note…"} style={{ ...selStyle, flex: "2 1 200px" }} />
             <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} style={{ ...selStyle, flex: "1 1 120px" }}>
               <option value="">All tags</option>
               {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -277,6 +337,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <option value="size">Size (largest)</option>
               <option value="ext">File type</option>
               <option value="expiry">Expiry date</option>
+              <option value="docDate">Date on the document</option>
+              {contentHits && <option value="relevance">Best match first</option>}
             </select>
           </div>
 
@@ -289,6 +351,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 <option value="__unfiled">Unfiled</option>
                 {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
+              {docs.some((d) => sel.has(d.id) && d.inbox) && <button onClick={() => { setDocuments((prev) => prev.map((d) => sel.has(d.id) ? { ...d, inbox: false } : d)); setSel(new Set()); }} style={btn(T, "secondary", "sm")}>Mark as filed</button>}
               <button onClick={bulkRemove} style={{ ...btn(T, "secondary", "sm"), color: T.red, borderColor: T.red }}>Delete</button>
               <button onClick={() => setSel(new Set())} style={linkBtn(T)}>Clear</button>
             </div>
@@ -299,13 +362,13 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <div style={{ padding: "34px 24px", textAlign: "center" }}>
                 <div style={{ fontSize: 26, marginBottom: 8 }}>📄</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{docs.length === 0 ? "No documents yet" : "Nothing here"}</div>
-                <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{docs.length === 0 ? "Add your first file to start the library." : "Try another folder, tag, or search."}</div>
+                <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{docs.length === 0 ? "Add your first file to start the library." : activeFolder === "inbox" && !q ? "Nothing waiting. New files from the scan folder land here until you file them." : "Try another folder, tag, or search."}</div>
               </div>
             ) : (
               <>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderBottom: `1px solid ${T.border}`, fontSize: 12, color: T.textMuted }}>
                   <input type="checkbox" checked={allShownSelected} onChange={toggleAll} style={{ width: 15, height: 15, accentColor: T.accent }} />
-                  <span>{filtered.length} document{filtered.length === 1 ? "" : "s"}{activeFolder !== "all" ? " in " + (activeFolder === "unfiled" ? "Unfiled" : folderName(activeFolder)) : ""}</span>
+                  <span>{filtered.length} document{filtered.length === 1 ? "" : "s"}{activeFolder !== "all" ? " in " + (activeFolder === "unfiled" ? "Unfiled" : activeFolder === "inbox" ? "the Inbox" : folderName(activeFolder)) : ""}{contentHits && contentHits.size ? ` · words found inside ${[...filtered].filter((d) => contentHits.has(d.storedName)).length}` : ""}</span>
                 </div>
                 {filtered.map((d) => {
                   const vers = d.version || 1;
@@ -322,13 +385,20 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                         </div>
                         <div style={{ fontSize: 11.5, color: T.textMuted, display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
                           <span>{d.sizeLabel || humanBytes(d.size)}</span>
-                          {d.added && <span>· {fmtDate((d.added || "").slice(0, 10))}</span>}
+                          {d.inbox && <span style={{ color: T.accent, fontWeight: 700 }}>· In the Inbox</span>}
+                          {d.correspondent && <span>· From {d.correspondent}</span>}
+                          {d.docType && <span>· {d.docType}</span>}
+                          {d.docDate && <span>· dated {fmtDate(d.docDate)}</span>}
+                          {d.added && <span>· {d.docDate ? "added " : ""}{fmtDate((d.added || "").slice(0, 10))}</span>}
                           {hasHistory && <span>· {d.history.length + 1} versions</span>}
                           {linkLabel(d.linkRef) && <span>· 🔗 {linkLabel(d.linkRef)}</span>}
                           {exp != null && <span style={{ color: expTone }}>· ⏰ {exp < 0 ? `expired ${-exp}d ago` : exp === 0 ? "expires today" : `expires in ${exp}d`}</span>}
                           {(d.tags || []).map((t) => <span key={t} style={{ background: T.surfaceAlt, borderRadius: 99, padding: "1px 8px", fontSize: 10.5 }}>{t}</span>)}
+                          <TextBadge T={T} info={textInfo[d.storedName]} />
                         </div>
+                        {contentHits && contentHits.get(d.storedName) && <div style={{ fontSize: 12, color: T.textMuted, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Found inside the document">📝 {highlight(T, contentHits.get(d.storedName), q)}</div>}
                       </div>
+                      {d.inbox && <button onClick={() => setEditDoc(d)} title="Review the suggestions and file this document" style={{ ...btn(T, "primary", "sm"), flexShrink: 0 }}>File it</button>}
                       <button onClick={() => setEditDoc(d)} title="Details, rename, tags, link, expiry" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.text, cursor: "pointer", fontSize: 11.5, padding: "4px 9px" }}>Details</button>
                       {hasHistory && <button onClick={() => setVersionsFor(d)} title="Version history" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.textMuted, cursor: "pointer", fontSize: 11, padding: "4px 7px" }}>History</button>}
                       <button onClick={() => removeDoc(d)} title="Remove" style={{ background: "transparent", border: "none", color: T.textDim, cursor: "pointer", fontSize: 16, padding: 4 }}>✕</button>
@@ -354,6 +424,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}><span style={{ fontSize: 20 }}>{docIcon(d.ext)}</span> Document details</div>
               <label style={lbl(T)}>Name</label>
               <input value={d.name} onChange={(e) => set({ name: e.target.value })} style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
+              {d.storedName && hasDocText() && <Suggestions T={T} doc={d} docs={docs} contacts={contacts} folderPath={folderPath} fullName={fullName} onAccept={set} />}
+              <FilingFields T={T} d={d} set={set} docs={docs} contacts={contacts} fullName={fullName} selStyle={selStyle} />
               <label style={lbl(T)}>Folder</label>
               <select value={d.folderId || ""} onChange={(e) => set({ folderId: e.target.value || null })} style={{ ...selStyle, width: "100%", marginBottom: 12 }}>
                 <option value="">Unfiled</option>
@@ -378,14 +450,21 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                   <input type="date" value={d.expiry || ""} onChange={(e) => set({ expiry: e.target.value })} style={{ ...selStyle, width: "100%", boxSizing: "border-box" }} />
                 </div>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
-                <button onClick={() => { addVersion(d); }} style={btn(T, "secondary")}>+ New version</button>
-                <button onClick={() => setEditDoc(null)} style={btn(T)}>Done</button>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginTop: 18 }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button onClick={() => { addVersion(d); }} style={btn(T, "secondary")}>+ New version</button>
+                  {d.storedName && hasDocText() && <button onClick={() => setViewText(d)} style={btn(T, "secondary")} title="See the words Hestia read from this document">Text</button>}
+                </div>
+                {d.inbox
+                  ? <div style={{ display: "flex", gap: 8 }}><button onClick={() => setEditDoc(null)} style={btn(T, "secondary")}>Later</button><button onClick={() => { set({ inbox: false }); setEditDoc(null); }} style={btn(T)}>File it</button></div>
+                  : <button onClick={() => setEditDoc(null)} style={btn(T)}>Done</button>}
               </div>
             </div>
           </div>
         );
       })()}
+
+      {viewText && <TextViewer T={T} doc={viewText} onClose={() => setViewText(null)} onReread={() => readText([viewText], true)} />}
 
       {/* folder rename / delete confirmation */}
       {folderAction && (() => {
