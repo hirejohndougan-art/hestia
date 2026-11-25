@@ -55,6 +55,8 @@ function PasswordVault({ T }) {
     setLoaded(true);
   };
   React.useEffect(() => { if (gate === "unlocked") load(); }, [gate]);
+  // Leaving this page locks the vault on the desktop side too (0.9.114), matching the gate above.
+  React.useEffect(() => () => { if (hasApi && window.api.vaultLock) window.api.vaultLock().catch(() => {}); }, []);
 
   const filtered = entries.filter((e) => {
     const s = q.trim().toLowerCase();
@@ -222,6 +224,7 @@ function VaultForgotPassword({ T, onReset }) {
   const doReset = async () => {
     const r = await window.api.vaultResetMasterPassword().catch((e) => ({ ok: false, error: String(e && e.message || e) }));
     if (r && r.ok) onReset();
+    else if (r && /was not removed/.test(r.error || "")) setOpen(false); // cancelled in the Windows dialog
     else appAlert("Couldn't reset the vault password: " + ((r && r.error) || "unknown error"));
   };
   if (!open) return <button onClick={() => setOpen(true)} style={{ ...linkBtn(T), fontSize: 12, marginTop: 14 }}>Forgot your password?</button>;

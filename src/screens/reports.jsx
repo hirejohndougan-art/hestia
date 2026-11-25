@@ -15,7 +15,7 @@ import { PRIORITIES } from "../lib/calendar.js";
 import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
 import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
-import { csvCell, downloadText } from "../lib/print.js";
+import { csvCell, downloadText, safeHTML } from "../lib/print.js";
 import { pledgesOf, isOpen, pledgeStatus } from "../lib/pledges.js";
 import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms, welcomeList } from "../lib/terms.js";
 
@@ -1325,7 +1325,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
             td{padding:6px 8px;border-bottom:1px solid #f1f5f9;}
             .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;}
             .row .k{color:#64748b;} .tot{font-weight:800;border-bottom:none;border-top:2px solid #e2e8f0;margin-top:4px;}
-          </style>${markRecordLinks(markSortHeaders(previewHTML.sorted, previewHTML.sort))}` }} onClick={onPreviewClick} />
+          </style>${safeHTML(markRecordLinks(markSortHeaders(previewHTML.sorted, previewHTML.sort)))}` }} onClick={onPreviewClick} />
         </div>
         <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Click a column heading to sort by it; click again to reverse. Print keeps the order shown. Click a person to open them; Back on their page brings you here again.</p>
       </Panel>}

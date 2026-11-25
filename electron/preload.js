@@ -118,5 +118,6 @@ contextBridge.exposeInMainWorld("api", {
   vaultVerifyMasterPassword: (p) => ipcRenderer.invoke("vault:verifyMasterPassword", p),
   vaultSetMasterPassword: (p) => ipcRenderer.invoke("vault:setMasterPassword", p),
   vaultResetMasterPassword: () => ipcRenderer.invoke("vault:resetMasterPassword"),
+  vaultLock: () => ipcRenderer.invoke("vault:lock"),
   openInClient: (p) => ipcRenderer.invoke("letters:openInClient", p),
 });

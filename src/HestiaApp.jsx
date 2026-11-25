@@ -844,7 +844,7 @@ export default function HestiaApp() {
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 11.5, fontWeight: 600, cursor: "pointer", width: "100%" }}>
             {navCollapsed && !isMobile ? (dark ? "☀" : "🌙") : (dark ? "☀ Light theme" : "🌙 Dark theme")}
           </button>
-          {appLockOn && <button onClick={() => setAppLocked(true)} title="Lock Hestia (asks for the password)"
+          {appLockOn && <button onClick={() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); setAppLocked(true); }} title="Lock Hestia (asks for the password)"
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: 12.5, width: "100%" }}>
             {navCollapsed && !isMobile ? "🔒" : "🔒 Lock"}
           </button>}

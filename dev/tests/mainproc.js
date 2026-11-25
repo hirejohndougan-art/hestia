@@ -4,12 +4,12 @@ const fs = require('fs'); const path = require('path'); const os = require('os')
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const root = path.resolve(__dirname, '../..');
 const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hmain-'));
-const handlers = {}; const sent = []; let readyCb = null;
-class BW { constructor() { this.webContents = { on() {}, send: (ch, p) => sent.push([ch, p]), setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
+const handlers = {}; const sent = []; let readyCb = null; let dialogAnswer = 0; const wcOn = {};
+class BW { constructor() { this.webContents = { on: (ev, fn) => { wcOn[ev] = fn; }, send: (ch, p) => sent.push([ch, p]), setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
 const electron = {
   app: { getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, on() {}, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
   ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on() {} },
-  dialog: {}, Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({ popup() {} }) }, MenuItem: class {}, Tray: class {}, shell: { openPath() {}, openExternal() {} },
+  dialog: { showMessageBox: async () => ({ response: dialogAnswer }) }, Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({ popup() {} }) }, MenuItem: class {}, Tray: class {}, shell: { openPath() {}, openExternal() {} },
   nativeImage: { createFromPath: () => ({}), createEmpty: () => ({}) }, BrowserWindow: BW, globalShortcut: {},
   safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('enc:' + s), decryptString: (b) => b.toString().slice(4) },
   Notification: class { static isSupported() { return false; } },
@@ -165,6 +165,32 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   ok(nl.some((i) => i.key.startsWith('grantRep:gA:r1') && /overdue/.test(i.title) && /final report was due 2 days ago/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantRep:gA:r2')), 'an overdue grant report is listed; a submitted one is not');
   ok(nl.some((i) => i.key.startsWith('grantDel:gA:d1') && /Digitize photos/.test(i.body)), 'a deliverable coming due is listed');
   ok(nl.some((i) => i.key.startsWith('grantOpp:oA') && i.refId === 'oA' && /Houston Endowment/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantOpp:oB')), 'a grant-library deadline inside the lead time is listed; a far one is not');
+  // 0.9.114: the vault password is checked on the desktop side, not only in the window
+  {
+    const vs = require(path.join(root, 'electron/vault/storage.js'));
+    try { fs.unlinkSync(path.join(vs.dataFolder(), 'master.json')); } catch {}
+    fs.writeFileSync(vs.entriesFile(), '[]'); vs.addEntry({ title: 'Bank', username: 'dhs', password: 'hunter2' });
+    const id = vs.listEntries()[0].id;
+    ok((await call('vault:reveal', { id })).data === 'hunter2', 'with no vault password set, the vault opens as before');
+    ok((await call('vault:setMasterPassword', { newPassword: 'open sesame' })).ok, 'setting a vault password works');
+    await call('vault:lock');
+    const rv = await call('vault:reveal', { id }); const ls = await call('vault:list'); const rm = await call('vault:remove', { id });
+    ok(!rv.ok && /locked/.test(rv.error) && !ls.ok && !rm.ok && vs.listEntries().length === 1, 'locked: reveal, list and remove are all refused on the desktop side');
+    ok((await call('vault:verifyMasterPassword', { password: 'wrong' })).data === false && !(await call('vault:reveal', { id })).ok, 'a wrong vault password unlocks nothing');
+    ok((await call('vault:verifyMasterPassword', { password: 'open sesame' })).data === true && (await call('vault:reveal', { id })).data === 'hunter2', 'the right vault password unlocks it');
+    await call('vault:lock'); ok(!(await call('vault:reveal', { id })).ok, 'locking again (leaving the page, app lock) closes it');
+    dialogAnswer = 0; const rs = await call('vault:resetMasterPassword');
+    ok(!rs.ok && vs.hasMasterPassword() && !(await call('vault:reveal', { id })).ok, '"Forgot password" cancelled in the Windows dialog removes nothing');
+    dialogAnswer = 1; ok((await call('vault:resetMasterPassword')).ok && !vs.hasMasterPassword(), 'confirmed in the Windows dialog, the vault password is removed');
+  }
+  // 0.9.114: only Hestia's own page may load in the window
+  {
+    const nav = (url) => { let stopped = false; wcOn['will-navigate']({ preventDefault: () => { stopped = true; } }, url); return !stopped; };
+    const own = require('url').pathToFileURL(path.join(root, 'dist', 'index.html')).href;
+    ok(nav(own) && nav(own + '#contacts'), "Hestia's own page may load (also with a #section)");
+    ok(!nav('file:///C:/Users/someone/Downloads/page.html') && !nav(require('url').pathToFileURL(path.join(ud, 'x.html')).href), 'any other local file is refused');
+    ok(!nav('https://example.org/') && !nav('http://localhost:5173/'), 'web pages (and the dev server, outside dev mode) never load in the window');
+  }
   console.error = realErr;
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);
 })().catch((e) => { console.error = realErr; console.log('CRASH', e.stack.slice(0, 400)); process.exit(1); });

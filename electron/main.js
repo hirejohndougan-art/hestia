@@ -383,7 +383,14 @@ function createWindow() {
   // Navigation hardening: rendered email/letter HTML may contain links. Never let
   // them navigate the app frame or spawn app windows. http(s) links open in the
   // user's real browser; everything else is denied.
-  const isAppUrl = (u) => u.startsWith("http://localhost:5173") || u.startsWith("file://");
+  // Only Hestia's own page counts (0.9.114): before, any file:// address did, so a link to some
+  // other local .html file opened inside this window with Hestia's desktop bridge attached.
+  const appFile = require("url").pathToFileURL(path.join(__dirname, "..", "dist", "index.html")).href;
+  const isAppUrl = (u) => {
+    const bare = String(u || "").split(/[?#]/)[0];
+    if (isDev && /^http:\/\/localhost:5173(\/|$)/.test(bare)) return true;
+    return bare === appFile;
+  };
   win.webContents.on("will-navigate", (e, url) => {
     if (!isAppUrl(url)) { e.preventDefault(); try { const p = new URL(url).protocol; if (p === "http:" || p === "https:" || p === "mailto:") shell.openExternal(url); } catch {} }
   });
@@ -968,17 +975,41 @@ function ipcSafe(handler) {
     catch (err) { return { ok: false, error: err && err.message ? err.message : String(err) }; }
   };
 }
-ipcMain.handle("vault:list", ipcSafe(async () => vaultStorage.listEntries()));
-ipcMain.handle("vault:add", ipcSafe(async (entry) => vaultStorage.addEntry(entry)));
-ipcMain.handle("vault:update", ipcSafe(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
-ipcMain.handle("vault:remove", ipcSafe(async ({ id }) => vaultStorage.removeEntry(id)));
-ipcMain.handle("vault:revert", ipcSafe(async ({ changeId }) => vaultStorage.revertChange(changeId)));
-ipcMain.handle("vault:reveal", ipcSafe(async ({ id }) => vaultStorage.revealPassword(id)));
+// The vault password is checked HERE, not only in the window (0.9.114). Before, the window kept
+// "unlocked" in its own state and this side revealed any password on request, so a script that
+// got into the window (a booby-trapped letter template, say) could read every stored login.
+// Now, while a vault password is set, the entries can be listed, read or changed only after it
+// has been entered on this side, and only until the window locks the vault again (leaving the
+// Password Vault page, or the app lock). With no vault password set there is nothing to check,
+// as before: the window's set-up screen is all that stands in front of the vault.
+let vaultUnlocked = false;
+function vaultGate() {
+  if (vaultStorage.hasMasterPassword() && !vaultUnlocked) throw new Error("The Password Vault is locked. Open it in Hestia and enter the vault password first.");
+}
+const gated = (fn) => ipcSafe(async (p) => { vaultGate(); return fn(p); });
+ipcMain.handle("vault:list", gated(async () => vaultStorage.listEntries()));
+ipcMain.handle("vault:add", gated(async (entry) => vaultStorage.addEntry(entry)));
+ipcMain.handle("vault:update", gated(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
+ipcMain.handle("vault:remove", gated(async ({ id }) => vaultStorage.removeEntry(id)));
+ipcMain.handle("vault:revert", gated(async ({ changeId }) => vaultStorage.revertChange(changeId)));
+ipcMain.handle("vault:reveal", gated(async ({ id }) => vaultStorage.revealPassword(id)));
 ipcMain.handle("vault:generatePassword", ipcSafe(async ({ length } = {}) => vaultStorage.generatePassword(length || 20)));
 ipcMain.handle("vault:hasMasterPassword", ipcSafe(async () => vaultStorage.hasMasterPassword()));
-ipcMain.handle("vault:verifyMasterPassword", ipcSafe(async ({ password }) => vaultStorage.verifyMasterPassword(password)));
-ipcMain.handle("vault:setMasterPassword", ipcSafe(async ({ newPassword, currentPassword }) => vaultStorage.setMasterPassword(newPassword, currentPassword)));
-ipcMain.handle("vault:resetMasterPassword", ipcSafe(async () => vaultStorage.resetMasterPassword()));
+ipcMain.handle("vault:verifyMasterPassword", ipcSafe(async ({ password }) => { const good = vaultStorage.verifyMasterPassword(password); if (good) vaultUnlocked = true; return good; }));
+ipcMain.handle("vault:setMasterPassword", ipcSafe(async ({ newPassword, currentPassword }) => { const r = vaultStorage.setMasterPassword(newPassword, currentPassword); vaultUnlocked = true; return r; }));
+ipcMain.handle("vault:lock", ipcSafe(async () => { vaultUnlocked = false; return true; }));
+// "Forgot password" removes the gate, so it is confirmed in a Windows dialog that only a person
+// can answer; the window's typed RESET alone could be faked by a script.
+ipcMain.handle("vault:resetMasterPassword", ipcSafe(async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const opts = { type: "warning", buttons: ["Cancel", "Remove the vault password"], defaultId: 0, cancelId: 0, noLink: true,
+    title: "Password Vault", message: "Remove the vault password?",
+    detail: "Anyone using Hestia on this computer will be able to open the Password Vault until a new vault password is set. Your saved logins are not deleted." };
+  const res = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  if (!res || res.response !== 1) throw new Error("The vault password was not removed.");
+  vaultUnlocked = false;
+  return vaultStorage.resetMasterPassword();
+}));
 
 // Open a single pre-filled message in the user's DEFAULT email program (Outlook,
 // Mail, Thunderbird, etc.) — this is the ONLY email-related capability Hestia

@@ -1,4 +1,4 @@
-import { decodeEntities } from "./format.js";
+import { decodeEntities, escHtml } from "./format.js";
 import DOMPurify from "dompurify";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -87,6 +87,13 @@ function stripFieldSpans(html) {
 }
 // Wrap a merged body for display/print. HTML bodies (new WYSIWYG editor) render
 // as-is; legacy plain-text bodies keep their line breaks via white-space:pre-line.
+// Letter templates are rich text that people write, import, restore from a backup, or that
+// Claude can change, so any of them could carry markup that runs. Everything that puts letter or
+// letterhead HTML on screen in Hestia's own window goes through this first (0.9.114): formatting,
+// pictures, tables, <style> and Hestia's data-* markers are kept; scripts, event handlers
+// (onerror=…), javascript: links, frames and forms are removed. Printing already did the same.
+const SAFE_HTML_OPTS = { FORCE_BODY: true, ADD_TAGS: ["style"], ADD_ATTR: ["align", "valign", "border", "cellpadding", "cellspacing", "colspan", "rowspan", "contenteditable", "target"] };
+function safeHTML(html) { return DOMPurify.sanitize(String(html == null ? "" : html), SAFE_HTML_OPTS); }
 function letterBodyHTML(merged) {
   const isHtml = /<[a-z][\s\S]*>/i.test(merged || "");
   return isHtml
@@ -306,14 +313,17 @@ const LH_CSS = `.lh{margin:0 0 6px;padding-bottom:8px;border-bottom:2px solid #0
 function renderLetterhead(lh, org, logo) {
   if (!lh) return "";
   const o = org || DEFAULT_ORG_INFO;
-  const align = lh.logoAlign || "center";
-  const logoImg = logo ? `<div style="text-align:${align};margin-bottom:8px"><img src="${logo}" alt="logo" style="max-height:80px;max-width:300px;object-fit:contain;display:inline-block" /></div>` : "";
+  // Every organization field is plain text, so it is escaped (0.9.114): an "&" in the name now
+  // prints as "&", and markup typed or written into a field can't run inside Hestia.
+  const align = ["left", "center", "right"].includes(lh.logoAlign) ? lh.logoAlign : "center";
+  const e = escHtml;
+  const logoImg = logo ? `<div style="text-align:${align};margin-bottom:8px"><img src="${e(logo)}" alt="logo" style="max-height:80px;max-width:300px;object-fit:contain;display:inline-block" /></div>` : "";
   const lines = [];
-  if (lh.showName !== false && o.name) lines.push(`<p class="lh-name">${o.name}</p>`);
-  if (lh.showTagline && o.tagline) lines.push(`<p class="lh-line" style="font-style:italic">${o.tagline}</p>`);
-  if (lh.showAddress) { const a = orgAddressLine(o); if (a) lines.push(`<p class="lh-line">${a}</p>`); }
-  if (lh.showContact) { const c = orgContactLine(o); if (c) lines.push(`<p class="lh-line">${c}</p>`); }
-  if (lh.showSocial) { const s = orgSocialLine(o); if (s) lines.push(`<p class="lh-line">${s}</p>`); }
+  if (lh.showName !== false && o.name) lines.push(`<p class="lh-name">${e(o.name)}</p>`);
+  if (lh.showTagline && o.tagline) lines.push(`<p class="lh-line" style="font-style:italic">${e(o.tagline)}</p>`);
+  if (lh.showAddress) { const a = orgAddressLine(o); if (a) lines.push(`<p class="lh-line">${e(a)}</p>`); }
+  if (lh.showContact) { const c = orgContactLine(o); if (c) lines.push(`<p class="lh-line">${e(c)}</p>`); }
+  if (lh.showSocial) { const s = orgSocialLine(o); if (s) lines.push(`<p class="lh-line">${e(s)}</p>`); }
   const ruleStyle = lh.rule === false ? "border-bottom:none;" : "";
   // text alignment of the org lines follows the logo alignment for a cohesive look
   return `<div class="lh" style="text-align:${align};${ruleStyle}">${logoImg}${lines.join("")}</div>`;
@@ -332,4 +342,4 @@ function downloadText(filename, text, mime = "text/csv") {
 }
 
 // ── exports ──
-export { stripFieldSpans, letterBodyHTML, autoSchemeBareUrls, letterBodyPlainText, FLT_RE, extractFloatingImgs, FLT_CANVAS_W, LEGACY_CANVAS_W, migrateFloatingImgs, floatingImgsHTML, LETTER_PAGE_CSS, DEFAULT_LETTER_TEMPLATES, C128, code128, barcodeSVG, LETTER_BODY_CSS, PRINT_CSS, buildDoc, printNow, PREVIEW_PAGE_CSS, DEFAULT_ORG_INFO, defaultLetterheads, orgAddressLine, orgContactLine, orgSocialLine, LH_CSS, renderLetterhead, LABEL_TEMPLATES, ENVELOPE_SIZES, DEFAULT_ENV_SETTINGS, DEFAULT_LABEL_SETTINGS, labelAlignFor, DOC_CATEGORIES, docCat, docIcon, toCSV, downloadText, csvCell };
+export { safeHTML, stripFieldSpans, letterBodyHTML, autoSchemeBareUrls, letterBodyPlainText, FLT_RE, extractFloatingImgs, FLT_CANVAS_W, LEGACY_CANVAS_W, migrateFloatingImgs, floatingImgsHTML, LETTER_PAGE_CSS, DEFAULT_LETTER_TEMPLATES, C128, code128, barcodeSVG, LETTER_BODY_CSS, PRINT_CSS, buildDoc, printNow, PREVIEW_PAGE_CSS, DEFAULT_ORG_INFO, defaultLetterheads, orgAddressLine, orgContactLine, orgSocialLine, LH_CSS, renderLetterhead, LABEL_TEMPLATES, ENVELOPE_SIZES, DEFAULT_ENV_SETTINGS, DEFAULT_LABEL_SETTINGS, labelAlignFor, DOC_CATEGORIES, docCat, docIcon, toCSV, downloadText, csvCell };
