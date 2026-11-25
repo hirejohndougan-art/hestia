@@ -4,7 +4,7 @@ const { _electron } = require('./tests/pw');
 const { spawn } = require('child_process');
 const fs = require('fs'); const path = require('path'); const os = require('os');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
-const EXE = '/tmp/pkgout/linux-unpacked/hestia';
+const EXE = process.env.HESTIA_ELECTRON || '/tmp/pkgout/linux-unpacked/hestia';
 
 function mcpClient(entry, env) {
   const child = spawn(entry.command, entry.args, { env: { ...env, ...entry.env }, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -103,7 +103,11 @@ function mcpClient(entry, env) {
   ok(badHost === 403, 'a request with another Host (a web page) is refused (' + badHost + ')');
   ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
   await p.waitForTimeout(1500); // let the autosave land
-  await app.close();
+  // With the connector on, closing the window sends Hestia to the tray, so
+  // app.close() would wait forever. Quit the way the tray's "Quit Hestia" does.
+  const gone = app.waitForEvent('close');
+  await app.evaluate(({ app: a }) => a.quit());
+  await gone;
 
   // ── Hestia closed: the bridge opens it ──
   const cj = JSON.parse(fs.readFileSync(path.join(ud, 'claude-connector.json'), 'utf8'));

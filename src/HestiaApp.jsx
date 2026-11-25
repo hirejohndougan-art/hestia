@@ -47,6 +47,9 @@ import { Settings } from "./screens/settings.jsx";
 import { NotificationsPage, useNotifications } from "./screens/notifications.jsx";
 import { WordingRewriter } from "./ui/wording.jsx";
 import { setSupporterMode } from "./lib/wording.js";
+import { packAllAcks, pruneAckImages } from "./lib/ackcopy.js";
+// the activity log keeps the newest entries only (0.9.114): it grew by one line per action, forever
+const ACTIVITY_CAP = 2000;
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -175,7 +178,8 @@ export default function HestiaApp() {
   const [envSettings, setEnvSettings] = useState(DEFAULT_ENV_SETTINGS); // envelope alignment offsets per printer
   const [labelSettings, setLabelSettings] = useState(DEFAULT_LABEL_SETTINGS); // per-template label alignment (whole-sheet nudge + per-column offsets/on)
   const [documents, setDocuments] = useState([]); // Document Center: metadata only; files live on disk in userData/documents
-  const [activityLog, setActivityLog] = useState([]); // append-only event log
+  const [activityLog, setActivityLog] = useState([]); // event log, newest first, capped at ACTIVITY_CAP
+  const [ackImages, setAckImages] = useState({}); // pictures in stored thank-you letters, kept once (lib/ackcopy.js)
   // ── 0.9.89 collections ──
   const [deletedBin, setDeletedBin] = useState([]);       // recently deleted contacts/gifts/payments, restorable
   const [appeals, setAppeals] = useState([]);             // fundraising appeals/campaigns gifts can be credited to
@@ -186,7 +190,7 @@ export default function HestiaApp() {
   const [mailLog, setMailLog] = useState([]);             // mailings marked as sent: { id, date, name, kind, template, stage, ids: [contactIds] }
   const [customFields, setCustomFields] = useState([]); // user-defined contact fields [{id, label, type:"text"|"date"|"number"|"select", options:[]}]
   const addActivity = React.useCallback((entry) => {
-    setActivityLog((prev) => [{ id: "act" + Date.now() + Math.random().toString(36).slice(2,5), ts: new Date().toISOString(), ...entry }, ...prev]);
+    setActivityLog((prev) => [{ id: "act" + Date.now() + Math.random().toString(36).slice(2,5), ts: new Date().toISOString(), ...entry }, ...prev].slice(0, ACTIVITY_CAP));
   }, []);
   const [docCategories, setDocCategories] = useState(DOC_CATEGORIES); // legacy; migrated into folders
   const [docFolders, setDocFolders] = useState([]); // [{id, name, parent}] tree; files carry folderId
@@ -350,7 +354,15 @@ export default function HestiaApp() {
             if (d.envSettings) setEnvSettings({ ...DEFAULT_ENV_SETTINGS, ...d.envSettings });
             if (d.labelSettings) setLabelSettings(d.labelSettings);
             if (d.documents) setDocuments(d.documents);
-            if (d.activityLog) setActivityLog(d.activityLog);
+            if (d.activityLog) setActivityLog(Array.isArray(d.activityLog) ? d.activityLog.slice(0, ACTIVITY_CAP) : []);
+            {
+              // Thank-you letters: pictures kept once instead of inside every gift (0.9.114).
+              // Older files carry them in each ackCopy; pack those once, then drop unused pictures.
+              let imgs = d.ackImages && typeof d.ackImages === "object" ? d.ackImages : {};
+              const packed = packAllAcks(d.donations, imgs);
+              if (packed) { setDonations((cur) => { const byId = new Map(packed.donations.map((x) => [x.id, x.ackCopy])); return cur.map((x) => byId.has(x.id) && byId.get(x.id) !== x.ackCopy ? { ...x, ackCopy: byId.get(x.id) } : x); }); imgs = packed.images; }
+              setAckImages(pruneAckImages([packed ? packed.donations : d.donations, d.deletedBin, d.changeLog], imgs));
+            }
             if (d.customFields) setCustomFields(d.customFields);
             if (Array.isArray(d.deletedBin)) setDeletedBin(d.deletedBin);
             if (Array.isArray(d.appeals)) setAppeals(d.appeals);
@@ -388,7 +400,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, drawer: till === null ? null : { till, sales: posSales, refunds: drawerRefunds }, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, thankYousSeeded } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, drawer: till === null ? null : { till, sales: posSales, refunds: drawerRefunds }, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, thankYousSeeded } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -405,7 +417,7 @@ export default function HestiaApp() {
       pendingRef.current = false; uiPendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, backupCfg, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, backupCfg, loaded, readOnlyInfo]);
   // Display choices (theme, which menu group is open, the menu's layout) ride along with the next
   // save, or the save on close, instead of each writing the whole data file (0.9.114): opening a
   // menu group used to rewrite all of Hestia's data.
@@ -522,8 +534,11 @@ export default function HestiaApp() {
   // ── Restore a full backup losslessly: every key the save writes is restored here. ──
   // Passed down to Settings/BackupRestore so a restore can never silently drop data types.
   const applyFullRestore = (wrapper) => {
-    const d = wrapper && wrapper.data ? wrapper.data : wrapper;
+    let d = wrapper && wrapper.data ? wrapper.data : wrapper;
     if (!d) return;
+    // an older backup keeps the pictures inside each thank-you letter: pack them first (lib/ackcopy.js)
+    let restoredAckImages = d.ackImages && typeof d.ackImages === "object" ? d.ackImages : {};
+    { const packed = packAllAcks(d.donations, restoredAckImages); if (packed) { d = { ...d, donations: packed.donations }; restoredAckImages = packed.images; } }
     // Record lists are REPLACED (0.9.114): a backup without one (made before that part of Hestia
     // existed, or when it was empty) means "none", not "keep today's". Before, only seven lists
     // worked that way, so restoring an older backup left today's events, grants, tasks… mixed in.
@@ -577,7 +592,8 @@ export default function HestiaApp() {
     setDocRules(list(d.docRules));
     setDocFields(list(d.docFields));
     setChangeLog(list(d.changeLog));
-    setActivityLog(list(d.activityLog));
+    setActivityLog(list(d.activityLog).slice(0, ACTIVITY_CAP));
+    setAckImages(restoredAckImages);
     setCustomFields(list(d.customFields));
     // A restore REPLACES these (an older backup without them means "none").
     setDeletedBin(Array.isArray(d.deletedBin) ? d.deletedBin : []);
@@ -716,6 +732,7 @@ export default function HestiaApp() {
     });
   }, []);
   const ctxValue = {
+    ackImages, setAckImages, // pictures in stored thank-you letters (lib/ackcopy.js)
     saveContact, // the one contact save: keeps gift names and covered family members in step (0.9.114)
     setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
     changeLog, undoFromLog, logOutside,

@@ -3,6 +3,7 @@ import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift } fr
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
+import { unpackAck } from "../lib/ackcopy.js";
 import React, { useMemo, useState } from "react";
 import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
@@ -666,7 +667,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
                         {g.ack ? <Badge T={T} tone={T.green}>{g.ackDate ? `thanked ${fmtAnyDate(g.ackDate)}` : "acknowledged"}</Badge> : <button onClick={() => ackLetter(g)} style={linkBtn(T)}>{isInkind(g) ? "Print receipt" : "Send letter"}</button>}
-                        {!isInkind(g) && g.ack && g.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${g.contact || ""}`, g.ackCopy)} style={linkBtn(T)}>Reprint letter</button>}
+                        {!isInkind(g) && g.ack && g.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${g.contact || ""}`, unpackAck(g.ackCopy, (ctx || {}).ackImages))} style={linkBtn(T)}>Reprint letter</button>}
                         {isInkind(g) && g.ack && <button onClick={() => printInkindReceipt(g, c)} style={linkBtn(T)}>Reprint receipt</button>}
                         {g.tribute && g.tributeNotified && <Badge T={T} tone={T.green}>family notified {fmtAnyDate(g.tributeNotified)}</Badge>}
                         {g.tribute && <button onClick={tributeNotice} style={linkBtn(T)}>{g.tributeNotified ? "Reprint tribute notice" : "Tribute notice"}</button>}
