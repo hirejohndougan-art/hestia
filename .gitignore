@@ -5,3 +5,6 @@ release/
 HESTIA-mockup-*.html
 dev/tests/test.html
 /*.png
+
+# OCR language cache that tesseract.js writes to the working folder (not used by the app)
+*.traineddata

@@ -209,6 +209,18 @@ export default function HestiaApp() {
   // Optional app password: null = still checking, true = show lock screen.
   const [appLocked, setAppLocked] = useState(() => (typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus) ? null : false);
   const [appLockOn, setAppLockOn] = useState(false);
+  // With an app password set, Hestia locks itself when closed to the tray, and after 30 minutes
+  // with no one using it (0.9.114). Before, it locked only when it started.
+  const lockNow = React.useCallback(() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); setAppLocked(true); }, []);
+  React.useEffect(() => {
+    if (!appLockOn) return undefined;
+    const off = window.hestia && window.hestia.onLockNow ? window.hestia.onLockNow(lockNow) : null;
+    const IDLE_MS = 30 * 60 * 1000; let t = null;
+    const poke = () => { clearTimeout(t); t = setTimeout(lockNow, IDLE_MS); };
+    const evs = ["mousedown", "keydown", "wheel", "touchstart"];
+    evs.forEach((ev) => window.addEventListener(ev, poke, { passive: true })); poke();
+    return () => { clearTimeout(t); evs.forEach((ev) => window.removeEventListener(ev, poke)); if (off) off(); };
+  }, [appLockOn, lockNow]);
   React.useEffect(() => {
     if (!(typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus)) return;
     window.hestia.appLockStatus().then((r) => { const on = !!(r && r.enabled); setAppLockOn(on); setAppLocked(on); }).catch(() => setAppLocked(false));
@@ -382,6 +394,7 @@ export default function HestiaApp() {
   snapshotRef.current = buildSnapshot;
   setGET_SNAPSHOT(() => snapshotRef.current());
   const pendingRef = React.useRef(false);
+  const uiPendingRef = React.useRef(false); // only display choices changed since the last save
 
   React.useEffect(() => {
     if (!loaded || readOnlyInfo) return; // read-only: another computer owns the data file
@@ -389,10 +402,21 @@ export default function HestiaApp() {
     pendingRef.current = true;
     const handle = setTimeout(() => {
       window.hestia.save(snapshotRef.current());
-      pendingRef.current = false;
+      pendingRef.current = false; uiPendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, backupCfg, loaded, readOnlyInfo]);
+  // Display choices (theme, which menu group is open, the menu's layout) ride along with the next
+  // save, or the save on close, instead of each writing the whole data file (0.9.114): opening a
+  // menu group used to rewrite all of Hestia's data.
+  // Only a change made after loading counts: the values loaded from the file aren't news, and
+  // marking them would make every close write the data file (over a restore, say).
+  const uiSeen = React.useRef(false);
+  React.useEffect(() => {
+    if (!loaded || readOnlyInfo) return;
+    if (!uiSeen.current) { uiSeen.current = true; return; }
+    uiPendingRef.current = true;
+  }, [dark, accentTheme, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
   // The change log rides along with each save above (it's updated just before it). On its own
   // (a Password Vault change, an undo marker) it's saved after a short pause.
@@ -405,10 +429,10 @@ export default function HestiaApp() {
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
     const flush = () => {
-      if (pendingRef.current && typeof window !== "undefined" && window.hestia && window.hestia.save) {
+      if ((pendingRef.current || uiPendingRef.current) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
         // prefer the synchronous save on close so the write can't be cut off
         (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
-        pendingRef.current = false;
+        pendingRef.current = false; uiPendingRef.current = false;
       }
     };
     window.addEventListener("beforeunload", flush);
@@ -500,14 +524,19 @@ export default function HestiaApp() {
   const applyFullRestore = (wrapper) => {
     const d = wrapper && wrapper.data ? wrapper.data : wrapper;
     if (!d) return;
+    // Record lists are REPLACED (0.9.114): a backup without one (made before that part of Hestia
+    // existed, or when it was empty) means "none", not "keep today's". Before, only seven lists
+    // worked that way, so restoring an older backup left today's events, grants, tasks… mixed in.
+    // Settings (organization, register, envelopes…) still keep today's when the backup has none.
+    const list = (x) => (Array.isArray(x) ? x : []);
     if (d.contacts) setContacts(d.contacts);
-    if (d.catalog) setStock(d.catalog);
-    if (d.inventory) setInventory(d.inventory);
+    setStock(list(d.catalog));
+    setInventory(list(d.inventory));
     if (d.levels) setLevels(d.levels);
     if (d.givingTiers) setGivingTiers(d.givingTiers);
-    if (d.donations) setDonations(backfillReceiptNumbers(linkDonationsToContacts(d.donations, d.contacts || []).donations));
-    if (d.payments) setPayments(d.payments);
-    if (d.drawerHistory) setDrawerHistory(d.drawerHistory);
+    setDonations(backfillReceiptNumbers(linkDonationsToContacts(list(d.donations), d.contacts || []).donations));
+    setPayments(list(d.payments));
+    setDrawerHistory(list(d.drawerHistory));
     if (d.letterTemplates) setLetterTemplates(d.letterTemplates);
     if (d.contactTags) setContactTags(d.contactTags);
     if (d.letterLogo) setLetterLogo(d.letterLogo);
@@ -526,30 +555,30 @@ export default function HestiaApp() {
         if (d.volHours) setVolHours(d.volHours);
       }
     }
-    if (d.salesHistory) setSalesHistory(d.salesHistory);
-    if (d.events) setEvents(d.events);
-    if (d.grants) setGrants(d.grants);
-    if (d.calEvents) setCalEvents(d.calEvents);
-    if (d.grantBoiler) setGrantBoiler(d.grantBoiler);
+    setSalesHistory(list(d.salesHistory));
+    setEvents(list(d.events));
+    setGrants(list(d.grants));
+    setCalEvents(list(d.calEvents));
+    if (Array.isArray(d.grantBoiler)) setGrantBoiler(d.grantBoiler); // reusable text, like a setting: kept when the backup has none
     if (d.grantConfig) setGrantConfig(d.grantConfig);
-    if (Array.isArray(d.grantOpps)) setGrantOpps(d.grantOpps);
-    if (Array.isArray(d.funders)) setFunders(d.funders);
+    setGrantOpps(list(d.grantOpps));
+    setFunders(list(d.funders));
     if (d.posSettings) setPosSettings(d.posSettings);
     if (d.discounts) setDiscounts(d.discounts);
-    if (d.tasks) setTasks(d.tasks);
-    if (d.committees) setCommittees(d.committees);
-    if (d.mainTeamUser) setMainTeamUser(d.mainTeamUser);
+    setTasks(list(d.tasks));
+    setCommittees(list(d.committees));
+    setMainTeamUser(d.mainTeamUser || "");
     if (d.envSettings) setEnvSettings({ ...DEFAULT_ENV_SETTINGS, ...d.envSettings });
     if (d.labelSettings) setLabelSettings(d.labelSettings);
-    if (d.documents) setDocuments(d.documents);
+    setDocuments(list(d.documents));
     if (d.docCategories) setDocCategories(d.docCategories);
-    if (d.docFolders) setDocFolders(d.docFolders);
-    if (Array.isArray(d.docViews)) setDocViews(d.docViews);
-    if (Array.isArray(d.docRules)) setDocRules(d.docRules);
-    if (Array.isArray(d.docFields)) setDocFields(d.docFields);
-    if (Array.isArray(d.changeLog)) setChangeLog(d.changeLog);
-    if (d.activityLog) setActivityLog(d.activityLog);
-    if (d.customFields) setCustomFields(d.customFields);
+    setDocFolders(list(d.docFolders));
+    setDocViews(list(d.docViews));
+    setDocRules(list(d.docRules));
+    setDocFields(list(d.docFields));
+    setChangeLog(list(d.changeLog));
+    setActivityLog(list(d.activityLog));
+    setCustomFields(list(d.customFields));
     // A restore REPLACES these (an older backup without them means "none").
     setDeletedBin(Array.isArray(d.deletedBin) ? d.deletedBin : []);
     setAppeals(Array.isArray(d.appeals) ? d.appeals : []);
@@ -572,6 +601,7 @@ export default function HestiaApp() {
   const binPut = (entry) => setDeletedBin((prev) => [{ id: "bin" + Date.now() + Math.random().toString(36).slice(2, 6), deletedAt: new Date().toISOString(), ...entry }, ...prev]);
   const binRestore = (entryId) => {
     const e = (deletedBin || []).find((x) => x.id === entryId); if (!e) return { ok: false, msg: "Not found." };
+    if (e.kind === "document" && e.record && purgedFiles.current.has(e.record.storedName)) return { ok: false, msg: "That document's file was deleted for good when Recently deleted was emptied, so it can't be put back." };
     const r = e.record;
     if (e.kind === "contact") {
       if ((contacts || []).some((c) => c.id === r.id)) return { ok: false, msg: "A contact with this record ID already exists — it may have been restored already." };
@@ -606,10 +636,14 @@ export default function HestiaApp() {
     return { ok: true };
   };
   // A document waits in the bin with its file; deleting it for good removes the file too.
+  // Files deleted for good this session. Undo can bring back a Recently deleted list that still
+  // names them, so restoring one of those is refused instead of making an entry with no file (0.9.114).
+  const purgedFiles = React.useRef(new Set());
   const purgeDocFiles = (entries) => {
     const names = entries.filter((e) => e.kind === "document" && e.record).flatMap((e) => [e.record.storedName, ...((e.record.history || []).map((h) => h.storedName))]).filter(Boolean);
     const inUse = new Set((documents || []).flatMap((d) => [d.storedName, ...((d.history || []).map((h) => h.storedName))]));
     const gone = names.filter((n) => !inUse.has(n)); // never a file a live document still uses
+    gone.forEach((n) => purgedFiles.current.add(n));
     if (gone.length && typeof window !== "undefined" && window.hestia && window.hestia.deleteDocument) {
       window.hestia.deleteDocument(gone).catch((e) => ({ ok: false, error: String(e) })).then((r) => {
         if (r && r.ok === false) appAlert(`A document's file couldn't be deleted from this computer (${r.error || "unknown error"}). It may be open in another program — open the Document Center's folder (📂 Open folder) to delete it yourself.`);
@@ -682,6 +716,8 @@ export default function HestiaApp() {
     });
   }, []);
   const ctxValue = {
+    saveContact, // the one contact save: keeps gift names and covered family members in step (0.9.114)
+    setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
     changeLog, undoFromLog, logOutside,
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
@@ -851,7 +887,7 @@ export default function HestiaApp() {
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 11.5, fontWeight: 600, cursor: "pointer", width: "100%" }}>
             {navCollapsed && !isMobile ? (dark ? "☀" : "🌙") : (dark ? "☀ Light theme" : "🌙 Dark theme")}
           </button>
-          {appLockOn && <button onClick={() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); setAppLocked(true); }} title="Lock Hestia (asks for the password)"
+          {appLockOn && <button onClick={lockNow} title="Lock Hestia (asks for the password)"
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: 12.5, width: "100%" }}>
             {navCollapsed && !isMobile ? "🔒" : "🔒 Lock"}
           </button>}

@@ -11,6 +11,7 @@ import React, { useEffect, useState } from "react";
 import { btn, lbl, linkBtn } from "../ui/style.jsx";
 import { fmtDate } from "../lib/format.js";
 import { appConfirm } from "../lib/runtime.js";
+import { csvCell } from "../lib/print.js"; // formula-safe (0.9.114)
 
 const bridge = () => (typeof window !== "undefined" && window.hestia) || {};
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -39,7 +40,7 @@ function Modal({ T, title, sub, onClose, children, width = 640 }) {
 const HOW = { any: "any of these words", all: "all of these words", phrase: "this exact phrase", pattern: "this pattern (advanced)" };
 function ruleProblem(r) {
   if (!String(r.words || "").trim()) return "Type the words to look for.";
-  if (r.how === "pattern") { try { new RegExp(r.words, "i"); } catch { return "That pattern has a mistake in it."; } }
+  if (r.how === "pattern") { try { new RegExp(r.words, "i"); } catch { return "That pattern has a mistake in it."; } if (/\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)/.test(r.words) || r.words.length > 500) return "That pattern repeats inside a repeat (like (a+)+), which can freeze Hestia on a long document. Simplify it."; } // same check as electron/docindex/suggest.js
   const s = r.set || {};
   if (!(s.tags || []).length && !s.folderId && !s.docType && !s.correspondent) return "Choose at least one thing to suggest.";
   return "";
@@ -208,7 +209,6 @@ function LanguagesPanel({ T, onReadAll, onClose }) {
 }
 
 // ── export ──
-const csvCell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 function ExportDialog({ T, shown, all, folderPath, fields, textInfo, linkLabel, onClose }) {
   const [which, setWhich] = useState(shown.length < all.length ? "shown" : "all");
   const [keepFolders, setKeepFolders] = useState(true);
@@ -224,7 +224,7 @@ function ExportDialog({ T, shown, all, folderPath, fields, textInfo, linkLabel, 
       const ti = textInfo[d.storedName]; const how = !ti ? "" : ti.method === "ocr" || ti.method === "mixed" ? `scanned${ti.confidence != null ? " " + ti.confidence + "%" : ""}` : ti.state === "read" ? "text" : ti.state;
       return [`{{file:${d.storedName}}}`, d.name, fmtAsn(d.asn), d.folderId ? folderPath(d.folderId) : "", (d.tags || []).join("; "), d.correspondent || "", d.docType || "", d.docDate || "", d.description || "", linkLabel(d.linkRef), d.expiry || "", (d.added || "").slice(0, 10), d.version || 1, how, ...F.map((f) => fieldText(f, (d.fields || {})[f.id]))];
     });
-    const csv = [head, ...rows].map((r) => r.map((c, i) => (i === 0 && rows.length ? `"${c}"` : csvCell(c))).join(",")).join("\r\n");
+    const csv = [head, ...rows].map((r) => r.map((c, i) => (i === 0 && rows.length ? `"${String(c == null ? "" : c).replace(/"/g, '""')}"` : csvCell(c))).join(",")).join("\r\n");
     const r = await bridge().docExport({ files: list.map((d) => ({ storedName: d.storedName, relPath: rel(d) })), texts: withText ? list.map((d) => ({ storedName: d.storedName, relPath: rel(d).replace(/\.[^./]+$/, "") + " (text).txt" })) : [], csv }).catch((e) => ({ ok: false, error: String(e) }));
     setBusy(false); if (r && !r.canceled) setRes(r);
   };

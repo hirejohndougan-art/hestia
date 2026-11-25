@@ -12,7 +12,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     autoBackupNow: async () => { log('safetyBackup'); return { ok: true, time: Date.now() }; },
     backupStatus: async () => ({}),
     restore: async () => { log('readFile'); return { ok: true, token: 't1', docs: 3, hasVault: true, data: { app: 'Hestia', version: 1, data: { contacts: [{ id: 'z1', first: 'Zed', last: 'Zulu', tags: [], family: [] }] } } }; },
-    restoreAutoBackup: async () => { log('readAuto'); return { ok: true, token: 't2', docs: 0, hasVault: true, data: { app: 'Hestia', version: 1, data: { contacts: [] } } }; },
+    restoreAutoBackup: async () => { log('readAuto'); return { ok: true, token: 't2', docs: 0, hasVault: true, data: { app: 'Hestia', version: 1, data: { contacts: [], committees: opts.seed.data.committees } } }; }, // a restore replaces committees too (0.9.114), so the backup carries the one step 5 opens
     restoreFiles: async (t) => { log('files:' + t); return { ok: true, docsRestored: 3, vaultRestored: true }; },
     replaceDataFromBackup: async (n) => { log('replace:' + n); return { ok: false, error: 'test stop' }; },
     onSaveStatus: (cb) => { window.__saveStatus = cb; return () => {}; } };

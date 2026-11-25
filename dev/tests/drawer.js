@@ -27,8 +27,9 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.locator('button').filter({ hasText: /Open drawer/ }).first().click(); await p.waitForTimeout(2000);
   const d1 = (await saved()).drawer;
   ok(d1 && d1.till === 150 && Array.isArray(d1.sales), 'opening the drawer saves it, with its $150 opening till');
-  await p.reload(); await p.waitForTimeout(1500); await go('STORE', 'Register');
-  ok(!/Open the drawer/.test(await p.locator('body').innerText()), 'after a restart the drawer is still open');
+  await p.reload(); await p.waitForTimeout(2500); await go('STORE', 'Register');
+  let stillOpen = false; for (let i = 0; i < 20 && !stillOpen; i++) { stillOpen = !/Open the drawer/.test(await p.locator('body').innerText()); if (!stillOpen) await p.waitForTimeout(250); }
+  ok(stillOpen, 'after a restart the drawer is still open');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);

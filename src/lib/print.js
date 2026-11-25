@@ -328,10 +328,15 @@ function renderLetterhead(lh, org, logo) {
   // text alignment of the org lines follows the logo alignment for a cohesive look
   return `<div class="lh" style="text-align:${align};${ruleStyle}">${logoImg}${lines.join("")}</div>`;
 }
-const csvCell = (v) => { const t = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+// A cell that starts with = + - @ (or a tab / return) is read by Excel as a formula, so a name
+// or note like =HYPERLINK(…) could run when the file is opened. Such cells get a leading '
+// (as Excel itself does), unless they're plainly a number or a phone number (0.9.114; the
+// report export in tablesort.js already did this, these exports didn't).
+const csvSafe = (t) => (/^[=+\-@\t\r]/.test(t) && !/^[+-]?[\d\s().\-/,$%]+$/.test(t) ? "'" + t : t);
+const csvCell = (v) => { const t = csvSafe(v === null || v === undefined ? "" : String(v)); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 // CSV helpers
 function toCSV(rows, cols) {
-  const esc = (v) => { v = v == null ? "" : Array.isArray(v) ? v.join("; ") : String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const esc = (v) => { v = csvSafe(v == null ? "" : Array.isArray(v) ? v.join("; ") : String(v)); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
 }
 function downloadText(filename, text, mime = "text/csv") {

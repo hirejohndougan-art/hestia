@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.113 (Claude desktop connects through an extension, hestia.mcpb, that Claude desktop installs itself. 0.9.112: Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
+const BUILD_STAMP = "0.9.114 (Review fixes: letter templates and letterheads can't run code, the vault password is checked on the desktop side, a save on close is never replaced by an older autosave, an open cash drawer survives a restart, month-end dates, contact merges move every link, full restores replace every list, Claude's writes are type-checked. 2026-11-25. 0.9.113: Claude desktop connects through an extension, hestia.mcpb, that Claude desktop installs itself. 0.9.112: Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -361,7 +361,8 @@ function createWindow() {
     // If auto-starting hidden, don't flash the window on boot. `showOnReady`
     // handles the normal case where we want the window to appear once React
     // is ready to paint.
-    show: !(loadSettings().autoStart && process.argv.some((a) => /--hidden/.test(a))),
+    // Only when there's a tray icon to open it from, so Hestia is never running out of sight.
+    show: !((() => { const st = loadSettings(); return st.autoStart && (st.enabled || st.runInBackground); })() && process.argv.some((a) => /--hidden/.test(a))),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -394,6 +395,9 @@ function createWindow() {
     const s = loadSettings();
     if ((s.enabled || s.runInBackground) && !isQuitting) {
       e.preventDefault(); win.hide();
+      // with an app password set, closing to the tray locks Hestia (0.9.114): before, the next
+      // person to open it from the tray found it unlocked
+      try { win.webContents.send("hestia:lockNow"); } catch {}
     }
   });
 
@@ -1356,7 +1360,10 @@ function applyNotifSettings(s) {
   try {
     // auto-start (Windows: registry; macOS: LoginItems; Linux: no-op)
     if (process.platform === "win32" || process.platform === "darwin") {
-      app.setLoginItemSettings({ openAtLogin: !!s.autoStart, openAsHidden: !!s.autoStart });
+      // Windows ignores openAsHidden (macOS only), so Hestia is started with --hidden, which the
+      // window checks to stay in the tray (0.9.114; before, it always opened on screen). Windows
+      // matches the login entry by its arguments too, so they're the same when turning it off.
+      app.setLoginItemSettings({ openAtLogin: !!s.autoStart, openAsHidden: !!s.autoStart, args: ["--hidden"] });
     }
   } catch (err) { console.error("setLoginItemSettings failed:", err); }
   // tray on if either background OR notifications is on
@@ -1424,6 +1431,7 @@ const claude = createClaudeServer({
   dataDir,
   getWindow: () => mainWindow,
   storeFile: (p) => storeDocFiles([p])[0],
+  removeStored: (storedName) => { const f = path.join(docsRoot(), path.basename(String(storedName))); if (fs.existsSync(f)) fs.unlinkSync(f); },
   launch: { exe: process.execPath, args: app.isPackaged || typeof app.getAppPath !== "function" ? [] : [app.getAppPath()] },
   version: app.getVersion(),
   onActivity: (a) => sendToWindow("hestia:claudeActivity", a),

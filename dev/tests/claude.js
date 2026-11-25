@@ -165,6 +165,26 @@ const mock = (seed) => {
   await btnT(/^Connect to Claude desktop$/).click(); await p.waitForTimeout(400);
   txt = await body();
   ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /Click Install/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect (extension install hint), recent activity');
+  // ── 0.9.114: field types and field names ──
+  r = await call('update_record', { collection: 'contacts', id: 'c2', changes: { tags: 'Board' } }); await p.waitForTimeout(1300); // autosave
+  let c2 = JSON.parse(await p.evaluate(() => localStorage.getItem('hx'))).data.contacts.find((c) => c.id === 'c2');
+  ok(r.result && Array.isArray(c2.tags) && c2.tags.includes('Board'), 'tags given as text are stored as a list (' + JSON.stringify(c2.tags) + ')');
+  r = await call('update_record', { collection: 'contacts', id: 'c2', changes: { tags: { a: 1 } } });
+  ok(/must be a list/.test(r.error || ''), 'an object for tags is refused: ' + r.error);
+  r = await call('create_record', { collection: 'gifts', record: { contactId: 'c2', amount: 'fifty', date: '2026-11-01' } });
+  ok(/amount must be a number/.test(r.error || ''), 'a gift amount in words is refused: ' + r.error);
+  r = await call('create_record', { collection: 'gifts', record: { contactId: 'c2', amount: '$1,200.50', date: '2026-11-01', appealId: 'ap1' } }); await p.waitForTimeout(1300);
+  const g = JSON.parse(await p.evaluate(() => localStorage.getItem('hx'))).data.donations.find((d) => d.id === (r.result && r.result.id));
+  ok(g && g.amount === 1200.5, '"$1,200.50" is stored as the number 1200.5');
+  r = await call('update_setting', { name: 'organization', value: 'DHS' });
+  ok(/must be an object/.test(r.error || ''), 'organization given as text is refused: ' + r.error);
+  r = await call('update_setting', { name: 'contact_lists', value: 'Members only' });
+  ok(/must be a list/.test(r.error || ''), 'contact lists given as text are refused: ' + r.error);
+  r = await call('update_setting', { name: 'backups', changes: { enabled: false } });
+  ok(/only be changed in Hestia/.test(r.error || ''), 'Claude can\'t turn backups off: ' + r.error);
+  r = await call('create_record', { collection: 'tasks', record: { title: 'Call Bob', assignedTo: 'c2' } });
+  r = await call('get_record', { collection: 'contacts', id: 'c2' });
+  ok(r.result && (r.result.related && r.result.related.tasks || r.result.tasks || []).some((t) => t.title === 'Call Bob'), 'a task assigned to Bob shows on his record');
   ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`);

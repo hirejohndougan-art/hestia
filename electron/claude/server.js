@@ -16,7 +16,22 @@ const crypto = require("crypto");
 const MAX_BODY = 1024 * 1024;
 const CALL_TIMEOUT_MS = 90000;
 
-function createClaudeServer({ dataDir, getWindow, storeFile, launch, version, onActivity, openFile, revealFile }) {
+// The kinds of file add_document takes: the ones the Document Center can read (0.9.114).
+// Before, any file on the computer could be added and its text read back to Claude.
+const DOC_TYPES = new Set(["pdf", "png", "jpg", "jpeg", "gif", "bmp", "webp", "tif", "tiff", "txt", "csv", "md", "tsv", "rtf", "doc", "docx", "xls", "xlsx", "pptx", "odt", "ods", "odp"]);
+// Folders add_document never takes files from: Hestia's own folder (the vault, the connector's
+// key, backups), and hidden folders such as .ssh, where keys and passwords usually live.
+function refusedPath(p, dataDir) {
+  const norm = (x) => path.resolve(String(x)).toLowerCase();
+  const full = norm(p);
+  if (dataDir) { const d = norm(dataDir); if (full === d || full.startsWith(d + path.sep)) return "That file is inside Hestia's own folder."; }
+  const parts = path.resolve(String(p)).split(/[\\/]+/).slice(0, -1);
+  if (parts.some((seg) => seg.startsWith(".") && seg.length > 1)) return "That file is in a hidden folder.";
+  if (parts.some((seg) => /^appdata$/i.test(seg))) return "That file is in a program-settings folder (AppData).";
+  return "";
+}
+
+function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launch, version, onActivity, openFile, revealFile }) {
   const file = path.join(dataDir, "claude-connector.json");
   let server = null; let port = 0;
   const pending = new Map();
@@ -43,14 +58,22 @@ function createClaudeServer({ dataDir, getWindow, storeFile, launch, version, on
       if (!p || !path.isAbsolute(p)) throw new Error("Give the file's full path, e.g. C:\\Users\\dicki\\Downloads\\deed.pdf.");
       let st; try { st = fs.statSync(p); } catch { throw new Error(`There's no file at ${p}.`); }
       if (!st.isFile()) throw new Error(`${p} is a folder, not a file.`);
+      const ext = path.extname(p).toLowerCase().replace(/^\./, "");
+      if (!DOC_TYPES.has(ext)) throw new Error(`Hestia's Document Center takes PDFs, pictures, Word, Excel and text files, not .${ext || "(no extension)"} files.`);
+      const why = refusedPath(p, dataDir); if (why) throw new Error(why + " Add documents from your own folders, such as Documents or Downloads.");
       args._stored = storeFile(p);
     }
     if (tool === "show_in_hestia") { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     const callId = crypto.randomUUID();
+    const stored = tool === "add_document" ? args._stored : null;
     const result = await new Promise((resolve, reject) => {
       const t = setTimeout(() => { pending.delete(callId); reject(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window.")); }, CALL_TIMEOUT_MS);
       pending.set(callId, { resolve: (r) => { clearTimeout(t); resolve(r); }, reject: (e) => { clearTimeout(t); reject(e); } });
       win.webContents.send("hestia:claude-call", { callId, tool, args });
+    }).catch((err) => {
+      // the window refused it (locked, read-only…): don't leave the copied file behind (0.9.114)
+      if (stored && stored.storedName && removeStored) { try { removeStored(stored.storedName); } catch {} }
+      throw err;
     });
     return result;
   }

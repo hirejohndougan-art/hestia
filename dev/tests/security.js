@@ -46,7 +46,8 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Correspondence', 'Letters');
   await btnT(/^Generate$/).first().click(); await p.waitForTimeout(800);
   await p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await p.waitForTimeout(500);
-  await btnT(/Ann Smith/).first().click(); await p.waitForTimeout(1000);
+  await btnT(/Ann Smith/).first().click();
+  for (let i = 0; i < 24 && !/Dear Ann, thank you/.test(await p.locator('body').innerText()); i++) await p.waitForTimeout(250); // the preview fills in
   ok(/Dear Ann, thank you/.test(await p.locator('body').innerText()) && (await p.evaluate(() => !!document.querySelector('.letter-page img[src="x"]'))), 'the merged letter preview is shown, picture included');
   ok((await ran()) === 0, 'nothing ran in the letter preview');
   ok(!(await p.evaluate(() => !!document.querySelector('[onerror]'))), 'no event handler anywhere in the page');

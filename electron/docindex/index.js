@@ -68,13 +68,31 @@ function createIndex({ docsRoot, cacheDir, onStatus, langs = ["eng"] }) {
     tell();
   }
 
+  // A document that stops making progress (one page taking more than 5 minutes) is given up on,
+  // so one stuck file can't hold up every document behind it (0.9.114). Multi-page files report
+  // each page, so a long one keeps going as long as pages keep coming.
+  const STALL_MS = 5 * 60 * 1000;
+  let stallTimer = null;
+  function watch() {
+    clearTimeout(stallTimer);
+    if (!current) return;
+    stallTimer = setTimeout(() => {
+      const job = current; if (!job) return;
+      const w = worker; worker = null; current = null; progress = null; failed++;
+      try { put(job.storedName, { text: "", method: "none", error: "Reading took too long and was stopped. Try Read again, or open the file and save it again as a PDF.", readAt: new Date().toISOString() }); } catch {}
+      if (w) w.terminate().catch(() => {});
+      next();
+    }, STALL_MS);
+    if (stallTimer.unref) stallTimer.unref();
+  }
   function ensureWorker() {
     if (worker) return worker;
     worker = new Worker(path.join(__dirname, "worker.js"));
+    const me = worker; // a worker given up on (see watch) may still report in; it no longer counts
     worker.postMessage({ type: "setup", cacheDir, langs: currentLangs });
     worker.on("message", (msg) => {
-      if (!msg || !current) return;
-      if (msg.type === "progress" && msg.id === current.storedName) { progress = { page: msg.page, pages: msg.pages }; tell(); }
+      if (worker !== me || !msg || !current) return;
+      if (msg.type === "progress" && msg.id === current.storedName) { progress = { page: msg.page, pages: msg.pages }; watch(); tell(); }
       if (msg.type === "done" && msg.id === current.storedName) {
         const job = current; const r = msg.result || {};
         let st = null; try { st = fs.statSync(path.join(docsRoot(), job.storedName)); } catch {}
@@ -82,16 +100,17 @@ function createIndex({ docsRoot, cacheDir, onStatus, langs = ["eng"] }) {
           put(job.storedName, { text: r.text || "", pageTexts: r.pageTexts, method: r.method || "none", pages: r.pages ?? null, ocrPages: r.ocrPages || 0, confidence: r.confidence ?? null, note: r.note || "", error: r.error || "", size: st ? st.size : null, mtimeMs: st ? st.mtimeMs : null, readAt: new Date().toISOString() });
           if (r.error) failed++; else done++;
         } catch { failed++; }
-        current = null; progress = null; next();
+        current = null; progress = null; clearTimeout(stallTimer); next();
       }
     });
     worker.on("error", (err) => {
+      if (worker !== me) return;
       // A crash while reading one file marks that file and carries on with a fresh thread.
-      const job = current; worker = null; current = null; progress = null; failed++;
+      const job = current; worker = null; current = null; progress = null; failed++; clearTimeout(stallTimer);
       if (job) { try { put(job.storedName, { text: "", method: "none", error: "Reading stopped: " + String(err && err.message || err).slice(0, 200), readAt: new Date().toISOString() }); } catch {} }
       next();
     });
-    worker.on("exit", () => { worker = null; });
+    worker.on("exit", () => { if (worker === me) worker = null; });
     return worker;
   }
   function next() {
@@ -103,6 +122,7 @@ function createIndex({ docsRoot, cacheDir, onStatus, langs = ["eng"] }) {
     if (!fs.existsSync(file)) { failed++; next(); return; }
     current = job; progress = null; tell();
     ensureWorker().postMessage({ type: "job", id: job.storedName, file, ext: job.ext });
+    watch();
   }
 
   /** Queue documents for reading. Already-read files are skipped unless force. */
@@ -179,7 +199,7 @@ function createIndex({ docsRoot, cacheDir, onStatus, langs = ["eng"] }) {
   }
 
   async function stop() {
-    queue.length = 0; queued.clear();
+    queue.length = 0; queued.clear(); clearTimeout(stallTimer);
     if (worker) { const w = worker; worker = null; try { await w.terminate(); } catch {} }
     current = null;
   }

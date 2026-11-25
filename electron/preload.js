@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("hestia", {
   getDataLocation: () => ipcRenderer.invoke("hestia:getDataLocation"),
   chooseDataFolder: () => ipcRenderer.invoke("hestia:chooseDataFolder"),
   setDataFolder: (dir, mode) => ipcRenderer.invoke("hestia:setDataFolder", dir, mode),
+  onLockNow: (cb) => { const h = () => cb(); ipcRenderer.on("hestia:lockNow", h); return () => ipcRenderer.removeListener("hestia:lockNow", h); },
   onLockLost: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on("hestia:lockLost", h); return () => ipcRenderer.removeListener("hestia:lockLost", h); },
   // optional app password
   appLockStatus: () => ipcRenderer.invoke("hestia:appLockStatus"),

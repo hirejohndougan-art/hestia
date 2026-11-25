@@ -21,13 +21,13 @@ import { canUndo, keyName, fieldChanges } from "./changelog.js";
 
 // friendly name → { key in the data, what it is, id prefix, readOnly? }
 const COLLECTIONS = {
-  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, phone, addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, noContact. Use record_membership_payment to renew." },
-  gifts: { key: "donations", prefix: "don", about: "Donations. amount, date (YYYY-MM-DD), contactId + contact (name), method (Cash, Check, Card…), checkNumber, fund, appeal (appeal id), note, inkind + description/value for in-kind gifts, tribute fields, receiptNo (assigned automatically), acknowledged." },
+  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, phone, addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, commPref (Email / Mail / Phone / \"No contact\"), emailOptOut. Use record_membership_payment to renew." },
+  gifts: { key: "donations", prefix: "don", about: "Donations. amount, date (YYYY-MM-DD), contactId + contact (name), method (Cash, Check, Card…), checkNumber, fund, appealId (appeal id), note, inkind + description/value for in-kind gifts, tribute fields, receiptNo (assigned automatically), ack (true once thanked)." },
   payments: { key: "payments", prefix: "pay", about: "Money received that isn't a gift: membership dues, event fees, shop sales posted to records. amt, date, who, contact (contact id), what, type (Cash, Check…), src (dues / event / …), checkNumber, note." },
-  events: { key: "events", prefix: "ev", about: "Events: name, date, time, place, capacity, price, description, regs [{id, contactId, name, count, paid, attended}]." },
-  tasks: { key: "tasks", prefix: "t", about: "To-dos: title, due (YYYY-MM-DD), priority (High / Medium / Low), done, assignee (contact id), notes, recur, reminder." },
-  committees: { key: "committees", prefix: "cm", about: "Committees: name, members [contact ids], chair, meetings [{date, notes}]." },
-  grants: { key: "grants", prefix: "g", about: "Grant applications: funder, program, amount, status, deadline, submitted, awarded, narrative sections, checklist." },
+  events: { key: "events", prefix: "ev", about: "Events: name, date, time, location, capacity, ticket (price), notes, regs [{id, contactId, name, paid, attended}], waitlist." },
+  tasks: { key: "tasks", prefix: "t", about: "To-dos: title, due (YYYY-MM-DD), priority (High / Medium / Low), done, assignedTo (contact id), assignedToCommittee, contactId (who it's about), description, recurrence {type: none / weekly / monthly / yearly}, reminder, completionNotes." },
+  committees: { key: "committees", prefix: "cm", about: "Committees: name, description, memberIds [contact ids], chairId (contact id), meetings [{date, notes}], reminders." },
+  grants: { key: "grants", prefix: "g", about: "Grant applications: funder, program, amount (asked), amountAwarded, stage (Researching, Drafting, Submitted, Awarded, Declined, Closed…), deadlines {key: date}, narrative sections, checklist, reports, deliverables, notes." },
   grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, name, deadline, amount, url, notes, status." },
   funders: { key: "funders", prefix: "fd", about: "Funder records: name, contact person, email, url, notes, history." },
   boilerplate: { key: "grantBoiler", prefix: "bp", about: "Reusable text for grant applications: label, text." },
@@ -35,7 +35,7 @@ const COLLECTIONS = {
   volunteers: { key: "volunteers", prefix: "vol", about: "Volunteer profiles: name / contactId, skills, availability, status, notes." },
   volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: title / role, date, start, end, slots, signups [contact ids]." },
   volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, task, note." },
-  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, sku, qty (on hand), category, taxable." },
+  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, sku, stock (number on hand), category, taxable." },
   supplies: { key: "inventory", prefix: "inv", about: "Supplies and equipment: name, qty, location, condition, notes." },
   appeals: { key: "appeals", prefix: "ap", about: "Fundraising appeals / campaigns gifts can be credited to: name, goal, start, end." },
   visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupSize, note." },
@@ -175,7 +175,7 @@ function overview(A) {
     today, hestiaVersion: A.version || "", readOnly: !!A.readOnly,
     counts,
     membership: {
-      active: members.filter((c) => c.status === "active" && (!c.renews || c.renews >= today)).length,
+      active: members.filter((c) => c.status === "active" || c.status === "lifetime").length, // as the Dashboard counts them
       renewingWithin30Days: members.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
       pastRenewalDate: members.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
       lapsed: members.filter((c) => c.status === "lapsed").length,
@@ -221,11 +221,11 @@ function getRecord(A, { collection, id }) {
   if (col.key === "contacts") {
     const mine = (d) => d.contactId === r.id;
     out.related = clean({
-      gifts: (A.donations || []).filter(mine).map((d) => ({ id: d.id, date: d.date, amount: d.amount, method: d.method, fund: d.fund, appeal: d.appeal, receiptNo: d.receiptNo })),
+      gifts: (A.donations || []).filter(mine).map((d) => ({ id: d.id, date: d.date, amount: d.amount, method: d.method, fund: d.fund, appeal: d.appealId || d.appeal, receiptNo: d.receiptNo })),
       payments: (A.payments || []).filter((p) => p.contact === r.id).map((p) => ({ id: p.id, date: p.date, amt: p.amt, what: p.what, type: p.type })),
       membership: r.level ? { level: r.level, status: r.status, renews: r.renews, duesOwed: duesForContact(r, A.levels), daysPastRenewal: r.renews ? daysPast(r.renews, todayISO()) : null } : null,
       family: (A.contacts || []).filter((x) => (r.family || []).includes(x.id) || x.id === r.familyOf).map((x) => ({ id: x.id, name: fullName(x) })),
-      tasks: (A.tasks || []).filter((t) => t.assignee === r.id).map((t) => ({ id: t.id, title: t.title, due: t.due, done: t.done })),
+      tasks: (A.tasks || []).filter((t) => t.assignedTo === r.id || t.contactId === r.id).map((t) => ({ id: t.id, title: t.title, due: t.due, done: t.done })),
       events: (A.events || []).filter((e) => (e.regs || []).some((g) => g.contactId === r.id)).map((e) => ({ id: e.id, name: e.name, date: e.date })),
       documents: (A.documents || []).filter((d) => d.linkRef && d.linkRef.type === "contact" && d.linkRef.id === r.id).map((d) => ({ id: d.id, name: d.name })),
       volunteerHours: (A.volHours || []).filter((h) => h.volId === r.id).reduce((s, h) => s + (Number(h.hours) || 0), 0),
@@ -264,7 +264,7 @@ function givingSummary(A, { from, to, group_by }) {
   const f = isoDate(from) || todayISO().slice(0, 4) + "-01-01"; const t = isoDate(to) || todayISO();
   const gifts = (A.donations || []).filter((d) => d.date && d.date >= f && d.date <= t);
   const by = group_by || "month";
-  const keyOf = (d) => by === "donor" ? (d.contact || "(no name)") : by === "appeal" ? (((A.appeals || []).find((a) => a.id === d.appeal) || {}).name || d.appeal || "(none)") : by === "fund" ? (d.fund || "(none)") : by === "method" ? (d.method || "(none)") : String(d.date).slice(0, 7);
+  const keyOf = (d) => by === "donor" ? (d.contact || "(no name)") : by === "appeal" ? (((A.appeals || []).find((a) => a.id === (d.appealId || d.appeal)) || {}).name || d.appealId || d.appeal || "(none)") : by === "fund" ? (d.fund || "(none)") : by === "method" ? (d.method || "(none)") : String(d.date).slice(0, 7);
   const groups = {};
   for (const d of gifts) { const k = keyOf(d); const g = groups[k] || (groups[k] = { total: 0, gifts: 0 }); g.total += Number(d.amount) || 0; g.gifts++; }
   return { from: f, to: t, groupedBy: by, total: gifts.reduce((s, d) => s + (Number(d.amount) || 0), 0), gifts: gifts.length, groups: Object.entries(groups).sort((a, b) => b[1].total - a[1].total).map(([k, g]) => ({ [by]: k, total: Math.round(g.total * 100) / 100, gifts: g.gifts })) };
@@ -293,11 +293,54 @@ function prepNew(col, record, A) {
   return r;
 }
 
+// ── field types (0.9.114) ──
+// Claude's writes used to be stored exactly as sent, so text where Hestia keeps a list (tags:
+// "Board") or a number (amount: "fifty") was saved, broke the screen that showed it, and Claude
+// was told it had worked. Known fields are now checked and tidied before anything is saved:
+// numbers given as text ("25.00", "$1,200") become numbers, "true"/"false" become yes/no, and
+// anything that can't be made the right kind is refused with a message saying what's expected.
+const LIST_FIELDS = new Set(["tags", "family", "memberIds", "regs", "waitlist", "signups", "committeeIds", "volunteerIds", "ids", "meetings", "reminders", "terms", "orgLinks", "pledges", "grantIds", "reports", "deliverables", "history", "commLog", "options", "items"]);
+const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate"]);
+const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
+const TEXT_FIELDS = new Set(["first", "last", "org", "name", "title", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "level", "status", "notes", "note", "description", "fund", "method", "contact", "who", "what", "type", "location", "time", "funder", "program", "stage", "priority", "assignedTo", "contactId", "chairId", "appealId", "commPref", "prefix", "suffix", "preferred", "memberNo", "receiptNo", "checkNumber", "sku", "category", "body", "label", "text"]);
+function checkField(k, v, where) {
+  if (v === null || v === undefined) return v;
+  if (LIST_FIELDS.has(k)) {
+    if (Array.isArray(v)) return v;
+    if (k === "tags" && typeof v === "string") return v.split(/\s*,\s*/).map((t) => t.trim()).filter(Boolean); // "Board, Donor" → ["Board", "Donor"]
+    throw new Error(`${where}${k} must be a list (an array), not ${typeof v === "object" ? "an object" : JSON.stringify(v)}.`);
+  }
+  if (NUMBER_FIELDS.has(k)) {
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.replace(/[$,\s]/g, "")) : NaN;
+    if (!isFinite(n)) throw new Error(`${where}${k} must be a number, not ${JSON.stringify(v)}.`);
+    return n;
+  }
+  if (YES_NO_FIELDS.has(k)) {
+    if (typeof v === "boolean") return v;
+    if (v === "true" || v === "yes" || v === 1) return true;
+    if (v === "false" || v === "no" || v === 0) return false;
+    throw new Error(`${where}${k} must be true or false, not ${JSON.stringify(v)}.`);
+  }
+  if (TEXT_FIELDS.has(k)) {
+    if (typeof v === "string") return v;
+    if (typeof v === "number" && k !== "name") return String(v);
+    throw new Error(`${where}${k} must be text, not ${typeof v === "object" ? (Array.isArray(v) ? "a list" : "an object") : JSON.stringify(v)}.`);
+  }
+  return v;
+}
+function checkFields(obj, where) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) out[k] = checkField(k, v, where);
+  return out;
+}
+
 const WRITES = {
   create_record(A, { collection, record }) {
     const col = resolveCollection(collection);
     if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
-    const r = prepNew(col, record, A);
+    if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
+    const r = prepNew(col, checkFields(record, ""), A);
+    if (col.key === "levels" && !String(r.name || "").trim()) throw new Error("A membership level needs a name.");
     if (col.key === "contacts") A.saveContact(r);
     else if (col.key === "donations") { A.addDonation(r); }
     else if (col.key === "payments") A.addPayment(r);
@@ -310,7 +353,8 @@ const WRITES = {
     if (!changes || typeof changes !== "object") throw new Error("changes must be an object of fields to set (null removes a field).");
     const was = findIn(A, col, id);
     const next = { ...was };
-    for (const [k, v] of Object.entries(changes)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
+    const checked = checkFields(changes, "");
+    for (const [k, v] of Object.entries(checked)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
     if (col.key === "donations" && "contactId" in changes && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
     if (col.key === "contacts") A.saveContact(next);
     else A.S[col.key]((prev) => (prev || []).map((x) => (String(x.id) === String(id) ? next : x)));
@@ -335,11 +379,21 @@ const WRITES = {
   },
   update_setting(A, { name, value, changes }) {
     const s = resolveSetting(name);
+    // Backups stay with the person at the computer (0.9.114): Claude can read them and run one
+    // (backup_now), but not switch them off or send them to another folder.
+    if (s.key === "backupCfg") throw new Error("Backup settings can only be changed in Hestia (Settings, Backup & Restore). Claude can run a backup with backup_now.");
     const cur = A[s.key];
     let next;
-    if (changes && typeof changes === "object" && cur && typeof cur === "object" && !Array.isArray(cur)) { next = { ...cur }; for (const [k, v] of Object.entries(changes)) { if (v === null) delete next[k]; else next[k] = v; } }
+    if (changes && typeof changes === "object" && cur && typeof cur === "object" && !Array.isArray(cur)) { next = { ...cur }; for (const [k, v] of Object.entries(checkFields(changes, s.name + ": "))) { if (v === null) delete next[k]; else next[k] = v; } }
     else if (value !== undefined) next = value;
     else throw new Error("Give value (the whole new setting) or changes (fields to change).");
+    // the whole setting must be the same kind of thing Hestia keeps there
+    const kind = (x) => (Array.isArray(x) ? "list" : x === null ? "nothing" : typeof x === "object" ? "object" : typeof x);
+    const want = s.key === "mainTeamUser" ? "string" : kind(cur) === "nothing" || kind(cur) === "undefined" ? kind(next) : kind(cur);
+    if (kind(next) !== want) throw new Error(`${s.name} must be ${want === "list" ? "a list" : want === "object" ? "an object of fields" : want === "string" ? "text" : want}, not ${kind(next) === "string" ? JSON.stringify(next) : kind(next)}.`);
+    if (s.key === "contactTags" && next.some((t) => typeof t !== "string" || !t.trim())) throw new Error("contact_lists must be a list of names.");
+    if (s.key === "mainTeamUser" && next && !(A.contacts || []).some((c) => c.id === next)) throw new Error(`No contact has id "${next}".`);
+    if (want === "object" && value !== undefined && !changes) next = checkFields(next, s.name + ": ");
     A.S[s.key](() => next);
     return { updated: s.name, value: clean(next) };
   },

@@ -124,11 +124,17 @@ function rank(model, kind, v) {
 //   any     at least one of the words      all    every word (any order)
 //   phrase  the words together, in order   pattern a regular expression (advanced)
 // Words match whole words, ignoring capitals and accents.
+// A "pattern" rule is a regular expression someone typed (or Claude wrote). One with a repeat
+// inside a repeat, like (a+)+, can take minutes on a long document and freeze Hestia while it
+// runs, so those are refused, and a pattern only looks at the first 200,000 characters (0.9.114).
+const SLOW_PATTERN = /\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)/;
+const PATTERN_TEXT_MAX = 200000;
+function slowPattern(src) { return SLOW_PATTERN.test(String(src || "")) || String(src || "").length > 500; }
 function matchRule(rule, text) {
   if (!rule || !text) return false;
   const words = String(rule.words || "").trim(); if (!words) return false;
   const t = fold(text);
-  if (rule.how === "pattern") { try { return new RegExp(words, "i").test(text); } catch { return false; } }
+  if (rule.how === "pattern") { if (slowPattern(words)) return false; try { return new RegExp(words, "i").test(String(text).slice(0, PATTERN_TEXT_MAX)); } catch { return false; } }
   const wordRe = (w) => new RegExp(`(^|[^a-z0-9])${escRe(fold(w))}(?=$|[^a-z0-9])`);
   if (rule.how === "phrase") return wordRe(words.replace(/\s+/g, " ")).test(t.replace(/\s+/g, " "));
   const list = words.split(/[\s,]+/).filter(Boolean);
@@ -136,7 +142,7 @@ function matchRule(rule, text) {
 }
 function ruleError(rule) {
   if (!String(rule.words || "").trim()) return "Type the words to look for.";
-  if (rule.how === "pattern") { try { new RegExp(rule.words, "i"); } catch { return "That pattern has a mistake in it."; } }
+  if (rule.how === "pattern") { try { new RegExp(rule.words, "i"); } catch { return "That pattern has a mistake in it."; } if (slowPattern(rule.words)) return "That pattern repeats inside a repeat (like (a+)+), which can freeze Hestia on a long document. Simplify it."; }
   const set = rule.set || {};
   if (!(set.tags || []).length && !set.folderId && !set.docType && !set.correspondent) return "Choose at least one thing to suggest.";
   return "";
