@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Settings review fixes (0.9.91)
 const SEED = { app: 'Hestia', version: 1, data: { levels: [{ name: 'Family', dues: 60, term: '1 year' }, { name: 'Individual', dues: 35, term: '1 year' }],
@@ -11,7 +11,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   window.hestia.listBackups = async () => [{ name: 'auto-1.json', time: Date.now() - 864e5, kind: 'daily' }, { name: 'milestone-2026-09-20T00-00-00.zip', time: Date.now() - 20 * 864e5, kind: 'milestone' }];
   window.api = { openInClient: async () => ({}) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);

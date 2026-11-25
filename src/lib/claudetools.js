@@ -1,0 +1,504 @@
+// Claude connector — the tools, run inside Hestia's window (0.9.112).
+//
+// Claude desktop starts electron/claude/hestia-mcp.js, which passes each tool call to the
+// running Hestia (electron/claude/server.js), which hands it to this file. Everything runs
+// against the same live data, setters and helpers the screens use, so a change by Claude
+// is saved, undoable (Ctrl+Z) and listed in Change history marked "Claude", exactly like
+// one made by hand. The tool descriptions Claude sees are in electron/claude/tools.js.
+//
+// Limits on purpose: no email is sent (Hestia never sends email); the cash register's
+// sales, drawer and close-outs are read-only (money at a till needs a person); the
+// Password Vault is names only — never a password, never its notes.
+
+import { fullName, nextMemberNo } from "./contacts.js";
+import { todayISO, toISODate, money } from "./format.js";
+import { renewDateFor, duesForContact } from "./dues.js";
+import { addTerm } from "./terms.js";
+import { mergeLetter } from "./letters.js";
+import { buildCalItems } from "./calendar.js";
+import { daysPast } from "./renewals.js";
+import { canUndo, keyName, fieldChanges } from "./changelog.js";
+
+// friendly name → { key in the data, what it is, id prefix, readOnly? }
+const COLLECTIONS = {
+  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, phone, addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, commPref (Email / Mail / Phone / \"No contact\"), emailOptOut. Use record_membership_payment to renew." },
+  gifts: { key: "donations", prefix: "don", about: "Donations. amount, date (YYYY-MM-DD), contactId + contact (name), method (Cash, Check, Card…), checkNumber, fund, appealId (appeal id), note, inkind + description/value for in-kind gifts, tribute fields, receiptNo (assigned automatically), ack (true once thanked)." },
+  payments: { key: "payments", prefix: "pay", about: "Money received that isn't a gift: membership dues, event fees, shop sales posted to records. amt, date, who, contact (contact id), what, type (Cash, Check…), src (dues / event / …), checkNumber, note." },
+  events: { key: "events", prefix: "ev", about: "Events: name, date, time, location, capacity, ticket (price), notes, regs [{id, contactId, name, paid, attended}], waitlist." },
+  tasks: { key: "tasks", prefix: "t", about: "To-dos: title, due (YYYY-MM-DD), priority (High / Medium / Low), done, assignedTo (contact id), assignedToCommittee, contactId (who it's about), description, recurrence {type: none / weekly / monthly / yearly}, reminder, completionNotes." },
+  committees: { key: "committees", prefix: "cm", about: "Committees: name, description, memberIds [contact ids], chairId (contact id), meetings [{date, notes}], reminders." },
+  grants: { key: "grants", prefix: "g", about: "Grant applications: funder, program, amount (asked), amountAwarded, stage (Researching, Drafting, Submitted, Awarded, Declined, Closed…), deadlines {key: date}, narrative sections, checklist, reports, deliverables, notes." },
+  grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, name, deadline, amount, url, notes, status." },
+  funders: { key: "funders", prefix: "fd", about: "Funder records: name, contact person, email, url, notes, history." },
+  boilerplate: { key: "grantBoiler", prefix: "bp", about: "Reusable text for grant applications: label, text." },
+  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, time, end, repeat, color, notes. (Use get_calendar for everything on the calendar.)" },
+  volunteers: { key: "volunteers", prefix: "vol", about: "Volunteer profiles: name / contactId, skills, availability, status, notes." },
+  volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: title / role, date, start, end, slots, signups [contact ids]." },
+  volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, task, note." },
+  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, sku, stock (number on hand), category, taxable." },
+  supplies: { key: "inventory", prefix: "inv", about: "Supplies and equipment: name, qty, location, condition, notes." },
+  appeals: { key: "appeals", prefix: "ap", about: "Fundraising appeals / campaigns gifts can be credited to: name, goal, start, end." },
+  visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupSize, note." },
+  research_requests: { key: "researchRequests", prefix: "rr", about: "Research / genealogy requests: requester, email, topic, received, status, fee, notes." },
+  deposits: { key: "deposits", prefix: "dep", about: "Bank deposits: date, amount, items (which payments / gifts went in), note." },
+  membership_levels: { key: "levels", prefix: "lvl", about: "Membership levels: name, dues, term (\"1 year\", \"lifetime\"…), benefits." },
+  giving_tiers: { key: "givingTiers", prefix: "tier", about: "Giving recognition tiers: name, min amount." },
+  letter_templates: { key: "letterTemplates", prefix: "lt", about: "Letter templates: name, body (may be HTML) with merge fields like {first_name}, {last_name}, {full_name}, {household_name}, {full_address}, {level}, {renews}, {dues}, {gift_amount}, {today}, {org_name}." },
+  letterheads: { key: "letterheads", prefix: "lh", about: "Letterheads (header blocks for printed letters)." },
+  contact_fields: { key: "customFields", prefix: "cf", about: "Custom fields on contacts: label, type, options. Values are stored on each contact." },
+  saved_selections: { key: "selections", prefix: "sel", about: "Saved mailing selections (named, re-runnable contact filters)." },
+  mail_log: { key: "mailLog", prefix: "ml", about: "Mailings marked as sent: date, name, kind, template, stage, ids [contact ids]." },
+  documents: { key: "documents", prefix: "doc", about: "Document Center entries (the files live on disk): name, folderId, tags, description, correspondent (From), docType, docDate, asn (archive number), fields {custom field id: value}, linkRef {type, id}, expiry, inbox, version, history. Add files with add_document; read their words with read_document_text." },
+  document_folders: { key: "docFolders", prefix: "fold", about: "Document Center folders: name, parent (folder id or empty)." },
+  document_rules: { key: "docRules", prefix: "rule", about: "Matching rules: name, how (any / all / phrase / pattern), words, set {tags, folderId, docType, correspondent}." },
+  document_fields: { key: "docFields", prefix: "fld", about: "Custom document fields: name, type (text / number / date / choice / check), options." },
+  document_views: { key: "docViews", prefix: "view", about: "Saved Document Center views: name, filters." },
+  recently_deleted: { key: "deletedBin", prefix: "bin", readOnly: true, about: "Recently deleted contacts, gifts, payments, events and documents: kind, label, deletedAt, record. Put one back with restore_deleted." },
+  sales: { key: "salesHistory", prefix: "sale", readOnly: true, about: "Completed register sales (read-only for Claude)." },
+  drawer_closeouts: { key: "drawerHistory", prefix: "dc", readOnly: true, about: "Cash drawer close-outs (read-only for Claude)." },
+  activity_log: { key: "activityLog", prefix: "act", readOnly: true, about: "The older activity log (read-only). Change history is in list_changes." },
+};
+const SETTINGS = {
+  organization: { key: "orgInfo", about: "Name, address, phone, email, website, EIN, fiscal year start month, renewal stages, funds, and other organization details used on letters and receipts." },
+  register: { key: "posSettings", about: "Register settings: sales tax rate, tax on by default." },
+  register_discounts: { key: "discounts", about: "Discounts offered at the register." },
+  grant_template: { key: "grantConfig", about: "The grant application framework: sections, checklist, deadlines." },
+  envelopes: { key: "envSettings", about: "Envelope printing alignment." },
+  labels: { key: "labelSettings", about: "Label sheet alignment." },
+  contact_lists: { key: "contactTags", about: "The contact lists / tags people can be put on." },
+  default_task_assignee: { key: "mainTeamUser", about: "Contact id new tasks are assigned to by default." },
+  backups: { key: "backupCfg", about: "Automatic backups: enabled, frequency, keep, lastRun." },
+};
+const READ_ONLY_KEYS = new Set(["salesHistory", "drawerHistory", "activityLog", "deletedBin", "till", "posSales", "drawerRefunds"]);
+
+function resolveCollection(name) {
+  const n = String(name || "").trim();
+  if (COLLECTIONS[n]) return { name: n, ...COLLECTIONS[n] };
+  const hit = Object.entries(COLLECTIONS).find(([, c]) => c.key === n) || Object.entries(COLLECTIONS).find(([k]) => k.replace(/_/g, "") === n.toLowerCase().replace(/[\s_-]/g, ""));
+  if (!hit) throw new Error(`There's no collection called "${n}". Collections: ${Object.keys(COLLECTIONS).join(", ")}.`);
+  return { name: hit[0], ...hit[1] };
+}
+function resolveSetting(name) {
+  const n = String(name || "").trim();
+  if (SETTINGS[n]) return { name: n, ...SETTINGS[n] };
+  const hit = Object.entries(SETTINGS).find(([, s]) => s.key === n);
+  if (!hit) throw new Error(`There's no setting called "${n}". Settings: ${Object.keys(SETTINGS).join(", ")}.`);
+  return { name: hit[0], ...hit[1] };
+}
+
+// Pictures and very long text are left out of what Claude is sent.
+function clean(v, max = 4000, depth = 0) {
+  if (typeof v === "string") {
+    if (v.startsWith("data:")) return "[picture]";
+    return v.length > max ? v.slice(0, max) + `… [${v.length - max} more characters]` : v;
+  }
+  if (Array.isArray(v)) return depth > 6 ? `[${v.length} items]` : v.slice(0, 500).map((x) => clean(x, max, depth + 1));
+  if (v && typeof v === "object") { if (depth > 6) return "[…]"; const o = {}; for (const [k, x] of Object.entries(v)) if (x !== undefined) o[k] = clean(x, max, depth + 1); return o; }
+  return v;
+}
+const newId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const isoDate = (v) => (v ? toISODate(v) || String(v) : "");
+const low = (v) => String(v == null ? "" : v).toLowerCase();
+
+function withName(colKey, r) {
+  if (colKey === "contacts") return { name: fullName(r) || r.org || "", ...r };
+  return r;
+}
+function textOf(r) {
+  const parts = [];
+  const walk = (v, d) => { if (d > 3 || v == null) return; if (typeof v === "string") { if (!v.startsWith("data:")) parts.push(v); } else if (typeof v === "number") parts.push(String(v)); else if (Array.isArray(v)) v.forEach((x) => walk(x, d + 1)); else if (typeof v === "object") Object.values(v).forEach((x) => walk(x, d + 1)); };
+  walk(r, 0); return parts.join(" ").toLowerCase();
+}
+function matches(r, where) {
+  for (const [field, cond] of Object.entries(where || {})) {
+    const v = r[field];
+    if (cond && typeof cond === "object" && !Array.isArray(cond)) {
+      if ("equals" in cond && low(v) !== low(cond.equals)) return false;
+      if ("not" in cond && low(v) === low(cond.not)) return false;
+      if ("contains" in cond && !(Array.isArray(v) ? v.some((x) => low(x).includes(low(cond.contains))) : low(v).includes(low(cond.contains)))) return false;
+      if ("gte" in cond && !(v != null && v !== "" && (typeof cond.gte === "number" ? Number(v) >= cond.gte : String(v) >= String(cond.gte)))) return false;
+      if ("lte" in cond && !(v != null && v !== "" && (typeof cond.lte === "number" ? Number(v) <= cond.lte : String(v) <= String(cond.lte)))) return false;
+      if ("exists" in cond && (cond.exists ? (v == null || v === "" || (Array.isArray(v) && !v.length)) : !(v == null || v === "" || (Array.isArray(v) && !v.length)))) return false;
+    } else if (Array.isArray(v)) {
+      if (!v.some((x) => low(x) === low(cond))) return false;
+    } else if (typeof cond === "boolean") {
+      if (!!v !== cond) return false;
+    } else if (low(v) !== low(cond)) return false;
+  }
+  return true;
+}
+
+// ── contact deletion, the same way the Contacts page does it ──
+function deleteContact(A, c) {
+  const nm = fullName(c) || c.org || "";
+  A.binPut({ kind: "contact", label: nm, record: c, related: {
+    volHours: (A.volHours || []).filter((h) => h.volId === c.id),
+    shiftIds: (A.shifts || []).filter((sh) => (sh.signups || []).includes(c.id)).map((sh) => sh.id),
+    eventRegs: (A.events || []).flatMap((ev) => (ev.regs || []).filter((r) => r.contactId === c.id).map((reg) => ({ eventId: ev.id, reg }))),
+    spouseOf: c.spouseId || ((A.contacts || []).find((x) => x.spouseId === c.id) || {}).id || null,
+    familyOf: (A.contacts || []).filter((x) => (x.family || []).includes(c.id)).map((x) => x.id),
+    orgLinkOf: (A.contacts || []).flatMap((x) => (x.orgLinks || []).filter((l) => l.contactId === c.id).map((link) => ({ personId: x.id, link }))),
+  } });
+  A.S.contacts((prev) => prev.filter((x) => x.id !== c.id)
+    .map((x) => (x.spouseId === c.id ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x))
+    .map((x) => ((x.orgLink && x.orgLink.contactId === c.id) || (x.orgLinks || []).some((l) => l.contactId === c.id) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === c.id ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== c.id) } : x))
+    .map((x) => ((x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x))
+    .map((x) => (x.familyOf === c.id ? (() => { const y = { ...x, level: "", status: "", renews: "" }; delete y.familyOf; return y; })() : x)));
+  A.S.volHours((prev) => (prev || []).filter((h) => h.volId !== c.id));
+  A.S.shifts((prev) => (prev || []).map((sh) => ((sh.signups || []).includes(c.id) ? { ...sh, signups: sh.signups.filter((id) => id !== c.id) } : sh)));
+  A.S.events((prev) => (prev || []).map((ev) => ((ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev)));
+}
+
+function findIn(A, col, id) {
+  const list = A[col.key] || [];
+  const r = list.find((x) => x && String(x.id) === String(id));
+  if (!r) throw new Error(`No ${col.name.replace(/_/g, " ")} record with id "${id}". Use list_records to find the id.`);
+  return r;
+}
+function contactRef(A, id) {
+  if (!id) return null;
+  const c = (A.contacts || []).find((x) => String(x.id) === String(id));
+  if (!c) throw new Error(`No contact with id "${id}".`);
+  return c;
+}
+
+// ── read tools ──
+function overview(A) {
+  const today = todayISO(); const in30 = todayISO(new Date(Date.now() + 30 * 864e5));
+  const contacts = A.contacts || [];
+  const members = contacts.filter((c) => c.level && !c.deceased);
+  const year = today.slice(0, 4);
+  const ytdGifts = (A.donations || []).filter((d) => String(d.date || "").startsWith(year));
+  const counts = {}; for (const [n, c] of Object.entries(COLLECTIONS)) counts[n] = (A[c.key] || []).length;
+  return {
+    organization: clean({ name: (A.orgInfo || {}).name, city: (A.orgInfo || {}).city, state: (A.orgInfo || {}).state }),
+    today, hestiaVersion: A.version || "", readOnly: !!A.readOnly,
+    counts,
+    membership: {
+      active: members.filter((c) => c.status === "active" || c.status === "lifetime").length, // as the Dashboard counts them
+      renewingWithin30Days: members.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
+      pastRenewalDate: members.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
+      lapsed: members.filter((c) => c.status === "lapsed").length,
+    },
+    giving: { thisYear: money(ytdGifts.reduce((s, d) => s + (Number(d.amount) || 0), 0)), giftsThisYear: ytdGifts.length },
+    upcomingEvents: (A.events || []).filter((e) => e.date && e.date >= today).sort((a, b) => String(a.date).localeCompare(b.date)).slice(0, 5).map((e) => ({ id: e.id, name: e.name, date: e.date, registered: (e.regs || []).reduce((s, r) => s + (Number(r.count) || 1), 0) })),
+    openTasks: (A.tasks || []).filter((t) => !t.done).length,
+    documentsInInbox: (A.documents || []).filter((d) => d.inbox).length,
+    collections: Object.fromEntries(Object.entries(COLLECTIONS).map(([n, c]) => [n, c.about + (c.readOnly ? " [read-only]" : "")])),
+    settings: Object.fromEntries(Object.entries(SETTINGS).map(([n, s]) => [n, s.about])),
+    notes: "Every change you make is saved at once, can be undone (undo_change), and is listed in Hestia's Change history marked Claude. Hestia never sends email; letters and mailings are printed or handed to the desktop email program by a person (use show_in_hestia to open the right page).",
+  };
+}
+
+function describe(A, { collection }) {
+  const col = resolveCollection(collection);
+  const list = A[col.key] || [];
+  const fields = {};
+  for (const r of list.slice(0, 2000)) for (const [k, v] of Object.entries(r || {})) {
+    if (v === undefined || v === null || v === "") continue;
+    const f = fields[k] || (fields[k] = { count: 0, example: undefined, type: Array.isArray(v) ? "list" : typeof v });
+    f.count++; if (f.example === undefined) f.example = clean(v, 80);
+  }
+  return { collection: col.name, about: col.about, records: list.length, readOnly: !!col.readOnly || READ_ONLY_KEYS.has(col.key), fields };
+}
+
+function listRecords(A, { collection, search, where, sort, descending, limit, offset, fields }) {
+  const col = resolveCollection(collection);
+  let list = (A[col.key] || []).filter(Boolean);
+  if (search) { const words = low(search).split(/\s+/).filter(Boolean); list = list.filter((r) => { const t = textOf(withName(col.key, r)); return words.every((w) => t.includes(w)); }); }
+  if (where) list = list.filter((r) => matches(withName(col.key, r), where));
+  if (sort) { const s = String(sort); list = [...list].sort((a, b) => { const x = withName(col.key, a)[s]; const y = withName(col.key, b)[s]; if (x == null || x === "") return 1; if (y == null || y === "") return -1; return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); }); if (descending) list.reverse(); }
+  const total = list.length; const off = Math.max(0, Number(offset) || 0); const lim = Math.min(200, Math.max(1, Number(limit) || 25));
+  let page = list.slice(off, off + lim).map((r) => withName(col.key, r));
+  if (Array.isArray(fields) && fields.length) page = page.map((r) => Object.fromEntries(["id", ...fields].filter((k) => k in r).map((k) => [k, r[k]])));
+  return { collection: col.name, total, offset: off, returned: page.length, records: clean(page, 600), ...(off + page.length < total ? { more: `${total - off - page.length} more — use offset ${off + page.length}` } : {}) };
+}
+
+function getRecord(A, { collection, id }) {
+  const col = resolveCollection(collection);
+  const r = findIn(A, col, id);
+  const out = { collection: col.name, record: clean(withName(col.key, r), 20000) };
+  if (col.key === "contacts") {
+    const mine = (d) => d.contactId === r.id;
+    out.related = clean({
+      gifts: (A.donations || []).filter(mine).map((d) => ({ id: d.id, date: d.date, amount: d.amount, method: d.method, fund: d.fund, appeal: d.appealId || d.appeal, receiptNo: d.receiptNo })),
+      payments: (A.payments || []).filter((p) => p.contact === r.id).map((p) => ({ id: p.id, date: p.date, amt: p.amt, what: p.what, type: p.type })),
+      membership: r.level ? { level: r.level, status: r.status, renews: r.renews, duesOwed: duesForContact(r, A.levels), daysPastRenewal: r.renews ? daysPast(r.renews, todayISO()) : null } : null,
+      family: (A.contacts || []).filter((x) => (r.family || []).includes(x.id) || x.id === r.familyOf).map((x) => ({ id: x.id, name: fullName(x) })),
+      tasks: (A.tasks || []).filter((t) => t.assignedTo === r.id || t.contactId === r.id).map((t) => ({ id: t.id, title: t.title, due: t.due, done: t.done })),
+      events: (A.events || []).filter((e) => (e.regs || []).some((g) => g.contactId === r.id)).map((e) => ({ id: e.id, name: e.name, date: e.date })),
+      documents: (A.documents || []).filter((d) => d.linkRef && d.linkRef.type === "contact" && d.linkRef.id === r.id).map((d) => ({ id: d.id, name: d.name })),
+      volunteerHours: (A.volHours || []).filter((h) => h.volId === r.id).reduce((s, h) => s + (Number(h.hours) || 0), 0),
+      mailings: (A.mailLog || []).filter((m) => (m.ids || []).includes(r.id)).map((m) => ({ date: m.date, name: m.name })),
+    });
+  }
+  return out;
+}
+
+function getSettings(A, { name }) {
+  if (!name) return Object.fromEntries(Object.entries(SETTINGS).map(([n, s]) => [n, clean(A[s.key])]));
+  const s = resolveSetting(name); return { setting: s.name, about: s.about, value: clean(A[s.key], 20000) };
+}
+
+function listChanges(A, { by, search, limit }) {
+  let list = A.changeLog || [];
+  if (by) list = list.filter((e) => (low(by) === "claude" ? e.by === "Claude" : e.by !== "Claude"));
+  if (search) { const q = low(search); list = list.filter((e) => low(`${e.label} ${e.note || ""} ${e.changes.map((c) => c.name || "").join(" ")}`).includes(q)); }
+  return { changes: list.slice(0, Math.min(100, Number(limit) || 20)).map((e) => ({ id: e.id, at: e.at, by: e.by, label: e.label, note: e.note, undone: !!e.undone, canUndo: canUndo(e), touched: e.changes.slice(0, 10).map((c) => ({ what: keyName(c.key), name: c.name, kind: c.outside ? c.kind : c.big ? c.kind : c.whole ? "changed" : c.before == null ? "added" : c.after == null ? "deleted" : "edited", fields: c.before && c.after && !c.whole ? fieldChanges(c.before, c.after).map((f) => f.field) : undefined })) })) };
+}
+
+function calendar(A, { from, to }) {
+  const f = isoDate(from) || todayISO(); const t = isoDate(to) || todayISO(new Date(Date.now() + 30 * 864e5));
+  const day = (iso, end) => { const [y, m, d] = iso.split("-").map(Number); return end ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d); };
+  const items = buildCalItems(day(f), day(t, true), { calEvents: A.calEvents, events: A.events, grants: A.grants, contacts: A.contacts, grantDeadlines: (A.grantConfig || {}).deadlines, tasks: A.tasks, grantOpps: A.grantOpps }) || [];
+  return { from: f, to: t, items: clean(items.map((i) => ({ date: typeof i.date === "string" ? i.date.slice(0, 10) : todayISO(i.date), time: i.time || "", title: i.title || i.label, kind: i.source, ...(i.refId ? { recordId: i.refId } : {}), ...(i.notes ? { notes: i.notes } : {}) }))) };
+}
+
+function renewals(A, { within_days, include_past }) {
+  const today = todayISO(); const until = todayISO(new Date(Date.now() + (Number(within_days) || 30) * 864e5));
+  const list = (A.contacts || []).filter((c) => c.level && !c.familyOf && !c.deceased && c.renews && (c.renews >= today ? c.renews <= until : include_past !== false && c.status !== "lapsed"));
+  return { today, members: list.sort((a, b) => String(a.renews).localeCompare(b.renews)).map((c) => ({ id: c.id, name: fullName(c), level: c.level, renews: c.renews, status: c.status, daysPast: c.renews < today ? daysPast(c.renews, today) : 0, dues: duesForContact(c, A.levels), email: c.email || "", hasAddress: !!c.addr1 })) };
+}
+
+function givingSummary(A, { from, to, group_by }) {
+  const f = isoDate(from) || todayISO().slice(0, 4) + "-01-01"; const t = isoDate(to) || todayISO();
+  const gifts = (A.donations || []).filter((d) => d.date && d.date >= f && d.date <= t);
+  const by = group_by || "month";
+  const keyOf = (d) => by === "donor" ? (d.contact || "(no name)") : by === "appeal" ? (((A.appeals || []).find((a) => a.id === (d.appealId || d.appeal)) || {}).name || d.appealId || d.appeal || "(none)") : by === "fund" ? (d.fund || "(none)") : by === "method" ? (d.method || "(none)") : String(d.date).slice(0, 7);
+  const groups = {};
+  for (const d of gifts) { const k = keyOf(d); const g = groups[k] || (groups[k] = { total: 0, gifts: 0 }); g.total += Number(d.amount) || 0; g.gifts++; }
+  return { from: f, to: t, groupedBy: by, total: gifts.reduce((s, d) => s + (Number(d.amount) || 0), 0), gifts: gifts.length, groups: Object.entries(groups).sort((a, b) => b[1].total - a[1].total).map(([k, g]) => ({ [by]: k, total: Math.round(g.total * 100) / 100, gifts: g.gifts })) };
+}
+
+function fillLetter(A, { template, contactId }) {
+  const list = A.letterTemplates || [];
+  const tp = list.find((x) => x.id === template) || list.find((x) => low(x.name) === low(template)) || list.find((x) => low(x.name).includes(low(template)));
+  if (!tp) throw new Error(`No letter template "${template}". Templates: ${list.map((x) => x.name).join(", ")}.`);
+  const c = contactRef(A, contactId);
+  return { template: tp.name, contact: fullName(c), text: mergeLetter(String(tp.body || "").replace(/<img[^>]*>/gi, ""), c, { orgInfo: { name: (A.orgInfo || {}).name }, levels: A.levels, contacts: A.contacts }).replace(/<[^>]+>/g, "") };
+}
+
+// ── write tools ──
+function prepNew(col, record, A) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
+  const r = { ...record };
+  delete r.name; // computed for contacts; real names are first / last / org
+  if (col.key === "contacts") { if (record.name && !r.first && !r.last && !r.org) { const parts = String(record.name).trim().split(/\s+/); r.last = parts.pop(); r.first = parts.join(" "); } if (!r.first && !r.last && !r.org) throw new Error("A contact needs first and last (or org for an organization)."); }
+  if (col.key === "documents") throw new Error("Add a document with add_document (it needs the file).");
+  for (const k of ["date", "renews", "due", "docDate", "deadline", "expiry"]) if (r[k]) r[k] = isoDate(r[k]);
+  if (col.key === "donations") { r.amount = Number(r.amount); if (!(r.amount > 0)) throw new Error("A gift needs an amount above 0."); if (!r.date) r.date = todayISO(); if (r.contactId) r.contact = fullName(contactRef(A, r.contactId)); }
+  if (col.key === "payments") { r.amt = Number(r.amt != null ? r.amt : r.amount); delete r.amount; if (!(r.amt > 0)) throw new Error("A payment needs amt above 0."); if (r.contact) r.who = r.who || fullName(contactRef(A, r.contact)); }
+  if (!r.id) r.id = newId(col.prefix);
+  else if ((A[col.key] || []).some((x) => String(x.id) === String(r.id))) throw new Error(`A record with id "${r.id}" already exists.`);
+  return r;
+}
+
+// ── field types (0.9.114) ──
+// Claude's writes used to be stored exactly as sent, so text where Hestia keeps a list (tags:
+// "Board") or a number (amount: "fifty") was saved, broke the screen that showed it, and Claude
+// was told it had worked. Known fields are now checked and tidied before anything is saved:
+// numbers given as text ("25.00", "$1,200") become numbers, "true"/"false" become yes/no, and
+// anything that can't be made the right kind is refused with a message saying what's expected.
+const LIST_FIELDS = new Set(["tags", "family", "memberIds", "regs", "waitlist", "signups", "committeeIds", "volunteerIds", "ids", "meetings", "reminders", "terms", "orgLinks", "pledges", "grantIds", "reports", "deliverables", "history", "commLog", "options", "items"]);
+const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate"]);
+const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
+const TEXT_FIELDS = new Set(["first", "last", "org", "name", "title", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "level", "status", "notes", "note", "description", "fund", "method", "contact", "who", "what", "type", "location", "time", "funder", "program", "stage", "priority", "assignedTo", "contactId", "chairId", "appealId", "commPref", "prefix", "suffix", "preferred", "memberNo", "receiptNo", "checkNumber", "sku", "category", "body", "label", "text"]);
+function checkField(k, v, where) {
+  if (v === null || v === undefined) return v;
+  if (LIST_FIELDS.has(k)) {
+    if (Array.isArray(v)) return v;
+    if (k === "tags" && typeof v === "string") return v.split(/\s*,\s*/).map((t) => t.trim()).filter(Boolean); // "Board, Donor" → ["Board", "Donor"]
+    throw new Error(`${where}${k} must be a list (an array), not ${typeof v === "object" ? "an object" : JSON.stringify(v)}.`);
+  }
+  if (NUMBER_FIELDS.has(k)) {
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v.replace(/[$,\s]/g, "")) : NaN;
+    if (!isFinite(n)) throw new Error(`${where}${k} must be a number, not ${JSON.stringify(v)}.`);
+    return n;
+  }
+  if (YES_NO_FIELDS.has(k)) {
+    if (typeof v === "boolean") return v;
+    if (v === "true" || v === "yes" || v === 1) return true;
+    if (v === "false" || v === "no" || v === 0) return false;
+    throw new Error(`${where}${k} must be true or false, not ${JSON.stringify(v)}.`);
+  }
+  if (TEXT_FIELDS.has(k)) {
+    if (typeof v === "string") return v;
+    if (typeof v === "number" && k !== "name") return String(v);
+    throw new Error(`${where}${k} must be text, not ${typeof v === "object" ? (Array.isArray(v) ? "a list" : "an object") : JSON.stringify(v)}.`);
+  }
+  return v;
+}
+function checkFields(obj, where) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) out[k] = checkField(k, v, where);
+  return out;
+}
+
+const WRITES = {
+  create_record(A, { collection, record }) {
+    const col = resolveCollection(collection);
+    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
+    const r = prepNew(col, checkFields(record, ""), A);
+    if (col.key === "levels" && !String(r.name || "").trim()) throw new Error("A membership level needs a name.");
+    if (col.key === "contacts") A.saveContact(r);
+    else if (col.key === "donations") { A.addDonation(r); }
+    else if (col.key === "payments") A.addPayment(r);
+    else A.S[col.key]((prev) => [...(prev || []), r]);
+    return { created: col.name, id: r.id, record: clean(withName(col.key, r)), ...(col.key === "donations" ? { note: "A receipt number is assigned automatically." } : {}) };
+  },
+  update_record(A, { collection, id, changes }) {
+    const col = resolveCollection(collection);
+    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    if (!changes || typeof changes !== "object") throw new Error("changes must be an object of fields to set (null removes a field).");
+    const was = findIn(A, col, id);
+    const next = { ...was };
+    const checked = checkFields(changes, "");
+    for (const [k, v] of Object.entries(checked)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
+    if (col.key === "donations" && "contactId" in changes && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
+    if (col.key === "contacts") A.saveContact(next);
+    else A.S[col.key]((prev) => (prev || []).map((x) => (String(x.id) === String(id) ? next : x)));
+    return { updated: col.name, id, changed: fieldChanges(was, next).map((f) => ({ field: f.field, from: clean(f.before, 200), to: clean(f.after, 200) })) };
+  },
+  delete_record(A, { collection, id }) {
+    const col = resolveCollection(collection);
+    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    const r = findIn(A, col, id);
+    const binKinds = { contacts: "contact", donations: "donation", payments: "payment", events: "event", documents: "document" };
+    if (col.key === "contacts") deleteContact(A, r);
+    else {
+      if (binKinds[col.key]) A.binPut({ kind: binKinds[col.key], label: col.key === "donations" ? `${money(r.amount)}${r.contact ? " from " + r.contact : ""}` : col.key === "payments" ? `${money(r.amt)}${r.what ? " (" + r.what + ")" : ""}` : r.name || r.title || "", record: r });
+      A.S[col.key]((prev) => (prev || []).filter((x) => String(x.id) !== String(id)));
+    }
+    return { deleted: col.name, id, where: binKinds[col.key] ? "Moved to Recently deleted (restore_deleted puts it back)." : "Removed (undo_change puts it back)." };
+  },
+  restore_deleted(A, { id }) {
+    const r = A.binRestore(id);
+    if (!r || !r.ok) throw new Error((r && r.msg) || "Couldn't restore that.");
+    return { restored: id };
+  },
+  update_setting(A, { name, value, changes }) {
+    const s = resolveSetting(name);
+    // Backups stay with the person at the computer (0.9.114): Claude can read them and run one
+    // (backup_now), but not switch them off or send them to another folder.
+    if (s.key === "backupCfg") throw new Error("Backup settings can only be changed in Hestia (Settings, Backup & Restore). Claude can run a backup with backup_now.");
+    const cur = A[s.key];
+    let next;
+    if (changes && typeof changes === "object" && cur && typeof cur === "object" && !Array.isArray(cur)) { next = { ...cur }; for (const [k, v] of Object.entries(checkFields(changes, s.name + ": "))) { if (v === null) delete next[k]; else next[k] = v; } }
+    else if (value !== undefined) next = value;
+    else throw new Error("Give value (the whole new setting) or changes (fields to change).");
+    // the whole setting must be the same kind of thing Hestia keeps there
+    const kind = (x) => (Array.isArray(x) ? "list" : x === null ? "nothing" : typeof x === "object" ? "object" : typeof x);
+    const want = s.key === "mainTeamUser" ? "string" : kind(cur) === "nothing" || kind(cur) === "undefined" ? kind(next) : kind(cur);
+    if (kind(next) !== want) throw new Error(`${s.name} must be ${want === "list" ? "a list" : want === "object" ? "an object of fields" : want === "string" ? "text" : want}, not ${kind(next) === "string" ? JSON.stringify(next) : kind(next)}.`);
+    if (s.key === "contactTags" && next.some((t) => typeof t !== "string" || !t.trim())) throw new Error("contact_lists must be a list of names.");
+    if (s.key === "mainTeamUser" && next && !(A.contacts || []).some((c) => c.id === next)) throw new Error(`No contact has id "${next}".`);
+    if (want === "object" && value !== undefined && !changes) next = checkFields(next, s.name + ": ");
+    A.S[s.key](() => next);
+    return { updated: s.name, value: clean(next) };
+  },
+  record_membership_payment(A, { contactId, amount, date, method, level, renews, checkNumber, note }) {
+    const c = contactRef(A, contactId);
+    const lvl = level || c.level;
+    if (!lvl) throw new Error(`${fullName(c)} has no membership level; give level.`);
+    if (!(A.levels || []).some((l) => l.name === lvl)) throw new Error(`"${lvl}" isn't a membership level. Levels: ${(A.levels || []).map((l) => l.name).join(", ")}.`);
+    const base = { ...c, level: lvl };
+    const amt = amount != null ? Number(amount) : duesForContact(base, A.levels);
+    if (!(amt > 0)) throw new Error("Give the amount paid.");
+    const paid = isoDate(date) || todayISO();
+    // counted from the day it was paid, as the Renew button does (0.9.114; it used to count from
+    // today, so a payment recorded a few days late moved the renewal date on by those days)
+    const end = isoDate(renews) || renewDateFor(lvl, { levels: A.levels, currentRenews: c.renews, fromISO: paid }) || c.renews || "";
+    const start = c.renews && c.renews > paid ? c.renews : paid;
+    const tender = method || "Cash";
+    A.saveContact({ ...base, status: "active", renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });
+    A.S.payments((prev) => [{ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, ...(prev || [])]);
+    return { renewed: fullName(c), level: lvl, paid: money(amt), method: tender, date: paid, renewsNow: end, memberCard: "A new member card is marked to print." };
+  },
+  register_for_event(A, { eventId, contactId, name, count, paid }) {
+    const col = resolveCollection("events"); const ev = findIn(A, col, eventId);
+    const c = contactId ? contactRef(A, contactId) : null;
+    if (!c && !name) throw new Error("Give contactId or name.");
+    const reg = { id: newId("reg"), contactId: c ? c.id : undefined, name: c ? fullName(c) : name, count: Number(count) || 1, ...(paid != null ? { paid: !!paid } : {}), added: new Date().toISOString() };
+    A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, regs: [...(e.regs || []), reg] } : e)));
+    return { event: ev.name, registered: reg.name, count: reg.count };
+  },
+  log_volunteer_hours(A, { contactId, hours, date, task, note }) {
+    const c = contactRef(A, contactId);
+    const h = Number(hours); if (!(h > 0)) throw new Error("hours must be above 0.");
+    const rec = { id: newId("vh"), volId: c.id, hours: h, date: isoDate(date) || todayISO(), ...(task ? { task } : {}), ...(note ? { note } : {}) };
+    A.S.volHours((prev) => [...(prev || []), rec]);
+    return { logged: rec };
+  },
+};
+
+// tools that need Hestia's desktop side (files, the text reader, the vault)
+const DESKTOP = {
+  async search_documents_text(A, { query, limit }) {
+    const r = await window.hestia.docTextSearch(String(query || ""));
+    if (!r || r.ok === false) throw new Error((r && r.error) || "Search failed.");
+    const byStored = new Map((A.documents || []).map((d) => [d.storedName, d]));
+    const hits = (r.hits || []).map((h) => ({ ...h, doc: byStored.get(h.storedName) })).filter((h) => h.doc).slice(0, Math.min(50, Number(limit) || 15));
+    return { query, found: hits.length, documents: hits.map((h) => ({ id: h.doc.id, name: h.doc.name, folderId: h.doc.folderId, snippet: clean(h.snippet || h.context || "", 300) })) };
+  },
+  async read_document_text(A, { id, page }) {
+    const d = findIn(A, resolveCollection("documents"), id);
+    const r = await window.hestia.docText(d.storedName);
+    if (!r || r.ok === false) throw new Error((r && r.error) || "This document hasn't been read yet.");
+    const pages = Array.isArray(r.pageTexts) ? r.pageTexts : null;
+    const text = page && pages ? pages[Number(page) - 1] || "" : r.text || "";
+    return { id: d.id, name: d.name, method: r.method, pages: r.pages, confidence: r.confidence, ...(page ? { page: Number(page) } : {}), text: clean(text, 60000) };
+  },
+  async add_document(A, { _stored, name, folderId, tags, description, correspondent, docType, docDate, asn, linkContactId }) {
+    if (!_stored) throw new Error("The file couldn't be stored.");
+    if (folderId) findIn(A, resolveCollection("document_folders"), folderId);
+    if (linkContactId) contactRef(A, linkContactId);
+    const doc = { ..._stored, ...(name ? { name } : {}), folderId: folderId || "", tags: Array.isArray(tags) ? tags : [], description: description || "", ...(correspondent ? { correspondent } : {}), ...(docType ? { docType } : {}), ...(docDate ? { docDate: isoDate(docDate) } : {}), ...(asn ? { asn: Number(asn) } : {}), ...(linkContactId ? { linkRef: { type: "contact", id: linkContactId } } : {}) };
+    A.S.documents((prev) => [doc, ...(prev || [])]);
+    return { added: doc.name, id: doc.id, ...(_stored.duplicateOf ? { warning: "The same file is already in the Document Center." } : {}), note: "Its words are read in the background; read_document_text works once that's done." };
+  },
+  async list_vault_logins() {
+    const r = await window.api.vaultList();
+    if (!r || !r.ok) throw new Error((r && r.error) || "The Password Vault couldn't be read.");
+    return { logins: (r.data || []).map((e) => ({ title: e.title, username: e.username, url: e.url, category: e.category })), note: "Names only. Passwords and notes are never available to Claude." };
+  },
+  async backup_now(A) {
+    const c = A.backupCfg || {};
+    const r = await window.hestia.autoBackupNow(c.keep || 30, c.offsiteDir || "");
+    if (!r || r.ok === false) throw new Error((r && r.error) || "The backup didn't finish.");
+    return { backedUp: true, ...clean(r) };
+  },
+};
+
+const READS = {
+  hestia_overview: overview, describe_collection: describe, list_records: listRecords, get_record: getRecord, get_settings: getSettings,
+  list_changes: listChanges, get_calendar: calendar, membership_renewals: renewals, giving_summary: givingSummary, fill_letter: fillLetter,
+};
+
+// Run one tool. A = the app (state, setters in A.S, helpers, flush/settle for the undo history).
+async function runClaudeTool(name, args, A) {
+  args = args || {};
+  if (A.locked) throw new Error("Hestia is locked. Unlock it on the computer first.");
+  if (READS[name]) return READS[name](A, args);
+  if (name === "show_in_hestia") { A.show(args.page, args.recordId); return { shown: args.page, ...(args.recordId ? { record: args.recordId } : {}) }; }
+  if (name === "list_vault_logins" || name === "search_documents_text" || name === "read_document_text") return DESKTOP[name](A, args);
+  const isWrite = WRITES[name] || name === "add_document" || name === "undo_change" || name === "backup_now";
+  if (!isWrite) throw new Error(`Hestia doesn't have a tool called "${name}".`);
+  if (A.readOnly && name !== "backup_now") throw new Error("Hestia is open read-only on this computer (another computer is using the data), so nothing can be changed here.");
+  if (name === "backup_now") return DESKTOP.backup_now(A, args);
+  if (name === "undo_change") {
+    let id = args.changeId;
+    if (!id) { const last = (A.changeLog || []).find((e) => e.by === "Claude" && canUndo(e)); if (!last) throw new Error("There's no change by Claude left to undo."); id = last.id; }
+    const r = await A.undoFromLog(id, { force: !!args.force, by: "Claude" });
+    if (!r.ok) throw new Error(`Not undone: ${r.conflicts.join("; ")}. Pass force: true to undo it anyway.`);
+    return { undone: id, ...(r.conflicts && r.conflicts.length ? { notes: r.conflicts } : {}) };
+  }
+  // a change: make it its own step in the undo history, marked Claude
+  A.flush();
+  const result = name === "add_document" ? await DESKTOP.add_document(A, args) : WRITES[name](A, args);
+  await A.settle();
+  A.flush({ by: "Claude", note: args.request ? `Asked: ${String(args.request).slice(0, 300)}` : undefined });
+  return result;
+}
+
+export { runClaudeTool, COLLECTIONS, SETTINGS, resolveCollection, clean, matches };

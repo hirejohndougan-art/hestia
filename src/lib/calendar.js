@@ -39,7 +39,7 @@ function nextOccurrence(due, rec) {
   if (!rec || rec.type === "none" || !due) return null;
   const d = new Date(due + "T00:00:00");
   if (rec.type === "weekly") d.setDate(d.getDate() + 7);
-  else if (rec.type === "monthly") d.setMonth(d.getMonth() + 1);
+  else if (rec.type === "monthly") return todayISO(addMonthsClamped(d, 1)); // Jan 31 → Feb 28, not Mar 3
   else if (rec.type === "yearly") d.setFullYear(d.getFullYear() + 1);
   else return null;
   return todayISO(d);

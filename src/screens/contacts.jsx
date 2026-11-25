@@ -3,6 +3,7 @@ import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift } fr
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
+import { unpackAck } from "../lib/ackcopy.js";
 import React, { useMemo, useState } from "react";
 import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
@@ -447,7 +448,11 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
     // still moves id-linked gifts off the record that's about to disappear.
     if (setDonations && dropC) {
       const fromName = fullName(dropC), toName = fullName(resolved);
-      setDonations((prev) => prev.map((d) => (d.contactId === dropId || (!d.contactId && fromName && d.contact === fromName)) ? { ...d, contact: toName || d.contact, contactId: keepId } : d));
+      setDonations((prev) => prev.map((d) => {
+        let x = (d.contactId === dropId || (!d.contactId && fromName && d.contact === fromName)) ? { ...d, contact: toName || d.contact, contactId: keepId } : d;
+        if (x.softCreditId === dropId) x = { ...x, softCreditId: keepId }; // soft credits (0.9.114)
+        return x;
+      }));
     }
     // Everything else linked to the dropped record by id moves to the kept one too
     // (before 0.9.89 only gifts did; dues payments, volunteer hours, shift
@@ -457,6 +462,23 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
     if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(dropId) ? { ...sh, signups: Array.from(new Set(sh.signups.map((x) => x === dropId ? keepId : x))) } : sh));
     if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === dropId) || (ev.waitlist || []).some((w) => w.contactId === dropId) ? { ...ev, regs: (ev.regs || []).map((r) => r.contactId === dropId ? { ...r, contactId: keepId } : r), waitlist: (ev.waitlist || []).map((w) => w.contactId === dropId ? { ...w, contactId: keepId } : w) } : ev));
     if (ctx.setResearchRequests) ctx.setResearchRequests((prev) => (prev || []).map((r) => r.contactId === dropId ? { ...r, contactId: keepId } : r));
+    // 0.9.114: tasks, committees, the default task assignee, document links, mailing history and
+    // member visits stayed pointed at the record that no longer exists.
+    const swap = (id) => (id === dropId ? keepId : id);
+    const swapList = (ids) => Array.from(new Set((ids || []).map(swap)));
+    if (ctx.setTasks) ctx.setTasks((prev) => (prev || []).map((t) => (t.assignedTo === dropId || t.contactId === dropId) ? { ...t, assignedTo: swap(t.assignedTo), contactId: swap(t.contactId) } : t));
+    if (ctx.setCommittees) ctx.setCommittees((prev) => (prev || []).map((cm) => (cm.chairId === dropId || (cm.memberIds || []).includes(dropId)) ? { ...cm, chairId: swap(cm.chairId), memberIds: swapList(cm.memberIds) } : cm));
+    if (ctx.setMainTeamUser) ctx.setMainTeamUser((prev) => swap(prev));
+    if (ctx.setDocuments) ctx.setDocuments((prev) => (prev || []).map((d) => d.linkRef && d.linkRef.type === "contact" && d.linkRef.id === dropId ? { ...d, linkRef: { ...d.linkRef, id: keepId } } : d));
+    if (ctx.setMailLog) ctx.setMailLog((prev) => (prev || []).map((m) => (m.ids || []).includes(dropId) ? { ...m, ids: swapList(m.ids) } : m));
+    if (ctx.setVisitorLog) ctx.setVisitorLog((prev) => (prev || []).map((v) => (v.memberId === dropId || v.contactId === dropId) ? { ...v, memberId: v.memberId === dropId ? keepId : v.memberId, contactId: v.contactId === dropId ? keepId : v.contactId } : v));
+    // the removed record's pledges and member number aren't lost when the kept one has none
+    if (dropC) {
+      const have = new Set((resolved.pledges || []).map((pl) => pl.id));
+      const extra = (Array.isArray(dropC.pledges) ? dropC.pledges : []).filter((pl) => pl && !have.has(pl.id));
+      if (extra.length) resolved = { ...resolved, pledges: [...(resolved.pledges || []), ...extra] };
+      if (!resolved.memberNo && dropC.memberNo) resolved = { ...resolved, memberNo: dropC.memberNo };
+    }
     setContacts((prev) => prev.map((c) => c.id === keepId ? resolved : c).filter((c) => c.id !== dropId)
       .map((c) => c.giftedBy && c.giftedBy.contactId === dropId ? { ...c, giftedBy: { ...c.giftedBy, contactId: keepId } } : c)
       // Re-point any org affiliations that referenced the dropped record
@@ -468,14 +490,22 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
         return { ...c, orgLink: hasOld ? { ...c.orgLink, contactId: keepId } : c.orgLink, orgLinks: (c.orgLinks || []).map((l) => l.contactId === dropId ? { ...l, contactId: keepId } : l) };
       })
       // Re-point any family-membership links that referenced the dropped record
-      .map((c) => (c.family || []).includes(dropId) ? { ...c, family: Array.from(new Set(c.family.map((fid) => fid === dropId ? keepId : fid).filter((fid) => fid !== c.id))) } : c));
+      .map((c) => (c.family || []).includes(dropId) ? { ...c, family: Array.from(new Set(c.family.map((fid) => fid === dropId ? keepId : fid).filter((fid) => fid !== c.id))) } : c)
+      // family members covered by the removed record are now covered by the kept one (0.9.114)
+      .map((c) => c.familyOf === dropId ? { ...c, familyOf: keepId } : c));
     setComparePair(null);
   };
   // delete the duplicate outright (no merge); keep the master untouched
   const deleteDuplicate = (dropId) => {
     const rec = (contacts || []).find((c) => c.id === dropId);
     if (rec && ctx.binPut) ctx.binPut({ kind: "contact", label: fullName(rec), record: rec, related: {} });
-    setContacts((prev) => prev.filter((c) => c.id !== dropId)); setComparePair(null);
+    // and nobody keeps pointing at it as a spouse, family member or organization (0.9.114), as
+    // when a contact is deleted from its own page
+    setContacts((prev) => prev.filter((c) => c.id !== dropId)
+      .map((x) => x.spouseId === dropId ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
+      .map((x) => (x.orgLink && x.orgLink.contactId === dropId) || (x.orgLinks || []).some((l) => l.contactId === dropId) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === dropId ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== dropId) } : x)
+      .map((x) => (x.family || []).includes(dropId) ? { ...x, family: x.family.filter((fid) => fid !== dropId) } : x));
+    setComparePair(null);
   };
 
   if (editing) return <ContactEdit T={T} init={editing} contactTags={allTags} contacts={contacts} onSave={(c) => { saveContact(c); setEditing(null); if (cleanup) { /* stay in cleanup, keep the same tab */ } else if (fromReport) { setSel(null); /* opened from a report: saving finishes, back to the report (0.9.104) */ } else { setSel(c.id); } }} onCancel={() => setEditing(null)} onCreateOrg={(o) => { saveContact(o); return o.id; }} onSaveOther={saveContact} customFields={customFields} />;
@@ -637,7 +667,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
                         {g.ack ? <Badge T={T} tone={T.green}>{g.ackDate ? `thanked ${fmtAnyDate(g.ackDate)}` : "acknowledged"}</Badge> : <button onClick={() => ackLetter(g)} style={linkBtn(T)}>{isInkind(g) ? "Print receipt" : "Send letter"}</button>}
-                        {!isInkind(g) && g.ack && g.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${g.contact || ""}`, g.ackCopy)} style={linkBtn(T)}>Reprint letter</button>}
+                        {!isInkind(g) && g.ack && g.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${g.contact || ""}`, unpackAck(g.ackCopy, (ctx || {}).ackImages))} style={linkBtn(T)}>Reprint letter</button>}
                         {isInkind(g) && g.ack && <button onClick={() => printInkindReceipt(g, c)} style={linkBtn(T)}>Reprint receipt</button>}
                         {g.tribute && g.tributeNotified && <Badge T={T} tone={T.green}>family notified {fmtAnyDate(g.tributeNotified)}</Badge>}
                         {g.tribute && <button onClick={tributeNotice} style={linkBtn(T)}>{g.tributeNotified ? "Reprint tribute notice" : "Tribute notice"}</button>}

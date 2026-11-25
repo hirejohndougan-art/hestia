@@ -1,9 +1,9 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Settings → Theme: every theme as a picture card; Dark/Light switch; background-style filter;
 // clicking a card applies it; the Organization tab no longer carries the theme dropdown.
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1400, height: 950 } }); p.setDefaultTimeout(5000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1500);
   const tab = async (t) => { await p.locator('button').filter({ hasText: new RegExp('^\\s*' + t + '\\s*$') }).first().click(); await p.waitForTimeout(400); };

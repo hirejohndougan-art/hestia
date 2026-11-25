@@ -1,3 +1,4 @@
+import { ClaudeSettings } from "./claudesettings.jsx";
 import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme } from "../lib/theme.js";
 import { AboutPanel, HelpOverview } from "../ui/shell.jsx";
 import { GivingTiersEditor } from "./reports.jsx";
@@ -500,8 +501,9 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
 }
 function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInventory, levels, setLevels, givingTiers, setGivingTiers, donations, setDonations, payments, setPayments, backupCfg, setBackupCfg, letterTemplates, setLetterTemplates, letterheads, setLetterheads, letterLogo, setLetterLogo, posSettings, setPosSettings, discounts, setDiscounts, orgInfo, setOrgInfo, contactTags, setContactTags, applyFullRestore, initialTab, onTabConsumed, navMode, setNavMode, dark, setDark, accentTheme, setAccentTheme, appIconURL, buildInfo, addActivity, customFields, setCustomFields }) {
   const [tab, setTab] = useState("org");
+  const ctxS = React.useContext(HestiaCtx) || {};
   React.useEffect(() => { if (initialTab) { setTab(initialTab); onTabConsumed && onTabConsumed(); } }, [initialTab]);
-    const tabs = [["org", "Organization"], ["theme", "Theme"], ["data", "Import & Export"], ["levels", "Membership Levels"], ["pos", "Point of Sale"], ["letters", "Letter Templates"], ["letterheads", "Letterheads"], ["notifications", "Notifications"], ["deleted", "Recently deleted"], ["backup", "Backup & Restore"], ["about", "About"], ["fields", "Custom Fields"], ["help", "Help"]];
+    const tabs = [["org", "Organization"], ["theme", "Theme"], ["data", "Import & Export"], ["levels", "Membership Levels"], ["pos", "Point of Sale"], ["letters", "Letter Templates"], ["letterheads", "Letterheads"], ["notifications", "Notifications"], ["claude", "Claude"], ["deleted", "Recently deleted"], ["backup", "Backup & Restore"], ["about", "About"], ["fields", "Custom Fields"], ["help", "Help"]];
   // Apply a restored backup across all of Hestia's state (lossless — handled at the top level).
   const applyRestore = (wrapper) => { if (applyFullRestore) applyFullRestore(wrapper); };
   return (
@@ -530,6 +532,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
         </>
       )}
       {tab === "notifications" && <NotificationsSettings T={T} />}
+      {tab === "claude" && <ClaudeSettings T={T} goHistory={() => ctxS.setPage && ctxS.setPage("history")} />}
       {tab === "backup" && <BackupRestore T={T} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} applyFullRestore={applyFullRestore} cfg={backupCfg} setCfg={setBackupCfg} />}
       {tab === "deleted" && <RecentlyDeleted T={T} />}
       {tab === "fields" && <CustomFieldsEditor T={T} fields={customFields || []} setFields={setCustomFields} />}
@@ -544,7 +547,7 @@ function RecentlyDeleted({ T }) {
   const bin = ctx.deletedBin || [];
   const [kind, setKind] = useState("all");
   const shown = bin.filter((e) => kind === "all" || e.kind === kind);
-  const icon = { contact: "👤", donation: "🎁", payment: "🎟️" };
+  const icon = { contact: "👤", donation: "🎁", payment: "🎟️", event: "📅", document: "📄" };
   const restore = async (e) => {
     const r = ctx.binRestore(e.id);
     if (!r.ok) appAlert(r.msg);
@@ -557,9 +560,9 @@ function RecentlyDeleted({ T }) {
   };
   return (
     <Panel T={T} title="Recently deleted" head={bin.length > 0 ? <button onClick={emptyAll} style={{ ...linkBtn(T), color: T.red }}>Empty</button> : null}>
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Deleted contacts, gifts, dues payments, and events wait here until you restore them or empty this list. Nothing is cleared automatically. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse/family/organization links.</p>
+      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Deleted contacts, gifts, dues payments, events, and documents wait here until you restore them or empty this list. Nothing is cleared automatically. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse/family/organization links.</p>
       <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}>
-        {[["all", "All"], ["contact", "Contacts"], ["donation", "Gifts"], ["payment", "Payments"], ["event", "Events"]].map(([k, l]) => (
+        {[["all", "All"], ["contact", "Contacts"], ["donation", "Gifts"], ["payment", "Payments"], ["event", "Events"], ["document", "Documents"]].map(([k, l]) => (
           <button key={k} onClick={() => setKind(k)} style={btn(T, kind === k ? "primary" : "secondary", "sm")}>{l} ({k === "all" ? bin.length : bin.filter((e) => e.kind === k).length})</button>
         ))}
       </div>
@@ -902,7 +905,7 @@ function DataLocationPanel({ T }) {
       const ok = await appConfirm(`That folder already has Hestia data${r.existing.contacts != null ? ` (${r.existing.contacts} contacts, last saved ${new Date(r.existing.modified).toLocaleString()})` : ""}.\n\nSwitch THIS computer to use that data? What’s on this computer now is left untouched as a fallback, but Hestia will stop showing it.`);
       if (!ok) return; mode = "use";
     } else {
-      const ok = await appConfirm(`Copy this computer’s Hestia data into:\n${r.dir}\n\nand use it from there from now on? Other computers can then point at the same folder.\n\nOnly one computer can make changes at a time — if Hestia is already open somewhere else, the next one opens read-only until the first is closed.`);
+      const ok = await appConfirm(`Copy this computer’s Hestia data, with its stored documents and attachments, into:\n${r.dir}\n\nand use it from there from now on? Other computers can then point at the same folder.\n\nOnly one computer can make changes at a time — if Hestia is already open somewhere else, the next one opens read-only until the first is closed.`);
       if (!ok) return; mode = "copy";
     }
     if (GET_SNAPSHOT && window.hestia.saveSync) await window.hestia.saveSync(GET_SNAPSHOT()); // flush first
@@ -1046,7 +1049,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     if (!res || !res.token || !window.hestia.restoreFiles) return "";
     const f = await window.hestia.restoreFiles(res.token).catch((e) => ({ ok: false, error: String(e) }));
     if (!f || !f.ok) return " The documents and password vault in it could NOT be restored: " + ((f && f.error) || "unknown error") + ".";
-    return (f.vaultRestored ? " The password vault was restored too." : "") + (f.docsFailed ? ` ${f.docsFailed} document file(s) couldn't be written.` : "");
+    return (f.vaultRestored ? " The password vault was restored too. Open it with the vault password that was in use when the backup was made." : "") + (f.docsFailed ? ` ${f.docsFailed} document file(s) couldn't be written.` : "");
   };
   const restoreOne = async (name) => {
     if (!desktop || !await appConfirm("Restore from this backup? It replaces everything currently in Hestia, including the password vault if the backup has one. Your current data is saved as an automatic backup first, so you can go back.")) return;

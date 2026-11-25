@@ -10,7 +10,7 @@ import React, { useState, useMemo } from "react";
 import { btn, linkBtn, tiny, lblS } from "../ui/style.jsx";
 import { escHtml, decodeEntities, fmtAnyDate, money, toISODate, dayStart, todayISO } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
-import { renderLetterhead, letterBodyHTML, extractFloatingImgs, letterBodyPlainText, LETTER_BODY_CSS, LH_CSS, migrateFloatingImgs } from "../lib/print.js";
+import { safeHTML, renderLetterhead, letterBodyHTML, extractFloatingImgs, letterBodyPlainText, LETTER_BODY_CSS, LH_CSS, migrateFloatingImgs } from "../lib/print.js";
 import { LETTER_FIELDS, mergeLetter, letterDocHTML, customKey } from "../lib/letters.js";
 import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
 import { isInkind } from "../lib/giving.js";
@@ -280,7 +280,7 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
             <div>
               <label style={lblS(T)}>Preview</label>
               <div style={{ background: "#fff", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 18, marginTop: 4 }}>
-                <div dangerouslySetInnerHTML={{ __html: `<style>.lh{margin-bottom:0;padding-bottom:12px;border-bottom:2px solid #0f172a;}.lh-name{font-size:18px;font-weight:800;margin:0;color:#0f172a;}.lh-line{font-size:11.5px;color:#475569;margin:2px 0 0;}.lh img{max-height:64px;max-width:240px;object-fit:contain;display:inline-block;}</style>${renderLetterhead(h, orgInfo, logo) || '<div style="color:#94a3b8;font-size:13px">Nothing selected to show</div>'}` }} />
+                <div dangerouslySetInnerHTML={{ __html: `<style>.lh{margin-bottom:0;padding-bottom:12px;border-bottom:2px solid #0f172a;}.lh-name{font-size:18px;font-weight:800;margin:0;color:#0f172a;}.lh-line{font-size:11.5px;color:#475569;margin:2px 0 0;}.lh img{max-height:64px;max-width:240px;object-fit:contain;display:inline-block;}</style>${safeHTML(renderLetterhead(h, orgInfo, logo)) || '<div style="color:#94a3b8;font-size:13px">Nothing selected to show</div>'}` }} />
               </div>
             </div>
           </div>
@@ -726,7 +726,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
               {/* Render the merged letter as an actual page, not raw text */}
               <div style={{ background: "#cbd5e1", padding: 16, borderRadius: T.radiusMd, overflowY: "auto", maxHeight: "60vh" }}>
                 <div style={{ width: 816, margin: "0 auto", zoom: 0.72, boxShadow: "0 1px 4px rgba(0,0,0,.15)", borderRadius: 4, overflow: "hidden" }}
-                  dangerouslySetInnerHTML={{ __html: letterDocHTML(template.body, recipients[0], mergeOpts, lh) }} />
+                  dangerouslySetInnerHTML={{ __html: safeHTML(letterDocHTML(template.body, recipients[0], mergeOpts, lh)) }} />
               </div>
               {scope !== "one" && recipients.length > 1 && <p style={tiny(T)}>Showing the first of {recipients.length}. Printing produces one per recipient, each on its own page.</p>}
             </>
@@ -792,7 +792,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
   React.useEffect(() => {
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch { /* not supported — harmless */ }
     const { html, imgs } = extractFloatingImgs(initial?.body || "");
-    if (edRef.current) edRef.current.innerHTML = toHtml(html);
+    if (edRef.current) edRef.current.innerHTML = safeHTML(toHtml(html));
     const migrated = imgs.length ? migrateFloatingImgs(imgs) : [];
     if (imgs.length) setFloatingImgs(migrated);
     // baseline in exactly the form getHtml() produces, so "changed?" compares like with like
@@ -839,7 +839,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
       } else { return; }
       range.deleteContents();
       const tpl = document.createElement("template");
-      tpl.innerHTML = html;
+      tpl.innerHTML = safeHTML(html);
       const frag = tpl.content;
       const last = frag.lastChild;
       range.insertNode(frag);
@@ -1109,7 +1109,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
             <style dangerouslySetInnerHTML={{ __html: LH_CSS + LETTER_BODY_CSS }} />
             {headerHTML && (
               <div ref={lhRef} style={{ padding: "48px 72px 0" }}
-                dangerouslySetInnerHTML={{ __html: `<style>${LH_CSS}</style>${headerHTML}` }} />
+                dangerouslySetInnerHTML={{ __html: `<style>${LH_CSS}</style>${safeHTML(headerHTML)}` }} />
             )}
             <div ref={edRef}
               className="lbody"

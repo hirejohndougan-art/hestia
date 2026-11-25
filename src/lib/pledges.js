@@ -4,7 +4,7 @@
 //             closed (date), writtenOff (amount) }
 // The old single pledge (c.pledge, before 0.9.100) still reads: it shows as one pledge whose
 // progress is every gift since its start date, until it's edited (then it becomes a real one).
-import { dayStart, todayISO, toISODate } from "./format.js";
+import { dayStart, todayISO, toISODate, addMonthsClamped } from "./format.js";
 
 const LEGACY = "legacy";
 const pledgeId = () => "pl" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -29,7 +29,7 @@ function pledgeStatus(p, contact, donations, belongsTo, today) {
   const per = monthsPer(p.frequency); const amt = Number(p.amount) || 0;
   if (isOpen(p) && (balance === null || balance > 0) && dayStart(p.start)) {
     if (!per) nextDue = p.start; // a one-time pledge is due from its start date
-    else { const n = amt > 0 ? Math.floor(paid / amt + 1e-9) : gifts.length; const d = dayStart(p.start); d.setMonth(d.getMonth() + n * per); nextDue = todayISO(d); }
+    else { const n = amt > 0 ? Math.floor(paid / amt + 1e-9) : gifts.length; nextDue = todayISO(addMonthsClamped(dayStart(p.start), n * per)); } // Jan 31 monthly: Feb 28, Mar 31 (was Mar 3)
   }
   const t = today || todayISO();
   return { paid, balance, nextDue, overdue: !!nextDue && nextDue < t, count: gifts.length };
@@ -47,7 +47,7 @@ function recurringExpected(donations, { graceDays = 15, today } = {}) {
   const t = today || todayISO(); const latest = new Map();
   (donations || []).filter((d) => d && d.recurring && d.contactId).forEach((d) => { const iso = toISODate(d.date) || ""; const cur = latest.get(d.contactId); if (iso && (!cur || iso > cur.iso)) latest.set(d.contactId, { iso, d }); });
   return [...latest.values()].map(({ iso, d }) => {
-    const per = monthsPer(d.recurFreq || "monthly") || 1; const x = dayStart(iso); x.setMonth(x.getMonth() + per); const expected = todayISO(x);
+    const per = monthsPer(d.recurFreq || "monthly") || 1; const expected = todayISO(addMonthsClamped(dayStart(iso), per));
     const late = dayStart(expected); late.setDate(late.getDate() + graceDays);
     return { contactId: d.contactId, name: d.contact, last: iso, amount: Number(d.amount) || 0, freq: d.recurFreq || "monthly", expected, overdue: todayISO(late) < t };
   });

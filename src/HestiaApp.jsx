@@ -23,6 +23,9 @@ import { nextDeadline as nextOppDeadline } from "./lib/grantlib.js";
 import { Connections } from "./screens/connections.jsx";
 import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip } from "./ui/primitives.jsx";
 import { useUndoHistory, UndoNote, UndoButtons } from "./ui/undo.jsx";
+import { ChangeHistory } from "./screens/changelog.jsx";
+import { runClaudeTool } from "./lib/claudetools.js";
+import { makeEntry, makeOutsideEntry, addEntry, canUndo, planUndo } from "./lib/changelog.js";
 import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav } from "./ui/shell.jsx";
 import { Dashboard } from "./screens/dashboard.jsx";
 import { DonationEntryModal, GivingPage, Membership, PledgeModal, RecordDonation, RecordMembership, RenewModal, TxnEditModal } from "./screens/giving.jsx";
@@ -44,6 +47,9 @@ import { Settings } from "./screens/settings.jsx";
 import { NotificationsPage, useNotifications } from "./screens/notifications.jsx";
 import { WordingRewriter } from "./ui/wording.jsx";
 import { setSupporterMode } from "./lib/wording.js";
+import { packAllAcks, pruneAckImages } from "./lib/ackcopy.js";
+// the activity log keeps the newest entries only (0.9.114): it grew by one line per action, forever
+const ACTIVITY_CAP = 2000;
 
 // ════════════════════════════════════════════════════════════════
 // HESTIA — standalone nonprofit CRM for a small historical society.
@@ -89,6 +95,7 @@ export default function HestiaApp() {
   }, [page]);
   const [navCollapsed, setNavCollapsed] = useState(false); // whole sidebar collapsed to an icon rail
   const [navMode, setNavMode] = useState("side"); // "side" | "top" — layout of the main navigation
+  const [thankYousSeeded, setThankYousSeeded] = useState(false); // the two default thank-you templates were added once (0.9.114)
   const { isMobile } = useViewport();
   const [drawerOpen, setDrawerOpen] = useState(false); // mobile slide-in nav
   const [sel, setSel] = useState(null);
@@ -171,7 +178,8 @@ export default function HestiaApp() {
   const [envSettings, setEnvSettings] = useState(DEFAULT_ENV_SETTINGS); // envelope alignment offsets per printer
   const [labelSettings, setLabelSettings] = useState(DEFAULT_LABEL_SETTINGS); // per-template label alignment (whole-sheet nudge + per-column offsets/on)
   const [documents, setDocuments] = useState([]); // Document Center: metadata only; files live on disk in userData/documents
-  const [activityLog, setActivityLog] = useState([]); // append-only event log
+  const [activityLog, setActivityLog] = useState([]); // event log, newest first, capped at ACTIVITY_CAP
+  const [ackImages, setAckImages] = useState({}); // pictures in stored thank-you letters, kept once (lib/ackcopy.js)
   // ── 0.9.89 collections ──
   const [deletedBin, setDeletedBin] = useState([]);       // recently deleted contacts/gifts/payments, restorable
   const [appeals, setAppeals] = useState([]);             // fundraising appeals/campaigns gifts can be credited to
@@ -182,10 +190,14 @@ export default function HestiaApp() {
   const [mailLog, setMailLog] = useState([]);             // mailings marked as sent: { id, date, name, kind, template, stage, ids: [contactIds] }
   const [customFields, setCustomFields] = useState([]); // user-defined contact fields [{id, label, type:"text"|"date"|"number"|"select", options:[]}]
   const addActivity = React.useCallback((entry) => {
-    setActivityLog((prev) => [{ id: "act" + Date.now() + Math.random().toString(36).slice(2,5), ts: new Date().toISOString(), ...entry }, ...prev]);
+    setActivityLog((prev) => [{ id: "act" + Date.now() + Math.random().toString(36).slice(2,5), ts: new Date().toISOString(), ...entry }, ...prev].slice(0, ACTIVITY_CAP));
   }, []);
   const [docCategories, setDocCategories] = useState(DOC_CATEGORIES); // legacy; migrated into folders
   const [docFolders, setDocFolders] = useState([]); // [{id, name, parent}] tree; files carry folderId
+  const [docViews, setDocViews] = useState([]); // saved Document Center views [{id, name, filters}] (0.9.110)
+  const [docRules, setDocRules] = useState([]); // matching rules: words → filing suggestions (0.9.111)
+  const [docFields, setDocFields] = useState([]); // custom fields for documents [{id, name, type, options}] (0.9.111)
+  const [changeLog, setChangeLog] = useState([]); // every change, by you or Claude, with before/after, undoable one by one (0.9.112)
   const [loaded, setLoaded] = useState(false);
   // Shared-folder + single-writer state (desktop): another computer may own the
   // data file, or the configured shared folder may be unreachable.
@@ -201,6 +213,18 @@ export default function HestiaApp() {
   // Optional app password: null = still checking, true = show lock screen.
   const [appLocked, setAppLocked] = useState(() => (typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus) ? null : false);
   const [appLockOn, setAppLockOn] = useState(false);
+  // With an app password set, Hestia locks itself when closed to the tray, and after 30 minutes
+  // with no one using it (0.9.114). Before, it locked only when it started.
+  const lockNow = React.useCallback(() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); setAppLocked(true); }, []);
+  React.useEffect(() => {
+    if (!appLockOn) return undefined;
+    const off = window.hestia && window.hestia.onLockNow ? window.hestia.onLockNow(lockNow) : null;
+    const IDLE_MS = 30 * 60 * 1000; let t = null;
+    const poke = () => { clearTimeout(t); t = setTimeout(lockNow, IDLE_MS); };
+    const evs = ["mousedown", "keydown", "wheel", "touchstart"];
+    evs.forEach((ev) => window.addEventListener(ev, poke, { passive: true })); poke();
+    return () => { clearTimeout(t); evs.forEach((ev) => window.removeEventListener(ev, poke)); if (off) off(); };
+  }, [appLockOn, lockNow]);
   React.useEffect(() => {
     if (!(typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus)) return;
     window.hestia.appLockStatus().then((r) => { const on = !!(r && r.enabled); setAppLockOn(on); setAppLocked(on); }).catch(() => setAppLocked(false));
@@ -213,14 +237,16 @@ export default function HestiaApp() {
   React.useMemo(() => setNAME_KEYS(nameKeyIndex(contacts)), [contacts]); // report sorting files people by their real last name
   React.useMemo(() => setCONTACT_IDS(contactIdIndex(contacts)), [contacts]); // clicking a name in a report opens that person
   const [confirmReq, setConfirmReq] = useState(null);
-  // One-time: make sure the two requested thank-you templates exist in saved data
+  // One-time: make sure the two requested thank-you templates exist in saved data. Only once
+  // (0.9.114): before, it ran on every start, so deleting either template never stuck.
   React.useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || thankYousSeeded) return;
     setLetterTemplates((prev) => {
       const missing = DEFAULT_LETTER_TEMPLATES.filter((d) => (d.id === "lt-thankdonate" || d.id === "lt-thankrenew") && !prev.some((t) => t.id === d.id));
       return missing.length ? [...prev, ...missing] : prev;
     });
-  }, [loaded]);
+    setThankYousSeeded(true);
+  }, [loaded, thankYousSeeded]);
   setAppConfirm((message) => new Promise((resolve) => {
     setConfirmReq({ message, resolve: (ok) => { setConfirmReq(null); resolve(ok); } });
   }));
@@ -287,6 +313,9 @@ export default function HestiaApp() {
             if (d.donations) setDonations(backfillReceiptNumbers(linkDonationsToContacts(d.donations, d.contacts || []).donations));
             if (d.payments) setPayments(d.payments);
             if (d.drawerHistory) setDrawerHistory(d.drawerHistory);
+            // an open cash drawer (0.9.114): its opening till, the sales rung up and cash refunds
+            // given since, so closing Hestia mid-day doesn't lose the session before end of day
+            if (d.drawer && typeof d.drawer.till === "number") { setTill(d.drawer.till); setPosSales(Array.isArray(d.drawer.sales) ? d.drawer.sales : []); setDrawerRefunds(Array.isArray(d.drawer.refunds) ? d.drawer.refunds : []); }
             if (d.letterTemplates) setLetterTemplates(d.letterTemplates);
             if (d.contactTags) setContactTags(d.contactTags);
             if (d.letterLogo) setLetterLogo(d.letterLogo);
@@ -325,7 +354,15 @@ export default function HestiaApp() {
             if (d.envSettings) setEnvSettings({ ...DEFAULT_ENV_SETTINGS, ...d.envSettings });
             if (d.labelSettings) setLabelSettings(d.labelSettings);
             if (d.documents) setDocuments(d.documents);
-            if (d.activityLog) setActivityLog(d.activityLog);
+            if (d.activityLog) setActivityLog(Array.isArray(d.activityLog) ? d.activityLog.slice(0, ACTIVITY_CAP) : []);
+            {
+              // Thank-you letters: pictures kept once instead of inside every gift (0.9.114).
+              // Older files carry them in each ackCopy; pack those once, then drop unused pictures.
+              let imgs = d.ackImages && typeof d.ackImages === "object" ? d.ackImages : {};
+              const packed = packAllAcks(d.donations, imgs);
+              if (packed) { setDonations((cur) => { const byId = new Map(packed.donations.map((x) => [x.id, x.ackCopy])); return cur.map((x) => byId.has(x.id) && byId.get(x.id) !== x.ackCopy ? { ...x, ackCopy: byId.get(x.id) } : x); }); imgs = packed.images; }
+              setAckImages(pruneAckImages([packed ? packed.donations : d.donations, d.deletedBin, d.changeLog], imgs));
+            }
             if (d.customFields) setCustomFields(d.customFields);
             if (Array.isArray(d.deletedBin)) setDeletedBin(d.deletedBin);
             if (Array.isArray(d.appeals)) setAppeals(d.appeals);
@@ -336,6 +373,10 @@ export default function HestiaApp() {
             if (Array.isArray(d.selections)) setSelections(d.selections);
             if (d.docCategories) setDocCategories(d.docCategories);
             if (d.docFolders) setDocFolders(d.docFolders);
+            if (Array.isArray(d.docViews)) setDocViews(d.docViews);
+            if (Array.isArray(d.docRules)) setDocRules(d.docRules);
+            if (Array.isArray(d.docFields)) setDocFields(d.docFields);
+            if (Array.isArray(d.changeLog)) setChangeLog(d.changeLog);
             if (d.settings) {
               if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
               if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
@@ -343,6 +384,7 @@ export default function HestiaApp() {
               if (d.settings.openGroup !== undefined) setOpenGroup(d.settings.openGroup);
               if (typeof d.settings.navCollapsed === "boolean") setNavCollapsed(d.settings.navCollapsed);
               if (d.settings.navMode) setNavMode(d.settings.navMode);
+              if (d.settings.thankYousSeeded === true) setThankYousSeeded(true);
             }
           }
         } catch (e) { console.error(e); loadFailed = true; if (!cancelled) setLoadError(String(e && e.message || e)); }
@@ -358,12 +400,13 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, drawer: till === null ? null : { till, sales: posSales, refunds: drawerRefunds }, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, thankYousSeeded } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
   setGET_SNAPSHOT(() => snapshotRef.current());
   const pendingRef = React.useRef(false);
+  const uiPendingRef = React.useRef(false); // only display choices changed since the last save
 
   React.useEffect(() => {
     if (!loaded || readOnlyInfo) return; // read-only: another computer owns the data file
@@ -371,18 +414,37 @@ export default function HestiaApp() {
     pendingRef.current = true;
     const handle = setTimeout(() => {
       window.hestia.save(snapshotRef.current());
-      pendingRef.current = false;
+      pendingRef.current = false; uiPendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, backupCfg, loaded, readOnlyInfo]);
+  // Display choices (theme, which menu group is open, the menu's layout) ride along with the next
+  // save, or the save on close, instead of each writing the whole data file (0.9.114): opening a
+  // menu group used to rewrite all of Hestia's data.
+  // Only a change made after loading counts: the values loaded from the file aren't news, and
+  // marking them would make every close write the data file (over a restore, say).
+  const uiSeen = React.useRef(false);
+  React.useEffect(() => {
+    if (!loaded || readOnlyInfo) return;
+    if (!uiSeen.current) { uiSeen.current = true; return; }
+    uiPendingRef.current = true;
+  }, [dark, accentTheme, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+
+  // The change log rides along with each save above (it's updated just before it). On its own
+  // (a Password Vault change, an undo marker) it's saved after a short pause.
+  React.useEffect(() => {
+    if (!loaded || readOnlyInfo || !(typeof window !== "undefined" && window.hestia && window.hestia.save)) return undefined;
+    const handle = setTimeout(() => { if (!pendingRef.current) window.hestia.save(snapshotRef.current()); }, 2500);
+    return () => clearTimeout(handle);
+  }, [changeLog]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
     const flush = () => {
-      if (pendingRef.current && typeof window !== "undefined" && window.hestia && window.hestia.save) {
+      if ((pendingRef.current || uiPendingRef.current) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
         // prefer the synchronous save on close so the write can't be cut off
-        (window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
-        pendingRef.current = false;
+        (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
+        pendingRef.current = false; uiPendingRef.current = false;
       }
     };
     window.addEventListener("beforeunload", flush);
@@ -472,16 +534,24 @@ export default function HestiaApp() {
   // ── Restore a full backup losslessly: every key the save writes is restored here. ──
   // Passed down to Settings/BackupRestore so a restore can never silently drop data types.
   const applyFullRestore = (wrapper) => {
-    const d = wrapper && wrapper.data ? wrapper.data : wrapper;
+    let d = wrapper && wrapper.data ? wrapper.data : wrapper;
     if (!d) return;
+    // an older backup keeps the pictures inside each thank-you letter: pack them first (lib/ackcopy.js)
+    let restoredAckImages = d.ackImages && typeof d.ackImages === "object" ? d.ackImages : {};
+    { const packed = packAllAcks(d.donations, restoredAckImages); if (packed) { d = { ...d, donations: packed.donations }; restoredAckImages = packed.images; } }
+    // Record lists are REPLACED (0.9.114): a backup without one (made before that part of Hestia
+    // existed, or when it was empty) means "none", not "keep today's". Before, only seven lists
+    // worked that way, so restoring an older backup left today's events, grants, tasks… mixed in.
+    // Settings (organization, register, envelopes…) still keep today's when the backup has none.
+    const list = (x) => (Array.isArray(x) ? x : []);
     if (d.contacts) setContacts(d.contacts);
-    if (d.catalog) setStock(d.catalog);
-    if (d.inventory) setInventory(d.inventory);
+    setStock(list(d.catalog));
+    setInventory(list(d.inventory));
     if (d.levels) setLevels(d.levels);
     if (d.givingTiers) setGivingTiers(d.givingTiers);
-    if (d.donations) setDonations(backfillReceiptNumbers(linkDonationsToContacts(d.donations, d.contacts || []).donations));
-    if (d.payments) setPayments(d.payments);
-    if (d.drawerHistory) setDrawerHistory(d.drawerHistory);
+    setDonations(backfillReceiptNumbers(linkDonationsToContacts(list(d.donations), d.contacts || []).donations));
+    setPayments(list(d.payments));
+    setDrawerHistory(list(d.drawerHistory));
     if (d.letterTemplates) setLetterTemplates(d.letterTemplates);
     if (d.contactTags) setContactTags(d.contactTags);
     if (d.letterLogo) setLetterLogo(d.letterLogo);
@@ -500,26 +570,31 @@ export default function HestiaApp() {
         if (d.volHours) setVolHours(d.volHours);
       }
     }
-    if (d.salesHistory) setSalesHistory(d.salesHistory);
-    if (d.events) setEvents(d.events);
-    if (d.grants) setGrants(d.grants);
-    if (d.calEvents) setCalEvents(d.calEvents);
-    if (d.grantBoiler) setGrantBoiler(d.grantBoiler);
+    setSalesHistory(list(d.salesHistory));
+    setEvents(list(d.events));
+    setGrants(list(d.grants));
+    setCalEvents(list(d.calEvents));
+    if (Array.isArray(d.grantBoiler)) setGrantBoiler(d.grantBoiler); // reusable text, like a setting: kept when the backup has none
     if (d.grantConfig) setGrantConfig(d.grantConfig);
-    if (Array.isArray(d.grantOpps)) setGrantOpps(d.grantOpps);
-    if (Array.isArray(d.funders)) setFunders(d.funders);
+    setGrantOpps(list(d.grantOpps));
+    setFunders(list(d.funders));
     if (d.posSettings) setPosSettings(d.posSettings);
     if (d.discounts) setDiscounts(d.discounts);
-    if (d.tasks) setTasks(d.tasks);
-    if (d.committees) setCommittees(d.committees);
-    if (d.mainTeamUser) setMainTeamUser(d.mainTeamUser);
+    setTasks(list(d.tasks));
+    setCommittees(list(d.committees));
+    setMainTeamUser(d.mainTeamUser || "");
     if (d.envSettings) setEnvSettings({ ...DEFAULT_ENV_SETTINGS, ...d.envSettings });
     if (d.labelSettings) setLabelSettings(d.labelSettings);
-    if (d.documents) setDocuments(d.documents);
+    setDocuments(list(d.documents));
     if (d.docCategories) setDocCategories(d.docCategories);
-    if (d.docFolders) setDocFolders(d.docFolders);
-    if (d.activityLog) setActivityLog(d.activityLog);
-    if (d.customFields) setCustomFields(d.customFields);
+    setDocFolders(list(d.docFolders));
+    setDocViews(list(d.docViews));
+    setDocRules(list(d.docRules));
+    setDocFields(list(d.docFields));
+    setChangeLog(list(d.changeLog));
+    setActivityLog(list(d.activityLog).slice(0, ACTIVITY_CAP));
+    setAckImages(restoredAckImages);
+    setCustomFields(list(d.customFields));
     // A restore REPLACES these (an older backup without them means "none").
     setDeletedBin(Array.isArray(d.deletedBin) ? d.deletedBin : []);
     setAppeals(Array.isArray(d.appeals) ? d.appeals : []);
@@ -542,6 +617,7 @@ export default function HestiaApp() {
   const binPut = (entry) => setDeletedBin((prev) => [{ id: "bin" + Date.now() + Math.random().toString(36).slice(2, 6), deletedAt: new Date().toISOString(), ...entry }, ...prev]);
   const binRestore = (entryId) => {
     const e = (deletedBin || []).find((x) => x.id === entryId); if (!e) return { ok: false, msg: "Not found." };
+    if (e.kind === "document" && e.record && purgedFiles.current.has(e.record.storedName)) return { ok: false, msg: "That document's file was deleted for good when Recently deleted was emptied, so it can't be put back." };
     const r = e.record;
     if (e.kind === "contact") {
       if ((contacts || []).some((c) => c.id === r.id)) return { ok: false, msg: "A contact with this record ID already exists — it may have been restored already." };
@@ -567,21 +643,99 @@ export default function HestiaApp() {
     } else if (e.kind === "event") {
       if ((events || []).some((x) => x.id === r.id)) return { ok: false, msg: "That event is already back in Events." };
       setEvents((prev) => [r, ...(prev || [])]);
+    } else if (e.kind === "document") {
+      if ((documents || []).some((x) => x.id === r.id)) return { ok: false, msg: "That document is already back in the Document Center." };
+      setDocuments((prev) => [r, ...(prev || [])]);
     }
     setDeletedBin((prev) => prev.filter((x) => x.id !== entryId));
     addActivity({ kind: "restored", who: e.label || "", desc: `Restored ${e.kind} from Recently deleted: ${e.label || ""}` });
     return { ok: true };
   };
-  const binPurge = (entryId) => setDeletedBin((prev) => prev.filter((x) => x.id !== entryId));
-  const binEmpty = () => setDeletedBin([]);
+  // A document waits in the bin with its file; deleting it for good removes the file too.
+  // Files deleted for good this session. Undo can bring back a Recently deleted list that still
+  // names them, so restoring one of those is refused instead of making an entry with no file (0.9.114).
+  const purgedFiles = React.useRef(new Set());
+  const purgeDocFiles = (entries) => {
+    const names = entries.filter((e) => e.kind === "document" && e.record).flatMap((e) => [e.record.storedName, ...((e.record.history || []).map((h) => h.storedName))]).filter(Boolean);
+    const inUse = new Set((documents || []).flatMap((d) => [d.storedName, ...((d.history || []).map((h) => h.storedName))]));
+    const gone = names.filter((n) => !inUse.has(n)); // never a file a live document still uses
+    gone.forEach((n) => purgedFiles.current.add(n));
+    if (gone.length && typeof window !== "undefined" && window.hestia && window.hestia.deleteDocument) {
+      window.hestia.deleteDocument(gone).catch((e) => ({ ok: false, error: String(e) })).then((r) => {
+        if (r && r.ok === false) appAlert(`A document's file couldn't be deleted from this computer (${r.error || "unknown error"}). It may be open in another program — open the Document Center's folder (📂 Open folder) to delete it yourself.`);
+      });
+    }
+  };
+  const binPurge = (entryId) => { purgeDocFiles((deletedBin || []).filter((x) => x.id === entryId)); setDeletedBin((prev) => prev.filter((x) => x.id !== entryId)); };
+  const binEmpty = () => { purgeDocFiles(deletedBin || []); setDeletedBin([]); };
   // ── Undo / redo ── everything the person edits; not the activity log (a record of what
   // happened), display settings, or Document Center entries (their files are on disk).
-  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds };
-  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds };
-  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData,
+  const undoData = { contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, documents, docFolders, docViews, docRules, docFields, backupCfg };
+  const undoSetters = { contacts: setContacts, stock: setStock, inventory: setInventory, levels: setLevels, givingTiers: setGivingTiers, donations: setDonations, payments: setPayments, drawerHistory: setDrawerHistory, letterTemplates: setLetterTemplates, contactTags: setContactTags, letterLogo: setLetterLogo, orgInfo: setOrgInfo, letterheads: setLetterheads, volunteers: setVolunteers, shifts: setShifts, volHours: setVolHours, salesHistory: setSalesHistory, events: setEvents, grants: setGrants, grantBoiler: setGrantBoiler, grantConfig: setGrantConfig, grantOpps: setGrantOpps, funders: setFunders, calEvents: setCalEvents, posSettings: setPosSettings, discounts: setDiscounts, tasks: setTasks, committees: setCommittees, mainTeamUser: setMainTeamUser, envSettings: setEnvSettings, labelSettings: setLabelSettings, customFields: setCustomFields, deletedBin: setDeletedBin, appeals: setAppeals, visitorLog: setVisitorLog, researchRequests: setResearchRequests, deposits: setDeposits, mailLog: setMailLog, selections: setSelections, till: setTill, posSales: setPosSales, drawerRefunds: setDrawerRefunds, documents: setDocuments, docFolders: setDocFolders, docViews: setDocViews, docRules: setDocRules, docFields: setDocFields, backupCfg: setBackupCfg };
+  // The change log: each undo step (yours or Claude's) is kept with what changed, so it can be undone later.
+  const onCommit = React.useCallback((before, after, meta) => {
+    const entry = makeEntry(before, after, meta);
+    if (!entry) return;
+    setChangeLog((prev) => {
+      let next = addEntry(prev, entry);
+      if (meta.reverts) next = next.map((e) => (e.id === meta.reverts ? { ...e, undone: entry.id } : e));
+      return next;
+    });
+  }, []);
+  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData, onCommit,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
+  // a change outside the saved data (Password Vault) goes in the log too
+  const logOutside = React.useCallback((info) => setChangeLog((prev) => addEntry(prev, makeOutsideEntry(info))), []);
+  // wait until React has drawn the latest state, so the undo history sees it
+  const settle = () => new Promise((res) => { const start = undo.current(); let n = 0; const tick = () => { if (undo.current() !== start || ++n > 20) res(); else setTimeout(tick, 15); }; setTimeout(tick, 0); });
+  // Undo one change from the change log. Returns { ok, conflicts } — with conflicts and no force, nothing is changed.
+  const undoFromLog = async (entryId, { force = false, by } = {}) => {
+    const entry = changeLog.find((e) => e.id === entryId);
+    if (!entry) return { ok: false, conflicts: ["That change isn't in the log any more."] };
+    if (!canUndo(entry)) return { ok: false, conflicts: [entry.undone ? "That change was already undone." : "This change can't be undone from the log."] };
+    const plan = planUndo(entry, undo.current(), { force });
+    if (plan.conflicts.length && !force) return { ok: false, conflicts: plan.conflicts };
+    for (const c of plan.outside) {
+      if (c.key === "vault" && c.revert && window.api && window.api.vaultRevert) {
+        const r = await window.api.vaultRevert({ changeId: c.revert }).catch((e) => ({ ok: false, error: String(e) }));
+        if (!r || r.ok === false) return { ok: false, conflicts: [`The Password Vault change couldn't be undone: ${(r && r.error) || "unknown error"}`] };
+        setChangeLog((prev) => addEntry(prev.map((e) => (e.id === entry.id ? { ...e, undone: true } : e)), makeOutsideEntry({ by, label: "Undo: " + entry.label, key: "vault", id: c.id, name: c.name, kind: "undo" })));
+      }
+    }
+    const keys = Object.keys(plan.patch);
+    if (keys.length) {
+      undo.flush(); // anything still pending is its own step
+      for (const k of keys) undoSetters[k](() => plan.patch[k]);
+      await settle();
+      undo.flush({ label: "Undo from the change log: " + entry.label, reverts: entry.id, ...(by ? { by } : {}) });
+    }
+    return { ok: true, conflicts: plan.conflicts };
+  };
   undoRebaseRef.current = undo.rebase;
+  // ── Claude connector: run tools Claude desktop sends (src/lib/claudetools.js) ──
+  const claudeRef = React.useRef(null);
+  claudeRef.current = {
+    ...undoData, changeLog, activityLog, version: buildInfo && buildInfo.version,
+    S: undoSetters, saveContact, addDonation, addPayment, binPut, binRestore, addActivity, undoFromLog,
+    readOnly: !!readOnlyInfo, locked: appLocked !== false,
+    flush: (meta) => undo.flush(meta), settle,
+    show: (pg, id) => jumpTo(pg, id),
+  };
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !window.hestia || !window.hestia.onClaudeCall) return undefined;
+    let queue = Promise.resolve(); // one call at a time, in order, so each change is its own step
+    return window.hestia.onClaudeCall(({ callId, tool, args }) => {
+      queue = queue.then(async () => {
+        try { window.hestia.claudeReply(callId, { result: await runClaudeTool(tool, args, claudeRef.current) }); }
+        catch (err) { window.hestia.claudeReply(callId, { error: (err && err.message) || String(err) }); }
+      });
+    });
+  }, []);
   const ctxValue = {
+    ackImages, setAckImages, // pictures in stored thank-you letters (lib/ackcopy.js)
+    saveContact, // the one contact save: keeps gift names and covered family members in step (0.9.114)
+    setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
+    changeLog, undoFromLog, logOutside,
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
     contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
@@ -600,7 +754,7 @@ export default function HestiaApp() {
     <div style={{ display: "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
       {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={setPage} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (volunteers || []).filter((v) => (v.vol?.status || v.status) === "Prospective").length }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} dark={dark} setDark={setDark} />}
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+        /* Inter and Nunito come with the app now (src/fonts.css), not from Google (0.9.114) */
         * { box-sizing: border-box; }
         button { font-family: inherit; cursor: pointer; }
         button:disabled { cursor: default; opacity: .5; }
@@ -745,12 +899,12 @@ export default function HestiaApp() {
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.green }} />{orgInfo.name}
             </div>
           )}
-          <UndoButtons T={T} u={undo} compact={navCollapsed && !isMobile} />
+          <UndoButtons T={T} u={undo} compact={navCollapsed && !isMobile} onHistory={() => setPage("history")} />
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 11.5, fontWeight: 600, cursor: "pointer", width: "100%" }}>
             {navCollapsed && !isMobile ? (dark ? "☀" : "🌙") : (dark ? "☀ Light theme" : "🌙 Dark theme")}
           </button>
-          {appLockOn && <button onClick={() => setAppLocked(true)} title="Lock Hestia (asks for the password)"
+          {appLockOn && <button onClick={lockNow} title="Lock Hestia (asks for the password)"
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: 12.5, width: "100%" }}>
             {navCollapsed && !isMobile ? "🔒" : "🔒 Lock"}
           </button>}
@@ -793,9 +947,10 @@ export default function HestiaApp() {
         {page === "envelopes" && <Envelopes T={T} contacts={contacts} orgInfo={orgInfo} letterLogo={letterLogo} labelTarget={labelTarget} clearLabelTarget={() => setLabelTarget(null)} labelGroup={labelGroup} clearLabelGroup={() => setLabelGroup(null)} envSettings={envSettings} setEnvSettings={setEnvSettings} />}
         {page === "batchemail" && <BatchEmail T={T} contacts={contacts} orgInfo={orgInfo} intent={batchEmailIntent} clearIntent={() => setBatchEmailIntent(null)} onBack={() => setPage("letters")} />}
         {page === "letters" && <Letters T={T} contacts={contacts} donations={donations} templates={letterTemplates} setTemplates={setLetterTemplates} logo={letterLogo} setLogo={setLetterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} setLetterheads={setLetterheads} intent={lettersIntent} clearIntent={() => setLettersIntent(null)} goLabels={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("mailings"); }} goEnvelopes={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("envelopes"); }} goBatchEmail={(ids, label) => { if (ids && ids.length) setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
-        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
+        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
+        {page === "history" && <Page T={T} title="Change history" sub="Every change to Hestia's data, by you or by Claude. Open one to see what it changed, or undo it on its own."><ChangeHistory T={T} /></Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
       </main>

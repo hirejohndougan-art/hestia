@@ -5,6 +5,7 @@ import { fullName } from "../lib/contacts.js";
 import { sortOptions, defaultSort, sortReportHTML, reportTablesCSV } from "../lib/tablesort.js";
 import { mailEntry, MAIL_KINDS } from "../lib/maillog.js";
 import { todayISO } from "../lib/format.js";
+import { PRINT_FONT_CSS } from "../lib/printfonts.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Shared app context for screens that need many collections without threading
@@ -50,7 +51,7 @@ class ErrorBoundary extends React.Component {
     if (this.state.error) {
       return React.createElement("div", { style: { padding: 40, color: "#ef4444", fontFamily: "system-ui", maxWidth: 600 } },
         React.createElement("h2", null, "Something went wrong"),
-        React.createElement("p", { style: { color: "#94a3b8", fontSize: 14, lineHeight: 1.6 } }, "An error occurred rendering this view. Press Ctrl+Shift+I to open DevTools and check the Console tab for details."),
+        React.createElement("p", { style: { color: "#94a3b8", fontSize: 14, lineHeight: 1.6 } }, "This page hit an error. The details are below: a screenshot of this screen is the most useful thing to send whoever looks after Hestia. Try again, or go to another page from the menu."),
         React.createElement("pre", { style: { fontSize: 12, color: "#f8fafc", background: "#1e293b", padding: 16, borderRadius: 8, overflow: "auto", whiteSpace: "pre-wrap" } }, String(this.state.error)),
         React.createElement("button", { onClick: () => this.setState({ error: null }), style: { marginTop: 16, padding: "10px 20px", background: "#3b82f6", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 14 } }, "Try again")
       );
@@ -232,7 +233,7 @@ function PrintPreview({ T, job, onClose }) {
   // Label sheets bring their own page sizing/margins, so we render them flush (no .pp-page letter padding).
   const docHTML = isLabels
     ? `<style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        ${PRINT_FONT_CSS}
         body{margin:0;padding:0;background:transparent;}
         .pp-page{background:#fff;margin:0 auto 18px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:inline-block;}
       </style><div class="pp-page">${bodyHTML}</div>`

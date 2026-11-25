@@ -4,14 +4,16 @@ const fs = require('fs'); const path = require('path'); const os = require('os')
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const root = path.resolve(__dirname, '../..');
 const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hmain-'));
-const handlers = {}; const sent = []; let readyCb = null;
-class BW { constructor() { this.webContents = { on() {}, send: (ch, p) => sent.push([ch, p]), setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
+let machine = 'A';
+const handlers = {}; const sent = []; let readyCb = null; let dialogAnswer = 0; const wcOn = {}; const appOn = {};
+class BW { constructor() { this.webContents = { on: (ev, fn) => { wcOn[ev] = fn; }, send: (ch, p) => sent.push([ch, p]), setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
 const electron = {
-  app: { getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, on() {}, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
+  app: { on: (ev, fn) => { appOn[ev] = fn; }, getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
   ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on() {} },
-  dialog: {}, Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({ popup() {} }) }, MenuItem: class {}, Tray: class {}, shell: { openPath() {}, openExternal() {} },
+  dialog: { showMessageBox: async () => ({ response: dialogAnswer }) }, Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({ popup() {} }) }, MenuItem: class {}, Tray: class {}, shell: { openPath() {}, openExternal() {} },
   nativeImage: { createFromPath: () => ({}), createEmpty: () => ({}) }, BrowserWindow: BW, globalShortcut: {},
-  safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('enc:' + s), decryptString: (b) => b.toString().slice(4) },
+  // each "computer" has its own keys: what one encrypts, another can't read (like Windows' keys)
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('enc:' + machine + ':' + s), decryptString: (b) => { const t = b.toString(); const pre = 'enc:' + machine + ':'; if (!t.startsWith(pre)) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.'); return t.slice(pre.length); } },
   Notification: class { static isSupported() { return false; } },
 };
 const origLoad = Module._load; Module._load = function (req, ...a) { return req === 'electron' ? electron : origLoad.call(this, req, ...a); };
@@ -165,6 +167,104 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   ok(nl.some((i) => i.key.startsWith('grantRep:gA:r1') && /overdue/.test(i.title) && /final report was due 2 days ago/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantRep:gA:r2')), 'an overdue grant report is listed; a submitted one is not');
   ok(nl.some((i) => i.key.startsWith('grantDel:gA:d1') && /Digitize photos/.test(i.body)), 'a deliverable coming due is listed');
   ok(nl.some((i) => i.key.startsWith('grantOpp:oA') && i.refId === 'oA' && /Houston Endowment/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantOpp:oB')), 'a grant-library deadline inside the lead time is listed; a far one is not');
+  // 0.9.114: a save made on close is never replaced by an older autosave
+  {
+    const big = (tag) => ({ app: 'Hestia', tag, data: { contacts: Array.from({ length: 60000 }, (_, i) => ({ id: 'c' + i, first: tag, last: 'x'.repeat(80) })) } });
+    const onDisk = () => { try { return JSON.parse(fs.readFileSync(dataFile, 'utf8')).tag; } catch (e) { return 'unreadable'; } };
+    call('hestia:save', big('A')); call('hestia:save', big('B')); // one autosave writing, one queued
+    const s1 = await call('hestia:saveSync', big('C')); await wait(1500);
+    ok(s1 === true && onDisk() === 'C', 'save on close while two autosaves are in progress: the newest data stays (' + onDisk() + ')');
+    call('hestia:save', big('D')); await wait(1500);
+    ok(onDisk() === 'D', 'a later autosave still saves normally');
+    call('hestia:save', big('E')); call('hestia:save', big('F')); // quitting with an autosave writing and one queued
+    appOn['before-quit'] && appOn['before-quit']();
+    ok(onDisk() === 'F', 'quitting finishes the newest autosave before Hestia closes (' + onDisk() + ')');
+    await wait(1500); ok(onDisk() === 'F', '…and the older one still being written does not replace it afterwards');
+  }
+  // 0.9.114: the vault password is checked on the desktop side, not only in the window
+  {
+    const vs = require(path.join(root, 'electron/vault/storage.js'));
+    try { fs.unlinkSync(path.join(vs.dataFolder(), 'master.json')); } catch {}
+    fs.writeFileSync(vs.entriesFile(), '[]'); vs.addEntry({ title: 'Bank', username: 'dhs', password: 'hunter2' });
+    const id = vs.listEntries()[0].id;
+    ok((await call('vault:reveal', { id })).data === 'hunter2', 'with no vault password set, the vault opens as before');
+    ok((await call('vault:setMasterPassword', { newPassword: 'open sesame' })).ok, 'setting a vault password works');
+    await call('vault:lock');
+    const rv = await call('vault:reveal', { id }); const ls = await call('vault:list'); const rm = await call('vault:remove', { id });
+    ok(!rv.ok && /locked/.test(rv.error) && !ls.ok && !rm.ok && vs.listEntries().length === 1, 'locked: reveal, list and remove are all refused on the desktop side');
+    ok((await call('vault:verifyMasterPassword', { password: 'wrong' })).data === false && !(await call('vault:reveal', { id })).ok, 'a wrong vault password unlocks nothing');
+    ok((await call('vault:verifyMasterPassword', { password: 'open sesame' })).data === true && (await call('vault:reveal', { id })).data === 'hunter2', 'the right vault password unlocks it');
+    await call('vault:lock'); ok(!(await call('vault:reveal', { id })).ok, 'locking again (leaving the page, app lock) closes it');
+    dialogAnswer = 0; const rs = await call('vault:resetMasterPassword');
+    ok(!rs.ok && vs.hasMasterPassword() && !(await call('vault:reveal', { id })).ok, '"Forgot password" cancelled in the Windows dialog removes nothing');
+    dialogAnswer = 1; ok((await call('vault:resetMasterPassword')).ok && !vs.hasMasterPassword(), 'confirmed in the Windows dialog, the vault password is removed');
+  }
+  // 0.9.114: a backup's saved passwords can be read on another computer, with the vault password
+  {
+    const vs = require(path.join(root, 'electron/vault/storage.js'));
+    const vdir = vs.dataFolder();
+    for (const f of fs.readdirSync(vdir)) fs.unlinkSync(path.join(vdir, f));
+    machine = 'A';
+    vs.addEntry({ title: 'Bank', username: 'dhs', password: 'hunter2' });
+    ok(!fs.existsSync(vs.portableFile()), 'with no vault password there is no portable copy (nothing to lock it with)');
+    await call('vault:setMasterPassword', { newPassword: 'open sesame' });
+    await call('vault:add', { title: 'Grants portal', username: 'jd', password: 'tr0ub4dor' });
+    const port = JSON.parse(fs.readFileSync(vs.portableFile(), 'utf8'));
+    ok(Object.keys(port.entries).length === 2 && !JSON.stringify(port).includes('hunter2') && !JSON.stringify(port).includes('tr0ub4dor'), 'the portable copy has both passwords, and neither is readable in it');
+    await call('vault:lock');
+    const ab = await call('hestia:autoBackupNow', 30, null);
+    const zn = new AdmZip(ab.path).getEntries().map((e) => e.entryName);
+    ok(ab.ok && zn.includes('vault/entries.json') && zn.includes('vault/master.json') && zn.includes('vault/portable.json'), 'a backup carries the vault, its password and the portable copy');
+    // another computer: its own keys, its own (empty) vault and its own vault password
+    machine = 'B';
+    for (const f of fs.readdirSync(vdir)) fs.unlinkSync(path.join(vdir, f));
+    await call('vault:setMasterPassword', { newPassword: 'new pc' }); await call('vault:lock');
+    const rb = await call('hestia:restoreAutoBackup', path.basename(ab.path));
+    const rf = await call('hestia:restoreFiles', rb.token);
+    ok(rf.ok && rf.vaultRestored, 'the backup is restored on the other computer');
+    const ids = vs.listEntries().map((e) => e.id);
+    ok(!(await call('vault:reveal', { id: ids[0] })).ok, 'after the restore the vault is locked');
+    ok((await call('vault:verifyMasterPassword', { password: 'new pc' })).data === false, "the other computer's old vault password no longer opens the restored vault");
+    ok((await call('vault:verifyMasterPassword', { password: 'open sesame' })).data === true, "the backup's vault password opens it");
+    const shown = []; for (const id of ids) shown.push((await call('vault:reveal', { id })).data);
+    ok(shown.sort().join(',') === 'hunter2,tr0ub4dor', 'both passwords can be shown on the other computer');
+    ok(vs.readEntries().every((e) => Buffer.from(e.secret, 'base64').toString().startsWith('enc:B:')), "they are now stored with the other computer's keys");
+    await call('vault:lock'); await call('vault:verifyMasterPassword', { password: 'open sesame' });
+    ok((await call('vault:reveal', { id: ids[0] })).ok, 'opening the vault again changes nothing more');
+    // changing the vault password makes a new key: the copy opens with the new one only
+    await call('vault:setMasterPassword', { newPassword: 'changed', currentPassword: 'open sesame' });
+    const p2 = JSON.parse(fs.readFileSync(vs.portableFile(), 'utf8'));
+    ok(p2.salt !== port.salt && Object.keys(p2.entries).length === 2, 'a new vault password rewrites the portable copy with a new key');
+    dialogAnswer = 1; await call('vault:resetMasterPassword'); dialogAnswer = 0;
+    ok(!fs.existsSync(vs.portableFile()), '"Forgot password" removes the portable copy (it opened only with the forgotten password)');
+    machine = 'A';
+  }
+  // 0.9.114: with the data in a shared folder, documents and attachments are shared too
+  {
+    const loc0 = await call('hestia:getDataLocation');
+    const local = (await call('hestia:getDocumentsRoot')).dir;
+    fs.mkdirSync(local, { recursive: true }); fs.writeFileSync(path.join(local, 'docshare1.pdf'), 'pdf bytes');
+    fs.mkdirSync(path.join(local, '.hestia-text'), { recursive: true }); fs.writeFileSync(path.join(local, '.hestia-text', 'docshare1.pdf.json'), '{"text":"words"}');
+    const att = path.join(loc0.dir, 'attachments'); fs.mkdirSync(att, { recursive: true }); fs.writeFileSync(path.join(att, 'att-share.png'), 'png');
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'hshared-'));
+    const sw = await call('hestia:setDataFolder', shared, 'copy');
+    const root2 = await call('hestia:getDocumentsRoot');
+    ok(sw.ok && sw.docsCopied >= 1 && sw.attachmentsCopied >= 1, 'switching to a shared folder copies the documents and attachments too (' + sw.docsCopied + ' documents, ' + sw.attachmentsCopied + ' attachments)');
+    ok(root2.dir === path.join(shared, 'documents') && root2.shared && fs.existsSync(path.join(shared, 'documents', 'docshare1.pdf')) && fs.existsSync(path.join(shared, 'documents', '.hestia-text', 'docshare1.pdf.json')) && fs.existsSync(path.join(shared, 'attachments', 'att-share.png')), 'documents (with their read text) now live beside the shared data');
+    ok(fs.existsSync(path.join(local, 'docshare1.pdf')), "this computer's own copies are left where they were");
+    const ck = await call('hestia:docChecksums', { storedNames: ['docshare1.pdf'] });
+    ok(ck.ok && /^[0-9a-f]{64}$/.test(ck.checksums['docshare1.pdf'] || ''), 'the Document Center reads them from the shared folder');
+    const back = await call('hestia:setDataFolder', null, 'use');
+    ok(back.ok && (await call('hestia:getDocumentsRoot')).dir === local, "going back to this computer's data goes back to its documents");
+  }
+  // 0.9.114: only Hestia's own page may load in the window
+  {
+    const nav = (url) => { let stopped = false; wcOn['will-navigate']({ preventDefault: () => { stopped = true; } }, url); return !stopped; };
+    const own = require('url').pathToFileURL(path.join(root, 'dist', 'index.html')).href;
+    ok(nav(own) && nav(own + '#contacts'), "Hestia's own page may load (also with a #section)");
+    ok(!nav('file:///C:/Users/someone/Downloads/page.html') && !nav(require('url').pathToFileURL(path.join(ud, 'x.html')).href), 'any other local file is refused');
+    ok(!nav('https://example.org/') && !nav('http://localhost:5173/'), 'web pages (and the dev server, outside dev mode) never load in the window');
+  }
   console.error = realErr;
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);
 })().catch((e) => { console.error = realErr; console.log('CRASH', e.stack.slice(0, 400)); process.exit(1); });

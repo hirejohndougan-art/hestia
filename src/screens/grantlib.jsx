@@ -201,7 +201,8 @@ function OppEdit({ T, init, funderNames, funderTypes, onSave, onCancel }) {
 function OppDetail({ T, opp: o, grants, onEdit, onBack, onStart, onDelete, onOpenGrant, onOpenFunder }) {
   const next = nextDeadline(o);
   const apps = (grants || []).filter((g) => g.oppId === o.id || (o.grantIds || []).includes(g.id));
-  const link = (u) => u ? <a href={u} target="_blank" rel="noreferrer" style={{ color: T.accent, wordBreak: "break-all" }}>{u}</a> : "—";
+  // only web addresses become links (as in the vault); anything else shows as text (0.9.114)
+  const link = (u) => !u ? "—" : /^https?:\/\//i.test(String(u).trim()) ? <a href={String(u).trim()} target="_blank" rel="noreferrer" style={{ color: T.accent, wordBreak: "break-all" }}>{u}</a> : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(String(u).trim()) ? <a href={"https://" + String(u).trim()} target="_blank" rel="noreferrer" style={{ color: T.accent, wordBreak: "break-all" }}>{u}</a> : <span style={{ wordBreak: "break-all" }}>{u}</span>;
   return (
     <Page T={T} title={o.funder} sub={o.program || "Grant opportunity"} back={onBack}
       action={<>

@@ -1,4 +1,4 @@
-import { Badge, Page, PasswordInput } from "../ui/primitives.jsx";
+import { Badge, HestiaCtx, Page, PasswordInput } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import React, { useState } from "react";
 import { appAlert, appConfirm } from "../lib/runtime.js";
@@ -22,6 +22,9 @@ function PasswordVault({ T }) {
   const hasApi = !!(typeof window !== "undefined" && window.api && window.api.vaultList);
   const [entries, setEntries] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const ctx = React.useContext(HestiaCtx) || {};
+  // every add / edit / delete goes in Change history (names only, never a password) and can be undone there
+  const logVault = (kind, e, changeId) => ctx.logOutside && ctx.logOutside({ label: `${kind === "added" ? "new" : kind === "deleted" ? "deleting" : "edit to"} password entry ${e.title || ""}`.trim(), key: "vault", id: e.id, name: e.title || "", kind, revert: changeId || null });
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null); // entry being added/edited, or {} for new
   const [revealed, setRevealed] = useState({}); // id -> plaintext, only while shown
@@ -52,6 +55,8 @@ function PasswordVault({ T }) {
     setLoaded(true);
   };
   React.useEffect(() => { if (gate === "unlocked") load(); }, [gate]);
+  // Leaving this page locks the vault on the desktop side too (0.9.114), matching the gate above.
+  React.useEffect(() => () => { if (hasApi && window.api.vaultLock) window.api.vaultLock().catch(() => {}); }, []);
 
   const filtered = entries.filter((e) => {
     const s = q.trim().toLowerCase();
@@ -80,12 +85,12 @@ function PasswordVault({ T }) {
     else if (!(r && r.ok)) appAlert("Could not copy that password: " + ((r && r.error) || "unknown error"));
   };
   const doDelete = (e) => {
-    appConfirm(`Delete the saved login for "${e.title}"? This cannot be undone.`).then(async (ok) => {
+    appConfirm(`Delete the saved login for "${e.title}"? You can undo this from Change history.`).then(async (ok) => {
       if (!ok || !hasApi) return;
       setBusy(e.id);
       const r = await window.api.vaultRemove({ id: e.id });
       setBusy(null);
-      if (r && r.ok) setEntries((prev) => prev.filter((x) => x.id !== e.id));
+      if (r && r.ok) { setEntries((prev) => prev.filter((x) => x.id !== e.id)); logVault("deleted", e, r.data && r.data.changeId); }
       else appAlert("Could not delete: " + ((r && r.error) || "unknown error"));
     });
   };
@@ -148,10 +153,11 @@ function PasswordVault({ T }) {
       </div>
 
       <p style={{ fontSize: 11.5, color: T.textDim, lineHeight: 1.6, marginTop: 16 }}>
-        Passwords are encrypted using Windows' own secure storage, tied to this computer and Windows account. This means a backup restored on a different computer, or after a Windows reinstall, may need passwords re-entered here; nothing else is affected.
+        Passwords are encrypted using Windows' own secure storage, tied to this computer and Windows account. With a vault password set, backups also carry a copy locked with that password, so a backup restored on a different computer, or after a Windows reinstall, opens with the vault password that was in use when the backup was made. Without a vault password, passwords from such a backup need to be re-entered here.
       </p>
 
       {editing && <VaultEntryModal T={T} initial={editing} hasApi={hasApi} onSaved={(saved) => {
+        logVault(entries.some((x) => x.id === saved.id) ? "edited" : "added", saved, saved.changeId);
         setEntries((prev) => prev.some((x) => x.id === saved.id) ? prev.map((x) => x.id === saved.id ? saved : x) : [...prev, saved]);
         setEditing(null);
       }} onClose={() => setEditing(null)} />}
@@ -218,12 +224,13 @@ function VaultForgotPassword({ T, onReset }) {
   const doReset = async () => {
     const r = await window.api.vaultResetMasterPassword().catch((e) => ({ ok: false, error: String(e && e.message || e) }));
     if (r && r.ok) onReset();
+    else if (r && /was not removed/.test(r.error || "")) setOpen(false); // cancelled in the Windows dialog
     else appAlert("Couldn't reset the vault password: " + ((r && r.error) || "unknown error"));
   };
   if (!open) return <button onClick={() => setOpen(true)} style={{ ...linkBtn(T), fontSize: 12, marginTop: 14 }}>Forgot your password?</button>;
   return (
     <div style={{ marginTop: 16, padding: 14, border: `1px solid ${T.red || "#dc2626"}55`, borderRadius: T.radiusMd, background: (T.red || "#dc2626") + "0f", textAlign: "left" }}>
-      <p style={{ fontSize: 12.5, color: T.text, lineHeight: 1.55, margin: "0 0 10px" }}>This removes the vault password so you can set a new one. Your saved logins are not affected or deleted — they're protected by Windows' own encryption regardless of this password.</p>
+      <p style={{ fontSize: 12.5, color: T.text, lineHeight: 1.55, margin: "0 0 10px" }}>This removes the vault password so you can set a new one. Your saved logins are not affected or deleted — they're protected by Windows' own encryption regardless of this password. Backups made from now until a new vault password is set can't bring the passwords to another computer.</p>
       <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 8px" }}>Type RESET to confirm:</p>
       <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none", boxSizing: "border-box", marginBottom: 10 }} />
       <div style={{ display: "flex", gap: 8 }}>

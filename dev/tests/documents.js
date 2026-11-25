@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Document Center review fixes (0.9.91)
 const contacts = Array.from({ length: 260 }, (_, i) => ({ id: 'c' + i, first: 'P' + i, last: 'Zed' + String(i).padStart(3, '0'), type: 'Individual', tags: [], family: [] }));
@@ -12,7 +12,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   window.hestia.deleteDocument = async () => ({ ok: false, error: 'EBUSY: resource busy or locked' }); window.hestia.openDocument = async () => ({ ok: true });
   window.api = { openInClient: async () => ({}) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
@@ -31,7 +31,8 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // delete whose file can't be removed from disk -> says so
   await p.locator('button[title="Remove"]').first().click(); await p.waitForTimeout(200);
   await btnT(/^OK$/).first().click(); await p.waitForTimeout(500);
-  ok(/couldn't be deleted from this computer \(EBUSY/.test(await body()), 'failed file delete is reported');
+  await btnT(/Recently deleted \(1\)$/).click(); await btnT(/^Delete for good$/).click(); await btnT(/^OK$/).last().click(); await p.waitForTimeout(500);
+  ok(/couldn't be deleted from this computer \(EBUSY/.test(await body()), 'failed file delete is reported (when it is deleted for good)');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

@@ -9,7 +9,7 @@
 // Terms are written only at the moments a person records a membership (Renew, Record
 // membership, the register). Editing a contact's dates by hand never writes one.
 import { LEVELS, ORG_INFO } from "./runtime.js";
-import { dayStart, todayISO } from "./format.js";
+import { dayStart, todayISO, addMonthsClamped } from "./format.js";
 import { levelDues, termMonths } from "./dues.js";
 
 const DAY = 864e5;
@@ -68,7 +68,7 @@ function rebuildTerms(contacts, payments, { levels, orgInfo } = {}) {
       const lvl = names.find((n) => String(p.what || "").toLowerCase().includes(n.toLowerCase())) || c.level;
       const months = termMonths((L.find((l) => l.name === lvl) || {}).term || "1 year") || 12;
       const start = prevEnd && iso <= isoAdd(prevEnd, g) && iso < prevEnd ? prevEnd : iso;
-      const sd = dayStart(start); const ed = new Date(sd); ed.setMonth(ed.getMonth() + months);
+      const sd = dayStart(start); const ed = addMonthsClamped(sd, months); // a term from Aug 31 ends Feb 28/29, not Mar 2
       let kind;
       if (i === 0) { const j = dayStart(c.joined); kind = j && Math.abs((dayStart(iso) - j) / DAY) <= 45 ? "new" : "unknown"; }
       else if ((dayStart(iso) - dayStart(prevEnd)) / DAY > g) kind = "rejoin";

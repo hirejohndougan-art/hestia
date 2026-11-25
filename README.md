@@ -1,6 +1,6 @@
 # Hestia
 
-> **Picking this up in a new session?** Read **HANDOFF.md** first — it has the
+> **Picking this up in a new session?** Read **CONTINUE_HERE.md** first — it has the
 > full project state, architecture, platform gotchas, known issues (esp. email),
 > and the build/verify pipeline.
 

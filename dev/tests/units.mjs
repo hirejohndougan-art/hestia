@@ -26,7 +26,7 @@ writeFileSync(entry, mods.map((m, i) => `import * as m${i} from ${JSON.stringify
   `\nmodule.exports = {${mods.map((m, i) => `${JSON.stringify(m)}: m${i}`).join(",")}};\n`);
 const out = join(dir, "bundle.cjs");
 execFileSync(join(root, "node_modules/.bin/esbuild"), [entry, "--bundle", "--platform=node", "--format=cjs", "--outfile=" + out,
-  "--loader:.jsx=jsx", "--jsx=automatic", "--log-level=error"], { cwd: root });
+  "--loader:.jsx=jsx", "--jsx=automatic", "--loader:.woff2=file", "--log-level=error"], { cwd: root });
 
 // Freeze the clock and randomness so outputs are stable.
 const FIXED = Date.UTC(2026, 5, 15, 16, 30, 0);
@@ -38,7 +38,11 @@ globalThis.Date = class extends RealDate {
 let seed = 42; Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 process.env.TZ = "UTC";
 
-const lib = createRequire(import.meta.url)(out);
+// DOMPurify needs a DOM; give the bundle a jsdom window so safeHTML runs for real.
+const req = createRequire(import.meta.url);
+const { JSDOM } = req(join(root, "node_modules/jsdom"));
+globalThis.window = new JSDOM("<!doctype html><html><body></body></html>").window;
+const lib = req(out);
 
 const c1 = { id: "c1", first: "Ann", last: "Alpha", type: "Individual", email: "ann@x.org", phone: "5551234567",
   spouse: "c2", addr: "12 Main St", address: { line1: "12 Main St", line2: "Apt 3", city: "Dickinson", state: "ND", zip: "58601" },

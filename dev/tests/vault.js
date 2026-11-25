@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Password Vault review fixes (0.9.91)
 const SEED = { app: 'Hestia', version: 1, data: { contacts: [], levels: [] } };
@@ -12,7 +12,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     vaultSetMasterPassword: async () => ({ ok: true }), vaultResetMasterPassword: async () => ({ ok: false, error: 'locked file' }),
     vaultList: async () => ({ ok: true, data: [{ id: 'v1', title: 'Bank', username: 'dhs' }] }), vaultReveal: async () => ({ ok: true, data: 's3cret!' }) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.clock.install();

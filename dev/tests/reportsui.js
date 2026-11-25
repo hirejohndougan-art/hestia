@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // 0.9.102 Reports: grouped list with plain names, click-to-sort columns (preview and live
 // tables, print follows), date ranges on Dues paid / Every payment / Money in by payment type.
@@ -16,7 +16,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   window.hestia = { isDesktop: true, load: async () => JSON.parse(localStorage.getItem('hx')), save: async () => true, saveSync: async () => true, getBuildInfo: async () => ({}), getIconDataURL: async () => null, listBackups: async () => [], appLockStatus: async () => ({ enabled: false }) };
   window.api = { openInClient: async () => ({}) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);

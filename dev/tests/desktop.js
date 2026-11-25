@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Desktop bridge review fixes (0.9.91): unreadable data file, failed autosave, two-step restore, committee weekday
 const SEED = { app: 'Hestia', version: 1, data: { contacts: [{ id: 'c1', first: 'Ann', last: 'Alpha', type: 'Individual', tags: [], family: [] }],
@@ -12,13 +12,13 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     autoBackupNow: async () => { log('safetyBackup'); return { ok: true, time: Date.now() }; },
     backupStatus: async () => ({}),
     restore: async () => { log('readFile'); return { ok: true, token: 't1', docs: 3, hasVault: true, data: { app: 'Hestia', version: 1, data: { contacts: [{ id: 'z1', first: 'Zed', last: 'Zulu', tags: [], family: [] }] } } }; },
-    restoreAutoBackup: async () => { log('readAuto'); return { ok: true, token: 't2', docs: 0, hasVault: true, data: { app: 'Hestia', version: 1, data: { contacts: [] } } }; },
+    restoreAutoBackup: async () => { log('readAuto'); return { ok: true, token: 't2', docs: 0, hasVault: true, data: { app: 'Hestia', version: 1, data: { contacts: [], committees: opts.seed.data.committees } } }; }, // a restore replaces committees too (0.9.114), so the backup carries the one step 5 opens
     restoreFiles: async (t) => { log('files:' + t); return { ok: true, docsRestored: 3, vaultRestored: true }; },
     replaceDataFromBackup: async (n) => { log('replace:' + n); return { ok: false, error: 'test stop' }; },
     onSaveStatus: (cb) => { window.__saveStatus = cb; return () => {}; } };
   window.api = { openInClient: async () => ({}), vaultList: async () => ({ ok: true, data: [] }), vaultHasMasterPassword: async () => ({ ok: true, data: false }) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const open = async (o) => { const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED, ...o });
     const p = await ctx.newPage(); p.setDefaultTimeout(6000); p.__errs = []; p.on('pageerror', (e) => p.__errs.push(e.message.slice(0, 200)));
     await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300); return p; };

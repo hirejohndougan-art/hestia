@@ -32,7 +32,9 @@ function Connections({ T }) {
   const trades = useMemo(() => tradeCounts(conns), [conns]);
 
   const save = (c) => {
-    ctx.setContacts((prev) => (prev || []).some((x) => x.id === c.id) ? prev.map((x) => x.id === c.id ? c : x) : [...(prev || []), c]);
+    // through the shared contact save (0.9.114): a rename here also renames their gifts, as on Contacts
+    if (ctx.saveContact) ctx.saveContact(c);
+    else ctx.setContacts((prev) => (prev || []).some((x) => x.id === c.id) ? prev.map((x) => x.id === c.id ? c : x) : [...(prev || []), c]);
     if (ctx.setContactTags) ctx.setContactTags((prev) => mergeTagList(prev, c.tags));
     if (ctx.addActivity) ctx.addActivity({ kind: "contact_saved", who: connectionName(c), desc: "Saved in Connections" });
     setEditing(null); setSel(c.id);

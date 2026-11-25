@@ -1,0 +1,12 @@
+/* Hestia's typefaces, shipped with the app (0.9.114). Before, the window loaded them from Google
+   Fonts on every start; offline it fell back to the system font, and it was the one thing that
+   reached outside the computer. Printed pages still ask Google for Inter (see lib/print.js), and
+   fall back the same way when offline. Only the weights the app uses. */
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/nunito/400.css";
+@import "@fontsource/nunito/600.css";
+@import "@fontsource/nunito/700.css";
+@import "@fontsource/nunito/800.css";

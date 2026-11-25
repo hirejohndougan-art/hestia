@@ -2,6 +2,7 @@ import { appAlert, appConfirm, ORG_NAME, LEVELS } from "../lib/runtime.js";
 import { btn, lblS, tiny, linkBtn, two } from "../ui/style.jsx";
 import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/contacts.js";
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
+import { packAck, unpackAck } from "../lib/ackcopy.js";
 import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel, fundNames, fundCode } from "../lib/giving.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
@@ -446,7 +447,12 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
 function ackGift(g, contact, ctx, setDonations) {
   const c = ctx || {};
   const tpl = (c.letterTemplates || []).find((t) => t.id === (c.orgInfo || {}).ackTemplateId) || null;
-  const done = (entry, html) => setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "", ...(html ? { ackCopy: html } : {}) } : x));
+  // the copy kept for reprinting holds each picture once (lib/ackcopy.js, 0.9.114)
+  const done = (entry, html) => {
+    const packed = html ? packAck(html) : null;
+    if (packed && c.setAckImages && Object.keys(packed.images).length) c.setAckImages((prev) => ({ ...(prev || {}), ...packed.images }));
+    setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "", ...(packed ? { ackCopy: c.setAckImages ? packed.html : html } : {}) } : x));
+  };
   if (isInkind(g)) printInkindReceipt(g, contact, (entry) => done(entry, null));
   else printGiftAck(g, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] }, onSent: done });
 }
@@ -585,6 +591,14 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   });
 
   const total = filtered.reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  // 50 gifts at a time, like Contacts (0.9.114): drawing all of them made the page slow to open
+  // once there were thousands (15,000 gifts took 3 seconds and 225,000 page elements).
+  const GIFTS_PER_PAGE = 50;
+  const [giftPage, setGiftPage] = useState(0);
+  React.useEffect(() => { setGiftPage(0); }, [q, fundFilter]);
+  const giftPages = Math.max(1, Math.ceil(filtered.length / GIFTS_PER_PAGE));
+  const gp = Math.min(giftPage, giftPages - 1);
+  const shownGifts = filtered.slice(gp * GIFTS_PER_PAGE, gp * GIFTS_PER_PAGE + GIFTS_PER_PAGE);
   // Funds actually used in the data, not just the built-in list — otherwise
   // gifts in a fund like "In-kind" (from older in-kind dues) can’t be filtered.
   const fundList = Array.from(new Set([...fundNames(ctx.orgInfo), ...ds.map((d) => d.fund).filter(Boolean)]));
@@ -689,7 +703,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
             <div style={{ fontSize: 12.5, marginTop: 6, marginBottom: 16 }}>Record your first donation using the button above.</div>
             <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button>
           </div>
-        ) : filtered.map((d) => (
+        ) : shownGifts.map((d) => (
           <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "12px 0", borderBottom: `1px solid ${T.border}` }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -716,7 +730,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
                 <button onClick={() => ackDonation(d)} style={{ ...btn(T, "secondary"), padding: "3px 10px", fontSize: 11 }}>{isInkind(d) ? "Print receipt" : "Send ack"}</button>
               )}
               {d.tribute && <button onClick={() => printTributeNotice(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : null, (entry) => setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, tributeNotified: entry.date } : x)))} title={d.tributeNotified ? `Family notified ${fmtAnyDate(d.tributeNotified)}` : (d.notify ? `Notify ${d.notify}` : "")} style={{ background: "none", border: "none", color: d.tributeNotified ? T.textMuted : T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>{d.tributeNotified ? `\u2713 Family notified ${fmtAnyDate(d.tributeNotified)}` : "Tribute notice"}</button>}
-              {!isInkind(d) && d.ack && d.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${d.contact || ""}`, d.ackCopy)} style={{ background: "none", border: "none", color: T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>Reprint letter</button>}
+              {!isInkind(d) && d.ack && d.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${d.contact || ""}`, unpackAck(d.ackCopy, ctx.ackImages))} style={{ background: "none", border: "none", color: T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>Reprint letter</button>}
               {isInkind(d) && d.ack && <button onClick={() => printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact))} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Reprint receipt</button>}
               <div style={{ display: "flex", gap: 6 }}>
                 <button onClick={() => setEditRec({ ...d })} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Edit</button>
@@ -725,6 +739,16 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
             </div>
           </div>
         ))}
+        {filtered.length > GIFTS_PER_PAGE && (
+          <div data-gift-pager style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0 4px", marginTop: 6 }}>
+            <span style={{ fontSize: 12, color: T.textMuted }}>Showing {gp * GIFTS_PER_PAGE + 1}–{Math.min(gp * GIFTS_PER_PAGE + GIFTS_PER_PAGE, filtered.length)} of {filtered.length}</span>
+            <span style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => setGiftPage(Math.max(0, gp - 1))} disabled={gp === 0} style={{ ...btn(T, "secondary", "sm"), opacity: gp === 0 ? 0.4 : 1 }}>‹ Prev</button>
+              <span style={{ fontSize: 12, color: T.textMuted, alignSelf: "center" }}>Page {gp + 1} of {giftPages}</span>
+              <button onClick={() => setGiftPage(Math.min(giftPages - 1, gp + 1))} disabled={gp >= giftPages - 1} style={{ ...btn(T, "secondary", "sm"), opacity: gp >= giftPages - 1 ? 0.4 : 1 }}>Next ›</button>
+            </span>
+          </div>
+        )}
       </Panel>
 
       {/* Entry modal */}

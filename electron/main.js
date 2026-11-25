@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.108 (Connections: a People page for people worth knowing (electricians, plumbers, people at other organizations) with what they do, company, how you know them, notes, rating and tags; search every word, filter by tags and trade, print a call sheet. Tags on every contact: type any tag and press Enter, existing tags suggested, new ones join the shared list; Contacts search matches tags and Show: Connections only / leave them out. 2026-11-06)";
+const BUILD_STAMP = "0.9.114 (Review fixes: letter templates and letterheads can't run code, the vault password is checked on the desktop side, a save on close is never replaced by an older autosave, an open cash drawer survives a restart, month-end dates, contact merges move every link, full restores replace every list, Claude's writes are type-checked. 2026-11-25. 0.9.113: Claude desktop connects through an extension, hestia.mcpb, that Claude desktop installs itself. 0.9.112: Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -154,12 +154,24 @@ function keepUnreadableCopy() {
 
 let writeInFlight = false;
 let pendingWrite = null;
+// Every save gets a number, in the order the window sent it, and a save only replaces the data
+// file if nothing newer is already there (0.9.114). Before, a save made on close (writeDataSync)
+// could be followed by an older autosave that was still queued or being written, which then
+// replaced the newer data; both also used the same temp file.
+let saveSeq = 0;          // the number given to the latest save
+let committedSeq = 0;     // the number of the save now in the data file
+let inFlight = null;      // { seq, data } of the autosave being written
 function writeData(data) {
   if (readOnly) return false; // another computer owns the data file right now
+  const seq = ++saveSeq;
   // Coalesce: if a write is already running, remember only the latest data and
   // write it once the current one finishes. Avoids piling up disk writes.
-  if (writeInFlight) { pendingWrite = data; return true; }
-  writeInFlight = true;
+  if (writeInFlight) { pendingWrite = { seq, data }; return true; }
+  return startWrite(seq, data);
+}
+function startWrite(seq, data) {
+  writeInFlight = true; inFlight = { seq, data };
+  const done = (err) => { writeInFlight = false; inFlight = null; reportSave(err || null); flushPending(); };
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".tmp";
@@ -169,16 +181,19 @@ function writeData(data) {
     // (which, combined with antivirus scanning a multi-MB write, caused UI jank).
     const json = JSON.stringify(data);
     fs.writeFile(tmp, json, "utf8", (err) => {
-      if (err) { console.error("Could not write data file:", err); writeInFlight = false; reportSave(err); flushPending(); return; }
+      if (err) { console.error("Could not write data file:", err); done(err); return; }
+      // a newer save reached the file while this one was being written: keep the newer one
+      if (committedSeq > seq) { fs.unlink(tmp, () => done(null)); return; }
       fs.rename(tmp, dataFile, (err2) => {
         if (err2) console.error("Could not finalize data file:", err2);
-        writeInFlight = false; reportSave(err2 || null); flushPending();
+        else committedSeq = Math.max(committedSeq, seq);
+        done(err2);
       });
     });
     return true;
   } catch (err) {
     console.error("Could not write data file:", err);
-    writeInFlight = false; reportSave(err);
+    writeInFlight = false; inFlight = null; reportSave(err);
     return false;
   }
 }
@@ -191,7 +206,9 @@ function reportSave(err) {
   try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("hestia:saveStatus", err ? { ok: false, error: String(err && err.message || err), file: dataFile } : { ok: true }); } catch {}
 }
 function flushPending() {
-  if (pendingWrite !== null) { const d = pendingWrite; pendingWrite = null; writeData(d); }
+  if (pendingWrite === null) return;
+  const { seq, data } = pendingWrite; pendingWrite = null;
+  if (seq > committedSeq) startWrite(seq, data);
 }
 
 // ── automatic scheduled backups ───────────────────────────────────
@@ -226,8 +243,12 @@ function listAutoBackups() { return retention.listBackupFiles(backupDir); }
 function embedVaultData(zip) {
   try {
     const file = vaultStorage.entriesFile();
-    if (fs.existsSync(file)) { zip.addLocalFile(file, "vault"); return true; }
-    return false;
+    if (!fs.existsSync(file)) return false;
+    zip.addLocalFile(file, "vault");
+    // the vault password (its scrypt hash) and the portable copy of the passwords, so the
+    // backup's logins can be read on another computer with that password (0.9.114)
+    for (const f of [vaultStorage.masterFile(), vaultStorage.portableFile()]) { try { if (fs.existsSync(f)) zip.addLocalFile(f, "vault"); } catch {} }
+    return true;
   } catch (err) {
     console.error("Could not include the password vault in this backup:", err);
     return false;
@@ -242,6 +263,14 @@ function restoreVaultData(zip) {
     if (!entry) return false;
     fs.mkdirSync(vaultStorage.dataFolder(), { recursive: true });
     fs.writeFileSync(vaultStorage.entriesFile(), entry.getData());
+    // The vault comes back as it was: with the backup's vault password and portable copy. A
+    // backup made before 0.9.114 has neither; the vault password set here then stays, and an
+    // old portable copy (made with another password) is removed so it can't be mistaken for this one.
+    const master = zip.getEntry("vault/master.json"), port = zip.getEntry("vault/portable.json");
+    if (master) fs.writeFileSync(vaultStorage.masterFile(), master.getData());
+    if (port) fs.writeFileSync(vaultStorage.portableFile(), port.getData());
+    else { try { fs.unlinkSync(vaultStorage.portableFile()); } catch {} }
+    vaultUnlocked = false; vaultStorage.closePortable(); // the vault password may have changed
     return true;
   } catch (err) {
     console.error("Could not restore the password vault from this backup:", err);
@@ -252,7 +281,22 @@ function restoreVaultData(zip) {
 // Write one automatic backup now as a plain .zip bundle containing the data
 // JSON plus every stored document file, so a single backup restores everything.
 // (`_keep` is still passed by the window but no longer used; see backupRetention.js.)
-function runAutoBackup(_keep, offsiteDir) {
+// Compressing is the slow part, so the zip is built on Node's thread pool (toBufferPromise) and
+// written to a ".part" file, then renamed: the window stays responsive during a big backup, and a
+// backup cut off half-way never looks like a finished one (0.9.114).
+async function writeZipAsync(zip, dest) {
+  const buf = await zip.toBufferPromise();
+  const tmp = dest + ".part";
+  await fs.promises.writeFile(tmp, buf);
+  await fs.promises.rename(tmp, dest);
+}
+let autoBackupRunning = null; // one automatic backup at a time; a second ask waits for the first
+function runAutoBackup(keep, offsiteDir) {
+  if (autoBackupRunning) return autoBackupRunning;
+  autoBackupRunning = runAutoBackupNow(keep, offsiteDir).finally(() => { autoBackupRunning = null; });
+  return autoBackupRunning;
+}
+async function runAutoBackupNow(_keep, offsiteDir) {
   try {
     if (!fs.existsSync(dataFile)) return { ok: false, error: "no data yet" };
     fs.mkdirSync(backupDir, { recursive: true });
@@ -275,7 +319,7 @@ function runAutoBackup(_keep, offsiteDir) {
     addAttachmentsToZip(zip);
     // 4. a small manifest so restore knows what this is
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
-    zip.writeZip(dest);
+    await writeZipAsync(zip, dest);
     const kept = retention.applyRetention(backupDir, path.basename(dest));
     const time = Date.now();
     // Second copy somewhere else (USB drive, OneDrive folder, network share) so
@@ -285,7 +329,7 @@ function runAutoBackup(_keep, offsiteDir) {
     if (offsiteDir) {
       try {
         if (!fs.existsSync(offsiteDir)) throw new Error("folder not found (drive unplugged or network offline?)");
-        fs.copyFileSync(dest, path.join(offsiteDir, path.basename(dest)));
+        await fs.promises.copyFile(dest, path.join(offsiteDir, path.basename(dest)));
         const k2 = retention.applyRetention(offsiteDir, path.basename(dest));
         offsite = { ok: true, dir: offsiteDir, time, milestone: k2.milestone };
         clearSystemNotice("offsiteFail");
@@ -344,7 +388,8 @@ function createWindow() {
     // If auto-starting hidden, don't flash the window on boot. `showOnReady`
     // handles the normal case where we want the window to appear once React
     // is ready to paint.
-    show: !(loadSettings().autoStart && process.argv.some((a) => /--hidden/.test(a))),
+    // Only when there's a tray icon to open it from, so Hestia is never running out of sight.
+    show: !((() => { const st = loadSettings(); return st.autoStart && (st.enabled || st.runInBackground); })() && process.argv.some((a) => /--hidden/.test(a))),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -360,10 +405,13 @@ function createWindow() {
     win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   }
 
-  // Enable DevTools in packaged builds (Ctrl+Shift+I)
+  // Developer tools (Ctrl+Shift+I): in development, or in the installed app only when Hestia is
+  // started with HESTIA_DEVTOOLS=1 (0.9.114). With them open anyone at the keyboard can run code
+  // in Hestia's window, so the installed app no longer opens them for everyone.
   const { globalShortcut } = require("electron");
+  const devToolsAllowed = isDev || !app.isPackaged || process.env.HESTIA_DEVTOOLS === "1";
   win.webContents.on("before-input-event", (_e, input) => {
-    if (input.control && input.shift && input.key.toLowerCase() === "i") {
+    if (devToolsAllowed && input.control && input.shift && input.key.toLowerCase() === "i") {
       win.webContents.toggleDevTools();
     }
   });
@@ -377,13 +425,23 @@ function createWindow() {
     const s = loadSettings();
     if ((s.enabled || s.runInBackground) && !isQuitting) {
       e.preventDefault(); win.hide();
+      // with an app password set, closing to the tray locks Hestia (0.9.114): before, the next
+      // person to open it from the tray found it unlocked
+      try { win.webContents.send("hestia:lockNow"); } catch {}
     }
   });
 
   // Navigation hardening: rendered email/letter HTML may contain links. Never let
   // them navigate the app frame or spawn app windows. http(s) links open in the
   // user's real browser; everything else is denied.
-  const isAppUrl = (u) => u.startsWith("http://localhost:5173") || u.startsWith("file://");
+  // Only Hestia's own page counts (0.9.114): before, any file:// address did, so a link to some
+  // other local .html file opened inside this window with Hestia's desktop bridge attached.
+  const appFile = require("url").pathToFileURL(path.join(__dirname, "..", "dist", "index.html")).href;
+  const isAppUrl = (u) => {
+    const bare = String(u || "").split(/[?#]/)[0];
+    if (isDev && /^http:\/\/localhost:5173(\/|$)/.test(bare)) return true;
+    return bare === appFile;
+  };
   win.webContents.on("will-navigate", (e, url) => {
     if (!isAppUrl(url)) { e.preventDefault(); try { const p = new URL(url).protocol; if (p === "http:" || p === "https:" || p === "mailto:") shell.openExternal(url); } catch {} }
   });
@@ -421,15 +479,39 @@ ipcMain.handle("hestia:chooseDataFolder", async () => {
   try { if (fs.existsSync(f)) { const st = fs.statSync(f); const j = JSON.parse(fs.readFileSync(f, "utf8")); existing = { modified: st.mtimeMs, contacts: ((j.data || {}).contacts || []).length }; } } catch { existing = { unreadable: true }; }
   return { ok: true, dir, existing };
 });
+// Copy a folder's files (and one level of subfolders, e.g. the documents' read text and
+// thumbnails) into another, leaving files already there alone. Returns how many top-level files.
+function copyTree(from, to) {
+  let n = 0;
+  if (!fs.existsSync(from) || path.resolve(from) === path.resolve(to)) return 0;
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of fs.readdirSync(from)) {
+    const a = path.join(from, f), b = path.join(to, f);
+    try {
+      const st = fs.statSync(a);
+      if (st.isFile()) { if (!fs.existsSync(b)) fs.copyFileSync(a, b); n++; }
+      else if (st.isDirectory()) { fs.mkdirSync(b, { recursive: true }); for (const g of fs.readdirSync(a)) { const ga = path.join(a, g), gb = path.join(b, g); try { if (fs.statSync(ga).isFile() && !fs.existsSync(gb)) fs.copyFileSync(ga, gb); } catch {} } }
+    } catch {}
+  }
+  return n;
+}
 // Switch the data file location. mode "copy" = copy this computer's current
 // data there (refused if that folder already has data); "use" = start using
 // the data already there. The old file is never deleted.
 ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
   try {
     const target = dir ? path.join(dir, "hestia-data.json") : path.join(dataDir, "hestia-data.json");
+    let docsCopied = 0, attachmentsCopied = 0;
     if (dir && mode === "copy") {
       if (fs.existsSync(target)) return { ok: false, error: "That folder already has Hestia data. Choose \u201cuse the data already there\u201d instead, or pick an empty folder." };
       if (fs.existsSync(dataFile)) fs.copyFileSync(dataFile, target);
+      // the files the data refers to go too (0.9.114): stored documents (with their read text and
+      // thumbnails) unless a documents folder was chosen, and attachments. Copies: nothing here is removed.
+      if (!chosenDocsRoot()) { docsCopied = copyTree(docsRoot(), path.join(dir, "documents")); try { fs.writeFileSync(docsSharedFile, JSON.stringify({ dir, copied: docsCopied, at: new Date().toISOString() })); } catch {} }
+      attachmentsCopied = copyTree(attachmentsDir(), path.join(dir, "attachments"));
+    } else if (dir) {
+      // joining data that's already there: this computer's own documents belong to its own data
+      try { fs.writeFileSync(docsSharedFile, JSON.stringify({ dir, copied: 0, at: new Date().toISOString() })); } catch {}
     }
     releaseLock();
     if (dir) fs.writeFileSync(dataLocFile, JSON.stringify({ dir, set: new Date().toISOString() }));
@@ -437,7 +519,7 @@ ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
     sharedDir = dir || null;
     dataFile = target;
     readOnly = false; lockInfo = null;
-    return { ok: true };
+    return { ok: true, docsCopied, attachmentsCopied };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 
@@ -497,17 +579,32 @@ ipcMain.handle("hestia:getIconDataURL", () => {
 });
 // Synchronous save for shutdown — the async path can be cut off when the window
 // closes, so the renderer's beforeunload flush uses this to guarantee the write.
-function writeDataSync(data) {
+// It is the newest save there is, so any autosave still queued is dropped, and one still being
+// written is thrown away when it finishes instead of replacing this (0.9.114). Its own temp file,
+// so it never writes into the file an autosave is still writing.
+function writeDataSync(data, seq) {
   if (readOnly) return false;
+  const mySeq = seq || ++saveSeq;
+  if (pendingWrite && pendingWrite.seq <= mySeq) pendingWrite = null;
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    const tmp = dataFile + ".tmp";
+    const tmp = dataFile + ".sync.tmp";
     fs.writeFileSync(tmp, JSON.stringify(data), "utf8");
     fs.renameSync(tmp, dataFile);
+    committedSeq = Math.max(committedSeq, mySeq);
     return true;
   } catch (err) { console.error("Could not write data file (sync):", err); return false; }
 }
+// On quit, an autosave still being written (or waiting its turn) is finished here, before the
+// process ends and cuts the async write off.
+function finishSavesNow() {
+  const last = pendingWrite || inFlight;
+  if (last && last.seq > committedSeq) writeDataSync(last.data, last.seq);
+}
 ipcMain.handle("hestia:saveSync", (_evt, data) => writeDataSync(data));
+// The window's save on close uses this: a truly synchronous message, so the window waits until
+// the data is on disk before it goes away (the invoke above can be cut off by the closing window).
+ipcMain.on("hestia:saveSyncNow", (evt, data) => { evt.returnValue = writeDataSync(data); });
 
 // ── backup: write a copy somewhere the user chooses ──
 ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
@@ -531,7 +628,7 @@ ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
     const vaultIncluded = embedVaultData(zip);
     addAttachmentsToZip(zip);
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
-    zip.writeZip(filePath);
+    await writeZipAsync(zip, filePath);
     return { ok: true, path: filePath, vaultIncluded };
   } catch (err) {
     return { ok: false, error: String(err) };
@@ -717,11 +814,30 @@ ipcMain.handle("hestia:cleanAttachments", (_evt, keep) => {
 // Each file can keep prior versions (revision control): a new upload of the same
 // logical document is stored as a new version, old ones retained.
 const docsRootFile = path.join(dataDir, "documents-root.json");
-function docsRoot() {
+// With the data in a shared folder, documents live beside it (<shared>/documents) unless a
+// documents folder was chosen: before 0.9.114 each computer kept its own, so the other computer
+// saw every document listed but couldn't open any of them.
+function defaultDocsRoot() { return path.join(sharedDir || dataDir, "documents"); }
+function chosenDocsRoot() {
   try { if (fs.existsSync(docsRootFile)) { const r = JSON.parse(fs.readFileSync(docsRootFile, "utf8")); if (r && r.dir) return r.dir; } } catch {}
-  return path.join(dataDir, "documents");
+  return null;
 }
-const docsDir = docsRoot();
+function docsRoot() { return chosenDocsRoot() || defaultDocsRoot(); }
+// A computer that was already using a shared data folder before 0.9.114 kept its documents in
+// its own folder. Once, copy them beside the shared data (file names are unique, so two
+// computers' documents simply sit together); the local copies stay where they were.
+const docsSharedFile = path.join(dataDir, "documents-shared.json");
+function shareLocalDocuments() {
+  try {
+    if (!sharedDir || chosenDocsRoot() || dataLocationProblem()) return;
+    let done = null; try { done = JSON.parse(fs.readFileSync(docsSharedFile, "utf8")); } catch {}
+    if (done && done.dir === sharedDir) return;
+    const local = path.join(dataDir, "documents");
+    const n = copyTree(local, path.join(sharedDir, "documents"));
+    fs.writeFileSync(docsSharedFile, JSON.stringify({ dir: sharedDir, copied: n, at: new Date().toISOString() }));
+    if (n) console.log(`[Hestia] copied ${n} document file(s) from this computer into the shared folder`);
+  } catch (err) { console.error("Could not copy this computer's documents to the shared folder:", err); }
+}
 function humanSize(bytes) {
   if (!bytes && bytes !== 0) return "";
   if (bytes < 1024) return bytes + " B";
@@ -729,7 +845,7 @@ function humanSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 // Let the user choose where documents are stored, and move existing files there.
-ipcMain.handle("hestia:getDocumentsRoot", () => ({ ok: true, dir: docsRoot(), isDefault: docsRoot() === path.join(dataDir, "documents") }));
+ipcMain.handle("hestia:getDocumentsRoot", () => ({ ok: true, dir: docsRoot(), isDefault: !chosenDocsRoot(), shared: !!sharedDir && !chosenDocsRoot() }));
 ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
   try {
     const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose a folder for your documents", properties: ["openDirectory", "createDirectory"] });
@@ -742,8 +858,9 @@ ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
     if (fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(newDir)) {
       for (const f of fs.readdirSync(oldDir)) {
         const from = path.join(oldDir, f), to = path.join(newDir, f);
-        try { fs.copyFileSync(from, to); fs.unlinkSync(from); moved++; } catch {}
+        try { if (!fs.statSync(from).isFile()) continue; fs.copyFileSync(from, to); fs.unlinkSync(from); moved++; } catch {}
       }
+      try { docIndex.moveTo(oldDir, newDir); } catch {}
     }
     fs.writeFileSync(docsRootFile, JSON.stringify({ dir: newDir }, null, 2), "utf8");
     return { ok: true, dir: newDir, moved };
@@ -751,6 +868,30 @@ ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
 });
 // Pick one or more files and copy them into the documents folder. Returns
 // metadata objects for each stored file (the renderer adds them to documents[]).
+// Copy files into the Document Center folder and start reading their words.
+// Returns the new document entries (the window adds them to the list).
+function storeDocFiles(filePaths) {
+  const dir = docsRoot();
+  fs.mkdirSync(dir, { recursive: true });
+  const added = [];
+  let known = {}; try { known = docPages.checksums(dir); } catch {} // storedName -> sha, for "already in the Document Center"
+  const bySha = new Map(Object.entries(known).map(([sn, sha]) => [sha, sn]));
+  for (const src of filePaths) {
+    const orig = path.basename(src);
+    const ext = path.extname(orig);
+    const id = "doc" + Date.now() + Math.random().toString(36).slice(2, 7);
+    const storedName = id + ext;
+    const dest = path.join(dir, storedName);
+    fs.copyFileSync(src, dest);
+    let size = 0; try { size = fs.statSync(dest).size; } catch {}
+    let checksum = ""; try { checksum = docPages.checksum(dest); } catch {}
+    const dupOf = checksum && bySha.get(checksum);
+    if (checksum && !dupOf) bySha.set(checksum, storedName);
+    added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "", checksum, ...(dupOf ? { duplicateOf: dupOf } : {}) });
+  }
+  docIndex.enqueue(added);
+  return added;
+}
 ipcMain.handle("hestia:addDocument", async () => {
   try {
     const { canceled, filePaths } = await dialog.showOpenDialog({
@@ -759,20 +900,7 @@ ipcMain.handle("hestia:addDocument", async () => {
       filters: [{ name: "Documents", extensions: ["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "png", "jpg", "jpeg", "gif", "tif", "tiff", "rtf", "odt", "ods"] }, { name: "All files", extensions: ["*"] }],
     });
     if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
-    const dir = docsRoot();
-    fs.mkdirSync(dir, { recursive: true });
-    const added = [];
-    for (const src of filePaths) {
-      const orig = path.basename(src);
-      const ext = path.extname(orig);
-      const id = "doc" + Date.now() + Math.random().toString(36).slice(2, 7);
-      const storedName = id + ext;
-      const dest = path.join(dir, storedName);
-      fs.copyFileSync(src, dest);
-      let size = 0; try { size = fs.statSync(dest).size; } catch {}
-      added.push({ id, name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), version: 1, history: [], tags: [], description: "", folderId: null, linkRef: null, expiry: "" });
-    }
-    return { ok: true, documents: added };
+    return { ok: true, documents: storeDocFiles(filePaths) };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 // Upload a NEW VERSION of an existing document: store the new file, return its
@@ -794,6 +922,7 @@ ipcMain.handle("hestia:addDocumentVersion", async (_evt, forName) => {
     const storedName = id + ext;
     fs.copyFileSync(src, path.join(dir, storedName));
     let size = 0; try { size = fs.statSync(path.join(dir, storedName)).size; } catch {}
+    docIndex.enqueue([{ storedName, ext: ext.replace(/^\./, ""), name: orig }]);
     return { ok: true, file: { name: orig, storedName, ext: ext.replace(/^\./, "").toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString() } };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -812,6 +941,7 @@ ipcMain.handle("hestia:deleteDocument", (_evt, storedNames) => {
     // try every file (one locked file used to stop the rest from being deleted)
     const failed = [];
     for (const sn of list) { const p = path.join(docsRoot(), path.basename(sn || "")); try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch (err) { failed.push(path.basename(sn || "") + ": " + (err && err.code || err)); } }
+    try { docIndex.remove(list); } catch {}
     return failed.length ? { ok: false, error: failed.length + " file" + (failed.length === 1 ? "" : "s") + " not deleted (" + failed.join("; ") + ")" } : { ok: true };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -819,6 +949,128 @@ ipcMain.handle("hestia:openDocumentsFolder", () => {
   try { const dir = docsRoot(); fs.mkdirSync(dir, { recursive: true }); shell.openPath(dir); return { ok: true }; }
   catch (err) { return { ok: false, error: String(err) }; }
 });
+
+// ── Document text: reading words out of documents (incl. OCR of scans), search,
+// filing suggestions, and the scan folder. See electron/docindex/. Everything runs
+// on this computer; nothing is sent anywhere.
+const { createIndex } = require("./docindex");
+const { createIntake } = require("./docindex/intake");
+function sendToWindow(ch, payload) { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); } catch {} }
+// OCR languages (English always; others chosen in the Document Center): <userData>/doc-text-settings.json
+const docTextSettingsFile = path.join(dataDir, "doc-text-settings.json");
+const { LANGUAGES: OCR_LANGUAGES } = require("./docindex/extract");
+function docTextSettings() { let s = {}; try { s = JSON.parse(fs.readFileSync(docTextSettingsFile, "utf8")) || {}; } catch {} const langs = ["eng", ...(Array.isArray(s.langs) ? s.langs : []).filter((l) => l !== "eng" && OCR_LANGUAGES[l])]; return { langs: [...new Set(langs)] }; }
+const docIndex = createIndex({ docsRoot, cacheDir: path.join(dataDir, "ocr-cache"), langs: docTextSettings().langs, onStatus: (st) => sendToWindow("hestia:docTextStatus", st) });
+const docPages = require("./docindex/pages");
+// the slow ones (pdf-lib page work, hashing many files) run in a worker thread (0.9.114)
+const pagesRun = require("./docindex/pagesrun").run;
+const docIntake = createIntake({
+  dataDir, docsRoot, humanSize,
+  duplicateOf: (file) => { const sha = docPages.checksum(file); const all = docPages.checksums(docsRoot()); return Object.keys(all).find((sn) => all[sn] === sha) || null; },
+  canRun: () => !readOnly, // a second computer viewing shared data read-only leaves the scan folder alone
+  onNew: (docs) => { docIndex.enqueue(docs); sendToWindow("hestia:intakeReady", { count: docs.length }); },
+});
+const docArgs = (fn) => (_evt, arg) => { try { return fn(arg || {}); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } };
+ipcMain.handle("hestia:docTextRead", docArgs(({ documents, force }) => ({ ok: true, queued: docIndex.enqueue(documents || [], { force: !!force }), status: docIndex.status() })));
+ipcMain.handle("hestia:docTextStatus", docArgs(({ storedNames }) => ({ ok: true, status: docIndex.status(), files: storedNames ? docIndex.summary(storedNames) : undefined })));
+ipcMain.handle("hestia:docTextSearch", docArgs(({ query, within }) => ({ ok: true, hits: docIndex.search(query, { within }) })));
+ipcMain.handle("hestia:docText", docArgs(({ storedName }) => { const r = docIndex.get(storedName); return r ? { ok: true, ...r } : { ok: false, error: "This document hasn't been read yet." }; }));
+ipcMain.handle("hestia:docSuggest", docArgs((a) => docIndex.suggestFor(a)));
+ipcMain.handle("hestia:intakeInfo", docArgs(() => ({ ok: true, ...docIntake.info() })));
+ipcMain.handle("hestia:intakeSet", docArgs(({ enabled }) => ({ ok: true, ...docIntake.setConfig({ enabled: !!enabled }) })));
+ipcMain.handle("hestia:intakeChoose", async () => {
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose the scan folder", properties: ["openDirectory", "createDirectory"] });
+    if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
+    const dir = filePaths[0];
+    if (path.resolve(dir) === path.resolve(docsRoot()) || path.resolve(dir).startsWith(path.resolve(docsRoot()) + path.sep)) return { ok: false, error: "Choose a different folder: this one is where Hestia keeps its own copies of documents." };
+    return { ok: true, ...docIntake.setConfig({ dir, enabled: true }) };
+  } catch (err) { return { ok: false, error: String(err) }; }
+});
+ipcMain.handle("hestia:intakeCheckNow", async () => {
+  try {
+    // A file must look the same twice before it is taken (the scanner may still be writing it).
+    let taken = docIntake.scan();
+    await new Promise((r) => setTimeout(r, 3500));
+    taken = taken.concat(docIntake.scan());
+    return { ok: true, taken: taken.length, ...docIntake.info() };
+  } catch (err) { return { ok: false, error: String(err) }; }
+});
+ipcMain.handle("hestia:intakeTake", docArgs(() => ({ ok: true, documents: docIntake.take() })));
+// ── previews, thumbnails, page tools, duplicates ──
+const storedPath = (sn) => path.join(docsRoot(), path.basename(String(sn || "")));
+const newStored = (ext) => "doc" + Date.now() + Math.random().toString(36).slice(2, 7) + ext;
+const fileMeta = (storedName, name) => { let size = 0; try { size = fs.statSync(path.join(docsRoot(), storedName)).size; } catch {} let checksum = ""; try { checksum = docPages.checksum(path.join(docsRoot(), storedName)); } catch {} return { name, storedName, ext: path.extname(storedName).slice(1).toLowerCase(), size, sizeLabel: humanSize(size), added: new Date().toISOString(), checksum }; };
+const docAsync = (fn) => async (_evt, arg) => { try { return await fn(arg || {}); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } };
+ipcMain.handle("hestia:docBytes", docArgs(({ storedName }) => {
+  const p = storedPath(storedName); if (!fs.existsSync(p)) return { ok: false, error: "File not found — it may have been moved or deleted." };
+  const size = fs.statSync(p).size; if (size > 80 * 1024 * 1024) return { ok: false, error: "This file is too large to preview here. Open it instead." };
+  return { ok: true, bytes: new Uint8Array(fs.readFileSync(p)) };
+}));
+ipcMain.handle("hestia:thumbGet", docArgs(({ storedNames }) => ({ ok: true, thumbs: docIndex.thumbs(storedNames || []) })));
+ipcMain.handle("hestia:thumbSave", docArgs(({ storedName, dataUrl }) => { docIndex.saveThumb(storedName, dataUrl); return { ok: true }; }));
+ipcMain.handle("hestia:docPageInfo", docAsync(async ({ storedName }) => ({ ok: true, pages: await pagesRun("pageCount", [storedPath(storedName)]), ...docIndex.separatorsFor(storedName) })));
+ipcMain.handle("hestia:docEditPages", docAsync(async ({ storedName, name, rotate, remove }) => {
+  const sn = newStored(".pdf");
+  const r = await pagesRun("editPages", [storedPath(storedName), path.join(docsRoot(), sn), { rotate, remove }]);
+  docIndex.enqueue([{ storedName: sn, ext: "pdf", name }]);
+  return { ok: true, pages: r.pages, file: fileMeta(sn, name) };
+}));
+ipcMain.handle("hestia:docSplit", docAsync(async ({ storedName, name, groups }) => {
+  const base = String(name || "Document").replace(/\.pdf$/i, "");
+  const made = (groups || []).map(() => newStored(".pdf")); // one name per part, decided here; the worker writes them
+  const parts = await pagesRun("splitPdf", [storedPath(storedName), groups, made.map((sn) => path.join(docsRoot(), sn))]);
+  const files = parts.map((p, k) => fileMeta(made[k], `${base} (part ${k + 1} of ${parts.length}).pdf`));
+  docIndex.enqueue(files);
+  return { ok: true, files };
+}));
+ipcMain.handle("hestia:docMerge", docAsync(async ({ storedNames, name }) => {
+  const sn = newStored(".pdf");
+  await pagesRun("mergePdfs", [(storedNames || []).map(storedPath), path.join(docsRoot(), sn)]);
+  const file = fileMeta(sn, /\.pdf$/i.test(name || "") ? name : (name || "Combined") + ".pdf");
+  docIndex.enqueue([file]);
+  return { ok: true, file };
+}));
+ipcMain.handle("hestia:docChecksums", docAsync(async ({ storedNames }) => ({ ok: true, checksums: await pagesRun("checksums", [docsRoot(), storedNames]) })));
+ipcMain.handle("hestia:docTextSettings", docArgs(() => ({ ok: true, ...docTextSettings(), available: OCR_LANGUAGES })));
+ipcMain.handle("hestia:docTextSetLanguages", docArgs(({ langs }) => {
+  const clean = ["eng", ...[...new Set(langs || [])].filter((l) => l !== "eng" && OCR_LANGUAGES[l])];
+  fs.writeFileSync(docTextSettingsFile, JSON.stringify({ langs: clean }, null, 2), "utf8");
+  docIndex.setLanguages(clean);
+  return { ok: true, langs: clean, available: OCR_LANGUAGES };
+}));
+ipcMain.handle("hestia:docRuleTest", docArgs(({ rule, within }) => ({ ok: true, matches: docIndex.ruleMatches(rule, within) })));
+// Export: copies of the files (in folders like the Document Center's) + documents.csv with every detail.
+ipcMain.handle("hestia:docExport", docAsync(async ({ files, csv, texts }) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose where to put the export", properties: ["openDirectory", "createDirectory"] });
+  if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
+  const stamp = new Date().toISOString().slice(0, 10);
+  let out = path.join(filePaths[0], `Hestia documents ${stamp}`); let n = 1;
+  while (fs.existsSync(out)) { n++; out = path.join(filePaths[0], `Hestia documents ${stamp} (${n})`); }
+  fs.mkdirSync(out, { recursive: true });
+  const safe = (p) => String(p || "").split(/[\\/]+/).map((part) => part.replace(/[<>:"|?*\x00-\x1f]/g, "_").replace(/^\.+$/, "_").replace(/[. ]+$/, "").slice(0, 120) || "_").join(path.sep);
+  const unique = (rel) => { let p = path.join(out, safe(rel)); const ext = path.extname(p); const base = p.slice(0, p.length - ext.length); let k = 1; while (fs.existsSync(p)) { k++; p = `${base} (${k})${ext}`; } return p; };
+  let copied = 0; const failed = []; const where = {};
+  for (const f of files || []) {
+    try { const dest = unique(f.relPath); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(storedPath(f.storedName), dest); if (!where[f.storedName]) where[f.storedName] = path.relative(out, dest); copied++; }
+    catch (err) { failed.push(`${f.relPath}: ${err.code || err.message}`); }
+  }
+  for (const t of texts || []) {
+    const r = docIndex.get(t.storedName); if (!r || !(r.text || "").trim()) continue;
+    try { const dest = unique(t.relPath); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, r.text, "utf8"); } catch {}
+  }
+  // the CSV names each copy where it really landed (a clash may have added " (2)")
+  const finalCsv = String(csv || "").replace(/\{\{file:([^}]+)\}\}/g, (_, sn) => (where[sn] || "").replace(/"/g, '""'));
+  fs.writeFileSync(path.join(out, "documents.csv"), "\ufeff" + finalCsv, "utf8");
+  shell.openPath(out);
+  return { ok: true, dir: out, copied, failed };
+}));
+ipcMain.handle("hestia:separatorSheet", docAsync(async () => {
+  const dest = path.join(dataDir, "Hestia separator sheet.pdf");
+  await pagesRun("separatorSheet", [dest]); shell.openPath(dest);
+  return { ok: true, file: dest };
+}));
+ipcMain.handle("hestia:intakeOpenFolder", docArgs(() => { const c = docIntake.config(); if (c.dir) shell.openPath(c.dir); return { ok: !!c.dir }; }));
 
 
 // ── Password vault + letter-to-desktop-email handoff ─────────────────────────
@@ -834,16 +1086,49 @@ function ipcSafe(handler) {
     catch (err) { return { ok: false, error: err && err.message ? err.message : String(err) }; }
   };
 }
-ipcMain.handle("vault:list", ipcSafe(async () => vaultStorage.listEntries()));
-ipcMain.handle("vault:add", ipcSafe(async (entry) => vaultStorage.addEntry(entry)));
-ipcMain.handle("vault:update", ipcSafe(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
-ipcMain.handle("vault:remove", ipcSafe(async ({ id }) => vaultStorage.removeEntry(id)));
-ipcMain.handle("vault:reveal", ipcSafe(async ({ id }) => vaultStorage.revealPassword(id)));
+// The vault password is checked HERE, not only in the window (0.9.114). Before, the window kept
+// "unlocked" in its own state and this side revealed any password on request, so a script that
+// got into the window (a booby-trapped letter template, say) could read every stored login.
+// Now, while a vault password is set, the entries can be listed, read or changed only after it
+// has been entered on this side, and only until the window locks the vault again (leaving the
+// Password Vault page, or the app lock). With no vault password set there is nothing to check,
+// as before: the window's set-up screen is all that stands in front of the vault.
+let vaultUnlocked = false;
+function vaultGate() {
+  if (vaultStorage.hasMasterPassword() && !vaultUnlocked) throw new Error("The Password Vault is locked. Open it in Hestia and enter the vault password first.");
+}
+const gated = (fn) => ipcSafe(async (p) => { vaultGate(); return fn(p); });
+ipcMain.handle("vault:list", gated(async () => vaultStorage.listEntries()));
+ipcMain.handle("vault:add", gated(async (entry) => vaultStorage.addEntry(entry)));
+ipcMain.handle("vault:update", gated(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
+ipcMain.handle("vault:remove", gated(async ({ id }) => vaultStorage.removeEntry(id)));
+ipcMain.handle("vault:revert", gated(async ({ changeId }) => vaultStorage.revertChange(changeId)));
+ipcMain.handle("vault:reveal", gated(async ({ id }) => vaultStorage.revealPassword(id)));
 ipcMain.handle("vault:generatePassword", ipcSafe(async ({ length } = {}) => vaultStorage.generatePassword(length || 20)));
 ipcMain.handle("vault:hasMasterPassword", ipcSafe(async () => vaultStorage.hasMasterPassword()));
-ipcMain.handle("vault:verifyMasterPassword", ipcSafe(async ({ password }) => vaultStorage.verifyMasterPassword(password)));
-ipcMain.handle("vault:setMasterPassword", ipcSafe(async ({ newPassword, currentPassword }) => vaultStorage.setMasterPassword(newPassword, currentPassword)));
-ipcMain.handle("vault:resetMasterPassword", ipcSafe(async () => vaultStorage.resetMasterPassword()));
+ipcMain.handle("vault:verifyMasterPassword", ipcSafe(async ({ password }) => {
+  const good = vaultStorage.verifyMasterPassword(password);
+  if (good) {
+    vaultUnlocked = true;
+    // passwords restored from another computer's backup are re-stored for this one (0.9.114)
+    try { const n = vaultStorage.openPortable(password); if (n) addSystemNotice("vaultMoved", `${n} saved password${n === 1 ? " was" : "s were"} brought over from the backup and can now be shown on this computer.`); } catch (err) { console.error("Vault: portable copy:", err); }
+  }
+  return good;
+}));
+ipcMain.handle("vault:setMasterPassword", ipcSafe(async ({ newPassword, currentPassword }) => { const r = vaultStorage.setMasterPassword(newPassword, currentPassword); vaultUnlocked = true; return r; }));
+ipcMain.handle("vault:lock", ipcSafe(async () => { vaultUnlocked = false; vaultStorage.closePortable(); return true; }));
+// "Forgot password" removes the gate, so it is confirmed in a Windows dialog that only a person
+// can answer; the window's typed RESET alone could be faked by a script.
+ipcMain.handle("vault:resetMasterPassword", ipcSafe(async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const opts = { type: "warning", buttons: ["Cancel", "Remove the vault password"], defaultId: 0, cancelId: 0, noLink: true,
+    title: "Password Vault", message: "Remove the vault password?",
+    detail: "Anyone using Hestia on this computer will be able to open the Password Vault until a new vault password is set. Your saved logins are not deleted." };
+  const res = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  if (!res || res.response !== 1) throw new Error("The vault password was not removed.");
+  vaultUnlocked = false;
+  return vaultStorage.resetMasterPassword();
+}));
 
 // Open a single pre-filled message in the user's DEFAULT email program (Outlook,
 // Mail, Thunderbird, etc.) — this is the ONLY email-related capability Hestia
@@ -1106,6 +1391,7 @@ const NOTICE_TEXT = {
   backupFail: { title: "Automatic backup failed", page: "settings", refId: "backup" },
   offsiteFail: { title: "Backup copy to your second folder failed", page: "settings", refId: "backup" },
   saveFail: { title: "Hestia couldn't save your changes", page: "settings", refId: "backup" },
+  vaultMoved: { title: "Saved passwords brought over", page: "vault" },
 };
 const liveNotices = new Set(); // kinds with a live notice, so routine successes needn't read the file
 function addSystemNotice(kind, body) {
@@ -1158,7 +1444,10 @@ function applyNotifSettings(s) {
   try {
     // auto-start (Windows: registry; macOS: LoginItems; Linux: no-op)
     if (process.platform === "win32" || process.platform === "darwin") {
-      app.setLoginItemSettings({ openAtLogin: !!s.autoStart, openAsHidden: !!s.autoStart });
+      // Windows ignores openAsHidden (macOS only), so Hestia is started with --hidden, which the
+      // window checks to stay in the tray (0.9.114; before, it always opened on screen). Windows
+      // matches the login entry by its arguments too, so they're the same when turning it off.
+      app.setLoginItemSettings({ openAtLogin: !!s.autoStart, openAsHidden: !!s.autoStart, args: ["--hidden"] });
     }
   } catch (err) { console.error("setLoginItemSettings failed:", err); }
   // tray on if either background OR notifications is on
@@ -1219,6 +1508,28 @@ ipcMain.handle("notif:runNow", () => runNotificationCheck(true));
 // Single-instance lock: if you launch Hestia again (say, from the Start menu
 // while it's running in the tray), just show the existing window instead of
 // starting a second process.
+// ── Claude connector (0.9.112): Claude desktop on this computer can use Hestia ──
+// electron/claude/server.js; the tools run in the window (src/lib/claudetools.js).
+const { createClaudeServer } = require("./claude/server");
+const claude = createClaudeServer({
+  dataDir,
+  getWindow: () => mainWindow,
+  storeFile: (p) => storeDocFiles([p])[0],
+  removeStored: (storedName) => { const f = path.join(docsRoot(), path.basename(String(storedName))); if (fs.existsSync(f)) fs.unlinkSync(f); },
+  launch: { exe: process.execPath, args: app.isPackaged || typeof app.getAppPath !== "function" ? [] : [app.getAppPath()] },
+  version: app.getVersion(),
+  onActivity: (a) => sendToWindow("hestia:claudeActivity", a),
+  openFile: (p) => shell.openPath(p), // "" when it opened; hestia.mcpb opens Claude desktop's install window
+  revealFile: (p) => shell.showItemInFolder(p),
+});
+ipcMain.handle("hestia:claudeStatus", async () => ({ ok: true, ...claude.status() }));
+ipcMain.handle("hestia:claudeSetEnabled", async (_e, on) => { try { return { ok: true, ...(await claude.setEnabled(!!on)) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeNewKey", async () => { try { return { ok: true, ...(await claude.newKey()) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeConnectDesktop", async () => { try { return claude.connectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeDisconnectDesktop", async () => { try { return claude.disconnectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeShowExtension", async () => { try { return claude.showExtensionFile(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.on("hestia:claudeReply", (_e, { callId, result, error }) => { claude.reply(callId, error ? { error } : { result }); });
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -1232,8 +1543,11 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     loadLiveNotices();
+    shareLocalDocuments();
     createWindow();
     startBackupScheduler(); // begin checking whether a scheduled backup is due
+    docIntake.start();      // look in the scan folder, if one is set
+    claude.init().catch((err) => console.error("Claude connector:", err)); // listens only if turned on in Settings › Claude
     applyNotifSettings(loadSettings()); // wire tray/auto-start based on saved settings
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -1241,7 +1555,7 @@ if (!gotLock) {
     });
   });
 
-  app.on("before-quit", () => { isQuitting = true; releaseLock(); });
+  app.on("before-quit", () => { isQuitting = true; finishSavesNow(); releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
 
   app.on("window-all-closed", () => {
     // With close-to-tray in effect, `close` on the main window is prevented, so

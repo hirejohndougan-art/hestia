@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 const path = require('path'); const fs = require('fs'); const os = require('os');
 const ExcelJS = require(path.resolve(__dirname, '../../node_modules/exceljs'));
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
@@ -19,7 +19,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   window.api = { openInClient: async () => ({}) }; };
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hgl-'));
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + path.resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
