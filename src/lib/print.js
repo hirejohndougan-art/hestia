@@ -1,5 +1,6 @@
 import { decodeEntities, escHtml } from "./format.js";
 import DOMPurify from "dompurify";
+import { PRINT_FONT_CSS } from "./printfonts.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Document Center categories (key + label + badge tone). Keys are stored on each
@@ -217,7 +218,7 @@ const LETTER_BODY_CSS = `
   .lbody li{margin:0 0 2px;}
 `;
 const PRINT_CSS = `
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+  ${PRINT_FONT_CSS}
   body{font-family:Inter,sans-serif;color:#0f172a;padding:40px;max-width:760px;margin:0 auto;background:#fff;}
   h1{font-size:22px;margin:0 0 4px;} .sub{color:#64748b;font-size:13px;margin:0 0 24px;}
   table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 20px;}
@@ -243,7 +244,7 @@ function buildDoc(title, bodyHTML, headerHTML) {
 function printNow(title, bodyHTML, headerHTML) {
   const isLabels = /class="label-sheet"/.test(bodyHTML || "");
   const css = isLabels
-    ? `@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');body{margin:0;padding:0;}`
+    ? `${PRINT_FONT_CSS}body{margin:0;padding:0;}`
     : `${PRINT_CSS}@media print{body{padding:0;}}`;
   // Hoist every <style> block out of the body BEFORE sanitizing. When a body
   // fragment begins with <style>, the HTML parser can hoist it into <head>,

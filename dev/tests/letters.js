@@ -36,7 +36,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await btnT(/^Generate statements$/).click(); await p.waitForTimeout(900);
   const anonMsg = /1 anonymous gift was left out/.test(await body());
   const docs = await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('srcdoc') || ''));
-  const st = docs.find((h) => /Giving Statement/.test(h)) || '';
+  const st = (docs.find((h) => /Giving Statement/.test(h)) || '').replace(/@font-face\{[^}]*\}/g, ''); // the test build inlines the font files
   const parts = st.split('2025 Giving Statement</h1>').slice(1);
   const mine = parts.find((x) => /Dear Mrs\. Smith/.test(x)) || '';
   const annParts = parts.filter((x) => /Dear (Mrs\. Smith|Ann)\b/.test(x));

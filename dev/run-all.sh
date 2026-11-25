@@ -2,13 +2,13 @@
 # dev/run-all.sh — full regression for Hestia. Exit 0 only if everything passes.
 cd "$(dirname "$0")/.." || exit 2
 fail=0
-echo "== parse";   ./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/dev/null --loader:.jsx=jsx --jsx=automatic --log-level=error || fail=1
+echo "== parse";   ./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/dev/null --loader:.jsx=jsx --jsx=automatic --loader:.woff2=dataurl --log-level=error || fail=1
 node --check electron/main.js && node --check electron/preload.js || fail=1
 # (the summary line is "✖ N problems (E errors, W warnings)"; before 2026-10-13 this matched " 0 errors"
 #  anywhere, including the "0 errors and 6 warnings potentially fixable" line, so real errors passed)
 echo "== lint";    out=$(./node_modules/.bin/eslint --config eslint.audit.mjs src 2>&1); sum=$(echo "$out" | grep -E "problems? \(" | tail -1); echo "${sum:-no problems}"; echo "$sum" | grep -qE "\(([1-9][0-9]*) errors?" && { echo "$out" | grep -B3 " error "; fail=1; }
 echo "== raw escapes"; node dev/raw-escapes.mjs | tail -1; node dev/raw-escapes.mjs > /dev/null || fail=1
-echo "== bundle";  ./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/tmp/hb.js --loader:.jsx=jsx --jsx=automatic --minify --define:process.env.NODE_ENV='"production"' --log-level=error || fail=1
+echo "== bundle";  ./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/tmp/hb.js --loader:.jsx=jsx --jsx=automatic --loader:.woff2=file --minify --define:process.env.NODE_ENV='"production"' --log-level=error || fail=1
 python3 -c "
 html=open('index.html',encoding='utf-8').read(); b=open('/tmp/hb.js',encoding='utf-8').read()
 open('dev/tests/test.html','w',encoding='utf-8').write(html.replace('<script type=\"module\" src=\"/src/main.jsx\"></script>','<script>\n'+b+'\n</script>'))"
