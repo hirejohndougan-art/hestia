@@ -400,7 +400,7 @@ export default function HestiaApp() {
     const flush = () => {
       if (pendingRef.current && typeof window !== "undefined" && window.hestia && window.hestia.save) {
         // prefer the synchronous save on close so the write can't be cut off
-        (window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
+        (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
         pendingRef.current = false;
       }
     };

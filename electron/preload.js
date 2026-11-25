@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld("hestia", {
   load: () => ipcRenderer.invoke("hestia:load"),
   save: (data) => ipcRenderer.invoke("hestia:save", data),
   saveSync: (data) => ipcRenderer.invoke("hestia:saveSync", data),
+  // for the save on close: waits until the data is on disk (see hestia:saveSyncNow in main.js)
+  saveOnClose: (data) => { try { return ipcRenderer.sendSync("hestia:saveSyncNow", data); } catch { return false; } },
   getBuildInfo: () => ipcRenderer.invoke("hestia:getBuildInfo"),
   getIconDataURL: () => ipcRenderer.invoke("hestia:getIconDataURL"),
   backup: (payloadJson) => ipcRenderer.invoke("hestia:backup", payloadJson),

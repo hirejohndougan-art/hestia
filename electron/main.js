@@ -154,12 +154,24 @@ function keepUnreadableCopy() {
 
 let writeInFlight = false;
 let pendingWrite = null;
+// Every save gets a number, in the order the window sent it, and a save only replaces the data
+// file if nothing newer is already there (0.9.114). Before, a save made on close (writeDataSync)
+// could be followed by an older autosave that was still queued or being written, which then
+// replaced the newer data; both also used the same temp file.
+let saveSeq = 0;          // the number given to the latest save
+let committedSeq = 0;     // the number of the save now in the data file
+let inFlight = null;      // { seq, data } of the autosave being written
 function writeData(data) {
   if (readOnly) return false; // another computer owns the data file right now
+  const seq = ++saveSeq;
   // Coalesce: if a write is already running, remember only the latest data and
   // write it once the current one finishes. Avoids piling up disk writes.
-  if (writeInFlight) { pendingWrite = data; return true; }
-  writeInFlight = true;
+  if (writeInFlight) { pendingWrite = { seq, data }; return true; }
+  return startWrite(seq, data);
+}
+function startWrite(seq, data) {
+  writeInFlight = true; inFlight = { seq, data };
+  const done = (err) => { writeInFlight = false; inFlight = null; reportSave(err || null); flushPending(); };
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".tmp";
@@ -169,16 +181,19 @@ function writeData(data) {
     // (which, combined with antivirus scanning a multi-MB write, caused UI jank).
     const json = JSON.stringify(data);
     fs.writeFile(tmp, json, "utf8", (err) => {
-      if (err) { console.error("Could not write data file:", err); writeInFlight = false; reportSave(err); flushPending(); return; }
+      if (err) { console.error("Could not write data file:", err); done(err); return; }
+      // a newer save reached the file while this one was being written: keep the newer one
+      if (committedSeq > seq) { fs.unlink(tmp, () => done(null)); return; }
       fs.rename(tmp, dataFile, (err2) => {
         if (err2) console.error("Could not finalize data file:", err2);
-        writeInFlight = false; reportSave(err2 || null); flushPending();
+        else committedSeq = Math.max(committedSeq, seq);
+        done(err2);
       });
     });
     return true;
   } catch (err) {
     console.error("Could not write data file:", err);
-    writeInFlight = false; reportSave(err);
+    writeInFlight = false; inFlight = null; reportSave(err);
     return false;
   }
 }
@@ -191,7 +206,9 @@ function reportSave(err) {
   try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("hestia:saveStatus", err ? { ok: false, error: String(err && err.message || err), file: dataFile } : { ok: true }); } catch {}
 }
 function flushPending() {
-  if (pendingWrite !== null) { const d = pendingWrite; pendingWrite = null; writeData(d); }
+  if (pendingWrite === null) return;
+  const { seq, data } = pendingWrite; pendingWrite = null;
+  if (seq > committedSeq) startWrite(seq, data);
 }
 
 // ── automatic scheduled backups ───────────────────────────────────
@@ -504,17 +521,32 @@ ipcMain.handle("hestia:getIconDataURL", () => {
 });
 // Synchronous save for shutdown — the async path can be cut off when the window
 // closes, so the renderer's beforeunload flush uses this to guarantee the write.
-function writeDataSync(data) {
+// It is the newest save there is, so any autosave still queued is dropped, and one still being
+// written is thrown away when it finishes instead of replacing this (0.9.114). Its own temp file,
+// so it never writes into the file an autosave is still writing.
+function writeDataSync(data, seq) {
   if (readOnly) return false;
+  const mySeq = seq || ++saveSeq;
+  if (pendingWrite && pendingWrite.seq <= mySeq) pendingWrite = null;
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    const tmp = dataFile + ".tmp";
+    const tmp = dataFile + ".sync.tmp";
     fs.writeFileSync(tmp, JSON.stringify(data), "utf8");
     fs.renameSync(tmp, dataFile);
+    committedSeq = Math.max(committedSeq, mySeq);
     return true;
   } catch (err) { console.error("Could not write data file (sync):", err); return false; }
 }
+// On quit, an autosave still being written (or waiting its turn) is finished here, before the
+// process ends and cuts the async write off.
+function finishSavesNow() {
+  const last = pendingWrite || inFlight;
+  if (last && last.seq > committedSeq) writeDataSync(last.data, last.seq);
+}
 ipcMain.handle("hestia:saveSync", (_evt, data) => writeDataSync(data));
+// The window's save on close uses this: a truly synchronous message, so the window waits until
+// the data is on disk before it goes away (the invoke above can be cut off by the closing window).
+ipcMain.on("hestia:saveSyncNow", (evt, data) => { evt.returnValue = writeDataSync(data); });
 
 // ── backup: write a copy somewhere the user chooses ──
 ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
@@ -1430,7 +1462,7 @@ if (!gotLock) {
     });
   });
 
-  app.on("before-quit", () => { isQuitting = true; releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
+  app.on("before-quit", () => { isQuitting = true; finishSavesNow(); releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
 
   app.on("window-all-closed", () => {
     // With close-to-tray in effect, `close` on the main window is prevented, so

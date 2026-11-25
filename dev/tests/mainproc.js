@@ -4,10 +4,10 @@ const fs = require('fs'); const path = require('path'); const os = require('os')
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const root = path.resolve(__dirname, '../..');
 const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'hmain-'));
-const handlers = {}; const sent = []; let readyCb = null; let dialogAnswer = 0; const wcOn = {};
+const handlers = {}; const sent = []; let readyCb = null; let dialogAnswer = 0; const wcOn = {}; const appOn = {};
 class BW { constructor() { this.webContents = { on: (ev, fn) => { wcOn[ev] = fn; }, send: (ch, p) => sent.push([ch, p]), setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on() {} isDestroyed() { return false; } show() {} focus() {} static getAllWindows() { return []; } }
 const electron = {
-  app: { getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, on() {}, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
+  app: { on: (ev, fn) => { appOn[ev] = fn; }, getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
   ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on() {} },
   dialog: { showMessageBox: async () => ({ response: dialogAnswer }) }, Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({ popup() {} }) }, MenuItem: class {}, Tray: class {}, shell: { openPath() {}, openExternal() {} },
   nativeImage: { createFromPath: () => ({}), createEmpty: () => ({}) }, BrowserWindow: BW, globalShortcut: {},
@@ -165,6 +165,20 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   ok(nl.some((i) => i.key.startsWith('grantRep:gA:r1') && /overdue/.test(i.title) && /final report was due 2 days ago/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantRep:gA:r2')), 'an overdue grant report is listed; a submitted one is not');
   ok(nl.some((i) => i.key.startsWith('grantDel:gA:d1') && /Digitize photos/.test(i.body)), 'a deliverable coming due is listed');
   ok(nl.some((i) => i.key.startsWith('grantOpp:oA') && i.refId === 'oA' && /Houston Endowment/.test(i.body)) && !nl.some((i) => i.key.startsWith('grantOpp:oB')), 'a grant-library deadline inside the lead time is listed; a far one is not');
+  // 0.9.114: a save made on close is never replaced by an older autosave
+  {
+    const big = (tag) => ({ app: 'Hestia', tag, data: { contacts: Array.from({ length: 60000 }, (_, i) => ({ id: 'c' + i, first: tag, last: 'x'.repeat(80) })) } });
+    const onDisk = () => { try { return JSON.parse(fs.readFileSync(dataFile, 'utf8')).tag; } catch (e) { return 'unreadable'; } };
+    call('hestia:save', big('A')); call('hestia:save', big('B')); // one autosave writing, one queued
+    const s1 = await call('hestia:saveSync', big('C')); await wait(1500);
+    ok(s1 === true && onDisk() === 'C', 'save on close while two autosaves are in progress: the newest data stays (' + onDisk() + ')');
+    call('hestia:save', big('D')); await wait(1500);
+    ok(onDisk() === 'D', 'a later autosave still saves normally');
+    call('hestia:save', big('E')); call('hestia:save', big('F')); // quitting with an autosave writing and one queued
+    appOn['before-quit'] && appOn['before-quit']();
+    ok(onDisk() === 'F', 'quitting finishes the newest autosave before Hestia closes (' + onDisk() + ')');
+    await wait(1500); ok(onDisk() === 'F', '…and the older one still being written does not replace it afterwards');
+  }
   // 0.9.114: the vault password is checked on the desktop side, not only in the window
   {
     const vs = require(path.join(root, 'electron/vault/storage.js'));
