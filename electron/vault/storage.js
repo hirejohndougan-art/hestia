@@ -44,7 +44,7 @@ function revertChange(changeId) {
   if (!ch.before) { if (ix >= 0) entries.splice(ix, 1); }
   else if (ix >= 0) entries[ix] = ch.before;
   else entries.push(ch.before);
-  writeEntries(entries);
+  writeEntries(entries); refreshPortable();
   const shown = ch.before ? (({ secret, ...rest }) => rest)(ch.before) : null; // eslint-disable-line no-unused-vars
   return { changeId: undoId, entry: shown, removed: !ch.before ? ch.id : null };
 }
@@ -69,6 +69,76 @@ function readMaster() {
   try { return JSON.parse(fs.readFileSync(masterFile(), "utf8")); }
   catch { return null; }
 }
+// ── Portable copy (0.9.114) ─────────────────────────────────────────────────
+// entries.json is locked with this computer's Windows keys, so a backup restored on another
+// computer brought back every login with no way to read the passwords. While the vault is open
+// (its password just entered), Hestia also keeps portable.json: each password encrypted with a
+// key made from the vault password (scrypt + AES-256-GCM). Backups carry it. On the other
+// computer, entering that vault password re-stores each password with that computer's keys.
+// With no vault password set there is no key to make, so no portable copy.
+function portableFile() { return path.join(dataFolder(), "portable.json"); }
+const PORTABLE_CHECK = "hestia-vault-portable";
+let portable = null; // { key: Buffer, salt: base64 } while the vault is open
+function readPortable() { try { const j = JSON.parse(fs.readFileSync(portableFile(), "utf8")); return j && j.v === 1 && j.salt ? j : null; } catch { return null; } }
+function seal(key, text) {
+  const iv = crypto.randomBytes(12); const c = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([c.update(String(text), "utf8"), c.final()]);
+  return { iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: data.toString("base64") };
+}
+function unseal(key, box) {
+  const d = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(box.iv, "base64"));
+  d.setAuthTag(Buffer.from(box.tag, "base64"));
+  return Buffer.concat([d.update(Buffer.from(box.data, "base64")), d.final()]).toString("utf8");
+}
+const portableKey = (password, salt) => crypto.scryptSync(String(password || ""), Buffer.from(salt, "base64"), 32);
+// Rewrite portable.json from entries.json (only while the vault is open).
+function refreshPortable() {
+  if (!portable) return false;
+  let list; try { list = readEntries(); } catch { return false; }
+  const entries = {};
+  for (const e of list) {
+    if (!e.secret) continue;
+    let plain; try { plain = decryptSecret(e.secret); } catch { continue; } // can't read it here: keep whatever copy there was
+    entries[e.id] = { updatedAt: e.updatedAt || "", ...seal(portable.key, plain) };
+  }
+  const old = readPortable(); // a password this computer can't read yet keeps its old portable copy
+  if (old && old.salt === portable.salt && old.entries) for (const [id, box] of Object.entries(old.entries)) if (!entries[id] && list.some((e) => e.id === id && e.secret)) entries[id] = box;
+  writeAtomic(portableFile(), JSON.stringify({ v: 1, salt: portable.salt, check: seal(portable.key, PORTABLE_CHECK), entries }));
+  return true;
+}
+// The vault password was just entered (or set): make the key, put back any password this
+// computer can't read from the portable copy, and bring the copy up to date.
+// Returns how many passwords were re-stored for this computer.
+function openPortable(password, { fresh = false } = {}) {
+  let restored = 0;
+  const have = fresh ? null : readPortable();
+  if (have) {
+    const key = portableKey(password, have.salt);
+    let good = false; try { good = !!have.check && unseal(key, have.check) === PORTABLE_CHECK; } catch { good = false; }
+    if (good) {
+      portable = { key, salt: have.salt };
+      let list = null; try { list = readEntries(); } catch { list = null; }
+      if (list) {
+        let changed = false;
+        for (const e of list) {
+          const box = have.entries && have.entries[e.id]; if (!box || !e.secret) continue;
+          let readable = true; try { decryptSecret(e.secret); } catch { readable = false; }
+          if (readable) continue;
+          try { e.secret = encryptSecret(unseal(key, box)); restored++; changed = true; } catch { /* no secure storage here: leave it */ }
+        }
+        if (changed) writeEntries(list);
+      }
+      refreshPortable();
+      return restored;
+    }
+  }
+  // no copy yet, a copy made with another password, or a new password: start a new one
+  const salt = crypto.randomBytes(16).toString("base64");
+  portable = { key: portableKey(password, salt), salt };
+  refreshPortable();
+  return restored;
+}
+function closePortable() { portable = null; }
 function writeMaster(rec) {
   writeAtomic(masterFile(), JSON.stringify(rec, null, 2));
 }
@@ -94,6 +164,9 @@ function setMasterPassword(newPassword, currentPassword) {
     }
   }
   writeMaster(hashPassword(newPassword));
+  // a new password means a new key: the portable copy is rewritten with it (the old copy would
+  // otherwise open only with the old password)
+  try { openPortable(newPassword, { fresh: true }); } catch (err) { console.error("Vault: portable copy not updated:", err); }
   return true;
 }
 function verifyMasterPassword(password) {
@@ -111,6 +184,9 @@ function verifyMasterPassword(password) {
 // password is set. The renderer requires a typed confirmation before calling this.
 function resetMasterPassword() {
   try { fs.unlinkSync(masterFile()); } catch {}
+  // the portable copy opens only with the forgotten password, so it goes too; a new vault
+  // password makes a new one
+  closePortable(); try { fs.unlinkSync(portableFile()); } catch {}
   return true;
 }
 
@@ -152,7 +228,7 @@ function addEntry({ title, username, password, url, category, notes }) {
     secret: password ? encryptSecret(password) : "",
   };
   list.push(entry);
-  writeEntries(list);
+  writeEntries(list); refreshPortable();
   const changeId = recordChange(entry.id, null);
   const { secret, ...safe } = entry;
   return { ...safe, changeId };
@@ -178,7 +254,7 @@ function updateEntry(id, patch) {
     next.secret = encryptSecret(patch.password);
   }
   list[idx] = next;
-  writeEntries(list);
+  writeEntries(list); refreshPortable();
   const changeId = recordChange(id, prev);
   const { secret, ...safe } = next;
   return { ...safe, changeId };
@@ -187,7 +263,7 @@ function updateEntry(id, patch) {
 function removeEntry(id) {
   const list = readEntries();
   const prev = list.find((e) => e.id === id);
-  writeEntries(list.filter((e) => e.id !== id));
+  writeEntries(list.filter((e) => e.id !== id)); refreshPortable();
   return { changeId: prev ? recordChange(id, prev) : null };
 }
 
@@ -220,7 +296,8 @@ function generatePassword(length = 20) {
 }
 
 module.exports = {
-  dataFolder, entriesFile, readEntries, writeEntries,
+  dataFolder, entriesFile, masterFile, portableFile, openPortable, closePortable, refreshPortable,
+  readEntries, writeEntries,
   listEntries, addEntry, updateEntry, removeEntry, revertChange, changesFile, revealPassword, generatePassword,
   hasMasterPassword, setMasterPassword, verifyMasterPassword, resetMasterPassword,
 };

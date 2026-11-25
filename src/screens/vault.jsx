@@ -153,7 +153,7 @@ function PasswordVault({ T }) {
       </div>
 
       <p style={{ fontSize: 11.5, color: T.textDim, lineHeight: 1.6, marginTop: 16 }}>
-        Passwords are encrypted using Windows' own secure storage, tied to this computer and Windows account. This means a backup restored on a different computer, or after a Windows reinstall, may need passwords re-entered here; nothing else is affected.
+        Passwords are encrypted using Windows' own secure storage, tied to this computer and Windows account. With a vault password set, backups also carry a copy locked with that password, so a backup restored on a different computer, or after a Windows reinstall, opens with the vault password that was in use when the backup was made. Without a vault password, passwords from such a backup need to be re-entered here.
       </p>
 
       {editing && <VaultEntryModal T={T} initial={editing} hasApi={hasApi} onSaved={(saved) => {
@@ -230,7 +230,7 @@ function VaultForgotPassword({ T, onReset }) {
   if (!open) return <button onClick={() => setOpen(true)} style={{ ...linkBtn(T), fontSize: 12, marginTop: 14 }}>Forgot your password?</button>;
   return (
     <div style={{ marginTop: 16, padding: 14, border: `1px solid ${T.red || "#dc2626"}55`, borderRadius: T.radiusMd, background: (T.red || "#dc2626") + "0f", textAlign: "left" }}>
-      <p style={{ fontSize: 12.5, color: T.text, lineHeight: 1.55, margin: "0 0 10px" }}>This removes the vault password so you can set a new one. Your saved logins are not affected or deleted — they're protected by Windows' own encryption regardless of this password.</p>
+      <p style={{ fontSize: 12.5, color: T.text, lineHeight: 1.55, margin: "0 0 10px" }}>This removes the vault password so you can set a new one. Your saved logins are not affected or deleted — they're protected by Windows' own encryption regardless of this password. Backups made from now until a new vault password is set can't bring the passwords to another computer.</p>
       <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 8px" }}>Type RESET to confirm:</p>
       <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none", boxSizing: "border-box", marginBottom: 10 }} />
       <div style={{ display: "flex", gap: 8 }}>

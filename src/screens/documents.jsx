@@ -357,7 +357,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       {root && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 12.5 }}>
           <span style={{ color: T.textMuted }}>Stored in:</span>
-          <span style={{ color: T.text, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{root.dir}{root.isDefault ? "  (default)" : ""}</span>
+          <span style={{ color: T.text, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{root.dir}{root.shared ? "  (beside the shared data)" : root.isDefault ? "  (default)" : ""}</span>
           <button onClick={chooseFolder} style={btn(T, "secondary", "sm")}>Choose folder…</button>
         </div>
       )}

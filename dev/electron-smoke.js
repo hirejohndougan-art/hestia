@@ -61,6 +61,23 @@ const EXE = process.env.HESTIA_ELECTRON || require(path.join(root, 'node_modules
   await p.evaluate((u) => { location.href = u; }, 'file://' + other).catch(() => {});
   await p.waitForTimeout(1200);
   ok(/index\.html/.test(p.url()) && /Dashboard/.test(await p.locator('body').innerText()), 'a link to another local file does not load in the window');
+  // PDF page tools run in a worker thread (0.9.114): it must start inside the real app too
+  {
+    const { PDFDocument } = require(path.join(__dirname, '..', 'node_modules', 'pdf-lib'));
+    const pdf = await PDFDocument.create(); for (let i = 0; i < 3; i++) pdf.addPage([200, 200]);
+    const ddir = path.join(versions.ud, 'documents'); fs.mkdirSync(ddir, { recursive: true });
+    fs.writeFileSync(path.join(ddir, 'docsmoke.pdf'), await pdf.save());
+    const pg = await p.evaluate(async () => { const a = await window.hestia.docPageInfo('docsmoke.pdf'); const b = await window.hestia.docChecksums(['docsmoke.pdf']); return { a, b }; });
+    ok(pg.a.ok && pg.a.pages === 3 && pg.b.ok && /^[0-9a-f]{64}$/.test(pg.b.checksums['docsmoke.pdf'] || ''), 'PDF page count and checksums come back from the worker thread' + (pg.a.ok ? '' : ': ' + pg.a.error));
+  }
+  // a backup is written whole (built off the main thread, renamed into place)
+  {
+    const t0 = Date.now();
+    const bk = await p.evaluate(async () => { let n = 0; const iv = setInterval(() => n++, 20); const r = await window.hestia.autoBackupNow(30, null); clearInterval(iv); return { r, n }; });
+    const bdir = bk.r && bk.r.path ? path.dirname(bk.r.path) : '';
+    const left = bdir ? fs.readdirSync(bdir).filter((f) => f.endsWith('.part')) : ['?'];
+    ok(bk.r && bk.r.ok && fs.existsSync(bk.r.path) && left.length === 0, 'a backup is written in full, with no half-written file left (' + (Date.now() - t0) + ' ms, the window kept running: ' + bk.n + ' ticks)');
+  }
   // the save on close is synchronous and reaches the disk
   const dataFile = path.join(versions.ud, 'hestia-data.json');
   const r = await p.evaluate(() => { const d = { app: 'Hestia', version: 1, data: { contacts: [{ id: 'z9', first: 'Saved', last: 'OnClose', tags: [], family: [] }] } }; return window.hestia.saveOnClose(d); });

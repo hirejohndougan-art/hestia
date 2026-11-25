@@ -243,8 +243,12 @@ function listAutoBackups() { return retention.listBackupFiles(backupDir); }
 function embedVaultData(zip) {
   try {
     const file = vaultStorage.entriesFile();
-    if (fs.existsSync(file)) { zip.addLocalFile(file, "vault"); return true; }
-    return false;
+    if (!fs.existsSync(file)) return false;
+    zip.addLocalFile(file, "vault");
+    // the vault password (its scrypt hash) and the portable copy of the passwords, so the
+    // backup's logins can be read on another computer with that password (0.9.114)
+    for (const f of [vaultStorage.masterFile(), vaultStorage.portableFile()]) { try { if (fs.existsSync(f)) zip.addLocalFile(f, "vault"); } catch {} }
+    return true;
   } catch (err) {
     console.error("Could not include the password vault in this backup:", err);
     return false;
@@ -259,6 +263,14 @@ function restoreVaultData(zip) {
     if (!entry) return false;
     fs.mkdirSync(vaultStorage.dataFolder(), { recursive: true });
     fs.writeFileSync(vaultStorage.entriesFile(), entry.getData());
+    // The vault comes back as it was: with the backup's vault password and portable copy. A
+    // backup made before 0.9.114 has neither; the vault password set here then stays, and an
+    // old portable copy (made with another password) is removed so it can't be mistaken for this one.
+    const master = zip.getEntry("vault/master.json"), port = zip.getEntry("vault/portable.json");
+    if (master) fs.writeFileSync(vaultStorage.masterFile(), master.getData());
+    if (port) fs.writeFileSync(vaultStorage.portableFile(), port.getData());
+    else { try { fs.unlinkSync(vaultStorage.portableFile()); } catch {} }
+    vaultUnlocked = false; vaultStorage.closePortable(); // the vault password may have changed
     return true;
   } catch (err) {
     console.error("Could not restore the password vault from this backup:", err);
@@ -269,7 +281,22 @@ function restoreVaultData(zip) {
 // Write one automatic backup now as a plain .zip bundle containing the data
 // JSON plus every stored document file, so a single backup restores everything.
 // (`_keep` is still passed by the window but no longer used; see backupRetention.js.)
-function runAutoBackup(_keep, offsiteDir) {
+// Compressing is the slow part, so the zip is built on Node's thread pool (toBufferPromise) and
+// written to a ".part" file, then renamed: the window stays responsive during a big backup, and a
+// backup cut off half-way never looks like a finished one (0.9.114).
+async function writeZipAsync(zip, dest) {
+  const buf = await zip.toBufferPromise();
+  const tmp = dest + ".part";
+  await fs.promises.writeFile(tmp, buf);
+  await fs.promises.rename(tmp, dest);
+}
+let autoBackupRunning = null; // one automatic backup at a time; a second ask waits for the first
+function runAutoBackup(keep, offsiteDir) {
+  if (autoBackupRunning) return autoBackupRunning;
+  autoBackupRunning = runAutoBackupNow(keep, offsiteDir).finally(() => { autoBackupRunning = null; });
+  return autoBackupRunning;
+}
+async function runAutoBackupNow(_keep, offsiteDir) {
   try {
     if (!fs.existsSync(dataFile)) return { ok: false, error: "no data yet" };
     fs.mkdirSync(backupDir, { recursive: true });
@@ -292,7 +319,7 @@ function runAutoBackup(_keep, offsiteDir) {
     addAttachmentsToZip(zip);
     // 4. a small manifest so restore knows what this is
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
-    zip.writeZip(dest);
+    await writeZipAsync(zip, dest);
     const kept = retention.applyRetention(backupDir, path.basename(dest));
     const time = Date.now();
     // Second copy somewhere else (USB drive, OneDrive folder, network share) so
@@ -302,7 +329,7 @@ function runAutoBackup(_keep, offsiteDir) {
     if (offsiteDir) {
       try {
         if (!fs.existsSync(offsiteDir)) throw new Error("folder not found (drive unplugged or network offline?)");
-        fs.copyFileSync(dest, path.join(offsiteDir, path.basename(dest)));
+        await fs.promises.copyFile(dest, path.join(offsiteDir, path.basename(dest)));
         const k2 = retention.applyRetention(offsiteDir, path.basename(dest));
         offsite = { ok: true, dir: offsiteDir, time, milestone: k2.milestone };
         clearSystemNotice("offsiteFail");
@@ -452,15 +479,39 @@ ipcMain.handle("hestia:chooseDataFolder", async () => {
   try { if (fs.existsSync(f)) { const st = fs.statSync(f); const j = JSON.parse(fs.readFileSync(f, "utf8")); existing = { modified: st.mtimeMs, contacts: ((j.data || {}).contacts || []).length }; } } catch { existing = { unreadable: true }; }
   return { ok: true, dir, existing };
 });
+// Copy a folder's files (and one level of subfolders, e.g. the documents' read text and
+// thumbnails) into another, leaving files already there alone. Returns how many top-level files.
+function copyTree(from, to) {
+  let n = 0;
+  if (!fs.existsSync(from) || path.resolve(from) === path.resolve(to)) return 0;
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of fs.readdirSync(from)) {
+    const a = path.join(from, f), b = path.join(to, f);
+    try {
+      const st = fs.statSync(a);
+      if (st.isFile()) { if (!fs.existsSync(b)) fs.copyFileSync(a, b); n++; }
+      else if (st.isDirectory()) { fs.mkdirSync(b, { recursive: true }); for (const g of fs.readdirSync(a)) { const ga = path.join(a, g), gb = path.join(b, g); try { if (fs.statSync(ga).isFile() && !fs.existsSync(gb)) fs.copyFileSync(ga, gb); } catch {} } }
+    } catch {}
+  }
+  return n;
+}
 // Switch the data file location. mode "copy" = copy this computer's current
 // data there (refused if that folder already has data); "use" = start using
 // the data already there. The old file is never deleted.
 ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
   try {
     const target = dir ? path.join(dir, "hestia-data.json") : path.join(dataDir, "hestia-data.json");
+    let docsCopied = 0, attachmentsCopied = 0;
     if (dir && mode === "copy") {
       if (fs.existsSync(target)) return { ok: false, error: "That folder already has Hestia data. Choose \u201cuse the data already there\u201d instead, or pick an empty folder." };
       if (fs.existsSync(dataFile)) fs.copyFileSync(dataFile, target);
+      // the files the data refers to go too (0.9.114): stored documents (with their read text and
+      // thumbnails) unless a documents folder was chosen, and attachments. Copies: nothing here is removed.
+      if (!chosenDocsRoot()) { docsCopied = copyTree(docsRoot(), path.join(dir, "documents")); try { fs.writeFileSync(docsSharedFile, JSON.stringify({ dir, copied: docsCopied, at: new Date().toISOString() })); } catch {} }
+      attachmentsCopied = copyTree(attachmentsDir(), path.join(dir, "attachments"));
+    } else if (dir) {
+      // joining data that's already there: this computer's own documents belong to its own data
+      try { fs.writeFileSync(docsSharedFile, JSON.stringify({ dir, copied: 0, at: new Date().toISOString() })); } catch {}
     }
     releaseLock();
     if (dir) fs.writeFileSync(dataLocFile, JSON.stringify({ dir, set: new Date().toISOString() }));
@@ -468,7 +519,7 @@ ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
     sharedDir = dir || null;
     dataFile = target;
     readOnly = false; lockInfo = null;
-    return { ok: true };
+    return { ok: true, docsCopied, attachmentsCopied };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
 
@@ -577,7 +628,7 @@ ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
     const vaultIncluded = embedVaultData(zip);
     addAttachmentsToZip(zip);
     zip.addFile("hestia-backup.json", Buffer.from(JSON.stringify({ app: "Hestia", kind: "full-backup", created: new Date().toISOString(), includesVault: vaultIncluded }, null, 2)));
-    zip.writeZip(filePath);
+    await writeZipAsync(zip, filePath);
     return { ok: true, path: filePath, vaultIncluded };
   } catch (err) {
     return { ok: false, error: String(err) };
@@ -763,11 +814,30 @@ ipcMain.handle("hestia:cleanAttachments", (_evt, keep) => {
 // Each file can keep prior versions (revision control): a new upload of the same
 // logical document is stored as a new version, old ones retained.
 const docsRootFile = path.join(dataDir, "documents-root.json");
-function docsRoot() {
+// With the data in a shared folder, documents live beside it (<shared>/documents) unless a
+// documents folder was chosen: before 0.9.114 each computer kept its own, so the other computer
+// saw every document listed but couldn't open any of them.
+function defaultDocsRoot() { return path.join(sharedDir || dataDir, "documents"); }
+function chosenDocsRoot() {
   try { if (fs.existsSync(docsRootFile)) { const r = JSON.parse(fs.readFileSync(docsRootFile, "utf8")); if (r && r.dir) return r.dir; } } catch {}
-  return path.join(dataDir, "documents");
+  return null;
 }
-const docsDir = docsRoot();
+function docsRoot() { return chosenDocsRoot() || defaultDocsRoot(); }
+// A computer that was already using a shared data folder before 0.9.114 kept its documents in
+// its own folder. Once, copy them beside the shared data (file names are unique, so two
+// computers' documents simply sit together); the local copies stay where they were.
+const docsSharedFile = path.join(dataDir, "documents-shared.json");
+function shareLocalDocuments() {
+  try {
+    if (!sharedDir || chosenDocsRoot() || dataLocationProblem()) return;
+    let done = null; try { done = JSON.parse(fs.readFileSync(docsSharedFile, "utf8")); } catch {}
+    if (done && done.dir === sharedDir) return;
+    const local = path.join(dataDir, "documents");
+    const n = copyTree(local, path.join(sharedDir, "documents"));
+    fs.writeFileSync(docsSharedFile, JSON.stringify({ dir: sharedDir, copied: n, at: new Date().toISOString() }));
+    if (n) console.log(`[Hestia] copied ${n} document file(s) from this computer into the shared folder`);
+  } catch (err) { console.error("Could not copy this computer's documents to the shared folder:", err); }
+}
 function humanSize(bytes) {
   if (!bytes && bytes !== 0) return "";
   if (bytes < 1024) return bytes + " B";
@@ -775,7 +845,7 @@ function humanSize(bytes) {
   return (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 // Let the user choose where documents are stored, and move existing files there.
-ipcMain.handle("hestia:getDocumentsRoot", () => ({ ok: true, dir: docsRoot(), isDefault: docsRoot() === path.join(dataDir, "documents") }));
+ipcMain.handle("hestia:getDocumentsRoot", () => ({ ok: true, dir: docsRoot(), isDefault: !chosenDocsRoot(), shared: !!sharedDir && !chosenDocsRoot() }));
 ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
   try {
     const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose a folder for your documents", properties: ["openDirectory", "createDirectory"] });
@@ -892,6 +962,8 @@ const { LANGUAGES: OCR_LANGUAGES } = require("./docindex/extract");
 function docTextSettings() { let s = {}; try { s = JSON.parse(fs.readFileSync(docTextSettingsFile, "utf8")) || {}; } catch {} const langs = ["eng", ...(Array.isArray(s.langs) ? s.langs : []).filter((l) => l !== "eng" && OCR_LANGUAGES[l])]; return { langs: [...new Set(langs)] }; }
 const docIndex = createIndex({ docsRoot, cacheDir: path.join(dataDir, "ocr-cache"), langs: docTextSettings().langs, onStatus: (st) => sendToWindow("hestia:docTextStatus", st) });
 const docPages = require("./docindex/pages");
+// the slow ones (pdf-lib page work, hashing many files) run in a worker thread (0.9.114)
+const pagesRun = require("./docindex/pagesrun").run;
 const docIntake = createIntake({
   dataDir, docsRoot, humanSize,
   duplicateOf: (file) => { const sha = docPages.checksum(file); const all = docPages.checksums(docsRoot()); return Object.keys(all).find((sn) => all[sn] === sha) || null; },
@@ -937,29 +1009,29 @@ ipcMain.handle("hestia:docBytes", docArgs(({ storedName }) => {
 }));
 ipcMain.handle("hestia:thumbGet", docArgs(({ storedNames }) => ({ ok: true, thumbs: docIndex.thumbs(storedNames || []) })));
 ipcMain.handle("hestia:thumbSave", docArgs(({ storedName, dataUrl }) => { docIndex.saveThumb(storedName, dataUrl); return { ok: true }; }));
-ipcMain.handle("hestia:docPageInfo", docAsync(async ({ storedName }) => ({ ok: true, pages: await docPages.pageCount(storedPath(storedName)), ...docIndex.separatorsFor(storedName) })));
+ipcMain.handle("hestia:docPageInfo", docAsync(async ({ storedName }) => ({ ok: true, pages: await pagesRun("pageCount", [storedPath(storedName)]), ...docIndex.separatorsFor(storedName) })));
 ipcMain.handle("hestia:docEditPages", docAsync(async ({ storedName, name, rotate, remove }) => {
   const sn = newStored(".pdf");
-  const r = await docPages.editPages(storedPath(storedName), path.join(docsRoot(), sn), { rotate, remove });
+  const r = await pagesRun("editPages", [storedPath(storedName), path.join(docsRoot(), sn), { rotate, remove }]);
   docIndex.enqueue([{ storedName: sn, ext: "pdf", name }]);
   return { ok: true, pages: r.pages, file: fileMeta(sn, name) };
 }));
 ipcMain.handle("hestia:docSplit", docAsync(async ({ storedName, name, groups }) => {
   const base = String(name || "Document").replace(/\.pdf$/i, "");
-  const made = [];
-  const parts = await docPages.splitPdf(storedPath(storedName), groups, () => { const sn = newStored(".pdf"); made.push(sn); return path.join(docsRoot(), sn); });
+  const made = (groups || []).map(() => newStored(".pdf")); // one name per part, decided here; the worker writes them
+  const parts = await pagesRun("splitPdf", [storedPath(storedName), groups, made.map((sn) => path.join(docsRoot(), sn))]);
   const files = parts.map((p, k) => fileMeta(made[k], `${base} (part ${k + 1} of ${parts.length}).pdf`));
   docIndex.enqueue(files);
   return { ok: true, files };
 }));
 ipcMain.handle("hestia:docMerge", docAsync(async ({ storedNames, name }) => {
   const sn = newStored(".pdf");
-  await docPages.mergePdfs((storedNames || []).map(storedPath), path.join(docsRoot(), sn));
+  await pagesRun("mergePdfs", [(storedNames || []).map(storedPath), path.join(docsRoot(), sn)]);
   const file = fileMeta(sn, /\.pdf$/i.test(name || "") ? name : (name || "Combined") + ".pdf");
   docIndex.enqueue([file]);
   return { ok: true, file };
 }));
-ipcMain.handle("hestia:docChecksums", docArgs(({ storedNames }) => ({ ok: true, checksums: docPages.checksums(docsRoot(), storedNames) })));
+ipcMain.handle("hestia:docChecksums", docAsync(async ({ storedNames }) => ({ ok: true, checksums: await pagesRun("checksums", [docsRoot(), storedNames]) })));
 ipcMain.handle("hestia:docTextSettings", docArgs(() => ({ ok: true, ...docTextSettings(), available: OCR_LANGUAGES })));
 ipcMain.handle("hestia:docTextSetLanguages", docArgs(({ langs }) => {
   const clean = ["eng", ...[...new Set(langs || [])].filter((l) => l !== "eng" && OCR_LANGUAGES[l])];
@@ -995,7 +1067,7 @@ ipcMain.handle("hestia:docExport", docAsync(async ({ files, csv, texts }) => {
 }));
 ipcMain.handle("hestia:separatorSheet", docAsync(async () => {
   const dest = path.join(dataDir, "Hestia separator sheet.pdf");
-  await docPages.separatorSheet(dest); shell.openPath(dest);
+  await pagesRun("separatorSheet", [dest]); shell.openPath(dest);
   return { ok: true, file: dest };
 }));
 ipcMain.handle("hestia:intakeOpenFolder", docArgs(() => { const c = docIntake.config(); if (c.dir) shell.openPath(c.dir); return { ok: !!c.dir }; }));
@@ -1034,9 +1106,17 @@ ipcMain.handle("vault:revert", gated(async ({ changeId }) => vaultStorage.revert
 ipcMain.handle("vault:reveal", gated(async ({ id }) => vaultStorage.revealPassword(id)));
 ipcMain.handle("vault:generatePassword", ipcSafe(async ({ length } = {}) => vaultStorage.generatePassword(length || 20)));
 ipcMain.handle("vault:hasMasterPassword", ipcSafe(async () => vaultStorage.hasMasterPassword()));
-ipcMain.handle("vault:verifyMasterPassword", ipcSafe(async ({ password }) => { const good = vaultStorage.verifyMasterPassword(password); if (good) vaultUnlocked = true; return good; }));
+ipcMain.handle("vault:verifyMasterPassword", ipcSafe(async ({ password }) => {
+  const good = vaultStorage.verifyMasterPassword(password);
+  if (good) {
+    vaultUnlocked = true;
+    // passwords restored from another computer's backup are re-stored for this one (0.9.114)
+    try { const n = vaultStorage.openPortable(password); if (n) addSystemNotice("vaultMoved", `${n} saved password${n === 1 ? " was" : "s were"} brought over from the backup and can now be shown on this computer.`); } catch (err) { console.error("Vault: portable copy:", err); }
+  }
+  return good;
+}));
 ipcMain.handle("vault:setMasterPassword", ipcSafe(async ({ newPassword, currentPassword }) => { const r = vaultStorage.setMasterPassword(newPassword, currentPassword); vaultUnlocked = true; return r; }));
-ipcMain.handle("vault:lock", ipcSafe(async () => { vaultUnlocked = false; return true; }));
+ipcMain.handle("vault:lock", ipcSafe(async () => { vaultUnlocked = false; vaultStorage.closePortable(); return true; }));
 // "Forgot password" removes the gate, so it is confirmed in a Windows dialog that only a person
 // can answer; the window's typed RESET alone could be faked by a script.
 ipcMain.handle("vault:resetMasterPassword", ipcSafe(async () => {
@@ -1311,6 +1391,7 @@ const NOTICE_TEXT = {
   backupFail: { title: "Automatic backup failed", page: "settings", refId: "backup" },
   offsiteFail: { title: "Backup copy to your second folder failed", page: "settings", refId: "backup" },
   saveFail: { title: "Hestia couldn't save your changes", page: "settings", refId: "backup" },
+  vaultMoved: { title: "Saved passwords brought over", page: "vault" },
 };
 const liveNotices = new Set(); // kinds with a live notice, so routine successes needn't read the file
 function addSystemNotice(kind, body) {
@@ -1462,6 +1543,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     loadLiveNotices();
+    shareLocalDocuments();
     createWindow();
     startBackupScheduler(); // begin checking whether a scheduled backup is due
     docIntake.start();      // look in the scan folder, if one is set

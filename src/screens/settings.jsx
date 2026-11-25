@@ -905,7 +905,7 @@ function DataLocationPanel({ T }) {
       const ok = await appConfirm(`That folder already has Hestia data${r.existing.contacts != null ? ` (${r.existing.contacts} contacts, last saved ${new Date(r.existing.modified).toLocaleString()})` : ""}.\n\nSwitch THIS computer to use that data? What’s on this computer now is left untouched as a fallback, but Hestia will stop showing it.`);
       if (!ok) return; mode = "use";
     } else {
-      const ok = await appConfirm(`Copy this computer’s Hestia data into:\n${r.dir}\n\nand use it from there from now on? Other computers can then point at the same folder.\n\nOnly one computer can make changes at a time — if Hestia is already open somewhere else, the next one opens read-only until the first is closed.`);
+      const ok = await appConfirm(`Copy this computer’s Hestia data, with its stored documents and attachments, into:\n${r.dir}\n\nand use it from there from now on? Other computers can then point at the same folder.\n\nOnly one computer can make changes at a time — if Hestia is already open somewhere else, the next one opens read-only until the first is closed.`);
       if (!ok) return; mode = "copy";
     }
     if (GET_SNAPSHOT && window.hestia.saveSync) await window.hestia.saveSync(GET_SNAPSHOT()); // flush first
@@ -1049,7 +1049,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     if (!res || !res.token || !window.hestia.restoreFiles) return "";
     const f = await window.hestia.restoreFiles(res.token).catch((e) => ({ ok: false, error: String(e) }));
     if (!f || !f.ok) return " The documents and password vault in it could NOT be restored: " + ((f && f.error) || "unknown error") + ".";
-    return (f.vaultRestored ? " The password vault was restored too." : "") + (f.docsFailed ? ` ${f.docsFailed} document file(s) couldn't be written.` : "");
+    return (f.vaultRestored ? " The password vault was restored too. Open it with the vault password that was in use when the backup was made." : "") + (f.docsFailed ? ` ${f.docsFailed} document file(s) couldn't be written.` : "");
   };
   const restoreOne = async (name) => {
     if (!desktop || !await appConfirm("Restore from this backup? It replaces everything currently in Hestia, including the password vault if the backup has one. Your current data is saved as an automatic backup first, so you can go back.")) return;
