@@ -8,3 +8,5 @@ dev/tests/test.html
 
 # OCR language cache that tesseract.js writes to the working folder (not used by the app)
 *.traineddata
+# logs the restructure tool (dev/move.mjs) writes
+dev/moves/

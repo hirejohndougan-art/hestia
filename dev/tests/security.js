@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // 0.9.114: markup in a letter template or the organization's details can't run inside Hestia.
 // Before, a template body with <img onerror=…> ran as soon as someone clicked Edit or looked at a
@@ -17,7 +17,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && k.startsWith('on') ? (() => () => {}) : noop)) });
   window.api = { openInClient: noop, vaultHasMasterPassword: async () => ({ ok: true, data: false }), vaultList: async () => ({ ok: true, data: [] }) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);

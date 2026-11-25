@@ -1,7 +1,7 @@
 // dev/tests/doccenter.js — Document Center: Inbox from the scan folder, search inside
 // documents, reading progress, filing suggestions (nothing applied without a click),
 // From / Type / Date fields, the text viewer. Desktop bridge mocked.
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const SEED = { app: 'Hestia', version: 1, data: {
   contacts: [{ id: 'c1', first: 'Ann', last: 'Van Dyke', type: 'Individual', tags: [], family: [] }, { id: 'c2', first: '', last: '', org: 'Galveston County Clerk', type: 'Organization', tags: [], family: [] }],
@@ -50,7 +50,7 @@ const mock = (opts) => {
   const pd = await PDFDocument.create(); const font = await pd.embedFont(StandardFonts.HelveticaBold);
   for (const t of ['First page', 'HESTIA SEPARATOR', 'Third page']) { const pg = pd.addPage([612, 792]); pg.drawText(t, { x: 80, y: 600, size: 40, font }); }
   const pdfB64 = Buffer.from(await pd.save()).toString('base64');
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED, pdf: pdfB64 });
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);

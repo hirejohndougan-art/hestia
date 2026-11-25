@@ -1,11 +1,11 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 const NAV = { '': ['Dashboard','Calendar','Supplies and Equipment','Document Center','Settings','Help'],
   PEOPLE: ['Contacts','Volunteers','Committees','Tasks'], FUNDRAISING: ['Membership','Giving','Events','Grants'],
   STORE: ['Register','Shop Catalog'], MUSEUM: ['Visitor Log','Research Requests'], REPORTS: ['Membership & contacts','Financial','Sales & register','Volunteer hours','Tasks','Grants','Annual Report','Board Packet'],
   CORRESPONDENCE: ['Letters','Envelopes','Postcards','Labels'] };
 const SETTINGS_TABS = ['Organization','Theme','Import & Export','Membership Levels','Point of Sale','Letter Templates','Letterheads','Notifications','Recently deleted','Backup & Restore','About','Custom Fields','Help'];
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1400, height: 950 } }); p.setDefaultTimeout(3000);
   const errs=[]; p.on('pageerror', e=>errs.push(e.message.slice(0,160)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html') + ''); await p.waitForTimeout(1500);

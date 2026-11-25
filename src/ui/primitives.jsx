@@ -50,7 +50,7 @@ class ErrorBoundary extends React.Component {
     if (this.state.error) {
       return React.createElement("div", { style: { padding: 40, color: "#ef4444", fontFamily: "system-ui", maxWidth: 600 } },
         React.createElement("h2", null, "Something went wrong"),
-        React.createElement("p", { style: { color: "#94a3b8", fontSize: 14, lineHeight: 1.6 } }, "An error occurred rendering this view. Press Ctrl+Shift+I to open DevTools and check the Console tab for details."),
+        React.createElement("p", { style: { color: "#94a3b8", fontSize: 14, lineHeight: 1.6 } }, "This page hit an error. The details are below: a screenshot of this screen is the most useful thing to send whoever looks after Hestia. Try again, or go to another page from the menu."),
         React.createElement("pre", { style: { fontSize: 12, color: "#f8fafc", background: "#1e293b", padding: 16, borderRadius: 8, overflow: "auto", whiteSpace: "pre-wrap" } }, String(this.state.error)),
         React.createElement("button", { onClick: () => this.setState({ error: null }), style: { marginTop: 16, padding: "10px 20px", background: "#3b82f6", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: 14 } }, "Try again")
       );

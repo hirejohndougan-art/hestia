@@ -1,6 +1,6 @@
 // dev/tests/claude.js — the Claude connector's tools (run in the window, as Claude desktop's
 // calls arrive) and the Change history (every change kept, undoable one by one). Desktop mocked.
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 const path = require('path');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const SEED = { app: 'Hestia', version: 1, data: {
@@ -36,7 +36,7 @@ const mock = (seed) => {
   window.api = { openInClient: async () => ({}), vaultList: async () => ({ ok: true, data: [{ id: 'v1', title: 'Bank portal', username: 'dhs', url: 'https://bank', category: 'Money', notes: 'PIN 1234' }] }) };
 };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, SEED);
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + path.resolve(__dirname, 'test.html')); await p.waitForTimeout(1500);

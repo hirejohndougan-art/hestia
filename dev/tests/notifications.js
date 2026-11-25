@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Notifications page + bell (0.9.93). A fake main process keeps the list in the page
 // (window.__n) and implements list / snooze / dismiss / restore / markSeen / clearAll.
@@ -28,7 +28,7 @@ const mock = (opts) => { const KEY = 'hx'; localStorage.setItem(KEY, JSON.string
     onNotifUpdate: (cb) => { upd.push(cb); return () => {}; }, onNotifJump: () => () => {} };
   window.api = { openInClient: async () => ({}) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const errs = [];
   const open = async (navMode) => {
     const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: seed(navMode) });

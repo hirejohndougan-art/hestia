@@ -378,10 +378,13 @@ function createWindow() {
     win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   }
 
-  // Enable DevTools in packaged builds (Ctrl+Shift+I)
+  // Developer tools (Ctrl+Shift+I): in development, or in the installed app only when Hestia is
+  // started with HESTIA_DEVTOOLS=1 (0.9.114). With them open anyone at the keyboard can run code
+  // in Hestia's window, so the installed app no longer opens them for everyone.
   const { globalShortcut } = require("electron");
+  const devToolsAllowed = isDev || !app.isPackaged || process.env.HESTIA_DEVTOOLS === "1";
   win.webContents.on("before-input-event", (_e, input) => {
-    if (input.control && input.shift && input.key.toLowerCase() === "i") {
+    if (devToolsAllowed && input.control && input.shift && input.key.toLowerCase() === "i") {
       win.webContents.toggleDevTools();
     }
   });

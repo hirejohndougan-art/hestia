@@ -1,6 +1,6 @@
 // End-to-end: the packaged Hestia + the stdio bridge, exactly as Claude desktop runs it.
 // Run: npx vite build && npx electron-builder --linux dir -c.directories.output=/tmp/pkgout && xvfb-run -a node dev/claude-e2e.js (needs Playwright; EXE below).
-const { _electron } = require('/opt/npm-tools/node_modules/playwright');
+const { _electron } = require('./tests/pw');
 const { spawn } = require('child_process');
 const fs = require('fs'); const path = require('path'); const os = require('os');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };

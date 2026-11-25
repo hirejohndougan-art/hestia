@@ -1,4 +1,4 @@
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // Desktop bridge review fixes (0.9.91): unreadable data file, failed autosave, two-step restore, committee weekday
 const SEED = { app: 'Hestia', version: 1, data: { contacts: [{ id: 'c1', first: 'Ann', last: 'Alpha', type: 'Individual', tags: [], family: [] }],
@@ -18,7 +18,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     onSaveStatus: (cb) => { window.__saveStatus = cb; return () => {}; } };
   window.api = { openInClient: async () => ({}), vaultList: async () => ({ ok: true, data: [] }), vaultHasMasterPassword: async () => ({ ok: true, data: false }) }; };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await chromium.launch();
   const open = async (o) => { const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED, ...o });
     const p = await ctx.newPage(); p.setDefaultTimeout(6000); p.__errs = []; p.on('pageerror', (e) => p.__errs.push(e.message.slice(0, 200)));
     await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300); return p; };

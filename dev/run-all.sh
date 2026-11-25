@@ -19,5 +19,12 @@ for t in sweep2 feat3 f89 f89b merge pos cal rt grants events letters mailings v
   if [ "$t" = sweep2 ]; then pr=$(echo "$res" | grep "^problems:"); er=$(echo "$res" | grep "^runtime errors:"); echo "== $t: $(echo "$res" | grep '^screens scanned') | $pr | $er"; [ "$pr" = "problems: 0" ] && [ "$er" = "runtime errors: []" ] || fail=1
   else echo "== $t: $p passed, $f failed"; [ "$f" = 0 ] && [ "$p" -gt 0 ] || { echo "$res" | grep "^FAIL\|^CRASH"; fail=1; }; fi
 done
+# the built app in real Electron (0.9.114), when the Electron binary and a virtual screen are there
+if [ -x node_modules/electron/dist/electron ] && command -v xvfb-run > /dev/null; then
+  ./node_modules/.bin/vite build > /tmp/hestia-vite.log 2>&1 || { echo "== vite build failed"; tail -5 /tmp/hestia-vite.log; fail=1; }
+  res=$(timeout 300 xvfb-run -a node dev/electron-smoke.js 2>&1 | grep -v "agent-proxy\|connect_rejected\|^For details\|:443")
+  p=$(echo "$res" | grep -c "^PASS"); f=$(echo "$res" | grep -c "^FAIL\|^CRASH")
+  echo "== electron-smoke: $p passed, $f failed"; [ "$f" = 0 ] && [ "$p" -gt 0 ] || { echo "$res" | grep "^FAIL\|^CRASH"; fail=1; }
+else echo "== electron-smoke: skipped (no Electron binary or xvfb-run)"; fi
 [ $fail = 0 ] && echo "ALL GREEN" || echo "SOMETHING FAILED"
 exit $fail

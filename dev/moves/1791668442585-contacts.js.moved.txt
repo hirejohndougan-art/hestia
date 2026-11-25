@@ -1,9 +1,0 @@
-// ── Volunteer background checks ──
-const bgCheckState = (v) => {
-  if (!v || !v.bgCheck) return { state: "none" };
-  if (!v.bgCheckExpires) return { state: "ok-noexpiry" };
-  const exp = dayStart(v.bgCheckExpires); const t0 = dayStart(todayISO());
-  if (!exp || !t0) return { state: "ok-noexpiry" };
-  const days = Math.round((exp - t0) / 864e5);
-  return { state: days < 0 ? "expired" : days <= 30 ? "soon" : "ok", days };
-};

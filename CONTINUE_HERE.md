@@ -1,36 +1,35 @@
 # HESTIA — CONTINUE HERE
-### Handoff for a fresh chat. Updated 2026-11-15 (see §2j–2k: Document Center reads documents, previews, page tools — branch feature/document-ocr). Previously updated 2026-10-26 (main = 0.9.93 + merged 2026-10-19 work + alphabetical reports; see §2g). Source of truth: GitHub hirejohndougan-art/hestia, branch main. Originally written 2026-09-11 at the end of the v0.9.73 session.
+### The one current handoff for Hestia. Updated 2026-11-25 (0.9.114, branch `fix/review-2026-11`; see §2o).
+Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
 
 ## 0. READ THIS FIRST
 
-**The container filesystem resets between sessions.** Nothing in `/home/claude/` survives.
-The ONLY authoritative artifact is the latest transfer kit:
+**Source of truth: GitHub `hirejohndougan-art/hestia`.** The old transfer zips are history; don't start from one.
 
-> **`HESTIA-TRANSFER_2026-08-14_v0990.zip`** — version 0.9.90
-
-(The `2026-08-14` in the filename is a historical prefix; it does not change.)
+Branches, each built on the one before:
+- `main` — 0.9.108
+- `feature/document-ocr` — 0.9.109–0.9.111 (Document Center reads documents)
+- `feature/claude-connector` — 0.9.112–0.9.113 (Claude connector, change history)
+- `fix/review-2026-11` — 0.9.114 (code review fixes, §2o). A pull request into `main` carries all of it.
 
 ### First commands of a new session
 ```bash
-mkdir -p /home/claude/hestia && cd /home/claude/hestia
-unzip -oq /mnt/user-data/uploads/HESTIA-TRANSFER_2026-08-14_v0990.zip   # or wherever John uploads it
-node -e "console.log(require('./package.json').version)"                 # expect 0.9.90
+git clone https://github.com/hirejohndougan-art/hestia && cd hestia && git checkout fix/review-2026-11
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci          # the test tools are dev dependencies now (0.9.114)
+npx playwright install chromium                  # once per computer; Claude's sandbox has one under /opt
+bash dev/run-all.sh                              # the whole regression run; "ALL GREEN" at the end
 ```
+The browser tests find Playwright and Chromium through `dev/tests/pw.js` (override with `HESTIA_PLAYWRIGHT` / `HESTIA_CHROMIUM`). The same run happens on GitHub for every push (`.github/workflows/test.yml`).
 
-Then the dev harness (dependency thrash is real — see §5):
+Quick checks before and after an edit:
 ```bash
-npm install --no-save @babel/core @babel/preset-react @babel/preset-env react@18.3.1 react-dom@18.3.1 jsdom
-npm install --no-save --legacy-peer-deps eslint @eslint/js eslint-plugin-react-hooks globals
+./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/dev/null --loader:.jsx=jsx --jsx=automatic   # parses
+./node_modules/.bin/eslint --config eslint.audit.mjs src | tail -1                                         # 0 errors (6 known warnings)
+node --check electron/main.js && node --check electron/preload.js
 ```
-
-Sanity before touching anything:
-```bash
-npx esbuild src/HestiaApp.jsx --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null   # expect ⚡ Done, no errors
-npx eslint --config eslint.audit.mjs src/HestiaApp.jsx | tail -3                      # expect 0 errors (6 harmless warnings)
-node --check electron/main.js && node --check electron/preload.js && node --check electron/crypto.js && node --check electron/vault/storage.js
-```
+Developer tools (Ctrl+Shift+I) open in development, or in the installed app only when it is started with `HESTIA_DEVTOOLS=1` (0.9.114).
 
 ---
 
@@ -98,6 +97,9 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2o. 2026-11-25 — v0.9.114 (branch `fix/review-2026-11`): code review fixes
+A full review (to-do list: project doc `claude/HESTIA_TODO.md`). Highlights: letter templates and letterheads are sanitized before they go on screen and the installed app has a Content-Security-Policy (build-time, `vite.config.js`); the vault password is checked on the desktop side (`vaultGate` in main.js; `vault:lock`); saves are numbered so an older autosave never replaces a newer save, and the close-time save is a real sync IPC (`saveOnClose`); an open cash drawer is saved (`drawer` in the data); month steps clamp to the month's last day (`addMonthsClamped`); contact merges move every linked record; a full restore replaces every record list; Claude's writes are type-checked (`checkFields` in claudetools.js) and Claude is told the real field names; add_document only takes document files from the person's own folders. New tests: security, drawer, monthend, claudeserver, mergelinks. Still to check on Windows: the vault-reset dialog, the save on close, start hidden, lock on close to tray, the CSP in the packaged app.
 
 ## 2n. 2026-11-15 — v0.9.113 (branch `feature/claude-connector`): Claude desktop connects through an extension
 John's Claude desktop (Microsoft Store version on dhsdesktop) never loaded the `mcpServers.hestia` entry 0.9.112 wrote into claude_desktop_config.json (no local server listed at all), and he asked to change how it connects.
@@ -303,6 +305,8 @@ Browser mockup demo data has only 10 emailable contacts, so "Next batch" never a
 ---
 
 ## 5. DEV HARNESS — THE RECURRING TRAP
+
+> **Since 0.9.114 the test tools are dev dependencies**, so `npm ci` installs everything and the `--no-save` juggling below is no longer needed. Kept for history. The zip-based "ship pipeline" below is also history: builds come from the GitHub branch.
 
 **esbuild / babel / eslint / dompurify prune each other under `--no-save`.** Symptoms:
 - A wave of render-test failures → pruned deps, not a regression. Reinstall babel line.
