@@ -352,7 +352,9 @@ const WRITES = {
     const amt = amount != null ? Number(amount) : duesForContact(base, A.levels);
     if (!(amt > 0)) throw new Error("Give the amount paid.");
     const paid = isoDate(date) || todayISO();
-    const end = isoDate(renews) || renewDateFor(lvl, { levels: A.levels, currentRenews: c.renews }) || c.renews || "";
+    // counted from the day it was paid, as the Renew button does (0.9.114; it used to count from
+    // today, so a payment recorded a few days late moved the renewal date on by those days)
+    const end = isoDate(renews) || renewDateFor(lvl, { levels: A.levels, currentRenews: c.renews, fromISO: paid }) || c.renews || "";
     const start = c.renews && c.renews > paid ? c.renews : paid;
     const tender = method || "Cash";
     A.saveContact({ ...base, status: "active", renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });

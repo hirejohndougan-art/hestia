@@ -92,6 +92,7 @@ export default function HestiaApp() {
   }, [page]);
   const [navCollapsed, setNavCollapsed] = useState(false); // whole sidebar collapsed to an icon rail
   const [navMode, setNavMode] = useState("side"); // "side" | "top" — layout of the main navigation
+  const [thankYousSeeded, setThankYousSeeded] = useState(false); // the two default thank-you templates were added once (0.9.114)
   const { isMobile } = useViewport();
   const [drawerOpen, setDrawerOpen] = useState(false); // mobile slide-in nav
   const [sel, setSel] = useState(null);
@@ -220,14 +221,16 @@ export default function HestiaApp() {
   React.useMemo(() => setNAME_KEYS(nameKeyIndex(contacts)), [contacts]); // report sorting files people by their real last name
   React.useMemo(() => setCONTACT_IDS(contactIdIndex(contacts)), [contacts]); // clicking a name in a report opens that person
   const [confirmReq, setConfirmReq] = useState(null);
-  // One-time: make sure the two requested thank-you templates exist in saved data
+  // One-time: make sure the two requested thank-you templates exist in saved data. Only once
+  // (0.9.114): before, it ran on every start, so deleting either template never stuck.
   React.useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || thankYousSeeded) return;
     setLetterTemplates((prev) => {
       const missing = DEFAULT_LETTER_TEMPLATES.filter((d) => (d.id === "lt-thankdonate" || d.id === "lt-thankrenew") && !prev.some((t) => t.id === d.id));
       return missing.length ? [...prev, ...missing] : prev;
     });
-  }, [loaded]);
+    setThankYousSeeded(true);
+  }, [loaded, thankYousSeeded]);
   setAppConfirm((message) => new Promise((resolve) => {
     setConfirmReq({ message, resolve: (ok) => { setConfirmReq(null); resolve(ok); } });
   }));
@@ -294,6 +297,9 @@ export default function HestiaApp() {
             if (d.donations) setDonations(backfillReceiptNumbers(linkDonationsToContacts(d.donations, d.contacts || []).donations));
             if (d.payments) setPayments(d.payments);
             if (d.drawerHistory) setDrawerHistory(d.drawerHistory);
+            // an open cash drawer (0.9.114): its opening till, the sales rung up and cash refunds
+            // given since, so closing Hestia mid-day doesn't lose the session before end of day
+            if (d.drawer && typeof d.drawer.till === "number") { setTill(d.drawer.till); setPosSales(Array.isArray(d.drawer.sales) ? d.drawer.sales : []); setDrawerRefunds(Array.isArray(d.drawer.refunds) ? d.drawer.refunds : []); }
             if (d.letterTemplates) setLetterTemplates(d.letterTemplates);
             if (d.contactTags) setContactTags(d.contactTags);
             if (d.letterLogo) setLetterLogo(d.letterLogo);
@@ -354,6 +360,7 @@ export default function HestiaApp() {
               if (d.settings.openGroup !== undefined) setOpenGroup(d.settings.openGroup);
               if (typeof d.settings.navCollapsed === "boolean") setNavCollapsed(d.settings.navCollapsed);
               if (d.settings.navMode) setNavMode(d.settings.navMode);
+              if (d.settings.thankYousSeeded === true) setThankYousSeeded(true);
             }
           }
         } catch (e) { console.error(e); loadFailed = true; if (!cancelled) setLoadError(String(e && e.message || e)); }
@@ -369,7 +376,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, drawer: till === null ? null : { till, sales: posSales, refunds: drawerRefunds }, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, thankYousSeeded } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -385,7 +392,7 @@ export default function HestiaApp() {
       pendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
-  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
+  }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
   // The change log rides along with each save above (it's updated just before it). On its own
   // (a Password Vault change, an undo marker) it's saved after a short pause.

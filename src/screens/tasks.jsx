@@ -4,7 +4,7 @@ import { KV, btn, lblS, tiny } from "../ui/style.jsx";
 import { PRIORITIES, fmtReminder, nextOccurrence, priTone } from "../lib/calendar.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { committeeName, fullName, teamMemberName } from "../lib/contacts.js";
-import { fmtDate, todayISO, escHtml, dayStart } from "../lib/format.js";
+import { fmtDate, todayISO, escHtml, dayStart, addMonthsClamped } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import React, { useState } from "react";
 import { renderLetterhead } from "../lib/print.js";
@@ -233,7 +233,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
       const stepDays = rem.frequency === "weekly" ? 7 : rem.frequency === "biweekly" ? 14 : 0;
       const todayD = new Date(today + "T12:00:00");
       if (stepDays) { while (d < todayD) d = new Date(d.getTime() + stepDays * 864e5); }
-      else { /* monthly */ while (d < todayD) { d.setMonth(d.getMonth() + 1); } }
+      else { /* monthly, keeping the day of the month (the 31st stays the 31st, or the month's last day) */ const day = d.getDate(); while (d < todayD) { d = addMonthsClamped(d, 1, day); d.setHours(12); } }
       return { ...rem, nextDate: todayISO(d) };
     });
     return { ...committee, reminders };
