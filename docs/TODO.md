@@ -65,6 +65,7 @@ Today the only chart is the Dashboard's "Giving trends (12 months)" bar chart; t
 - [ ] **39. Dues collected:** by month and by level.
 - [ ] **40. Giving report:** gifts by month; gifts by giving tier; top donors (in-kind marked separately).
 - [ ] **41. Annual Report and Board Packet:** add the charts above to the printed pages.
+- [ ] **43. Comparison charts with date pickers:** choose two dates, months or date ranges (e.g. this fiscal year vs last, Oct 2026 vs Oct 2027, any custom range) and see them side by side — members, dues, giving and renewals. Reuse the Reports Center date filters and the fiscal-year buttons; Year over year (`yoy`) should get charts too.
 - [ ] **42. Charts must print well** in color and in black and white (labels on bars/slices, not color alone).
 
 ## Check on Windows before release
