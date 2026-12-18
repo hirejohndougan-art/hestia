@@ -68,6 +68,10 @@ Today the only chart is the Dashboard's "Giving trends (12 months)" bar chart; t
 - [ ] **43. Comparison charts with date pickers:** choose two dates, months or date ranges (e.g. this fiscal year vs last, Oct 2026 vs Oct 2027, any custom range) and see them side by side — members, dues, giving and renewals. Reuse the Reports Center date filters and the fiscal-year buttons; Year over year (`yoy`) should get charts too.
 - [ ] **42. Charts must print well** in color and in black and white (labels on bars/slices, not color alone).
 
+## Planned: new reports (added 2026-12-18, not started)
+
+- [ ] **44. Non-members report.** Reports → Membership & contacts has no report for contacts without a membership level (16 in DHS data today: volunteers, connections, organizations). List them with type, email, phone, city, tags, date added, total giving and notes; filters for type (person/organization) and tag; print and CSV like the other reports. Today the only way to see them is an unsaved Saved selection set to "Non-members only".
+
 ## Check on Windows before release
 
 Tested on Linux only (Node, Chromium, Electron 45):
