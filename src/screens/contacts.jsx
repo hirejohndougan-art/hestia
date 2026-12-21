@@ -881,7 +881,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       <Panel T={T} pad={6}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
           <thead><tr>
-            {[["name", "Name"], ["membership", "Membership"], ["type", "Type"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
+            {[["name", "Name"], ["membership", "Membership"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
               <Th key={col} T={T}>
                 <button onClick={() => toggleSort(col)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: sortBy === col ? T.accent : T.textMuted, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, textTransform: "uppercase", letterSpacing: ".5px", fontSize: 11 }}>
                   {label}<span style={{ fontSize: 9, opacity: sortBy === col ? 1 : 0.35 }}>{sortBy === col ? (sortDir === "asc" ? "▲" : "▼") : "▲"}</span>
@@ -894,12 +894,12 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
           <tbody>
             {pagedRows.map((c) => (
               <tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => setSel(c.id)}>
-                <Td T={T} name>{displayName(c)}{c.deceased && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td>
+                <Td T={T} name>{displayName(c)}{c.type === "Organization" && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · organization</span>}{c.deceased && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td>
                 <Td T={T}>{(() => { const st = memState(c); if (st === "none") return <span style={{ color: T.textDim }}>{"\u2014"}</span>;
                   const tone = st === "current" || st === "lifetime" ? T.green : st === "due" ? T.orange : T.red;
                   const word = { current: "Current", due: "Renewal due", lapsed: "Lapsed", lifetime: "Lifetime" }[st];
                   return <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span><Badge T={T} tone={tone}>{word}</Badge> <span style={{ fontSize: 12, color: T.textMuted }}>{c.level}</span></span>{st !== "lifetime" && c.renews ? <span style={{ fontSize: 11, color: T.textDim }}>renews {fmtDate(c.renews)}</span> : null}</span>; })()}</Td>
-                <Td T={T}>{c.type}</Td><Td T={T}>{[c.city, c.state].filter(Boolean).join(", ")}</Td>
+<Td T={T}>{[c.city, c.state].filter(Boolean).join(", ")}</Td>
                 <Td T={T}><span style={{ display: "flex", gap: 5 }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span></Td>
                 <Td T={T}>
                   <span style={{ display: "flex", gap: 6 }}>

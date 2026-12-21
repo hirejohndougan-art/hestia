@@ -1,6 +1,6 @@
 import { isLifetime } from "../lib/dues.js";
 import { Panel, HestiaCtx, Page, Stat } from "../ui/primitives.jsx";
-import { money, dayStart } from "../lib/format.js";
+import { money, dayStart, toISODate } from "../lib/format.js";
 import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { KV, statRow, two } from "../ui/style.jsx";
@@ -183,12 +183,11 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
       <div className="two-col" style={two}>
         <GivingTrends T={T} donations={donations} payments={payments} />
         <Panel T={T} title="Society at a glance">
-          <KV T={T} k="Contacts" v={cs.length} />
-          <KV T={T} k="Members" v={members.length} />
-          <KV T={T} k="Active members" v={activeMembers} />
-          <KV T={T} k="Donations recorded" v={ds.length} />
-          <KV T={T} k="Giving this year" v={money(giving)} />
+          {/* 0.9.116 (build list 63): only what the cards above don't already show */}
+          <KV T={T} k="Members on file (all statuses)" v={members.length} />
+          <KV T={T} k={`Dues collected in ${new Date().getFullYear()}`} v={money((payments || []).filter((p) => p.src === "dues" && !p.noncash && String(toISODate(p.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, p) => a + (Number(p.amt) || 0), 0))} />
           <KV T={T} k="Total giving (all time)" v={money(ds.reduce((a, d) => a + (Number(d.amount) || 0), 0))} />
+          <KV T={T} k={`Volunteer hours in ${new Date().getFullYear()}`} v={(((ctx && ctx.volHours) || []).filter((h) => String(toISODate(h.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, h) => a + (Number(h.hours) || 0), 0)).toFixed(1)} />
           <KV T={T} k="Shop items" v={st.length} />
         </Panel>
       </div>

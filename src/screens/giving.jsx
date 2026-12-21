@@ -733,7 +733,6 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
         )}
       </div>
 
-      <AppealsPanel T={T} donations={ds} />
 
       {/* Recurring donors */}
       {(() => {
@@ -760,7 +759,6 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
         );
       })()}
 
-      <FundsEditor T={T} donations={donations} setDonations={setDonations} />
 
       {/* Filters */}
       <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
@@ -834,6 +832,10 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
           </div>
         )}
       </Panel>
+
+      {/* Setup lives under the list (0.9.116, build list 64): appeals and funds */}
+      <AppealsPanel T={T} donations={ds} />
+      <FundsEditor T={T} donations={donations} setDonations={setDonations} />
 
       {/* Entry modal */}
       {showEntry && <DonationEntryModal T={T} contacts={contacts} onSave={addDonation} onClose={() => setShowEntry(false)} />}
