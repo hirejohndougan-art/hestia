@@ -70,6 +70,8 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(/“Members”, “membership”/.test(t), 'the explanation itself keeps both words as written');
   await nav('Fundraising', 'Support');
   t = await body();
+  await p.locator('[role=tab]').nth(1).click(); await p.waitForTimeout(300); // the search is on the second tab since (after 0.9.116) (79)
+  t += '\n' + await body();
   ok(/Support status/.test(t) && /Find supporters/.test(t) && !/\bMembers?\b/.test(t.replace(/Board member|committee member/gi, '')), 'the Membership page reads Support / supporters throughout');
   await nav('People', 'Committees');
   ok(/member/i.test(await body()), 'committee members are still called members');

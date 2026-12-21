@@ -505,6 +505,16 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
     </>
   );
 }
+// Settings side list (60): every tab id must appear in one group, or it can't be reached.
+const SETTINGS_GROUPS = [
+  ["Organization", ["org", "theme"]],
+  ["Membership & giving", ["levels", "fields"]],
+  ["Letters & printing", ["letters", "letterheads"]],
+  ["Store", ["pos"]],
+  ["Data & backup", ["data", "backup", "deleted"]],
+  ["Alerts & Claude", ["notifications", "claude"]],
+  ["About", ["about", "help"]],
+];
 function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInventory, levels, setLevels, givingTiers, setGivingTiers, donations, setDonations, payments, setPayments, backupCfg, setBackupCfg, letterTemplates, setLetterTemplates, letterheads, setLetterheads, letterLogo, setLetterLogo, posSettings, setPosSettings, discounts, setDiscounts, orgInfo, setOrgInfo, contactTags, setContactTags, applyFullRestore, initialTab, onTabConsumed, navMode, setNavMode, dark, setDark, accentTheme, setAccentTheme, appIconURL, buildInfo, addActivity, customFields, setCustomFields }) {
   const [tab, setTab] = useState("org");
   const ctxS = React.useContext(HestiaCtx) || {};
@@ -514,9 +524,18 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
   const applyRestore = (wrapper) => { if (applyFullRestore) applyFullRestore(wrapper); };
   return (
     <Page T={T} title="Settings" help={HELP.settings} sub="Move data in and out, manage membership levels and letter templates, and protect data with backups.">
-      <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
-        {tabs.map(([id, label]) => <button key={id} onClick={() => setTab(id)} style={btn(T, tab === id ? "primary" : "secondary")}>{label}</button>)}
-      </div>
+      {/* a grouped side list instead of 15 pill buttons (build list 60, after 0.9.116); narrow windows stack it above */}
+      <div style={{ display: "flex", gap: 22, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <nav aria-label="Settings sections" data-settings-nav style={{ flex: "1 1 200px", maxWidth: 230, position: "sticky", top: 12 }}>
+        {SETTINGS_GROUPS.map(([g, ids]) => (
+          <div key={g} style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: 0.6, padding: "0 10px 4px" }}>{g}</div>
+            {ids.map((id) => { const t = tabs.find((x) => x[0] === id); if (!t) return null; const on = tab === id; return (
+              <button key={id} onClick={() => setTab(id)} aria-current={on ? "page" : undefined}
+                style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderRadius: T.radiusSm, padding: "7px 10px", marginBottom: 1, fontSize: 13.5, fontWeight: on ? 700 : 500, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, cursor: "pointer", fontFamily: "inherit" }}>{t[1]}</button>); })}
+          </div>))}
+      </nav>
+      <div style={{ flex: "999 1 560px", minWidth: 0 }}>
       {tab === "org" && <>
         <OrgInfoEditor T={T} orgInfo={orgInfo} setOrgInfo={setOrgInfo} />
         <MemberWordPanel T={T} orgInfo={orgInfo} setOrgInfo={setOrgInfo} />
@@ -544,6 +563,8 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
       {tab === "fields" && <CustomFieldsEditor T={T} fields={customFields || []} setFields={setCustomFields} />}
       {tab === "about" && <AboutPanel T={T} iconURL={appIconURL} buildInfo={buildInfo} />}
       {tab === "help" && <HelpOverview T={T} />}
+      </div>
+      </div>
     </Page>
   );
 }

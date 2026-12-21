@@ -6,11 +6,14 @@ import { packAck, unpackAck } from "../lib/ackcopy.js";
 import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, levelLabel, fundNames, fundCode } from "../lib/giving.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
-import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
+import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th, Tabs } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice, printDuesAck } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy, isLifetime } from "../lib/dues.js";
 import { addTerm, graceDays } from "../lib/terms.js";
+import { membershipIssues } from "../lib/memberchecks.js";
+import { renewalStages, stageMembers } from "../lib/renewals.js";
+import { MembershipChecks } from "./memberchecks.jsx";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // ── set/edit a recurring or campaign pledge for a contact (in-app modal; window.prompt doesn't work in Electron) ──
@@ -926,6 +929,10 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
   const [desc, setDesc] = useState(initial?.desc || "");
   const [condition, setCondition] = useState(initial?.condition || "");
   const [quidDesc, setQuidDesc] = useState(initial?.quidDesc || "");
+  // a donated museum object (78): the donor side only; the object itself is catalogued in the collections system
+  const [isObject, setIsObject] = useState(!!initial?.museumObject);
+  const [accession, setAccession] = useState(initial?.accession || "");
+  const [deedDate, setDeedDate] = useState(initial?.deedDate || "");
   const [quidValue, setQuidValue] = useState(initial?.quidValue ? String(initial.quidValue) : "");
   const inkind = kind === "inkind";
   const [appealId, setAppealId] = useState(initial?.appealId || "");
@@ -957,6 +964,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       ...(recurring && !inkind ? { recurring: true, recurFreq } : {}),
       appealId: appealId || undefined,
       ...(inkind ? { inkind: true, desc: desc.trim(), condition: condition || undefined, quidDesc: quidDesc.trim() || undefined, quidValue: Number(quidValue) > 0 ? Number(quidValue) : undefined } : { inkind: undefined, desc: undefined, condition: undefined, quidDesc: undefined, quidValue: undefined }),
+      ...(inkind && isObject ? { museumObject: true, accession: accession.trim() || undefined, deedDate: deedDate || undefined } : { museumObject: undefined, accession: undefined, deedDate: undefined }),
     });
   };
 
@@ -1018,6 +1026,16 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
               </div>
               <div style={{ flex: 1 }} />
             </div>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, marginTop: 10, cursor: "pointer" }}>
+              <input type="checkbox" checked={isObject} onChange={(e) => setIsObject(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent, marginTop: 2 }} />
+              <span>A museum object <span style={{ color: T.textMuted }}>{"\u2014"} for the collection (photographs, documents, artifacts); listed under Museum {"\u2192"} Object donations</span></span>
+            </label>
+            {isObject && (
+              <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+                <div style={{ flex: 1 }}>{lbl("Accession number (optional)")}<input aria-label="Accession number" value={accession} onChange={(e) => setAccession(e.target.value)} placeholder="e.g. 2026.014" style={fs} /></div>
+                <div style={{ flex: 1 }}>{lbl("Deed of gift signed (optional)")}<input aria-label="Deed of gift signed" type="date" value={deedDate} onChange={(e) => setDeedDate(e.target.value)} style={fs} /></div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1232,6 +1250,49 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
     </div>
   );
 }
+// Membership → Renewals (79): what each Renewal run stage would send today, and who renews in the next 30 days.
+// Counted exactly as the Renewal run screen counts; printing still happens there.
+function MembershipRenewals({ T, contacts, orgInfo, mailLog, renewingSoon, startRenewals, setPage, openMember }) {
+  const stages = renewalStages(orgInfo);
+  const rows = stages.map((st) => ({ st, n: st.enabled ? stageMembers(st, contacts, mailLog, stages).length : null }));
+  const open = () => (startRenewals ? startRenewals() : setPage("letters"));
+  return (<>
+    <Panel T={T} title="Renewal run this month" head={<button onClick={open} style={btn(T)}>Open the renewal run</button>}>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 8px" }}>Each notice goes once per renewal cycle. Print and mark as sent in the renewal run; anyone who renews drops off on their own.</p>
+      {rows.map(({ st, n }) => (
+        <div key={st.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
+          <div><div style={{ fontSize: 13.5, fontWeight: 600 }}>{st.label}</div><div style={{ fontSize: 12, color: T.textMuted }}>{st.from < 0 ? `${-st.from} to ${Math.max(1, -st.to)} days before` : `${st.from} to ${st.to} days after`} the renewal date{st.repeatDays ? `, every ${st.repeatDays} days` : ""}</div></div>
+          <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, color: n ? T.text : T.textMuted }}>{n == null ? "off" : `${n} ready`}</div>
+        </div>))}
+    </Panel>
+    <Panel T={T} title={`Renew in the next 30 days (${renewingSoon.length})`}>
+      {renewingSoon.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted }}>Nobody renews in the next 30 days.</div> : renewingSoon.map((c) => (
+        <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13.5 }}>
+          <span><strong>{fullName(c)}</strong> <span style={{ color: T.textMuted }}>· {c.level} · renews {fmtDate(c.renews)}</span></span>
+          <button onClick={() => openMember(c)} style={linkBtn(T)}>Open</button>
+        </div>))}
+    </Panel>
+  </>);
+}
+
+// Membership → Lapsed (79): the people to win back, most recently lapsed first. The full report
+// (how long lapsed, total giving, gave but didn't renew) is Reports → Lapsed members.
+function MembershipLapsed({ T, list, openMember, setPage }) {
+  return (
+    <Panel T={T} title={`Lapsed members (${list.length})`} head={<button onClick={() => setPage("reports-contact")} style={btn(T, "secondary", "sm")}>Lapsed members report</button>}>
+      {list.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted }}>No lapsed members.</div> : (
+        <div style={{ maxHeight: 520, overflow: "auto" }}>
+          {list.map((c) => (
+            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13.5 }}>
+              <span><strong>{fullName(c)}</strong> <span style={{ color: T.textMuted }}>· {c.level}{c.renews ? ` · lapsed after ${fmtDate(c.renews)}` : " · no renewal date on file"}</span></span>
+              <button onClick={() => openMember(c)} style={linkBtn(T)}>Open</button>
+            </div>))}
+        </div>)}
+      <p style={{ ...tiny(T), marginTop: 8 }}>Renewal letters to lapsed members go out from the renewal run{"\u2019"}s Lapsed appeal stage; members with no renewal date on file aren{"\u2019"}t in it until one is set.</p>
+    </Panel>
+  );
+}
+
 function Membership({ T, contacts, setContacts, saveContact, addPayment, addDonation, payments, levels, setPage, setSel, startRenewals, addActivity, orgInfo, intent }) {
   const [recording, setRecording] = useState(false);
   const LV = (levels && levels.length ? levels : LEVELS);
@@ -1244,7 +1305,11 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const [statusFilter, setStatusFilter] = React.useState((intent && intent.status) || "All");
   const [levelFilter, setLevelFilter] = React.useState("All");
   const [renewFilter, setRenewFilter] = React.useState((intent && intent.renew) || "All"); // All | 30 | 60 | 90 | overdue
-  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); }, [intent && intent.at]);
+  // Membership home (79): one screen, tabs for each membership job. A jump with a filter opens Members.
+  const tabFor = (it) => (it && it.tab) || (it && (it.status || it.renew) ? "members" : "overview");
+  const [tab, setTab] = React.useState(tabFor(intent));
+  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); setTab(tabFor(intent)); }, [intent && intent.at]);
+  const mctx = React.useContext(HestiaCtx) || {};
   const found = React.useMemo(() => {
     const ql = q.trim().toLowerCase();
     const now0 = new Date(); const day = 864e5;
@@ -1333,10 +1398,14 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   );
   const openMember = (c) => { if (setSel) setSel(c.id); setPage("contacts"); };
 
+  // for the Lapsed and Checks tabs (79): the paying members whose membership has lapsed, newest first
+  const lapsedList = payers.filter((c) => c.status === "lapsed" && !isLifetime(c, LV)).sort((a, b) => String(b.renews || "").localeCompare(String(a.renews || "")) || byLastName(a, b));
+  const checks = membershipIssues(contacts, LV);
+  const duesToThankCount = duesAwaitingThanks(payments, contacts).length;
   return (
     <Page T={T} help={HELP.membership} title="Membership" sub="How your membership program is doing — dues revenue, who's current, and renewals coming due. Member records live under People."
       action={<>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
-      {(() => {
+      {tab === "cards" && (() => {
         // Membership cards: print the ones waiting (new or renewed since their last card), or everyone current.
         // Mark as sent after printing clears "needs a card".
         const current = members.filter((c) => c.status !== "lapsed");
@@ -1359,14 +1428,19 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
         );
       })()}
       {recording && <RecordMembership T={T} contacts={contacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} onClose={() => setRecording(false)} />}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+      <Tabs T={T} label="Membership" value={tab} onChange={setTab} tabs={[
+        { id: "overview", label: "Overview" }, { id: "members", label: "Members", count: members.length },
+        { id: "renewals", label: "Renewals" }, { id: "lapsed", label: "Lapsed", count: lapsedList.length || "" },
+        { id: "thanks", label: "Thank-yous", count: duesToThankCount || "" }, { id: "cards", label: "Cards" },
+        { id: "checks", label: "Checks", count: checks.length || "" }]} />
+      {tab === "overview" && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         {stat("Dues revenue (" + yr + ")", money(ytdDues), T.green, duesPayments.length + " payment" + (duesPayments.length === 1 ? "" : "s"))}
         {stat("Outstanding", money(outstanding), outstanding > 0 ? T.orange : T.text, (due + lapsed) + " member" + (due + lapsed === 1 ? "" : "s") + " owe dues")}
         {stat("Annual potential", money(annualPotential), T.accent, "full roster, one term")}
         {stat("Members", String(members.length), T.text, lifetime + " lifetime")}
-      </div>
+      </div>}
 
-      {overdueActive.length > 0 && (
+      {tab === "overview" && overdueActive.length > 0 && (
         <Panel T={T} title={`Renewals past due — needs review (${overdueActive.length})`} head={<button onClick={markAllDue} style={btn(T, "secondary", "sm")}>Mark all as due</button>}>
           <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>These members are still marked <strong>active</strong> but their renewal date has passed. Hestia never changes a status on its own — confirm each one (or all at once) and they'll show as “Renewal due” everywhere.</p>
           {overdueActive.slice(0, 12).map((c) => (
@@ -1379,7 +1453,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
         </Panel>
       )}
 
-      <Panel T={T} title="Membership status">
+      {tab === "overview" && <Panel T={T} title="Membership status">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {[["Current", current, T.green], ["Renewal due", due, T.orange], ["Lapsed", lapsed, T.red], ["Lifetime", lifetime, T.purple]].map(([label, n, tone]) => (
             <div key={label} style={{ flex: "1 1 100px", display: "flex", alignItems: "baseline", gap: 8, padding: "8px 12px", background: T.surfaceAlt, borderRadius: T.radiusMd }}>
@@ -1391,14 +1465,14 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
         {(due > 0 || lapsed > 0) && (
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 14 }}>
             <button onClick={() => startRenewals ? startRenewals() : setPage("letters")} style={btn(T)}>Send renewal letters</button>
-            <button onClick={() => setPage("contacts")} style={btn(T, "secondary")}>View member list</button>
+            <button onClick={() => setTab("members")} style={btn(T, "secondary")}>View member list</button>
           </div>
         )}
-      </Panel>
+      </Panel>}
 
-      <DuesToThank T={T} contacts={contacts} payments={payments} />
+      {tab === "thanks" && <DuesToThank T={T} contacts={contacts} payments={payments} />}
 
-      <Panel T={T} title="Find members" head={filtersActive ? <button onClick={clearFilters} style={linkBtn(T)}>Clear filters</button> : null}>
+      {tab === "members" && <Panel T={T} title="Find members" head={filtersActive ? <button onClick={clearFilters} style={linkBtn(T)}>Clear filters</button> : null}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
           <div style={{ flex: "2 1 240px", minWidth: 0 }}>
             <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search members</label>
@@ -1435,9 +1509,9 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
             </table>
           </div>
         )}
-      </Panel>
+      </Panel>}
 
-      <div className="two-col" style={two}>
+      {tab === "overview" && <div className="two-col" style={two}>
         <Panel T={T} title={`Renewals — next 30 days (${renewingSoon.length})`}>
           {renewingSoon.length === 0 ? (
             <div style={{ fontSize: 13.5, color: T.textMuted, padding: "6px 0" }}>No renewals due in the next 30 days.</div>
@@ -1479,7 +1553,10 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
           )}
           <p style={tiny(T)}>"Potential" is every member at that level paying once. Lifetime levels are one-time, not annual.</p>
         </Panel>
-      </div>
+      </div>}
+      {tab === "renewals" && <MembershipRenewals T={T} contacts={contacts} orgInfo={orgInfo} mailLog={mctx.mailLog} renewingSoon={renewingSoon} startRenewals={startRenewals} setPage={setPage} openMember={openMember} />}
+      {tab === "lapsed" && <MembershipLapsed T={T} list={lapsedList} openMember={openMember} setPage={setPage} />}
+      {tab === "checks" && <MembershipChecks T={T} issues={checks} saveContact={saveContact} setContacts={setContacts} onEdit={Object.assign((c) => openMember(c), { label: "Open" })} />}
     </Page>
   );
 }

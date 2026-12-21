@@ -1,7 +1,7 @@
 import { isLifetime } from "../lib/dues.js";
 import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
-import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
+import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx, Tabs } from "../ui/primitives.jsx";
 import { extraGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
 import { mailEntry } from "../lib/maillog.js";
 import { pledgesDue } from "../lib/pledges.js";
@@ -166,11 +166,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   return (
     <Page T={T} title="Letters" help={HELP.letters} sub="Build mail-merge letters and membership invoices. Click fields to drop in contact information, then generate and print for one person or a whole group."
       action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button><button onClick={() => (lctx.setPage ? lctx.setPage("lists") : setView("selections"))} title="Saved selections now live under People → Lists" style={btn(T, "secondary")}>Saved selections</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
-      <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        <button onClick={() => setTab("letters")} style={btn(T, tab === "letters" ? "primary" : "secondary")}>Letter templates ({letters.length})</button>
-        <button onClick={() => setTab("invoices")} style={btn(T, tab === "invoices" ? "primary" : "secondary")}>Invoice templates ({invoices.length})</button>
-        <button onClick={() => setTab("headers")} style={btn(T, tab === "headers" ? "primary" : "secondary")}>Headers ({heads.length})</button>
-      </div>
+      <Tabs T={T} label="Letters" value={tab} onChange={setTab} tabs={[{ id: "letters", label: "Letter templates", count: letters.length }, { id: "invoices", label: "Invoice templates", count: invoices.length }, { id: "headers", label: "Headers", count: heads.length }]} />
       {tab === "letters" && (
         <Panel T={T} title="Letter templates">
           {letters.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted, padding: "8px 0" }}>No letter templates yet. Use “+ Letter” above to add one.</div> : letters.map(card)}

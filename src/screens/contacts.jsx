@@ -1,4 +1,4 @@
-import { Badge, ErrorBoundary, HestiaCtx, Page, Panel, Select, Td, Th, MemberSearch, Field } from "../ui/primitives.jsx";
+import { Badge, ErrorBoundary, HestiaCtx, Page, Panel, Select, Td, Th, MemberSearch, Field, Tabs } from "../ui/primitives.jsx";
 import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift, ackDues } from "./giving.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
@@ -16,7 +16,8 @@ import { mergeLetter, customFieldValue } from "../lib/letters.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus } from "../lib/pledges.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
 import { TagPicker, mergeTagList } from "../ui/tagpicker.jsx";
-import { MEMBERSHIP_CHECKS, membershipIssues } from "../lib/memberchecks.js";
+import { membershipIssues } from "../lib/memberchecks.js";
+import { MembershipChecks } from "./memberchecks.jsx";
 import { CONNECTION_KINDS, blankConnection, isConnection } from "../lib/connections.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -283,11 +284,7 @@ function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePai
 
   return (
     <Page T={T} help={HELP.cleanup} title="Contact cleanup" sub="Tidy up your contact data: fix phone formatting, catch fields that look wrong or are missing, and merge duplicates." back={onBack}>
-      <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        <button onClick={() => setTab("flagged")} style={btn(T, tab === "flagged" ? "primary" : "secondary")}>Flagged fields ({flagged.length})</button>
-        <button onClick={() => setTab("dupes")} style={btn(T, tab === "dupes" ? "primary" : "secondary")}>Duplicates ({dupePairs.length})</button>
-        <button onClick={() => setTab("membership")} style={btn(T, tab === "membership" ? "primary" : "secondary")}>Membership ({memIssues.length})</button>
-      </div>
+      <Tabs T={T} label="Clean-up" value={tab} onChange={setTab} tabs={[{ id: "flagged", label: "Flagged fields", count: flagged.length }, { id: "dupes", label: "Duplicates", count: dupePairs.length }, { id: "membership", label: "Membership", count: memIssues.length }]} />
 
       {tab === "flagged" && (
         <>
@@ -336,23 +333,32 @@ function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePai
           ))}
         </Panel>
       )}
-      {tab === "membership" && (
-        <div data-membership-checks>
-          <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>Problems that make member counts, renewal letters or cards come out wrong. Nothing changes until you click a fix or open the record.</p>
-          {memIssues.length === 0 && <Panel T={T}><div style={{ fontSize: 13.5, color: T.textMuted }}>No membership problems found.</div></Panel>}
-          {MEMBERSHIP_CHECKS.map(([code, title]) => { const rows = memIssues.filter((x) => x.code === code); if (!rows.length) return null; return (
-            <Panel key={code} T={T} title={`${title} (${rows.length})`}>
-              {rows.slice().sort((a, b) => byLastName(a.c, b.c)).map(({ c, detail, fix }) => (
-                <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
-                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600 }}>{displayName(c)}</div><div style={{ fontSize: 12, color: T.textMuted }}>{detail}</div></div>
-                  {fix && <button onClick={() => (saveContact ? saveContact({ ...c, ...fix.patch }) : setContacts((prev) => prev.map((x) => x.id === c.id ? { ...x, ...fix.patch } : x)))} style={btn(T, "secondary", "sm")}>{fix.label}</button>}
-                  <button onClick={() => onEdit(c)} style={linkBtn(T)}>Edit</button>
-                </div>
-              ))}
-            </Panel>); })}
-        </div>
-      )}
+      {tab === "membership" && <MembershipChecks T={T} issues={memIssues} saveContact={saveContact} setContacts={setContacts} onEdit={onEdit} />}
     </Page>
+  );
+}
+// "More ▾" menu for rare actions (build list 57): closes on a pick, a click elsewhere, or Escape.
+function MoreMenu({ T, items, label }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const list = (items || []).filter(Boolean);
+  return (
+    <span ref={ref} style={{ position: "relative", display: "inline-block" }}>
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} style={btn(T, "secondary")}>{label || "More"} {"\u25be"}</button>
+      {open && (
+        <div role="menu" style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, minWidth: 190, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, padding: 4, zIndex: 50 }}>
+          {list.map((it, n) => (
+            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick && it.onClick(); }}
+              style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderTop: it.danger && n > 0 ? `1px solid ${T.border}` : "none", background: "transparent", padding: "8px 10px", fontSize: 13.5, color: it.danger ? T.red : T.text, cursor: "pointer", borderRadius: T.radiusSm, fontFamily: "inherit" }}>{it.label}</button>))}
+        </div>)}
+    </span>
   );
 }
 function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
@@ -570,7 +576,11 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       <ErrorBoundary>
       <>
       <Page T={T} title={displayName(c)} sub={`${c.type}${(() => { const links = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean); return links.length ? ", " + links.join("; ") : ""; })()}, member since ${fmtDate(c.joined)}`} back={() => setSel(null)}
-        action={<><button onClick={() => {
+        action={<>{/* one main action, a few common ones, the rest (and Delete) in More (build list 57) */}<button onClick={() => setEditing(c)} style={btn(T)}>Edit</button><button onClick={() => (goLetter ? goLetter(c) : setLetterFor(c))} style={btn(T, "secondary")}>Letter</button>{c.email && <button onClick={() => { window.location.href = `mailto:${c.email}`; }} style={btn(T, "secondary")}>Email</button>}<MoreMenu T={T} items={[
+          c.addr1 && { label: "Mailing label", onClick: () => sendToLabels && sendToLabels(c) },
+          c.level && !c.deceased && { label: "Membership card", onClick: () => printMembershipCard(c) },
+          { label: "Print this record", onClick: printContact },
+          { label: "Delete", danger: true, onClick: () => {
               // Spell out exactly what else is attached before deleting. Money
               // records (payments/donations) carry the person's NAME, so giving
               // totals and financial reports stay correct after the contact is
@@ -611,7 +621,8 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev));
                 if (addActivity) addActivity({ kind: "contact", who: nm, desc: `Deleted contact ${nm}.` });
                 setSel(null); } });
-            }} style={{ ...btn(T, "secondary"), color: T.red, borderColor: T.red + "55" }}>Delete</button>{c.email && <button onClick={() => { window.location.href = `mailto:${c.email}`; }} style={btn(T, "secondary")}>Email</button>}{c.addr1 && <button onClick={() => sendToLabels && sendToLabels(c)} style={btn(T, "secondary")}>Label</button>}<button onClick={() => (goLetter ? goLetter(c) : setLetterFor(c))} style={btn(T, "secondary")}>Letter</button>{c.level && !c.deceased && <button onClick={() => printMembershipCard(c)} style={btn(T, "secondary")}>Card</button>}<button onClick={() => setEditing(c)} style={btn(T, "secondary")}>Edit</button><button onClick={printContact} style={btn(T)}>Print</button></>}>
+            } },
+        ]} /></>}>
         {c.deceased && (
           <div style={{ background: T.surfaceAlt, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 12.5, color: T.textMuted, marginBottom: 12, lineHeight: 1.5 }}>
             <b style={{ color: T.text }}>Deceased.</b> This record is kept for history. They are excluded from every mailing, label, envelope, postcard, batch email, and dues reminder, and they don't count toward membership totals.

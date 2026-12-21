@@ -60,7 +60,8 @@ const mock = (opts) => {
 
   // --- delete contact -> bin -> restore ---
   await nav(p, 'People', 'Contacts'); await p.locator('tr.hrow:has-text("Ann Alpha")').first().click(); await p.waitForTimeout(400);
-  await p.locator('button').filter({ hasText: /^Delete$/ }).first().click(); await p.waitForTimeout(300);
+  await p.locator('button[aria-haspopup=menu]').filter({ hasText: /^More/ }).first().click(); await p.waitForTimeout(200); // Delete lives in More since (after 0.9.116) (57)
+  await p.locator('[role=menuitem]').filter({ hasText: /^Delete$/ }).first().click(); await p.waitForTimeout(300);
   ok((await p.locator('body').innerText()).includes('Recently deleted'), 'delete dialog mentions Recently deleted');
   await confirmYes(p); await settle(p);
   let d = await data(p);

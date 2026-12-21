@@ -44,6 +44,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 1. member numbers
   await nav('Fundraising', 'Membership');
+  await p.locator('[role=tab]').filter({ hasText: /^Cards/ }).first().click(); await p.waitForTimeout(300); // Membership has tabs since (after 0.9.116) (79)
   await btnT(/^Give 2 members a number$/).click(); await p.waitForTimeout(300); await btnT(/^OK$/).click(); await p.waitForTimeout(500);
   let d = await db(); const no = (id) => (d.contacts.find((c) => c.id === id) || {}).memberNo;
   ok(no('amy') === '1001' && no('zed') === '1002' && !no('kit'), 'numbers 1001 up, A–Z by last name; the covered family member shares the primary\'s card: ' + [no('amy'), no('zed'), no('kit')].join(','));

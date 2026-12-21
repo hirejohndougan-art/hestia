@@ -82,7 +82,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // ── 72: Clean up contacts → Membership ──
   await nav('People', 'Contacts');
   await p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await p.waitForTimeout(400);
-  await p.locator('button').filter({ hasText: /^Membership \(\d+\)/ }).click(); await p.waitForTimeout(400);
+  await p.locator('[role=tab]').filter({ hasText: /^Membership/ }).click(); await p.waitForTimeout(400);
   const ct = await p.locator('[data-membership-checks]').innerText();
   for (const [re, who] of [[/Status with no membership level \(1\)/, 'Val Volunteer'], [/Lifetime member with a renewal date \(1\)/, 'Sam Senior'], [/Level not in Settings \(1\)/, 'Otto Odd'], [/Family level, nobody covered \(1\)/, 'Fay Family'], [/Renewal date ahead, status says due or lapsed \(1\)/, 'Pat Paid'], [/Member with no address and no email \(1\)/, 'Nell Nowhere']]) ok(re.test(ct) && ct.includes(who), '72 check found: ' + re.source.replace(/\\/g, '') + ' — ' + who);
   ok(!/Ida Individual/.test(ct) && !/Sue Soon/.test(ct), '72 healthy members are not listed');

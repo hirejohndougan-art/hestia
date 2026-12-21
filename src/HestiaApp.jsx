@@ -40,7 +40,7 @@ import { CatalogImport, CatalogManager, EndOfDay, POS, POSSettings, SalesRecords
 import { Inventory } from "./screens/inventory.jsx";
 import { VolHoursReport, Volunteers } from "./screens/volunteers.jsx";
 import { Committees, Tasks } from "./screens/tasks.jsx";
-import { ResearchRequests, VisitorLog } from "./screens/museum.jsx";
+import { ObjectDonations, ResearchRequests, VisitorLog } from "./screens/museum.jsx";
 import { GivingTiersEditor, ReportsCenter } from "./screens/reports.jsx";
 import { Contacts } from "./screens/contacts.jsx";
 import { ListsScreen } from "./screens/selections.jsx";
@@ -960,6 +960,7 @@ export default function HestiaApp() {
         {page === "inventory" && <Inventory T={T} inventory={inventory} setInventory={setInventory} />}
         {page === "visitors" && <VisitorLog T={T} />}
         {page === "research" && <ResearchRequests T={T} />}
+        {page === "objects" && <ObjectDonations T={T} />}
         {page === "postcards" && <PostcardPrinter T={T} contacts={contacts} orgInfo={orgInfo} />}
         {page === "mailings" && <Mailings T={T} contacts={contacts} labelTarget={labelTarget} clearLabelTarget={() => setLabelTarget(null)} labelGroup={labelGroup} clearLabelGroup={() => setLabelGroup(null)} labelSettings={labelSettings} setLabelSettings={setLabelSettings} />}
         {page === "envelopes" && <Envelopes T={T} contacts={contacts} orgInfo={orgInfo} letterLogo={letterLogo} labelTarget={labelTarget} clearLabelTarget={() => setLabelTarget(null)} labelGroup={labelGroup} clearLabelGroup={() => setLabelGroup(null)} envSettings={envSettings} setEnvSettings={setEnvSettings} />}

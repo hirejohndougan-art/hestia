@@ -35,7 +35,7 @@ function membershipIssues(contacts, levels) {
       const p = byId.get(c.familyOf);
       if (!p) add(c, "coverbroken", "Covered by a family membership whose member is no longer in Hestia.");
       else if (!isFamilyLevel(p.level)) add(c, "coverbroken", `Covered by ${fullName(p)}, whose level (${p.level || "none"}) isn't a family level.`);
-    } else if (isFamilyLevel(c.level) && !coveredBy.get(c.id) && !(c.family || []).length) {
+    } else if (isFamilyLevel(c.level) && !coveredBy.get(c.id) && !(c.family || []).length && !c.spouseId) { // a linked spouse counts as family
       add(c, "familyempty", "On a family level with nobody else covered. Add the family on their record, or change the level.");
     }
     const r = dayStart(c.renews);

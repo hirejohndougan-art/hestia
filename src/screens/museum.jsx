@@ -277,4 +277,44 @@ function ResearchRequests({ T }) {
 }
 
 // ── exports ──
-export { VisitorLog, ResearchRequests };
+
+// ════ OBJECT DONATIONS (Museum → Object donations, build list 78, after 0.9.116) ════
+// The donor side of objects given to the collection: in-kind gifts marked "A museum object" on the
+// gift form. Cataloguing the object itself stays in the collections system; this list is for thanking
+// donors and making sure each gift has an accession number and a signed deed of gift.
+function ObjectDonations({ T }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const [show, setShow] = useState("all"); // all | nodeed | noacc
+  const all = (ctx.donations || []).filter((d) => d && d.museumObject).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const list = all.filter((d) => show === "nodeed" ? !d.deedDate : show === "noacc" ? !String(d.accession || "").trim() : true);
+  const donorOf = (d) => { const c = d.contactId && (ctx.contacts || []).find((x) => x.id === d.contactId); return c ? fullName(c) : (d.contact || "Anonymous"); };
+  const missingDeed = all.filter((d) => !d.deedDate).length, missingAcc = all.filter((d) => !String(d.accession || "").trim()).length;
+  return (
+    <Page T={T} title="Object donations" help={HELP.objects} sub="Objects given to the collection: who gave them, the accession number and whether the deed of gift is signed. Mark a gift as a museum object on the in-kind gift form (Giving \u2192 Record donation \u2192 Donated items).">
+      <div className="stat-row" style={statRow}>
+        <Stat T={T} n={all.length} l="Object gifts" onClick={() => setShow("all")} />
+        <Stat T={T} n={missingDeed} l="No signed deed of gift" tone={missingDeed ? T.orange : undefined} onClick={() => setShow("nodeed")} />
+        <Stat T={T} n={missingAcc} l="No accession number" tone={missingAcc ? T.orange : undefined} onClick={() => setShow("noacc")} />
+      </div>
+      <Panel T={T} title={show === "nodeed" ? "Waiting for a signed deed of gift" : show === "noacc" ? "Waiting for an accession number" : "All object gifts"} head={show !== "all" ? <button onClick={() => setShow("all")} style={linkBtn(T)}>Show all</button> : null}>
+        {list.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>{all.length ? "Nothing waiting." : "No object gifts recorded yet."}</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead><tr>{["Received", "Donor", "What was given", "Accession #", "Deed of gift", "Thanked", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+            <tbody>{list.map((d) => (
+              <tr key={d.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+                <Td T={T}>{fmtAnyDate(d.date)}</Td>
+                <Td T={T} name>{donorOf(d)}</Td>
+                <Td T={T}><span style={{ whiteSpace: "pre-line" }}>{d.desc || ""}</span></Td>
+                <Td T={T}>{d.accession || <Badge T={T} tone={T.orange}>none yet</Badge>}</Td>
+                <Td T={T}>{d.deedDate ? fmtAnyDate(d.deedDate) : <Badge T={T} tone={T.orange}>not signed</Badge>}</Td>
+                <Td T={T}>{d.ack ? "Yes" : "No"}</Td>
+                <Td T={T}>{d.contactId && ctx.openContact ? <button onClick={() => ctx.openContact(d.contactId)} style={linkBtn(T)}>Donor</button> : null}</Td>
+              </tr>))}</tbody>
+          </table>)}
+        <p style={{ ...tiny(T), marginTop: 8 }}>To add an accession number or the deed date, edit the gift on the Giving page. Receipts for donated objects state the donor{"\u2019"}s own value estimate; the society doesn{"\u2019"}t appraise.</p>
+      </Panel>
+    </Page>
+  );
+}
+
+export { ObjectDonations, VisitorLog, ResearchRequests };

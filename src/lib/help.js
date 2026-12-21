@@ -42,6 +42,7 @@ const NAV_GROUPS = [
   { id: "museum", label: "Museum", items: [
     { id: "visitors", label: "Visitor Log", icon: "🚪" },
     { id: "research", label: "Research Requests", icon: "🔎" },
+    { id: "objects", label: "Object donations", icon: "🏺" },
   ] },
   { id: "supplies", label: null, items: [
     { id: "inventory", label: "Supplies and Equipment", icon: "📦" },
@@ -182,6 +183,7 @@ const HELP = {
     { heading: "Backups & moving computers", body: "The vault travels with your regular backup. Because the encryption is tied to this computer and Windows account, restoring onto a different machine (or after a Windows reinstall) may mean re-entering the passwords \u2014 nothing else is affected." },
   ] },
   membership: { title: "Membership", intro: "How your membership program is doing \u2014 dues revenue, who\u2019s current, and renewals coming due. The member records themselves live under People \u2192 Contacts.", sections: [
+    { heading: "The tabs", body: ["Overview: dues this year, who\u2019s current, renewals past due, the next 30 days and members by level.", "Members: search and filter every member.", "Renewals: what each stage of the renewal run would send today, and who renews in the next 30 days. Printing happens in the renewal run itself.", "Lapsed: the people to win back, most recently lapsed first; the Lapsed members report has more detail.", "Thank-yous: dues payments still waiting for a thank-you letter.", "Cards: print membership cards and give members their numbers.", "Checks: records that make counts, letters or cards come out wrong, with a fix button where the fix is obvious."] },
     { heading: "Statuses", body: ["Active \u2014 paid and current.", "Due \u2014 renewal date has arrived or is close.", "Lapsed \u2014 past due and not renewed.", "Lifetime \u2014 never comes up for renewal."] },
     { heading: "Statuses never change on their own", body: "A renewal date passing might mean someone lapsed \u2014 or that they paid cash at an event and it hasn\u2019t been entered yet. So Hestia never flips a status automatically. Instead the \u201cMembership status review\u201d report shows everyone whose status disagrees with their renewal date (with a grace period you set), and you apply the changes. The Dashboard nudges you when there\u2019s something to review." },
     { heading: "Family memberships", body: "On a contact with a Family level, \u201c+ Add family member\u201d puts someone on that membership: they get the same level, status and renewal date, and stay in step whenever the primary member renews or changes. They count as members (rosters, cards) but owe no dues of their own and get no renewal reminders \u2014 the primary does. Removing someone from the family takes them off the membership." },
@@ -218,6 +220,10 @@ const HELP = {
     { heading: "Where they are used", body: "Every saved selection appears as \u201cSaved: \u2026\u201d and every contact list as \u201cList: \u2026\u201d in the group pickers on Letters, Labels, Envelopes, Postcards and Batch Email." },
     { heading: "Non-members", body: "A saved selection with People set to \u201cNon-members only\u201d lists everyone with no membership level. Contacts \u2192 Membership \u2192 Non-members shows the same people on screen, and Reports \u2192 Non-members prints them." },
     { heading: "Contact lists", body: "Manage contact lists adds, renames and removes the tags. Renaming updates every contact that carries it." },
+  ] },
+  objects: { title: "Object donations", intro: "Objects given to the collection, from the donor\u2019s side: who gave what, the accession number, and whether the deed of gift is signed. Cataloguing the objects themselves happens in your collections system.", sections: [
+    { heading: "Recording one", body: "Giving \u2192 Record donation \u2192 Donated items (in-kind), then tick \u201cA museum object\u201d. Add the accession number and the date the deed of gift was signed now or later by editing the gift on the Giving page." },
+    { heading: "What needs doing", body: "The two counts at the top list gifts still waiting for a signed deed of gift or an accession number. The donor gets the usual non-cash receipt, which states their own value estimate." },
   ] },
   contactlists: { title: "Manage contact lists", intro: "Add, rename, and remove the lists (tags) you sort contacts into \u2014 Member, Donor, Volunteer, or anything you invent.", sections: [
     { heading: "Saved selections", body: "People \u2192 Lists \u2192 Saved selections makes a reusable group from a few conditions \u2014 members or not, status, level, a contact list, renewal date within a window of days, and giving (this year, last year, last year but not this year, ever, never). It appears as \u201cSaved: \u2026\u201d in every mailing picker and is worked out fresh each time, so \u201crenewing 30 to 60 days from now\u201d is always next month\u2019s batch." },
