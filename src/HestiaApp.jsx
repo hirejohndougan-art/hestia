@@ -26,7 +26,7 @@ import { useUndoHistory, UndoNote, UndoButtons } from "./ui/undo.jsx";
 import { ChangeHistory } from "./screens/changelog.jsx";
 import { runClaudeTool } from "./lib/claudetools.js";
 import { makeEntry, makeOutsideEntry, addEntry, canUndo, planUndo } from "./lib/changelog.js";
-import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav } from "./ui/shell.jsx";
+import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav, GlobalSearch } from "./ui/shell.jsx";
 import { Dashboard } from "./screens/dashboard.jsx";
 import { DonationEntryModal, GivingPage, Membership, PledgeModal, RecordDonation, RecordMembership, RenewModal, TxnEditModal } from "./screens/giving.jsx";
 import { Calendar } from "./screens/calendar.jsx";
@@ -101,6 +101,13 @@ export default function HestiaApp() {
   }, [page]);
   const [navCollapsed, setNavCollapsed] = useState(false); // whole sidebar collapsed to an icon rail
   const [navMode, setNavMode] = useState("side"); // "side" | "top" — layout of the main navigation
+  // Ctrl+K while the sidebar is collapsed to icons: open it and put the cursor in Search (0.9.115)
+  const [searchFocusReq, setSearchFocusReq] = useState(0);
+  React.useEffect(() => {
+    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k" && navCollapsed && navMode !== "top") { e.preventDefault(); setNavCollapsed(false); setSearchFocusReq(Date.now()); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navCollapsed, navMode]);
   const [thankYousSeeded, setThankYousSeeded] = useState(false); // the two default thank-you templates were added once (0.9.114)
   const { isMobile } = useViewport();
   const [drawerOpen, setDrawerOpen] = useState(false); // mobile slide-in nav
@@ -815,7 +822,7 @@ export default function HestiaApp() {
 
       {!topNav && <nav style={isMobile
         ? { width: 250, background: T.surface, borderRight: `1px solid ${T.border}`, display: "flex", flexDirection: "column", position: "fixed", top: 0, left: 0, height: "100vh", zIndex: 45, transform: drawerOpen ? "translateX(0)" : "translateX(-100%)", transition: "transform .2s ease", boxShadow: drawerOpen ? T.shadowMd : "none", pointerEvents: drawerOpen ? "auto" : "none", visibility: drawerOpen ? "visible" : "hidden" }
-        : { width: navCollapsed ? 60 : 232, background: T.surface, borderRight: `1px solid ${T.border}`, display: "flex", flexDirection: "column", position: "sticky", top: 0, height: "100vh", transition: "width .16s ease" }}>
+        : { width: navCollapsed ? 60 : 232, background: T.surface, borderRight: `1px solid ${T.border}`, display: "flex", flexDirection: "column", position: "sticky", top: 0, height: "100vh", transition: "width .16s ease", zIndex: 20 /* search results float over the page */ }}>
         <div style={{ display: "flex", alignItems: "center", gap: 11, padding: navCollapsed && !isMobile ? "18px 0" : "18px 16px", justifyContent: navCollapsed && !isMobile ? "center" : "flex-start", borderBottom: `1px solid ${T.border}` }}>
           {appIconURL
             ? <img src={appIconURL} alt="" width={36} height={36} style={{ display: "block", flexShrink: 0 }} />
@@ -835,6 +842,8 @@ export default function HestiaApp() {
           {isMobile && <button onClick={() => setDrawerOpen(false)} style={{ background: "none", border: "none", fontSize: 20, color: T.textMuted, padding: 4 }}>✕</button>}
         </div>
 
+        {/* Search everything, also in the sidebar layout (0.9.115). Hidden when the menu is collapsed to icons; Ctrl+K expands it. */}
+        {(!navCollapsed || isMobile) && <div style={{ padding: "10px 12px 6px" }}><GlobalSearch T={T} full focusReq={searchFocusReq} search={{ contacts, grants, documents, events, stock }} onJump={(p, id) => { jumpTo(p, id); if (isMobile) setDrawerOpen(false); }} setPage={setPage} /></div>}
         {/* collapse / expand toggle — desktop only */}
         {!isMobile && <button onClick={() => setNavCollapsed(!navCollapsed)} title={navCollapsed ? "Expand menu" : "Collapse menu"}
           style={{ display: "flex", alignItems: "center", justifyContent: navCollapsed ? "center" : "flex-end", gap: 6, padding: navCollapsed ? "8px 0" : "8px 14px", border: "none", borderBottom: `1px solid ${T.border}`, background: "transparent", color: T.textDim, fontSize: 12, fontWeight: 600, cursor: "pointer", width: "100%" }}>

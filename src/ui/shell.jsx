@@ -10,23 +10,19 @@ import { appAlert, appConfirm } from "../lib/runtime.js";
 // (People, Correspondence, …) become hover/click dropdowns; standalone items
 // (Dashboard, Calendar, Settings, Help) are direct buttons. Selected via
 // Settings → Theme → Menu layout.
-function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dark, setDark }) {
-  const [openMenu, setOpenMenu] = useState(null);
+// ── Search everything (0.9.115): the top menu's search box, now also at the top of the
+// sidebar. Ctrl+K (Cmd+K on a Mac) jumps to it from anywhere; Enter opens the first
+// match, the arrow keys move through the list, Esc clears it.
+function GlobalSearch({ T, search, onJump, setPage, width, full, focusReq }) {
   const [gq, setGq] = useState("");
-  const hoverTimer = React.useRef(null);
-  // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
-  // Hover-open with a small close delay so moving between the button and its
-  // dropdown doesn't snap it shut. Click still toggles (and works on touch).
-  const hoverOpen = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
-  const hoverClose = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setOpenMenu(null), 180); };
+  const [hi, setHi] = useState(0);
+  const inputRef = React.useRef(null);
   React.useEffect(() => {
-    const close = () => setOpenMenu(null);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
+    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k") { const el = inputRef.current; if (el && el.offsetParent !== null) { e.preventDefault(); el.focus(); el.select(); } } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const allIds = (g) => g.items.map((i) => i.id);
-  const isActiveGroup = (g) => allIds(g).includes(page);
-
+  React.useEffect(() => { if (focusReq && inputRef.current) inputRef.current.focus(); }, [focusReq]);
   // ── Global search: match across contacts, grants, documents, events, catalog ──
   const results = React.useMemo(() => {
     const ql = gq.trim().toLowerCase();
@@ -44,6 +40,55 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
     return out.slice(0, 40);
   }, [gq, search]);
   const jump = (r) => { setGq(""); if (onJump) onJump(r.page, r.id); else setPage(r.page); };
+  React.useEffect(() => { setHi(0); }, [gq]);
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") { setGq(""); e.currentTarget.blur(); return; }
+    if (!results.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(results.length - 1, h + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); jump(results[Math.min(hi, results.length - 1)]); }
+  };
+  const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || "");
+  return (
+        <div style={{ position: "relative", width: full ? "100%" : undefined }} onClick={(e) => e.stopPropagation()}>
+        <input ref={inputRef} value={gq} onChange={(e) => setGq(e.target.value)} onKeyDown={onKeyDown} placeholder={`Search everything\u2026 (${mac ? "\u2318" : "Ctrl+"}K)`} aria-label="Search everything"
+          style={{ width: full ? "100%" : width || 200, boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 11px", fontSize: 13, color: T.text, outline: "none" }} />
+        {gq.trim().length >= 2 && (
+          <div style={{ position: "absolute", top: "100%", ...(full ? { left: 0 } : { right: 0 }), marginTop: 4, width: 320, maxHeight: 420, overflow: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowLg, padding: 5, zIndex: 250 }}>
+            {results.length === 0 ? (
+              <div style={{ padding: "14px 12px", fontSize: 13, color: T.textMuted, textAlign: "center" }}>No matches for "{gq.trim()}".</div>
+            ) : results.map((r, i) => (
+              <button key={i} onClick={() => jump(r)} onMouseEnter={() => setHi(i)}
+                style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", borderRadius: T.radiusSm, border: "none", background: i === hi ? T.surfaceAlt : "transparent", color: T.text, fontSize: 13, cursor: "pointer", textAlign: "left" }}>
+                <span style={{ width: 18, textAlign: "center", flexShrink: 0 }}>{r.icon}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
+                  {r.sub ? <span style={{ display: "block", fontSize: 11, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span> : null}
+                </span>
+                <span style={{ fontSize: 10.5, color: T.textDim, flexShrink: 0 }}>{r.type}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        </div>
+  );
+}
+function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dark, setDark }) {
+  const [openMenu, setOpenMenu] = useState(null);
+  const hoverTimer = React.useRef(null);
+  // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
+  // Hover-open with a small close delay so moving between the button and its
+  // dropdown doesn't snap it shut. Click still toggles (and works on touch).
+  const hoverOpen = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
+  const hoverClose = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setOpenMenu(null), 180); };
+  React.useEffect(() => {
+    const close = () => setOpenMenu(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, []);
+  const allIds = (g) => g.items.map((i) => i.id);
+  const isActiveGroup = (g) => allIds(g).includes(page);
+
 
   return (
     <div style={{ minHeight: 52, flexShrink: 0, background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: 4, padding: "0 12px", position: "sticky", top: 0, zIndex: 200, flexWrap: "wrap" }}>
@@ -105,27 +150,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
             {dark ? "☀" : "🌙"}
           </button>
         )}
-        <div style={{ position: "relative" }}>
-        <input value={gq} onChange={(e) => setGq(e.target.value)} placeholder="Search everything…"
-          style={{ width: 200, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 11px", fontSize: 13, color: T.text, outline: "none" }} />
-        {gq.trim().length >= 2 && (
-          <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, width: 320, maxHeight: 420, overflow: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowLg, padding: 5, zIndex: 250 }}>
-            {results.length === 0 ? (
-              <div style={{ padding: "14px 12px", fontSize: 13, color: T.textMuted, textAlign: "center" }}>No matches for "{gq.trim()}".</div>
-            ) : results.map((r, i) => (
-              <button key={i} onClick={() => jump(r)}
-                style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", borderRadius: T.radiusSm, border: "none", background: "transparent", color: T.text, fontSize: 13, cursor: "pointer", textAlign: "left" }}>
-                <span style={{ width: 18, textAlign: "center", flexShrink: 0 }}>{r.icon}</span>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
-                  {r.sub ? <span style={{ display: "block", fontSize: 11, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span> : null}
-                </span>
-                <span style={{ fontSize: 10.5, color: T.textDim, flexShrink: 0 }}>{r.type}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        </div>
+        <GlobalSearch T={T} search={search} onJump={onJump} setPage={setPage} width={200} />
       </div>
     </div>
   );
@@ -371,4 +396,4 @@ function ReadOnlyBanner({ T, owner }) {
 }
 
 // ── exports ──
-export { TopNav, AboutContent, AboutPanel, AboutModal, HelpOverview, DataLocationProblem, DataReadProblem, SaveFailedBanner, LockScreen, ReadOnlyBanner };
+export { GlobalSearch, TopNav, AboutContent, AboutPanel, AboutModal, HelpOverview, DataLocationProblem, DataReadProblem, SaveFailedBanner, LockScreen, ReadOnlyBanner };
