@@ -12,6 +12,14 @@ function nextReceiptNo(isoDate, list) {
   }, 0);
   return `${yr}-${String(max + 1).padStart(4, "0")}`;
 }
+// Dues payments get their own receipt series, "M-2026-0001" (0.9.115), so a member's
+// thank-you letter can cite one without taking numbers from the donation series.
+// New cash dues payments also start unthanked (ack: false); payments recorded before
+// this version have no ack field and are never listed as waiting.
+const nextDuesReceiptNo = (isoDate, payments) => "M-" + nextReceiptNo(isoDate, (payments || []).filter((p) => /^M-/.test(p.receiptNo || "")));
+const isDuesPayment = (p) => !!p && p.src === "dues" && !p.noncash;
+const withDuesReceipt = (p, payments) => !isDuesPayment(p) || p.receiptNo ? p : { ...p, receiptNo: nextDuesReceiptNo(p.date, payments), ack: p.ack === undefined ? false : p.ack };
+const duesAwaitingThanks = (payments) => (payments || []).filter((p) => isDuesPayment(p) && p.ack === false);
 // Stamp a receipt number on a donation being added, unless it already has one.
 const withReceipt = (d, list) => d.receiptNo ? d : { ...d, receiptNo: nextReceiptNo(d.date, list) };
 // One-time, idempotent backfill: gifts recorded before receipt numbering
@@ -105,4 +113,4 @@ const PLANNED_TYPES = ["Bequest (will)", "Beneficiary designation", "Charitable 
 const visitorTotal = (v) => (Number(v.adults) || 0) + (Number(v.children) || 0) + (Number(v.seniors) || 0) + (Number(v.groupSize) || 0);
 
 // ── exports ──
-export { fundNames, fundCode, nextReceiptNo, withReceipt, backfillReceiptNumbers, seedGivingTiers, tierFor, seedLevels, levelLabel, hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, isInkind, incomeRows, INCOME_CATS, INKIND_CONDITIONS, TENDER_TYPES, DENOMS, isCashOrCheck, PLANNED_STATUSES, PLANNED_TYPES, INV_CATS, visitorTotal };
+export { fundNames, fundCode, nextReceiptNo, withReceipt, nextDuesReceiptNo, isDuesPayment, withDuesReceipt, duesAwaitingThanks, backfillReceiptNumbers, seedGivingTiers, tierFor, seedLevels, levelLabel, hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, isInkind, incomeRows, INCOME_CATS, INKIND_CONDITIONS, TENDER_TYPES, DENOMS, isCashOrCheck, PLANNED_STATUSES, PLANNED_TYPES, INV_CATS, visitorTotal };

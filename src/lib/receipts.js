@@ -182,6 +182,34 @@ function printGiftAck(g, contact, opts) {
     kind: "ack", name: `Thank-you \u2014 ${money(g.amount)} gift of ${fmtAnyDate(g.date)}`, template: (o.template && o.template.name) || "Built-in thank-you", templateId: o.template && o.template.id, giftId: g.id,
     ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (o.onSent) o.onSent(entry, html); } });
 }
+// ── Thank-you and receipt for a dues payment (0.9.115) ──
+// A saved letter template (Settings → Organization → dues thank-you, or one named like
+// "Thank you for renewing your membership") is used when there is one; otherwise a
+// built-in letter with the amount, date, receipt number, level and renewal date.
+function duesAckHTML(p, contact, opts) {
+  const e = escHtml; const o = opts || {};
+  const asGift = { amount: Number(p.amt) || 0, date: p.date, receiptNo: p.receiptNo, fund: "Membership", method: p.type };
+  if (o.template && o.template.body) return letterDocHTML(o.template.body, contact || { first: p.who || "" }, { ...(o.mergeOpts || {}), gift: asGift, payment: p }, "");
+  const dear = (contact && greetName(contact)) || p.who || "Friend";
+  const level = (contact && contact.level) || String(p.what || "").replace(/ membership dues$/, "");
+  const life = contact && isLifetime(contact);
+  const through = contact && contact.renews && !life ? fmtAnyDate(contact.renews) : "";
+  const no = contact && contact.memberNo ? String(contact.memberNo) : "";
+  return `
+      <h1>Thank you for your membership</h1><div class="sub">${new Date().toLocaleDateString()}</div>
+      <p style="font-size:14px;line-height:1.7">Dear ${e(dear)},</p>
+      <p style="font-size:14px;line-height:1.7">Thank you for your ${e(level || "membership")}${level ? " membership" : ""} dues of <strong>${money(Number(p.amt) || 0)}</strong>, received ${fmtAnyDate(p.date)}${p.type ? ` by ${e(String(p.type).toLowerCase())}` : ""}.${p.receiptNo ? ` <span style="color:#475569">Receipt #${e(p.receiptNo)}.</span>` : ""}</p>
+      <p style="font-size:14px;line-height:1.7">${life ? "Your lifetime membership never needs renewing." : through ? `Your membership runs through <strong>${e(through)}</strong>.` : ""}${no ? ` Your member number is <strong>${e(no)}</strong>.` : ""}</p>
+      <p style="font-size:14px;line-height:1.7">Members like you keep ${e(ORG_NAME || "our organization")} going. Please keep this letter as your receipt.</p>
+      <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`;
+}
+function printDuesAck(p, contact, opts) {
+  const o = opts || {};
+  const html = duesAckHTML(p, contact, o);
+  printHTML(`Membership thank-you, ${p.who || ""}`, html, undefined, {
+    kind: "ack", name: `Thank-you \u2014 ${money(Number(p.amt) || 0)} dues of ${fmtAnyDate(p.date)}`, template: (o.template && o.template.name) || "Built-in membership thank-you", templateId: o.template && o.template.id, paymentId: p.id,
+    ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (o.onSent) o.onSent(entry, html); } });
+}
 // ── Tribute notice to the family (amount never shown). onSent records "family notified". ──
 function printTributeNotice(g, contact, onSent) {
   const e = escHtml; const org = ORG_NAME || "our organization";
@@ -193,4 +221,4 @@ function printTributeNotice(g, contact, onSent) {
       <p style="font-size:14px;line-height:1.7;margin-top:20px">With sympathy and gratitude,<br>${e(ORG_NAME || "")}</p>`;
   printHTML(`Tribute notice \u2014 ${g.honoree}`, html, undefined, { kind: "tribute", name: `Tribute notice to ${g.notify || "the family"} (${g.tribute === "memory" ? "in memory of" : "in honor of"} ${g.honoree})`, giftId: g.id, ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (onSent) onSent(entry); } });
 }
-export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice };
+export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice, duesAckHTML, printDuesAck };

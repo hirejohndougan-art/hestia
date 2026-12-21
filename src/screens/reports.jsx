@@ -7,7 +7,7 @@ import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, s
 import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
 import { useRemembered } from "../ui/remember.js";
-import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode } from "../lib/giving.js";
+import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode, duesAwaitingThanks } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
 import { appConfirm, LEVELS, ORG_NAME, appAlert, OPEN_RECORD } from "../lib/runtime.js";
@@ -997,7 +997,12 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <table><thead><tr><th>Date</th><th>Donor</th><th>Amount</th><th>Fund</th><th>Receipt</th><th>Tribute</th></tr></thead><tbody>
       ${rows.map((d)=>`<tr><td>${fmtAnyDate(d.date)}</td><td>${e(d.contact)}</td><td style="text-align:right">${money(d.amount)}</td><td>${e(d.fund)}</td><td style="font-family:monospace">${d.receiptNo ? "#" + e(d.receiptNo) : ""}</td><td>${d.tribute ? e((d.tribute === "memory" ? "In memory of " : "In honor of ") + (d.honoree || "")) : ""}</td></tr>`).join("")}
       </tbody></table>
-      <p style="font-size:12px;color:#64748b;margin-top:12px">Print acknowledgment letters from each donor\u2019s Giving panel or the Giving page; each one is marked acknowledged as it prints. Anonymous gifts are not listed \u2014 there is no one to thank.</p>`}`; } },
+      <p style="font-size:12px;color:#64748b;margin-top:12px">Print acknowledgment letters from each donor\u2019s Giving panel or the Giving page; each one is marked acknowledged as it prints. Anonymous gifts are not listed \u2014 there is no one to thank.</p>`}
+      ${(() => { const dr = duesAwaitingThanks(payments).filter((p) => inDateRange(p.date)).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+        return dr.length ? `<h2 style="margin-top:22px">Dues not yet thanked</h2><div class="sub">${dr.length} payment${dr.length===1?"":"s"} \u00b7 ${money(dr.reduce((a, p) => a + (Number(p.amt) || 0), 0))}</div>
+      <table><thead><tr><th>Date</th><th>Member</th><th>For</th><th>Amount</th><th>Receipt</th></tr></thead><tbody>
+      ${dr.map((p)=>`<tr><td>${fmtAnyDate(p.date)}</td><td>${e(p.who || "")}</td><td>${e(p.what || "")}</td><td style="text-align:right">${money(Number(p.amt) || 0)}</td><td style="font-family:monospace">${p.receiptNo ? "#" + e(p.receiptNo) : ""}</td></tr>`).join("")}
+      </tbody></table><p style="font-size:12px;color:#64748b;margin-top:12px">Print these from Membership \u2192 Dues to thank or the member\u2019s Dues history.</p>` : ""; })()}`; } },
     { id: "tributes", cat: "contact", icon: "🕊️", title: "Tribute gifts", desc: "Gifts made in honor or in memory of someone, grouped by honoree \u2014 for the newsletter, annual report, and notifying families. Date filters apply.", build: () => {
       const e = escHtml;
       const gifts = filteredDs.filter((d) => d.tribute && d.honoree);

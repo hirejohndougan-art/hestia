@@ -1,5 +1,5 @@
 import { Badge, ErrorBoundary, HestiaCtx, Page, Panel, Select, Td, Th, MemberSearch, Field } from "../ui/primitives.jsx";
-import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift } from "./giving.jsx";
+import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift, ackDues } from "./giving.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
@@ -703,9 +703,11 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                     <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
                       <div>
                         <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 700 }}>{money(p.amt)}</div>
-                        <div style={muted2(T)}>{fmtAnyDate(p.date)}{p.type ? " · " + p.type : ""}{p.what ? " · " + p.what : ""}</div>
+                        <div style={muted2(T)}>{fmtAnyDate(p.date)}{p.type ? " · " + p.type : ""}{p.what ? " · " + p.what : ""}{p.receiptNo ? " · #" + p.receiptNo : ""}</div>
                       </div>
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        {p.ack === false && <button onClick={() => ackDues(p, c, ctx)} style={btn(T, "secondary", "sm")}>Print thank-you</button>}
+                        {p.ack === true && <span style={{ fontSize: 11.5, color: T.green }} title={p.ackTemplate || ""}>{"\u2713"} thanked</span>}
                         <button onClick={() => setTxnEdit({ kind: "payment", rec: { ...p } })} style={linkBtn(T)}>Edit</button>
                         <button onClick={() => delDues(p)} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
                       </div>

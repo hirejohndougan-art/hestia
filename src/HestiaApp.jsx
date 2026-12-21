@@ -5,7 +5,7 @@ import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, baseVariantFor, buildTheme } fr
 import { addMonthsClamped, dayStart, decodeEntities, escHtml, fmtAnyDate, fmtDate, fmtPhone, fmtTime12, humanBytes, isStdPhone, looksLikeEmail, money, parseYMD, phoneNormalizable, sameDayD, toISODate, todayISO, ymd } from "./lib/format.js";
 import { syncFamilyMembers } from "./lib/contacts.js";
 import { VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrCity, addrLine1, addrLine2, addrState, addrZip, bgCheckState, byLastName, committeeName, contactIssues, dedupeHouseholds, displayName, donationBelongsTo, findHouseholds, formalName, fullName, greetName, hasMailingAddress, householdName, householdSalutation, linkDonationsToContacts, migrateVolunteers, orgLinksOf, spouseOf, teamMemberName } from "./lib/contacts.js";
-import { DENOMS, DONATION_FUNDS, DONATION_METHODS, INCOME_CATS, INKIND_CONDITIONS, INV_CATS, PLANNED_STATUSES, PLANNED_TYPES, TENDER_TYPES, backfillReceiptNumbers, hasDuesOverride, incomeRows, isCashOrCheck, isInkind, levelLabel, nextReceiptNo, seedGivingTiers, seedLevels, tierFor, visitorTotal, withReceipt } from "./lib/giving.js";
+import { DENOMS, DONATION_FUNDS, DONATION_METHODS, INCOME_CATS, INKIND_CONDITIONS, INV_CATS, PLANNED_STATUSES, PLANNED_TYPES, TENDER_TYPES, backfillReceiptNumbers, hasDuesOverride, incomeRows, isCashOrCheck, isInkind, levelLabel, nextReceiptNo, seedGivingTiers, seedLevels, tierFor, visitorTotal, withReceipt, withDuesReceipt } from "./lib/giving.js";
 import { DEFAULT_ENV_SETTINGS, DEFAULT_LABEL_SETTINGS, DEFAULT_LETTER_TEMPLATES, DEFAULT_ORG_INFO, DOC_CATEGORIES, ENVELOPE_SIZES, LABEL_TEMPLATES, LETTER_BODY_CSS, LETTER_PAGE_CSS, LH_CSS, PRINT_CSS, barcodeSVG, buildDoc, code128, csvCell, defaultLetterheads, docIcon, downloadText, extractFloatingImgs, floatingImgsHTML, labelAlignFor, letterBodyHTML, letterBodyPlainText, migrateFloatingImgs, orgAddressLine, printNow, renderLetterhead, stripFieldSpans, toCSV } from "./lib/print.js";
 import { DEFAULT_GRANT_CONFIG, GRANT_DEADLINES, TONE_MAP, blankGrantFrom, grantBudgetSpent, grantBudgetTotal, grantChecklistStats, grantPrintHTML, grantStructure, grantToICS, stageTone } from "./lib/grants.js";
 import { CAL_COLORS, CAL_REPEAT, DOW, PRIORITIES, buildCalItems, expandEvent, fmtReminder, nextOccurrence, priTone } from "./lib/calendar.js";
@@ -140,7 +140,7 @@ export default function HestiaApp() {
   const [payments, setPayments] = useState([]);
   // Central date normalization: every payment/donation stores ISO, no matter
   // which screen wrote it (POS sale/refund were still passing yearless "Aug 14").
-  const addPayment = (p) => setPayments((prev) => [{ id: "pay" + Date.now() + Math.random().toString(36).slice(2, 5), ...p, date: toISODate(p.date) || todayISO() }, ...prev]);
+  const addPayment = (p) => setPayments((prev) => [withDuesReceipt({ id: "pay" + Date.now() + Math.random().toString(36).slice(2, 5), ...p, date: toISODate(p.date) || todayISO() }, prev), ...prev]);
   const addDonation = (d) => setDonations((prev) => [{ id: "don" + Date.now() + Math.random().toString(36).slice(2, 5), receiptNo: nextReceiptNo(d.date, prev), ...d, date: toISODate(d.date) || todayISO() }, ...prev]);
   const [backupCfg, setBackupCfg] = useState({ enabled: true, frequency: "daily", keep: 30, lastRun: null });
   const [posSettings, setPosSettings] = useState({ taxRate: 8.25, taxDefaultOn: true });

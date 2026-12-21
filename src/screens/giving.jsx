@@ -4,11 +4,11 @@ import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/co
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import { packAck, unpackAck } from "../lib/ackcopy.js";
 import React, { useState } from "react";
-import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, levelLabel, fundNames, fundCode } from "../lib/giving.js";
+import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, levelLabel, fundNames, fundCode } from "../lib/giving.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
-import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice } from "../lib/receipts.js";
+import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice, printDuesAck } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy, isLifetime } from "../lib/dues.js";
 import { addTerm, graceDays } from "../lib/terms.js";
 
@@ -87,19 +87,31 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
     const end = rdNewRenews || rc.renews;
     const start = rc.renews && rc.renews > rdDate ? rc.renews : contFromOld && rc.renews ? rc.renews : rdDate;
     saveContact({ ...rc, status: "active", renews: end, terms: addTerm(rc, { level: rc.level, start, end, paidISO: rdDate, amount: amt, tender: rdMethod }), cardDue: true, ...(rc.memberNo ? {} : { memberNo: nextMemberNo(rctx.contacts) }) });
-    if (setPayments) setPayments((prev) => [{
-      id: "pay" + Date.now() + Math.random().toString(36).slice(2,5),
+    const payId = "pay" + Date.now() + Math.random().toString(36).slice(2,5);
+    if (setPayments) setPayments((prev) => [withDuesReceipt({
+      id: payId,
       who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
       amt, type: rdMethod, date: rdDate, src: "dues", checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
-    }, ...prev]);
+    }, prev), ...prev]);
     if (addActivity) addActivity({ kind: "renewal", who: fullName(rc), desc: `Renewed ${rc.level} membership. Dues ${money(amt)} paid by ${rdMethod} on ${rdDate}. Renews: ${rdNewRenews || "—"}.` });
-    onClose();
+    setSaved({ payId, renews: end }); // stay open to offer the thank-you and the card (0.9.115)
   };
+  const [saved, setSaved] = React.useState(null);
   const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 28, width: 380, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
+        {saved ? (
+          <div style={{ textAlign: "center", padding: "10px 4px" }}>
+            <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 23, margin: "0 auto 12px" }}>{"\u2713"}</div>
+            <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Membership renewed</div>
+            <div style={{ fontSize: 13, color: T.textMuted, margin: "4px 0 16px" }}>{fullName(rc)} {"\u00b7"} {money(amt)} {"\u00b7"} {saved.renews ? `renews ${fmtAnyDate(saved.renews)}` : "no renewal date"}</div>
+            <DuesThankActions T={T} paymentId={saved.payId} contactId={rc.id} />
+            <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 12 }}>Not now? It waits under Membership {"\u2192"} Dues to thank.</div>
+            <button onClick={onClose} style={{ ...btn(T, "secondary"), marginTop: 14 }}>Done</button>
+          </div>
+        ) : <>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 2 }}>Renew membership</div>
         <div style={{ fontSize: 13, color: T.textMuted, marginBottom: 18 }}>{fullName(rc)} · {rc.level}{levelDues ? ` — ${money(levelDues)}` : ""}{hasDuesOverride(rc) ? " (custom rate)" : ""}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
@@ -143,6 +155,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
           <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
           <button onClick={commit} style={btn(T)}>Confirm renewal</button>
         </div>
+        </>}
       </div>
     </div>
   );
@@ -241,6 +254,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
   const [duration, setDuration] = useState("1 year"); // "1 year" | "Set end date" | "Permanent"
   const [endDate, setEndDate] = useState(yearOut);
   const [done, setDone] = useState(false);
+  const savedPay = React.useRef(null); // { id, contactId } of the dues payment just recorded (0.9.115)
 
   const isCash = tender === "Cash" || tender === "Credit card" || tender === "Check";
   const isNonCash = !isCash;
@@ -293,8 +307,9 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
         return;
       } else if (isCash && dues > 0) {
         const ck = tender === "Check" && checkNo.trim() ? { checkNumber: checkNo.trim() } : {};
-        if (giver) addPayment && addPayment({ who: fullName(giver), contact: giver.id, forContact: whoId || undefined, what: `${level} gift membership for ${who}`, amt: dues, type: tender, ref: "", date: shortDate, src: "dues", ...ck });
-        else addPayment && addPayment({ who, contact: whoId || undefined, what: `${level} membership dues`, amt: dues, type: tender, ref: "", date: shortDate, src: "dues", ...ck });
+        if (giver) { const pid = "pay" + Date.now() + Math.random().toString(36).slice(2, 5); savedPay.current = { id: pid, contactId: giver.id }; } // the giver is the one thanked
+        if (giver) addPayment && addPayment({ id: savedPay.current.id, who: fullName(giver), contact: giver.id, forContact: whoId || undefined, what: `${level} gift membership for ${who}`, amt: dues, type: tender, ref: "", date: shortDate, src: "dues", ...ck });
+        else { const pid = "pay" + Date.now() + Math.random().toString(36).slice(2, 5); savedPay.current = { id: pid, contactId: whoId }; addPayment && addPayment({ id: pid, who, contact: whoId || undefined, what: `${level} membership dues`, amt: dues, type: tender, ref: "", date: shortDate, src: "dues", ...ck }); }
       } else if (tender === "In-kind") {
         const val = Number(inkindValue) || 0;
         if (val > 0) {
@@ -321,7 +336,8 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
             <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 23, margin: "0 auto 12px" }}>✓</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Membership recorded</div>
             <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{level} membership, {summary}.{renew && ` Renews ${fmtDate(renew)}.`}</div>
-            <button onClick={onClose} style={{ ...btn(T), marginTop: 18 }}>Done</button>
+            {savedPay.current && savedPay.current.contactId && <div style={{ marginTop: 16 }}><DuesThankActions T={T} paymentId={savedPay.current.id} contactId={savedPay.current.contactId} /></div>}
+            <button onClick={onClose} style={{ ...btn(T, savedPay.current ? "secondary" : undefined), marginTop: 18 }}>Done</button>
           </div>
         ) : (<>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add membership to sale" : "Record membership"}</div>
@@ -444,6 +460,66 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
 // Print a gift's thank-you (cash: the chosen "Thank-you letter" template or the built-in letter;
 // in-kind: the non-cash receipt). Only "Mark as sent" afterwards marks the gift thanked, with the
 // date, the letter used, and a copy of the printed letter for reprinting.
+// ── Thank-you and receipt for a dues payment (0.9.115, build list 69) ──
+// Uses Settings' dues thank-you template if one is chosen, else a saved template named
+// like "Thank you for renewing your membership", else the built-in letter. Printing asks
+// "Mark as sent?"; only then is the payment marked thanked.
+function duesAckTemplate(c) {
+  const list = c.letterTemplates || [];
+  return list.find((t) => t.id === (c.orgInfo || {}).duesAckTemplateId) || list.find((t) => /renew\w* your membership|membership thank/i.test(t.name || "")) || null;
+}
+function ackDues(p, contact, ctx) {
+  const c = ctx || {};
+  const tpl = duesAckTemplate(c);
+  printDuesAck(p, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] },
+    onSent: (entry) => c.setPayments && c.setPayments((prev) => prev.map((x) => x.id === p.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "" } : x)) });
+}
+const markDuesThanked = (p, ctx, how) => ctx.setPayments && ctx.setPayments((prev) => prev.map((x) => x.id === p.id ? { ...x, ack: true, ackDate: todayISO(), ackTemplate: how || "Thanked another way" } : x));
+// The buttons shown right after a dues payment is saved: thank-you/receipt and the card.
+function DuesThankActions({ T, paymentId, contactId }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const p = (ctx.payments || []).find((x) => x.id === paymentId);
+  const c = (ctx.contacts || []).find((x) => x.id === contactId);
+  if (!c) return null;
+  const printCard = () => printMemberCards([c], (ctx.orgInfo || {}).name, { levels: ctx.levels, contacts: ctx.contacts, onSent: () => ctx.saveContact && ctx.saveContact({ ...((ctx.contacts || []).find((x) => x.id === c.id) || c), cardDue: false }) });
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+      {p && p.ack !== true && <button onClick={() => ackDues(p, c, ctx)} style={btn(T)}>Print thank-you & receipt</button>}
+      {p && p.ack === true && <span style={{ fontSize: 12.5, color: T.green, alignSelf: "center" }}>{"\u2713"} Thanked {fmtAnyDate(p.ackDate)}</span>}
+      <button onClick={printCard} style={btn(T, "secondary")}>Print membership card</button>
+    </div>
+  );
+}
+// Membership → Dues to thank: every dues payment recorded since 0.9.115 that hasn't been thanked.
+function DuesToThank({ T, contacts, payments }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const rows = duesAwaitingThanks(payments).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+  if (!rows.length) return null;
+  const contactOf = (p) => (contacts || []).find((c) => c.id === p.contact);
+  return (
+    <Panel T={T} title={`Dues to thank (${rows.length})`} head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: T.textMuted }}>Letter
+        <select aria-label="Dues thank-you letter" value={(ctx.orgInfo || {}).duesAckTemplateId || ""} onChange={(e) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), duesAckTemplateId: e.target.value })} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "4px 6px", fontSize: 12 }}>
+          <option value="">{(() => { const t = duesAckTemplate({ ...ctx, orgInfo: { ...(ctx.orgInfo || {}), duesAckTemplateId: "" } }); return t ? `Automatic (${t.name})` : "Built-in letter"; })()}</option>
+          {(ctx.letterTemplates || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select></label>}>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>Dues payments that haven{"\u2019"}t had a thank-you or receipt yet. Printing one asks {"\u201c"}Mark as sent?{"\u201d"} and then takes it off this list.</p>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead><tr>{["Date", "Member", "For", "Amount", "Receipt", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+        <tbody>{rows.map((p) => { const c = contactOf(p); return (
+          <tr key={p.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+            <Td T={T}>{fmtAnyDate(p.date)}</Td>
+            <Td T={T} name>{c ? <button onClick={() => ctx.openContact && ctx.openContact(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, cursor: "pointer", fontSize: 13 }}>{fullName(c)}</button> : (p.who || "")}</Td>
+            <Td T={T}>{p.what}</Td><Td T={T}>{money(Number(p.amt) || 0)}</Td>
+            <Td T={T}><span style={{ fontFamily: "monospace", fontSize: 12 }}>{p.receiptNo ? "#" + p.receiptNo : ""}</span></Td>
+            <Td T={T}><span style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button onClick={() => ackDues(p, c, ctx)} style={btn(T, "secondary", "sm")}>Print thank-you</button>
+              <button onClick={() => markDuesThanked(p, ctx)} title="Thanked in person, by phone or by email" style={linkBtn(T)}>Mark thanked</button>
+            </span></Td>
+          </tr>); })}</tbody>
+      </table>
+    </Panel>
+  );
+}
 function ackGift(g, contact, ctx, setDonations) {
   const c = ctx || {};
   const tpl = (c.letterTemplates || []).find((t) => t.id === (c.orgInfo || {}).ackTemplateId) || null;
@@ -1318,6 +1394,8 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
         )}
       </Panel>
 
+      <DuesToThank T={T} contacts={contacts} payments={payments} />
+
       <Panel T={T} title="Find members" head={filtersActive ? <button onClick={clearFilters} style={linkBtn(T)}>Clear filters</button> : null}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
           <div style={{ flex: "2 1 240px", minWidth: 0 }}>
@@ -1405,4 +1483,4 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 }
 
 // ── exports ──
-export { ackGift, PledgeModal, RenewModal, TxnEditModal, DonationEntryModal, AppealsPanel, GivingPage, RecordDonation, RecordMembership, Membership };
+export { ackGift, PledgeModal, RenewModal, TxnEditModal, DonationEntryModal, AppealsPanel, GivingPage, RecordDonation, RecordMembership, Membership, ackDues, DuesThankActions };

@@ -5,7 +5,7 @@ import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { KV, statRow, two } from "../ui/style.jsx";
 import { bgCheckState, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
-import { incomeRows, isCashOrCheck } from "../lib/giving.js";
+import { incomeRows, isCashOrCheck, duesAwaitingThanks } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 import { graceDays, welcomeList } from "../lib/terms.js";
@@ -115,6 +115,9 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     // donations needing acknowledgment
     const ackNeeded = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
     if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving", { show: "Needs a thank-you" }) });
+    // dues payments not yet thanked (recorded since 0.9.115)
+    const duesThanks = duesAwaitingThanks(payments).length;
+    if (duesThanks) items.push({ key: "duesack", tone: T.accent, icon: "\u{1F39F}\uFE0F", label: `${duesThanks} dues payment${duesThanks === 1 ? "" : "s"} need a thank-you`, action: () => go("membership") });
     // pledge payments coming due, and recurring donors whose next gift is late (nothing happens on its own)
     const pdue = pledgesDue(contacts, donations, donationBelongsTo);
     if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact") });
