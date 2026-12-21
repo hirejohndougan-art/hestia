@@ -1,3 +1,4 @@
+import { isLifetime } from "../lib/dues.js";
 import { Panel, HestiaCtx, Page, Stat } from "../ui/primitives.jsx";
 import { money, dayStart } from "../lib/format.js";
 import React, { useMemo } from "react";
@@ -49,19 +50,19 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   const ctx = React.useContext(HestiaCtx);
   const cs = contacts || []; const ds = donations || []; const st = stock || [];
   const members = cs.filter((c) => c.level && !c.deceased);
-  const activeMembers = members.filter((c) => c.status === "active" || c.status === "lifetime").length;
+  const activeMembers = members.filter((c) => c.status === "active" || isLifetime(c)).length;
   // renewals are the primary member's to make: covered family members aren't counted as due/lapsed/renewing
   const payers = members.filter((c) => !c.familyOf);
   const due = payers.filter((c) => c.status === "due").length;
   const lapsed = payers.filter((c) => c.status === "lapsed").length;
-  const lifetime = members.filter((c) => c.level === "Life" || c.status === "lifetime").length;
+  const lifetime = members.filter((c) => isLifetime(c)).length;
   // Members a mailing can't reach (no address, or one flagged bad) but who DO have
   // an email on file — the exact group to follow up with by email instead of paper.
   const noAddrHasEmail = members.filter((c) => !hasMailingAddress(c) && !!(c.email || "").trim());
   // "This year" means the current calendar year — the label on the stat says so.
   const thisYear = String(new Date().getFullYear());
   const giving = ds.filter((d) => (d.date || "").startsWith(thisYear)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
-  const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return members.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
+  const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return payers.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
 
   // ── "Needs attention": pull every time-sensitive item into one actionable list ──
   const attention = (() => {
@@ -70,14 +71,19 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     const days = (d) => { const x = dayStart(d) || new Date(d); return Math.round((x - now) / 864e5); };
     const items = [];
     // renewals due / overdue
-    const lapsing = payers.filter((c) => c.renews && !isNaN(new Date(c.renews)) && days(c.renews) <= 30);
-    if (lapsing.length) items.push({ key: "renew", tone: lapsing.some((c) => days(c.renews) < 0) ? T.red : T.orange, icon: "🎟️", label: `${lapsing.length} membership${lapsing.length === 1 ? "" : "s"} due for renewal within 30 days`, action: () => startRenewals ? startRenewals() : go("membership") });
+    // Due within 30 days means 0–30 days from today (0.9.115: it also counted members years overdue).
+    // Past due but inside the grace period is its own line; beyond it the status review takes over.
+    const graceD = graceDays(ctx.orgInfo);
+    const lapsing = payers.filter((c) => { const d = dayStart(c.renews); if (!d) return false; const n = days(c.renews); return n >= 0 && n <= 30; });
+    if (lapsing.length) items.push({ key: "renew", tone: T.orange, icon: "🎟️", label: `${lapsing.length} membership${lapsing.length === 1 ? "" : "s"} due for renewal within 30 days`, action: () => startRenewals ? startRenewals() : go("membership", { renew: "30" }) });
+    const overdue = payers.filter((c) => { const d = dayStart(c.renews); if (!d) return false; const n = days(c.renews); return n < 0 && n >= -graceD && c.status !== "lapsed"; });
+    if (overdue.length) items.push({ key: "overdue", tone: T.red, icon: "⏰", label: `${overdue.length} renewal${overdue.length === 1 ? "" : "s"} past due (inside the ${graceD}-day grace period)`, action: () => go("membership", { renew: "overdue" }) });
     // lapsed members
-    if (lapsed) items.push({ key: "lapsed", tone: T.red, icon: "⚠", label: `${lapsed} lapsed member${lapsed === 1 ? "" : "s"} to win back`, action: () => go("membership") });
+    if (lapsed) items.push({ key: "lapsed", tone: T.red, icon: "⚠", label: `${lapsed} lapsed member${lapsed === 1 ? "" : "s"} to win back`, action: () => go("membership", { status: "Lapsed" }) });
     // reachable-by-email-only members — the ones a mailing alone would miss
     // statuses that disagree with renewal dates (same rule as the review report, 30-day grace)
     const orgGrace = graceDays(ctx.orgInfo);
-    const statusDrift = members.filter((c) => c.status !== "lifetime" && c.level !== "Life").filter((c) => {
+    const statusDrift = members.filter((c) => !isLifetime(c)).filter((c) => {
       const r = dayStart(c.renews); if (!r) return false;
       const dd = Math.round((r - (() => { const x = new Date(); x.setHours(0,0,0,0); return x; })()) / 864e5);
       const should = dd < -orgGrace ? "lapsed" : dd <= 0 ? "due" : "active";
@@ -108,7 +114,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     if (tasksDue) items.push({ key: "tasks", tone: tk.some((t) => !t.done && t.due && days(t.due) < 0) ? T.red : T.orange, icon: "☑️", label: `${tasksDue} task${tasksDue === 1 ? "" : "s"} due this week`, action: () => go("tasks") });
     // donations needing acknowledgment
     const ackNeeded = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
-    if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving") });
+    if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving", { show: "Needs a thank-you" }) });
     // pledge payments coming due, and recurring donors whose next gift is late (nothing happens on its own)
     const pdue = pledgesDue(contacts, donations, donationBelongsTo);
     if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact") });
@@ -154,16 +160,16 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
       )}
       <div className="stat-row" style={statRow}>
         <Stat T={T} n={cs.length} l="Contacts" onClick={() => go("contacts")} />
-        <Stat T={T} n={activeMembers} l="Active members" onClick={() => go("contacts")} />
-        <Stat T={T} n={fmtK(giving)} l="Giving this year" onClick={() => go("recordsreports")} />
-        <Stat T={T} n={soon} l="Lapsing soon" tone={soon ? T.orange : undefined} onClick={() => go("letters")} />
+        <Stat T={T} n={activeMembers} l="Active members" onClick={() => go("membership", { status: "Current" })} />
+        <Stat T={T} n={fmtK(giving)} l="Giving this year" onClick={() => go("giving", { show: "This year" })} />
+        <Stat T={T} n={soon} l="Renewing in 30 days" tone={soon ? T.orange : undefined} onClick={() => go("membership", { renew: "30" })} />
       </div>
       <div className="stat-row" style={statRow}>
-        <Stat T={T} n={due} l="Dues due" tone={due ? T.orange : undefined} sm onClick={() => go("contacts")} />
-        <Stat T={T} n={lapsed} l="Lapsed" sm onClick={() => go("contacts")} />
-        <Stat T={T} n={lifetime} l="Lifetime" sm onClick={() => go("contacts")} />
-        <Stat T={T} n={ds.length} l="Donations recorded" sm onClick={() => go("recordsreports")} />
-        <Stat T={T} n={ackNeeded} l="Acks needed" tone={ackNeeded ? T.red : undefined} sm onClick={() => go("contacts")} />
+        <Stat T={T} n={due} l="Dues due" tone={due ? T.orange : undefined} sm onClick={() => go("membership", { status: "Renewal due" })} />
+        <Stat T={T} n={lapsed} l="Lapsed" sm onClick={() => go("membership", { status: "Lapsed" })} />
+        <Stat T={T} n={lifetime} l="Lifetime" sm onClick={() => go("membership", { status: "Lifetime" })} />
+        <Stat T={T} n={ds.length} l="Donations recorded" sm onClick={() => go("giving")} />
+        <Stat T={T} n={ackNeeded} l="Acks needed" tone={ackNeeded ? T.red : undefined} sm onClick={() => go("giving", { show: "Needs a thank-you" })} />
       </div>
       <div className="two-col" style={two}>
         <GivingTrends T={T} donations={donations} payments={payments} />

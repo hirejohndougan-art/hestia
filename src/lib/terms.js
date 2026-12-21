@@ -10,7 +10,7 @@
 // membership, the register). Editing a contact's dates by hand never writes one.
 import { LEVELS, ORG_INFO } from "./runtime.js";
 import { dayStart, todayISO, addMonthsClamped } from "./format.js";
-import { levelDues, termMonths } from "./dues.js";
+import { levelDues, termMonths, isLifetime } from "./dues.js";
 
 const DAY = 864e5;
 const graceDays = (orgInfo) => { const g = Number(((orgInfo || ORG_INFO || {}).graceDays)); return isNaN(g) || g < 0 ? 30 : Math.round(g); };
@@ -91,7 +91,7 @@ function membershipActivity(contacts, from, to, { orgInfo } = {}) {
   const g = graceDays(orgInfo); const today = todayISO();
   const rows = allTerms(contacts).filter(({ t }) => inRange(t.recorded || t.start, from, to));
   const by = (k) => rows.filter(({ t }) => t.kind === k);
-  const lapsed = (contacts || []).filter((c) => c && c.level && !c.familyOf && c.status !== "lifetime" && !c.deceased).filter((c) => {
+  const lapsed = (contacts || []).filter((c) => c && c.level && !c.familyOf && !isLifetime(c) && !c.deceased).filter((c) => {
     const due = c.renews ? isoAdd(c.renews, g) : ""; return due && due < today && inRange(due, from, to);
   });
   return { new: by("new"), renewal: by("renewal"), rejoin: by("rejoin"), upgrade: by("upgrade"), downgrade: by("downgrade"), unknown: by("unknown"), lapsed };

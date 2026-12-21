@@ -1,3 +1,4 @@
+import { isLifetime } from "./dues.js";
 import { _printPreviewHandler, ORG_INFO, ORG_NAME, LEVELS } from "./runtime.js";
 import { supporterMode, supporterWording, supporterWordingHTML } from "./wording.js";
 import { printNow, orgAddressLine, barcodeSVG } from "./print.js";
@@ -112,7 +113,7 @@ function printMemberCards(members, orgName, opts) {
   const list = members.filter((c) => c.level && !c.deceased && !(onePerFamily && c.familyOf && all.some((p) => p.id === c.familyOf && !p.deceased)));
   const cards = list.map((c) => {
     const lvl = (o.levels || LEVELS || []).find((l) => l.name === c.level) || {};
-    const exp = c.level === "Life" || c.status === "lifetime" ? "Lifetime" : (c.renews ? "Valid through " + fmtAnyDate(c.renews) : "");
+    const exp = isLifetime(c) ? "Lifetime" : (c.renews ? "Valid through " + fmtAnyDate(c.renews) : "");
     const also = onePerFamily ? all.filter((x) => x.familyOf === c.id && !x.deceased) : [];
     const names = also.length === 1 ? `${escHtml(fullName(c))} &amp; ${escHtml(fullName(also[0]))}` : escHtml(fullName(c));
     const recip = String(lvl.reciprocal || "").trim();

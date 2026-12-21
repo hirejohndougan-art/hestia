@@ -7,7 +7,7 @@ import { unpackAck } from "../lib/ackcopy.js";
 import React, { useMemo, useState } from "react";
 import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
-import { duesForContact, renewDateFor, proratedDuesFor, fiscalYearRange } from "../lib/dues.js";
+import { duesForContact, renewDateFor, proratedDuesFor, fiscalYearRange, isLifetime } from "../lib/dues.js";
 import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel, visitorTotal } from "../lib/giving.js";
 import { printHTML, printInkindReceipt, printTributeNotice } from "../lib/receipts.js";
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
@@ -352,7 +352,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const printMembershipCard = (c) => {
     const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const org = (orgInfo && orgInfo.name) || "";
-    const expires = c.status === "lifetime" || c.level === "Life" ? "Lifetime member" : (c.renews ? `Valid through ${fmtDate(c.renews)}` : "");
+    const expires = isLifetime(c) ? "Lifetime member" : (c.renews ? `Valid through ${fmtDate(c.renews)}` : "");
     printHTML(`${fullName(c)} — membership card`, `
       <style>
         @page { margin: 0.5in; }
@@ -392,15 +392,20 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const [page, setPage] = useState(0); // contacts list pagination (keeps each render cheap for big rosters)
   const PER_PAGE = 50;
   const [show, setShow] = useState("all"); // all | connections | noconnections (0.9.108)
+  const [memFilter, setMemFilter] = useState("all"); // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
+  // one word for where someone stands; covered family members follow their primary
+  const memState = (c) => !c.level ? "none" : isLifetime(c, LV) ? "lifetime" : c.status === "lapsed" ? "lapsed" : c.status === "due" ? "due" : "current";
+  const memOk = (c) => memFilter === "all" ? true : memFilter === "members" ? !!c.level : memFilter === "nonmembers" ? !c.level : memState(c) === memFilter;
   const tags = ["All", ...Array.from(new Set([...allTags, ...contacts.flatMap((c) => c.tags || [])]))];
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
     // search also looks at tags, what a connection does and their company (0.9.108)
-    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
-  }, [contacts, tag, q, show]);
+    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && memOk(c) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
+  }, [contacts, tag, q, show, memFilter]);
   // sort the filtered list by the chosen column/direction
   const sortVal = (c) => {
     if (sortBy === "type") return (c.type || "").toLowerCase();
+    if (sortBy === "membership") return ({ current: "1", due: "2", lapsed: "3", lifetime: "0", none: "9" })[memState(c)] + (c.renews || "");
     if (sortBy === "city") return (c.city || "").toLowerCase();
     if (sortBy === "tags") return ((c.tags || [])[0] || "").toLowerCase();
     return fullName(c).toLowerCase(); // name (default)
@@ -411,7 +416,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const pageCount = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const safePage = Math.min(page, pageCount - 1);
   const pagedRows = useMemo(() => rows.slice(safePage * PER_PAGE, safePage * PER_PAGE + PER_PAGE), [rows, safePage]);
-  React.useEffect(() => { setPage(0); }, [q, tag, show, sortBy, sortDir]);
+  React.useEffect(() => { setPage(0); }, [q, tag, show, memFilter, sortBy, sortDir]);
   const toggleSort = (col) => { if (sortBy === col) { setSortDir((d) => d === "asc" ? "desc" : "asc"); } else { setSortBy(col); setSortDir("asc"); } };
 
   // Find likely duplicate pairs: same normalized name, or same non-empty email.
@@ -628,7 +633,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
                 <KV T={T} k="Member since" v={fmtDate(c.joined)} />
                 {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
                 {(() => { const vs = (ctx.visitorLog || []).filter((v) => v.memberId === c.id); if (!vs.length) return null; const fy = fiscalYearRange(0); const yr = vs.filter((v) => v.date >= fy.from && v.date <= fy.to).length; const last = vs.map((v) => v.date).sort().pop(); return <KV T={T} k="Museum visits" v={`${yr} this year \u00b7 last ${fmtAnyDate(last)}`} />; })()}
-                <KV T={T} k="Renews" v={c.level === "Life" || c.status === "lifetime" ? "—" : (fmtDate(c.renews) || "—")} />
+                <KV T={T} k="Renews" v={isLifetime(c) ? "—" : (fmtDate(c.renews) || "—")} />
                 {c.familyOf && (() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return (
                   <div style={{ marginTop: 10, fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>
                     Covered by {p ? <button onClick={() => setSel(p.id)} style={{ ...linkBtn(T), fontSize: 12.5 }}>{fullName(p)}</button> : "another member"}{"\u2019"}s family membership {"\u2014"} no dues of their own. Renew it on {p ? fullName(p) : "the primary member"}{"\u2019"}s page; this record follows automatically.
@@ -818,7 +823,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
     );
   }
 
-  const blank = { id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "active", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" };
+  const blank = { id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" };
   return (
     <Page T={T} title="Contacts" help={HELP.contacts} sub="Everyone the society deals with: members, donors, volunteers, vendors, and any custom lists you create."
       action={<><button onClick={() => {
@@ -836,6 +841,9 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
         <div style={{ width: 200 }}>
           <Select T={T} label="List / tag" value={tag} onChange={setTag} options={tags} />
         </div>
+        <div style={{ width: 170 }} data-contacts-membership>
+          <Select T={T} label="Membership" value={memFilter} onChange={setMemFilter} options={[{ value: "all", label: "Anyone" }, { value: "members", label: "Members" }, { value: "nonmembers", label: "Non-members" }, { value: "current", label: "Current" }, { value: "due", label: "Renewal due" }, { value: "lapsed", label: "Lapsed" }, { value: "lifetime", label: "Lifetime" }]} />
+        </div>
         <div style={{ width: 190 }} data-contacts-show>
           <Select T={T} label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everyone" }, { value: "connections", label: "Connections only" }, { value: "noconnections", label: "Leave out connections" }]} />
         </div>
@@ -851,7 +859,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
       <Panel T={T} pad={6}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
           <thead><tr>
-            {[["name", "Name"], ["type", "Type"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
+            {[["name", "Name"], ["membership", "Membership"], ["type", "Type"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
               <Th key={col} T={T}>
                 <button onClick={() => toggleSort(col)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: sortBy === col ? T.accent : T.textMuted, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, textTransform: "uppercase", letterSpacing: ".5px", fontSize: 11 }}>
                   {label}<span style={{ fontSize: 9, opacity: sortBy === col ? 1 : 0.35 }}>{sortBy === col ? (sortDir === "asc" ? "▲" : "▼") : "▲"}</span>
@@ -864,7 +872,12 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
           <tbody>
             {pagedRows.map((c) => (
               <tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => setSel(c.id)}>
-                <Td T={T} name>{displayName(c)}{c.deceased && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td><Td T={T}>{c.type}</Td><Td T={T}>{[c.city, c.state].filter(Boolean).join(", ")}</Td>
+                <Td T={T} name>{displayName(c)}{c.deceased && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td>
+                <Td T={T}>{(() => { const st = memState(c); if (st === "none") return <span style={{ color: T.textDim }}>{"\u2014"}</span>;
+                  const tone = st === "current" || st === "lifetime" ? T.green : st === "due" ? T.orange : T.red;
+                  const word = { current: "Current", due: "Renewal due", lapsed: "Lapsed", lifetime: "Lifetime" }[st];
+                  return <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span><Badge T={T} tone={tone}>{word}</Badge> <span style={{ fontSize: 12, color: T.textMuted }}>{c.level}</span></span>{st !== "lifetime" && c.renews ? <span style={{ fontSize: 11, color: T.textDim }}>renews {fmtDate(c.renews)}</span> : null}</span>; })()}</Td>
+                <Td T={T}>{c.type}</Td><Td T={T}>{[c.city, c.state].filter(Boolean).join(", ")}</Td>
                 <Td T={T}><span style={{ display: "flex", gap: 5 }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span></Td>
                 <Td T={T}>
                   <span style={{ display: "flex", gap: 6 }}>
@@ -1485,8 +1498,8 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               select falls back to the first option, so opening and saving a
               contact whose level isn't configured (e.g. an imported "Senior
               Citizen") would silently rewrite it to something else. */}
-          <Select T={T} label="Level" value={c.level || "None"} onChange={(v) => set("level", v === "None" ? "" : v)} options={["None", ...LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) })), ...((c.level && !LEVELS.some((l) => l.name === c.level)) ? [{ value: c.level, label: `${c.level} (not a configured level)` }] : [])]} w={1.4} />
-          <Select T={T} label="Status" value={c.status || "active"} onChange={(v) => set("status", v)} options={Array.from(new Set(["active", "due", "lapsed", "pending", "lifetime", ...(c.status ? [c.status] : [])]))} w={1} />
+          <Select T={T} label="Level" value={c.level || "None"} onChange={(v) => { const lv = v === "None" ? "" : v; setC({ ...c, level: lv, status: lv ? (c.status || "active") : "" }); }} options={["None", ...LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) })), ...((c.level && !LEVELS.some((l) => l.name === c.level)) ? [{ value: c.level, label: `${c.level} (not a configured level)` }] : [])]} w={1.4} />
+          {c.level ? <Select T={T} label="Status" value={c.status || "active"} onChange={(v) => set("status", v)} options={Array.from(new Set(["active", "due", "lapsed", "pending", "lifetime", ...(c.status ? [c.status] : [])]))} w={1} /> : <div style={{ flex: 1, fontSize: 12, color: T.textMuted, alignSelf: "flex-end", paddingBottom: 10 }}>Status: not a member (pick a level)</div>}
           <Field T={T} label="Member since" value={c.joined} onChange={(v) => set("joined", v)} type="date" w={1} />
           <Field T={T} label="Renews on" value={c.renews} onChange={(v) => set("renews", v)} type="date" w={1} />
           <Field T={T} label="Member #" value={c.memberNo || ""} onChange={(v) => set("memberNo", v.trim())} w={0.7} placeholder="auto" />

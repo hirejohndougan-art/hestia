@@ -9,7 +9,7 @@ import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "..
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice } from "../lib/receipts.js";
-import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy } from "../lib/dues.js";
+import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy, isLifetime } from "../lib/dues.js";
 import { addTerm, graceDays } from "../lib/terms.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -547,13 +547,16 @@ function FundsEditor({ T, donations, setDonations }) {
     </Panel>
   );
 }
-function GivingPage({ T, contacts, donations, setDonations, addActivity, payments }) {
+function GivingPage({ T, contacts, donations, setDonations, addActivity, payments, intent }) {
   const ctx = React.useContext(HestiaCtx);
   const [showEntry, setShowEntry] = useState(false);
   const [batchEntry, setBatchEntry] = useState(false); // quick entry for a stack of checks
   const [editRec, setEditRec] = useState(null);
   const [q, setQ] = useState("");
   const [fundFilter, setFundFilter] = useState("All");
+  const SHOW = ["All gifts", "Needs a thank-you", "This year"];
+  const [showFilter, setShowFilter] = useState(intent && SHOW.includes(intent.show) ? intent.show : "All gifts");
+  React.useEffect(() => { if (intent && SHOW.includes(intent.show)) setShowFilter(intent.show); }, [intent && intent.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addDonation = (d) => {
     setDonations((prev) => [withReceipt(d, prev), ...prev]);
@@ -585,6 +588,8 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   const ds = donations || [];
   const filtered = ds.filter((d) => {
     if (fundFilter !== "All" && d.fund !== fundFilter) return false;
+    if (showFilter === "Needs a thank-you" && (d.ack || d.anonymous || d.contact === "Anonymous")) return false;
+    if (showFilter === "This year" && !String(d.date || "").startsWith(String(new Date().getFullYear()))) return false;
     if (!q) return true;
     const sq = q.toLowerCase();
     return (d.contact || "").toLowerCase().includes(sq) || (d.fund || "").toLowerCase().includes(sq) || (d.date || "").includes(sq);
@@ -595,7 +600,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   // once there were thousands (15,000 gifts took 3 seconds and 225,000 page elements).
   const GIFTS_PER_PAGE = 50;
   const [giftPage, setGiftPage] = useState(0);
-  React.useEffect(() => { setGiftPage(0); }, [q, fundFilter]);
+  React.useEffect(() => { setGiftPage(0); }, [q, fundFilter, showFilter]);
   const giftPages = Math.max(1, Math.ceil(filtered.length / GIFTS_PER_PAGE));
   const gp = Math.min(giftPage, giftPages - 1);
   const shownGifts = filtered.slice(gp * GIFTS_PER_PAGE, gp * GIFTS_PER_PAGE + GIFTS_PER_PAGE);
@@ -689,13 +694,16 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
           <option>All</option>
           {fundList.map((f) => <option key={f}>{f}</option>)}
         </select>
-        {(q || fundFilter !== "All") && (
+        <select aria-label="Show" value={showFilter} onChange={(e) => setShowFilter(e.target.value)} style={selStyle}>
+          {SHOW.map((o) => <option key={o}>{o}</option>)}
+        </select>
+        {(q || fundFilter !== "All" || showFilter !== "All gifts") && (
           <span style={{ fontSize: 12, color: T.textMuted }}>{filtered.length} of {ds.length} · {money(total)}</span>
         )}
       </div>
 
       {/* Donation list */}
-      <Panel T={T} title={`Donations${fundFilter !== "All" ? ` — ${fundFilter}` : ""}`}>
+      <Panel T={T} title={`Donations${fundFilter !== "All" ? ` — ${fundFilter}` : ""}${showFilter !== "All gifts" ? ` — ${showFilter.toLowerCase()}` : ""}`}>
         {filtered.length === 0 ? (
           <div style={{ textAlign: "center", padding: "32px 0", color: T.textMuted }}>
             <div style={{ fontSize: 32, marginBottom: 10 }}>🎁</div>
@@ -1146,7 +1154,7 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
     </div>
   );
 }
-function Membership({ T, contacts, setContacts, saveContact, addPayment, addDonation, payments, levels, setPage, setSel, startRenewals, addActivity, orgInfo }) {
+function Membership({ T, contacts, setContacts, saveContact, addPayment, addDonation, payments, levels, setPage, setSel, startRenewals, addActivity, orgInfo, intent }) {
   const [recording, setRecording] = useState(false);
   const LV = (levels && levels.length ? levels : LEVELS);
   const members = (contacts || []).filter((c) => c.level && !c.deceased); // the deceased aren't counted, renewed, flagged or carded
@@ -1155,19 +1163,20 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 
   // --- member search + filters (members only — contacts without a level are excluded) ---
   const [q, setQ] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState("All");
+  const [statusFilter, setStatusFilter] = React.useState((intent && intent.status) || "All");
   const [levelFilter, setLevelFilter] = React.useState("All");
-  const [renewFilter, setRenewFilter] = React.useState("All"); // All | 30 | 60 | 90 | overdue
+  const [renewFilter, setRenewFilter] = React.useState((intent && intent.renew) || "All"); // All | 30 | 60 | 90 | overdue
+  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); }, [intent && intent.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = React.useMemo(() => {
     const ql = q.trim().toLowerCase();
     const now0 = new Date(); const day = 864e5;
     return members.filter((c) => {
       if (ql && !(fullName(c).toLowerCase().includes(ql) || (c.email || "").toLowerCase().includes(ql) || (c.level || "").toLowerCase().includes(ql))) return false;
       if (statusFilter !== "All") {
-        if (statusFilter === "Current" && !(c.status === "active" || c.status === "lifetime")) return false;
+        if (statusFilter === "Current" && !(c.status === "active" || isLifetime(c))) return false;
         if (statusFilter === "Renewal due" && c.status !== "due") return false;
         if (statusFilter === "Lapsed" && c.status !== "lapsed") return false;
-        if (statusFilter === "Lifetime" && !(c.status === "lifetime" || c.level === "Life")) return false;
+        if (statusFilter === "Lifetime" && !(isLifetime(c))) return false;
       }
       if (levelFilter !== "All" && c.level !== levelFilter) return false;
       if (renewFilter !== "All") {
@@ -1183,8 +1192,9 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const filtersActive = q.trim() !== "" || statusFilter !== "All" || levelFilter !== "All" || renewFilter !== "All";
   const clearFilters = () => { setQ(""); setStatusFilter("All"); setLevelFilter("All"); setRenewFilter("All"); };
 
-  const current = members.filter((c) => c.status === "active").length;
-  const lifetime = members.filter((c) => c.status === "lifetime" || c.level === "Life").length;
+  // Current + Lifetime = the Dashboard's "Active members" (0.9.115: lifetime members were counted in both)
+  const current = members.filter((c) => c.status === "active" && !isLifetime(c)).length;
+  const lifetime = members.filter((c) => isLifetime(c)).length;
   // covered family members renew with their primary: not counted, listed or flagged separately
   const payers = members.filter((c) => !c.familyOf);
   const due = payers.filter((c) => c.status === "due").length;
@@ -1200,7 +1210,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   // ── Flagged for review: active members whose renewal date has passed. ──
   // House rule: nothing flips a status automatically — staff confirm each change.
   const overdueActive = payers
-    .filter((c) => c.status === "active" && c.level !== "Life" && dayStart(c.renews) && dayStart(c.renews) < today0)
+    .filter((c) => c.status === "active" && !isLifetime(c) && dayStart(c.renews) && dayStart(c.renews) < today0)
     .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
   const markDue = (c) => {
     setContacts && setContacts((prev) => { const n = prev.map((x) => x.id === c.id ? { ...x, status: "due" } : x); return syncFamilyMembers(n, n.find((x) => x.id === c.id)); }); // a family membership's members follow
@@ -1232,7 +1242,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
 
   const byLevel = LV.map((l) => {
     const inLevel = members.filter((c) => c.level === l.name);
-    const paid = inLevel.filter((c) => c.status === "active" || c.status === "lifetime").length;
+    const paid = inLevel.filter((c) => c.status === "active" || isLifetime(c)).length;
     return { name: l.name, dues: Number(l.dues) || 0, term: l.term, count: inLevel.length, paid, potential: inLevel.reduce((a, c) => a + duesForContact(c, LV), 0) };
   }).filter((r) => r.count > 0).sort((a, b) => b.potential - a.potential);
 
@@ -1327,7 +1337,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
               <thead><tr>{["Member", "Level", "Status", "Renews", "Dues", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
               <tbody>
                 {found.map((c) => {
-                  const isLife = c.status === "lifetime" || c.level === "Life";
+                  const isLife = isLifetime(c);
                   const tone = isLife ? T.purple : c.status === "active" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.textMuted;
                   const label = isLife ? "Lifetime" : c.status === "active" ? "Current" : c.status === "due" ? "Renewal due" : c.status === "lapsed" ? "Lapsed" : (c.status || "—");
                   return (

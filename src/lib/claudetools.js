@@ -12,7 +12,7 @@
 
 import { fullName, nextMemberNo } from "./contacts.js";
 import { todayISO, toISODate, money } from "./format.js";
-import { renewDateFor, duesForContact } from "./dues.js";
+import { renewDateFor, duesForContact, isLifetime } from "./dues.js";
 import { addTerm } from "./terms.js";
 import { mergeLetter } from "./letters.js";
 import { buildCalItems } from "./calendar.js";
@@ -175,7 +175,7 @@ function overview(A) {
     today, hestiaVersion: A.version || "", readOnly: !!A.readOnly,
     counts,
     membership: {
-      active: members.filter((c) => c.status === "active" || c.status === "lifetime").length, // as the Dashboard counts them
+      active: members.filter((c) => c.status === "active" || isLifetime(c)).length, // as the Dashboard counts them
       renewingWithin30Days: members.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
       pastRenewalDate: members.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
       lapsed: members.filter((c) => c.status === "lapsed").length,

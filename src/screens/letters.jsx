@@ -1,3 +1,4 @@
+import { isLifetime } from "../lib/dues.js";
 import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
 import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
@@ -332,7 +333,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
     if (group === "members") list = list.filter((c) => c.level);
     else if (group === "donors") list = list.filter((c) => (c.tags || []).includes("Donor"));
     else if (group === "volunteers") list = list.filter((c) => (c.tags || []).includes("Volunteer"));
-    else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || c.status === "lifetime"));
+    else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || isLifetime(c)));
     else { const g = lists.find((x) => x.id === group); if (g) list = list.filter(g.filter); }
     return onePerEmail(list.filter((c) => c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
   }, [contacts, group, presetIds, lists.map((g) => g.id).join("|"), isAsk]);

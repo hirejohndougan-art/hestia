@@ -1,3 +1,4 @@
+import { isLifetime } from "./dues.js";
 // Renewal run: a series of renewal notices, each stage sent once per renewal cycle.
 //
 // Practice (AAM forum / Membership Consultants): about three mailed notices from ~60 days before
@@ -38,7 +39,7 @@ const isoPlus = (iso, days) => { const d = dayStart(iso); if (!d) return ""; d.s
 // not lifetime, not deceased, not "No contact", not "No solicitations", with a renewal date
 function renewable(c) {
   if (!c || !c.level || c.familyOf || c.deceased) return false;
-  if (c.status === "lifetime" || /^life$/i.test(String(c.level))) return false;
+  if (isLifetime(c)) return false;
   if (c.commPref === "No contact" || c.noSolicit) return false;
   return !!dayStart(c.renews);
 }

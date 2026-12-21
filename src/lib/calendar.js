@@ -1,3 +1,4 @@
+import { isLifetime } from "./dues.js";
 import { addMonthsClamped, parseYMD, todayISO, ymd } from "./format.js";
 
 import { GRANT_DEADLINES } from "./grants.js";
@@ -69,7 +70,7 @@ function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDea
     };
     each(o.deadline, "Application"); each(o.loiDeadline, "LOI");
   });
-  (contacts || []).forEach((c) => { if (c.level && c.renews && !c.deceased && !c.familyOf && c.status !== "lifetime" && ((LEVELS.find((l) => l.name === c.level) || {}).term !== "lifetime") && c.level !== "Life") { const dt = parseYMD(c.renews); if (dt >= from && dt <= to) list.push({ id: "rn-" + c.id, title: `Renewal: ${fullName(c)}`, date: c.renews, allDay: true, source: "renewal", refId: c.id, color: CAL_COLORS.renewal, notes: `${c.level} membership` }); } });
+  (contacts || []).forEach((c) => { if (c.level && c.renews && !c.deceased && !c.familyOf && !isLifetime(c) && ((LEVELS.find((l) => l.name === c.level) || {}).term !== "lifetime") && !isLifetime(c)) { const dt = parseYMD(c.renews); if (dt >= from && dt <= to) list.push({ id: "rn-" + c.id, title: `Renewal: ${fullName(c)}`, date: c.renews, allDay: true, source: "renewal", refId: c.id, color: CAL_COLORS.renewal, notes: `${c.level} membership` }); } });
   return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.allDay === b.allDay ? (a.time || "").localeCompare(b.time || "") : a.allDay ? -1 : 1)));
 }
 

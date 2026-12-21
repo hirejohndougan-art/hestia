@@ -94,6 +94,11 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
       })}
       <div onClick={(e) => e.stopPropagation()} style={{ marginLeft: "auto", position: "relative", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
         <NotificationBell T={T} onJump={onJump} goAll={() => setPage("notifications")} />
+        {/* Change history lives in the sidebar's Notifications group, which this menu leaves out (0.9.115) */}
+        <button onClick={() => setPage("history")} title="Change history" aria-label="Change history"
+          style={{ background: page === "history" ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === "history" ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>
+          {"\u{1F558}"}
+        </button>
         {setDark && (
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>

@@ -78,7 +78,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       : (isContacts ? [] : ["Member"]);
     // status: a bulk override (due/lapsed) wins; otherwise use the row's exported status; else active
     const rowStatus = String(r.status || "").trim().toLowerCase();
-    const status = importStatus !== "active" ? importStatus
+    // A status only means something with a level (0.9.115): a row with no level imports with no status.
+    const status = !String(r.level || "").trim() ? ""
+      : importStatus !== "active" ? importStatus
       : (["active", "due", "lapsed", "lifetime"].includes(rowStatus) ? rowStatus : "active");
     return {
       id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10),

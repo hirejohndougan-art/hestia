@@ -14,7 +14,7 @@ import { appConfirm, LEVELS, ORG_NAME, appAlert, OPEN_RECORD } from "../lib/runt
 import { PRIORITIES } from "../lib/calendar.js";
 import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
-import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
+import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf, isLifetime } from "../lib/dues.js";
 import { csvCell, downloadText, safeHTML } from "../lib/print.js";
 import { pledgesOf, isOpen, pledgeStatus } from "../lib/pledges.js";
 import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms, welcomeList } from "../lib/terms.js";
@@ -125,7 +125,7 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   // normalize first: older records stored "Aug 12, 2026"-style dates
   const inYear = (d) => (toISODate(d) || d || "").startsWith(String(yr));
   const members = contacts.filter((c) => c.level && !c.deceased);
-  const active = members.filter((c) => c.status === "active" || c.status === "lifetime").length;
+  const active = members.filter((c) => c.status === "active" || isLifetime(c)).length;
   const newMembers = members.filter((c) => inYear(c.joined)).length;
   const lapsed = members.filter((c) => c.status === "lapsed").length;
   const totalDonations = (donations || []).filter((d) => inYear(d.date) && !isInkind(d)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
@@ -460,7 +460,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
   const today0 = dayStart(todayISO());
   const dayDiff = (iso) => { const d = dayStart(iso); return d ? Math.round((d - today0) / 864e5) : null; };
 
-  const suggestions = (contacts || []).filter((c) => c.level && c.status !== "lifetime" && c.level !== "Life" && !c.deceased && !c.familyOf).map((c) => { // covered family members follow their primary
+  const suggestions = (contacts || []).filter((c) => c.level && !isLifetime(c) && !c.deceased && !c.familyOf).map((c) => { // covered family members follow their primary
     const dd = dayDiff(c.renews);
     if (dd == null) return null;
     let should = null;
@@ -490,6 +490,40 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
       setPicked({}); setReasons({});
     });
   };
+
+  // Contacts with a status but no level (0.9.115). Older Hestia gave every new
+  // contact "active", so volunteers and connections counted as members.
+  const noLevel = (contacts || []).filter((c) => !c.level && !c.familyOf && c.status).sort(byLastName);
+  const [clearPick, setClearPick] = useState({});
+  const clearCount = noLevel.filter((c) => clearPick[c.id]).length;
+  const clearSelected = () => {
+    const list = noLevel.filter((c) => clearPick[c.id]);
+    if (!list.length) return;
+    appConfirm(`Clear the status on ${list.length} contact${list.length === 1 ? "" : "s"} with no membership level?\n\nThey stay in Contacts; only the status is removed, so they stop counting as members. To make someone a member instead, open them and pick a level.`).then((ok) => {
+      if (!ok) return;
+      list.forEach((c) => saveContact({ ...c, status: "" }));
+      setClearPick({});
+    });
+  };
+  const noLevelPanel = noLevel.length > 0 && (
+    <div style={{ marginTop: 22, paddingTop: 16, borderTop: `1px solid ${T.border}` }}>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.text, marginBottom: 4 }}>Status but no membership level ({noLevel.length})</div>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>A status only means something with a level. These contacts have one without a level, so some counts treat them as members. Clear the status, or open the contact and pick a level if they really are a member.</p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <span style={{ fontSize: 12.5, color: T.textMuted }}>{clearCount ? `${clearCount} selected` : ""}</span>
+        <button onClick={() => setClearPick(clearCount === noLevel.length ? {} : Object.fromEntries(noLevel.map((c) => [c.id, true])))} style={linkBtn(T)}>{clearCount === noLevel.length ? "Clear selection" : "Select all"}</button>
+      </div>
+      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead><tr>{["", "Contact", "Type", "Status now", "Tags"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+        <tbody>{noLevel.map((c) => (
+          <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+            <Td T={T}><input type="checkbox" aria-label={`Select ${listName(c)}`} checked={!!clearPick[c.id]} onChange={(e) => setClearPick((p) => ({ ...p, [c.id]: e.target.checked }))} style={{ width: 15, height: 15, accentColor: T.accent }} /></Td>
+            <Td T={T} name>{listName(c)}</Td><Td T={T}>{c.type || ""}</Td><Td T={T}>{c.status}</Td><Td T={T}>{(c.tags || []).join(", ")}</Td>
+          </tr>))}</tbody>
+      </SortTable>
+      <div style={{ marginTop: 12 }}><button onClick={clearSelected} disabled={!clearCount} style={{ ...btn(T, "secondary"), opacity: clearCount ? 1 : 0.5 }}>Clear status on {clearCount || ""} selected</button></div>
+    </div>
+  );
 
   return (
     <Panel T={T} title={null}>
@@ -541,6 +575,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
           </div>
         </>
       )}
+      {noLevelPanel}
     </Panel>
   );
 }
@@ -631,7 +666,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const rows = members
     .filter((c) => !level || c.level === level)
     .map((c) => ({ c, pay: paymentFor(c) }))
-    .filter((r) => mode === "all" ? true : mode === "paid" ? !!r.pay : !r.pay && r.c.status !== "lifetime") // lifetime members never owe dues
+    .filter((r) => mode === "all" ? true : mode === "paid" ? !!r.pay : !r.pay && !isLifetime(r.c)) // lifetime members never owe dues
     .sort((a, b) => {
       if (sortBy === "date") return ((b.pay && b.pay.iso) || "").localeCompare((a.pay && a.pay.iso) || "");
       if (sortBy === "amount") return ((b.pay && b.pay.amt) || 0) - ((a.pay && a.pay.amt) || 0);
@@ -639,7 +674,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
     });
   const totalPaid = rows.reduce((a, r) => a + ((r.pay && r.pay.amt) || 0), 0);
   const paidCount = members.filter((c) => (!level || c.level === level) && paymentFor(c)).length;
-  const unpaidCount = members.filter((c) => (!level || c.level === level) && !paymentFor(c) && c.status !== "lifetime").length;
+  const unpaidCount = members.filter((c) => (!level || c.level === level) && !paymentFor(c) && !isLifetime(c)).length;
 
   const yearOpts = (() => {
     const ys = new Set([String(thisYear)]);
@@ -834,7 +869,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   };
   const inList = (c) => listFilter === "All lists" || (c.tags || []).includes(listFilter);
   const mem = cs.filter((c) => c.level && !c.deceased); // the deceased aren't members due, on rosters, or in counts
-  const memActive = mem.filter((c) => c.status === "active" || c.status === "lifetime").length;
+  const memActive = mem.filter((c) => c.status === "active" || isLifetime(c)).length;
   const memLapsed = mem.filter((c) => c.status === "lapsed").length;
   const memSoon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return mem.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
   const countByLevel = (name) => mem.filter((c) => c.level === name).length;
@@ -871,7 +906,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <table><thead><tr><th>Level</th><th>Members</th><th>Dues</th></tr></thead><tbody>
       ${LV.map(l => `<tr><td>${E(l.name)}</td><td>${rows.filter(c=>c.level===l.name).length}</td><td>${money(l.dues)}</td></tr>`).join("")}
       </tbody></table>
-      <div class="row"><span class="k">Active</span><span>${rows.filter(c=>c.status==="active"||c.status==="lifetime").length}</span></div>
+      <div class="row"><span class="k">Active</span><span>${rows.filter(c=>c.status==="active"||isLifetime(c)).length}</span></div>
       <div class="row"><span class="k">Renewal due</span><span>${rows.filter(c=>c.status==="due").length}</span></div>
       <div class="row"><span class="k">Lapsed</span><span>${rows.filter(c=>c.status==="lapsed").length}</span></div>
       <div class="row tot"><span>Total matched</span><span>${rows.length}</span></div>
@@ -884,7 +919,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "duespaid", cat: "contact", icon: "✅", title: "Dues paid", desc: "Who has paid membership dues, when, how much, and who has not — filter by year and level, print or export CSV.", special: "duespaid" },
     { id: "badaddress", cat: "contact", icon: "✉️", title: "Bad addresses", desc: "Contacts flagged with an undeliverable address — excluded from letters, labels, envelopes, and postcards until fixed.", special: "badaddress" },
     { id: "unreachable", cat: "contact", icon: "📭", title: "Unreachable by mail", desc: "Everyone a mailing would skip — no address or a flagged bad one — split by whether email can still reach them.", special: "unreachable" },
-    { id: "statusreview", cat: "contact", icon: "🔁", title: "Membership status review", desc: "Members whose renewal date has passed but whose status doesn't match — review and update them in one pass.", special: "statusreview" },
+    { id: "statusreview", cat: "contact", icon: "🔁", title: "Membership status review", desc: "Members whose renewal date has passed but whose status doesn't match, and contacts with a status but no level — review and fix them in one pass.", special: "statusreview" },
     { id: "givingtiers", cat: "contact", icon: "🏅", title: "Donors by giving level", desc: "Everyone who gave in a year, grouped into recognition tiers — for donor walls, annual reports, and thank-you segmentation.", special: "givingtiers" },
     { id: "due", cat: "contact", icon: "💰", title: "Members due", desc: "Everyone who owes dues — status \"due\" or \"lapsed\" — with the amount owed, contact details, and total outstanding.", build: () => {
       // Matches how every other part of the app treats "owes dues": due AND
@@ -949,7 +984,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <h1>Member list</h1><div class="sub">${rows.length} member${rows.length===1?"":"s"}${filterNote}, as of ${new Date().toLocaleDateString()}</div>
       ${rows.length===0?`<p style="font-size:14px;color:#64748b">No members match the current filters.</p>`:`
       <table><thead><tr><th>Member</th><th>Level</th><th>Status</th><th>Since</th><th>Renews</th></tr></thead><tbody>
-      ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${E(c.status)}</td><td>${fmtDate(c.joined)}</td><td>${c.level==="Life"||c.status==="lifetime"?"—":(fmtDate(c.renews)||"—")}</td></tr>`).join("")}
+      ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${E(c.status)}</td><td>${fmtDate(c.joined)}</td><td>${isLifetime(c)?"—":(fmtDate(c.renews)||"—")}</td></tr>`).join("")}
       </tbody></table>`}`; } },
     { id: "acksneeded", cat: "contact", icon: "✉️", title: "Acknowledgments needed", desc: "Every gift that hasn\u2019t been thanked yet, by donor A\u2013Z, with amount, fund, and receipt number \u2014 the week\u2019s thank-you list. Date filters apply.", build: () => {
       const e = escHtml;

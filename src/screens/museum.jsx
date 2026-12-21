@@ -4,7 +4,7 @@ import { ORG_NAME, appAlert, appConfirm } from "../lib/runtime.js";
 import React, { useState } from "react";
 import { btn, linkBtn, statRow, tiny } from "../ui/style.jsx";
 import { escHtml, fmtAnyDate, todayISO } from "../lib/format.js";
-import { fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
+import { fiscalYearRange, fiscalYearOf, isLifetime } from "../lib/dues.js";
 import { printHTML } from "../lib/receipts.js";
 import { visitorTotal } from "../lib/giving.js";
 import { fullName, findByMemberNo } from "../lib/contacts.js";
@@ -163,7 +163,7 @@ function VisitorLog({ T }) {
           <div style={{ flex: "0 0 110px" }}><Field T={T} label="Party size" value={mParty} onChange={(v) => setMParty(v.replace(/[^0-9]/g, ""))} placeholder="1" /></div>
           <button onClick={addMemberVisit} disabled={!mId} style={{ ...btn(T), opacity: mId ? 1 : 0.5 }}>Record visit</button>
         </div>
-        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || m.status === "lifetime"; return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
+        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || isLifetime(m); return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
         <p style={tiny(T)}>Counts in the day{"\u2019"}s totals like any other entry, and shows on the member{"\u2019"}s record {"\u2014"} handy for seeing whether members use their membership.</p>
       </Panel>
       <Panel T={T} title="Sign-in sheet">

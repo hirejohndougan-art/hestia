@@ -1,3 +1,4 @@
+import { isLifetime } from "../lib/dues.js";
 import { SortTable } from "../ui/sorttable.jsx";
 import { Badge, Field, Page, Panel, Stat, Select, Td, Th, Barcode } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
@@ -393,13 +394,13 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                   style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none", marginBottom: 6 }} />
                 <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text, outline: "none" }}>
                   <option value="">Walk-in (no member)</option>
-                  {(contacts || []).filter((c) => c.tags && c.tags.includes("Member") && !c.deceased).sort(byLastName).map((c) => <option key={c.id} value={c.id}>{listName(c)}</option>)}
+                  {(contacts || []).filter((c) => (c.level || (c.tags && c.tags.includes("Member"))) && !c.deceased).sort(byLastName).map((c) => <option key={c.id} value={c.id}>{listName(c)}</option>)}
                 </select>
                 {(() => {
                   // Suggest the member discount when a current member is attached; never apply it on its own.
                   const m = memberId && (contacts || []).find((c) => c.id === memberId);
                   if (!m) return null;
-                  const current = m.status === "active" || m.status === "lifetime";
+                  const current = m.status === "active" || isLifetime(m);
                   const md = (discounts || []).find((d) => /member/i.test(d.name || ""));
                   if (!current) return <div style={{ fontSize: 12, color: T.orange, marginTop: 5 }}>Membership is {m.status || "not current"}{m.renews ? ` (renewal date ${fmtAnyDate(m.renews)})` : ""} {"\u2014"} member pricing doesn{"\u2019"}t apply until they renew.</div>;
                   if (!md || discountId || !(shopSub > 0)) return null;
