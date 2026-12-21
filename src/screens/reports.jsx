@@ -217,18 +217,15 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
   const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); if (v) return v.name; const c = (contacts || []).find((x) => x.id === id); return c ? fullName(c) : "Unknown"; };
   const taskTitleFor = (id) => { if (!id) return ""; const t = (tasks || []).find((x) => x.id === id); return t ? t.title : "(deleted task)"; };
 
+  // compact category list (the description shows under the page title once picked)
   const railBtn = (c) => (
-    <button key={c.id} onClick={() => setCat(c.id)} style={{
-      display: "flex", alignItems: "flex-start", gap: 11, width: "100%", textAlign: "left",
-      padding: "11px 13px", marginBottom: 7, borderRadius: T.radiusMd, cursor: "pointer",
-      border: `1px solid ${cat === c.id ? T.accent : T.border}`,
-      background: cat === c.id ? T.accent + "14" : T.surface,
+    <button key={c.id} data-report-cat={c.id} onClick={() => setCat(c.id)} title={c.desc} aria-current={cat === c.id ? "page" : undefined} style={{
+      display: "flex", alignItems: "center", gap: 9, width: "100%", textAlign: "left",
+      padding: "8px 11px", marginBottom: 3, borderRadius: T.radiusSm, cursor: "pointer", border: "none",
+      background: cat === c.id ? T.accentSoft : "transparent", fontFamily: "inherit",
     }}>
-      <span style={{ fontSize: 19, lineHeight: 1 }}>{c.icon}</span>
-      <span style={{ minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
-        <span style={{ display: "block", fontSize: 11.5, color: T.textMuted, marginTop: 2, lineHeight: 1.35 }}>{c.desc}</span>
-      </span>
+      <span style={{ fontSize: 15, lineHeight: 1, width: 18, textAlign: "center" }}>{c.icon}</span>
+      <span style={{ fontSize: 13.5, fontWeight: cat === c.id ? 700 : 500, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
     </button>
   );
 
@@ -236,7 +233,9 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
   return (
     <Page T={T} title={"Reports — " + activeCat.label} help={HELP.recordsreports} sub={activeCat.desc}>
       <div style={{ display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+        {/* Reports is one menu entry since the menu rebuild (build list 54); the categories are this rail */}
+        <nav aria-label="Report categories" data-report-rail style={{ flex: "1 1 190px", maxWidth: 210 }}>{CATS.map(railBtn)}</nav>
+        <div style={{ flex: "999 1 420px", minWidth: 0 }}>
           {cat === "contact" && <Reports T={T} contacts={contacts} saveContact={saveContact} donations={donations} stock={stock} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} orgInfo={orgInfo} startBatchEmail={startBatchEmail} category="contact" tabs={null} embedded />}          {cat === "financial" && <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category="financial" tabs={null} embedded />}
           {cat === "pos" && <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={null} embedded />}
           {cat === "volunteers" && <VolHoursReport T={T} volunteers={volunteers} volHours={volHours} tasks={tasks} nameFor={nameFor} taskTitleFor={taskTitleFor} />}

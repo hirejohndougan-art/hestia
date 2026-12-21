@@ -1,60 +1,55 @@
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Sidebar is grouped into collapsible sections. Dashboard and
 // Settings stand alone; everything else lives under a section heading.
+// The menus (build list 54, after 0.9.116): grouped by the job being done. Both layouts use this list:
+// the top menu shows labeled groups as dropdowns and single unlabeled items as direct buttons; the
+// "utility" group becomes icons at the right of the top bar. In the sidebar every group stays open.
+// An item with `prefix` is also highlighted on pages whose id starts with it (Reports → reports-*).
 const NAV_GROUPS = [
-  { id: "overview", label: null, items: [{ id: "dash", label: "Dashboard", icon: "🏛️" }] },
-  { id: "calendar", label: null, items: [{ id: "calendar", label: "Calendar", icon: "🗓️" }] },
-  { id: "notifnav", label: null, items: [{ id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" }, { id: "history", label: "Change history", icon: "\uD83D\uDD58" }] },
+  { id: "home", label: "Home", items: [
+    { id: "dash", label: "Dashboard", icon: "🏛️" },
+    { id: "calendar", label: "Calendar", icon: "🗓️" },
+    { id: "tasks", label: "Tasks", icon: "☑️" },
+  ] },
   { id: "people", label: "People", items: [
     { id: "contacts", label: "Contacts", icon: "🗂️" },
     { id: "lists", label: "Lists", icon: "📋" },
-    { id: "connections", label: "Connections", icon: "🤝" },
     { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
     { id: "committees", label: "Committees", icon: "🏛" },
-    { id: "tasks", label: "Tasks", icon: "☑️" },
+    { id: "connections", label: "Connections", icon: "🤝" },
   ] },
-  { id: "fundraising", label: "Fundraising", items: [
-    { id: "membership", label: "Membership", icon: "🎟️" },
+  { id: "membershipnav", label: null, items: [{ id: "membership", label: "Membership", icon: "🎟️" }] },
+  { id: "money", label: "Money in", items: [
     { id: "giving", label: "Giving", icon: "🎁" },
     { id: "events", label: "Events", icon: "📅" },
     { id: "grants", label: "Grants", icon: "📜" },
-  ] },
-  { id: "store", label: "Store", items: [
     { id: "pos", label: "Register", icon: "🧾" },
     { id: "catalog", label: "Shop Catalog", icon: "🏷️" },
   ] },
-  { id: "reportsgroup", label: "Reports", items: [
-    { id: "reports-contact", label: "Membership & contacts", icon: "\uD83C\uDF9F\uFE0F" },
-    { id: "reports-financial", label: "Financial", icon: "\uD83D\uDCB0" },
-    { id: "reports-pos", label: "Sales & register", icon: "\uD83E\uDDFE" },
-    { id: "reports-volunteers", label: "Volunteer hours", icon: "\uD83D\uDE4B" },
-    { id: "reports-tasks", label: "Tasks", icon: "\u2611\uFE0F" },
-    { id: "reports-grants", label: "Grants", icon: "\uD83D\uDCDC" },
-    { id: "reports-annual", label: "Annual Report", icon: "\uD83D\uDCCA" },
-    { id: "reports-board", label: "Board Packet", icon: "\uD83D\uDCCB" },
-  ] },
-  { id: "correspondence", label: "Correspondence", items: [
+  { id: "mail", label: "Mail & print", items: [
     { id: "letters", label: "Letters", icon: "📝" },
     { id: "envelopes", label: "Envelopes", icon: "✉️" },
-    { id: "postcards", label: "Postcards", icon: "📬" },
     { id: "mailings", label: "Labels", icon: "🏷️" },
+    { id: "postcards", label: "Postcards", icon: "📬" },
+    { id: "batchemail", label: "Batch email", icon: "📧" },
   ] },
   { id: "museum", label: "Museum", items: [
     { id: "visitors", label: "Visitor Log", icon: "🚪" },
     { id: "research", label: "Research Requests", icon: "🔎" },
     { id: "objects", label: "Object donations", icon: "🏺" },
   ] },
-  { id: "supplies", label: null, items: [
+  { id: "reportsnav", label: null, items: [{ id: "reports", label: "Reports", icon: "\uD83D\uDCCA", prefix: "reports" }] },
+  { id: "office", label: "Office", items: [
+    { id: "documents", label: "Document Center", icon: "📄" },
+    { id: "vault", label: "Password Vault", icon: "🔐" },
     { id: "inventory", label: "Supplies and Equipment", icon: "📦" },
   ] },
-  { id: "docs", label: null, items: [
-    { id: "documents", label: "Document Center", icon: "📄" },
+  { id: "system", label: null, utility: true, items: [
+    { id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" },
+    { id: "history", label: "Change history", icon: "\uD83D\uDD58" },
+    { id: "settings", label: "Settings", icon: "⚙️" },
+    { id: "help", label: "Help", icon: "❓" },
   ] },
-  { id: "vaultnav", label: null, items: [
-    { id: "vault", label: "Password Vault", icon: "🔐" },
-  ] },
-  { id: "system", label: null, items: [{ id: "settings", label: "Settings", icon: "⚙️" }] },
-  { id: "helpnav", label: null, items: [{ id: "help", label: "Help", icon: "❓" }] },
 ];
 // Per-page help content. Keyed by page id; also rendered in Settings → Help.
 const HELP = {
@@ -64,6 +59,7 @@ const HELP = {
     { heading: "Pop-ups and the count", body: "The list and the count in the menu always work while Hestia is open. Windows pop-ups, running in the tray, and which kinds of things are watched (and how many days ahead) are in Settings \u2192 Notifications." },
   ] },
   dash: { title: "Dashboard", intro: "Your at-a-glance summary: membership counts, giving, and what needs attention.", sections: [
+    { heading: "Finding your way", body: "The menu is grouped by the job: Home (Dashboard, Calendar, Tasks), People (Contacts, Lists, Volunteers, Committees, Connections), Membership, Money in (Giving, Events, Grants, Register, Shop Catalog), Mail & print (Letters, Envelopes, Labels, Postcards, Batch email), Museum (Visitor Log, Research Requests, Object donations), Reports, and Office (Document Center, Password Vault, Supplies and Equipment). Notifications, Change history, Settings and Help are the icons at the right of the top menu, or at the bottom of the side menu. Search everything (Ctrl+K) finds any person, grant, document, event or shop item." },
     { heading: "What you're seeing", body: "The cards show active members, money raised, and members who are due or lapsed. Numbers update as you work elsewhere in Hestia." },
     { heading: "Tips", body: ["Click a stat to jump to the related list.", "If a number looks off, it usually means a contact's status or level needs updating on their page."] },
   ] },

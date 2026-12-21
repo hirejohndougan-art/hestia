@@ -104,7 +104,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(gift && gift.amount === 20 && gift.method === 'Cash' && gift.contactId === 'c1', 'gift recorded at completion, paid by Cash');
   // 6. refunding that cash sale takes the cash out of the open drawer, and reverses each part
   await btnT(/New sale|Next sale|Done/i).first().click().catch(() => {});
-  await nav('Reports', 'Sales & register'); await p.waitForTimeout(300);
+  await nav('', 'Reports'); await p.locator('[data-report-cat="pos"]').click(); await p.waitForTimeout(400); await p.waitForTimeout(300);
   const sid = d.salesHistory[0].id;
   await p.locator(`tr.hrow:has-text("${sid}")`).first().click(); await p.waitForTimeout(300);
   await p.getByText('Refund / void').click(); await p.waitForTimeout(200); await btnT(/^Refund \$/).click(); await p.waitForTimeout(1300);

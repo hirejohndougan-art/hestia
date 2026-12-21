@@ -44,7 +44,7 @@ const mock = (opts) => {
   const settle = (p) => p.waitForTimeout(1300);
   const grp = async (p, g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
   const nav = async (p, g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(p, g); await it.first().click(); await p.waitForTimeout(600); };
-  const report = async (p, cat, title) => { await nav(p, 'Reports', cat); await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(500); };
+  const report = async (p, cat, title) => { await nav(p, '', 'Reports'); await p.locator(`[data-report-cat="${({ 'Membership & contacts': 'contact', 'Financial': 'financial' })[cat] || cat}"]`).click(); await p.waitForTimeout(400); await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(500); };
   const frameText = async (p) => { let t = ''; for (const fr of p.frames()) { try { t += await fr.locator('body').innerText(); } catch (e) {} } return t; };
   const closePreview = async (p) => { const c = p.getByText('Cancel', { exact: true }); if (await c.count()) await c.last().click(); await p.waitForTimeout(250); };
   const confirmYes = async (p) => { const btns = p.locator('button').filter({ hasText: /^(OK|Yes|Confirm|Continue)$/ }); await btns.last().click(); await p.waitForTimeout(300); };

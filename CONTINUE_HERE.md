@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-12-21 (0.9.116, branch `feature/membership-followup`; see §2s, §2r, §2q, §2p).
+### The one current handoff for Hestia. Updated 2026-12-21 (0.9.116, branch `feature/membership-followup`; see §2t, §2s, §2r, §2q, §2p).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -97,6 +97,15 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2t. 2026-12-21 (late night) — same branch, on top of 0.9.116 (no version bump): the new menus (build list 54)
+John approved the mockup "Hestia proposed layout — mockup (Dec 2026)" and said build it.
+- **`NAV_GROUPS` (lib/help.js) rewritten by job:** Home (Dashboard, Calendar, Tasks) · People (Contacts, Lists, Volunteers, Committees, Connections) · Membership · Money in (Giving, Events, Grants, Register, Shop Catalog) · Mail & print (Letters, Envelopes, Labels, Postcards, Batch email) · Museum (Visitor Log, Research Requests, Object donations) · Reports · Office (Document Center, Password Vault, Supplies and Equipment) · utility group (Notifications, Change history, Settings, Help; `utility: true`). Item labels kept as they were. An item's `prefix` keeps it highlighted on matching pages (Reports → `reports-*`).
+- **Top menu (`TopNav`, ui/shell.jsx):** eight entries, one line at 1,280 px; the utility group is icons at the right (bell, 🕘, ⚙️, ?). Single entries show no icon.
+- **Sidebar (HestiaApp.jsx):** every group stays open (no accordion; `openGroup` is still loaded/saved but unused); the utility group sits at the bottom under a line.
+- **Reports** is one entry; the Reports Center shows its eight categories as a compact list on the left again (`data-report-rail`, `data-report-cat` on each).
+- Not in the menus (still reached as before): Clean up (Contacts → Clean up contacts), Deposits (Reports → Financial → Bank deposits), Year-end statements and Invoices (Letters).
+- Tests: new `dev/tests/menus.js` (35). sweep2 visits the new menus and each report category; 13 tests reach report categories with `nav('', 'Reports')` + `[data-report-cat=…]`; tasks.js and reports.js adjusted for menu items now always on screen. HELP + NAV_GROUPS re-recorded in the unit snapshot. Full run: all green after those two fixes.
 
 ## 2s. 2026-12-21 (night) — same branch, on top of 0.9.116 (no version bump): build list 79, 78, 61, 60, 57
 - **Membership home (79).** `Membership` (screens/giving.jsx) has tabs: Overview · Members · Renewals · Lapsed · Thank-yous · Cards · Checks (`tab` state; a navIntent with `status`/`renew` opens Members, `intent.tab` any tab). New `MembershipRenewals` (stage counts from `stageMembers`, next 30 days; printing stays in the Renewal run) and `MembershipLapsed` (payers lapsed, newest first, no-date last). Checks reuse `MembershipChecks` (new `screens/memberchecks.jsx`, also used by Clean up contacts). A family-level member with a linked spouse no longer counts as "nobody covered".
@@ -388,7 +397,7 @@ Remove the previous version's mockup from outputs when shipping a new one. Alway
 
 ---
 
-## 7. NAV MAP (for test scripts)
+## 7. NAV MAP (for test scripts) — OUT OF DATE since §2t; the menus are in `NAV_GROUPS` (lib/help.js)
 Dashboard · Calendar · ▾People: Contacts, Volunteers, Committees, Tasks · ▾Fundraising: Membership, Giving, Events, Grants · ▾Store: Register, Shop Catalog · ▾Reports: Membership & contacts, Financial, Sales & register, Volunteer hours, Tasks, Grants, Annual Report, Board Packet · ▾Correspondence: Letters, Envelopes, Postcards, Labels · Supplies and Equipment · Document Center · Password Vault · Settings (tabs: Organization, Import & Export, Membership Levels, Point of Sale, Letter Templates, Letterheads, Notifications, Backup & Restore, About, Custom Fields, Help) · Help
 
 **Delivering the installer (2026-10-13):** the .exe (~78 MB) is over the 30 MB chat/commit limit. What worked: `split -b 20m` into /mnt/user-data/outputs/<dir>/partN, device_commit_files each (27 MB pieces were rejected), then device_bash `cat part0 part1 … > "Hestia Setup X.exe"` in Downloads and compare sha256.

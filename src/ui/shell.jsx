@@ -96,15 +96,15 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
         <div style={{ width: 30, height: 30, borderRadius: T.radiusSm, background: T.accent, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 16, display: "grid", placeItems: "center" }}>H</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 800 }}>Hestia</div>
       </div>
-      {groups.filter((g) => g.id !== "notifnav").map((g) => {
+      {groups.filter((g) => !g.utility).map((g) => { // the utility group (notifications, history, settings, help) is the icons at the right
         // standalone (single unlabeled item) → direct button
         if (!g.label && g.items.length === 1) {
           const it = g.items[0];
-          const active = page === it.id;
+          const active = page === it.id || (it.prefix && String(page).startsWith(it.prefix));
           return (
             <button key={g.id} onClick={() => setPage(it.id)}
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: T.radiusMd, border: "none", background: active ? T.accentSoft : "transparent", color: active ? T.accent : T.text, fontSize: 13.5, fontWeight: active ? 700 : 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
-              <span>{it.icon}</span><span>{it.label}</span>
+              <span>{it.label}</span>
             </button>
           );
         }
@@ -144,6 +144,11 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
           style={{ background: page === "history" ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === "history" ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>
           {"\u{1F558}"}
         </button>
+        {[["settings", "Settings", "\u2699\uFE0F"], ["help", "Help", "?"]].map(([id, label, icon]) => (
+          <button key={id} onClick={() => setPage(id)} title={label} aria-label={label}
+            style={{ background: page === id ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === id ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, fontWeight: 700, cursor: "pointer", lineHeight: 1 }}>
+            {icon}
+          </button>))}
         {setDark && (
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>

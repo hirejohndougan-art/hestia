@@ -103,7 +103,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(((await db()).levels.find((l) => l.name === 'Individual') || {}).benefitValue === 5, 'benefits value is saved');
 
   // ── 7. Export CSV from the print preview (re-sorted order, names Last, First)
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   await btnT(/^Export CSV$/).click(); await p.waitForTimeout(500);

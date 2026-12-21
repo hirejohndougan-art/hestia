@@ -94,12 +94,8 @@ export default function HestiaApp() {
   // route all printHTML() calls through the in-app preview overlay
   React.useEffect(() => { setPrintPreviewHandler((job) => setPrintJob(job)); return () => setPrintPreviewHandler(null); }, []);
   const [openGroup, setOpenGroup] = useState(null); // accordion: id of the one expanded sidebar section
-  // Auto-accordion: whenever the page changes, open the section that contains it
-  // (and thereby collapse the others). Standalone items (no label) don't change it.
-  React.useEffect(() => {
-    const g = NAV_GROUPS.find((grp) => grp.label && grp.items.some((it) => it.id === page));
-    if (g) setOpenGroup(g.id);
-  }, [page]);
+  // (The sidebar accordion went with the menu rebuild, build list 54: every group stays open. openGroup
+  // is still read from and saved with older settings files so nothing else changes.)
   const [navCollapsed, setNavCollapsed] = useState(false); // whole sidebar collapsed to an icon rail
   const [navMode, setNavMode] = useState("side"); // "side" | "top" — layout of the main navigation
   // Ctrl+K while the sidebar is collapsed to icons: open it and put the cursor in Search (0.9.115)
@@ -862,7 +858,7 @@ export default function HestiaApp() {
               volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length,
             };
             const renderItem = (n) => {
-              const on = page === n.id;
+              const on = page === n.id || (n.prefix && page.startsWith(n.prefix));
               const count = n.badge ? badges[n.badge] : 0;
               if (navCollapsed && !isMobile) {
                 return (
@@ -892,19 +888,13 @@ export default function HestiaApp() {
                 </div>
               ));
             }
-            return NAV_GROUPS.map((g) => {
-              if (!g.label) return <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>{g.items.map(renderItem)}</div>;
-              const folded = openGroup !== g.id;
-              const groupCount = g.items.reduce((a, n) => a + (n.badge ? (badges[n.badge] || 0) : 0), 0);
+            // every group stays open (build list 54): a heading, then its items; no accordion to hunt through
+            return NAV_GROUPS.map((g, gi) => {
+              if (!g.label) return <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? (g.utility ? 14 : 8) : 0, ...(g.utility ? { paddingTop: 10, borderTop: `1px solid ${T.border}` } : {}) }}>{g.items.map(renderItem)}</div>;
               return (
-                <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 12 }}>
-                  <button onClick={() => setOpenGroup(folded ? g.id : null)}
-                    style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 11px", border: "none", borderRadius: T.radiusSm, background: folded ? "transparent" : T.surfaceAlt, color: T.text, fontSize: 12, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", textAlign: "left", width: "100%", cursor: "pointer" }}>
-                    <span style={{ fontSize: 10, color: T.accent, transition: "transform .15s", transform: folded ? "rotate(-90deg)" : "none", display: "inline-block" }}>▾</span>
-                    <span style={{ flex: 1 }}>{g.label}</span>
-                    {folded && groupCount > 0 && <span style={{ minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, background: T.orange, color: "#fff", fontSize: 9.5, fontWeight: 800, display: "grid", placeItems: "center" }}>{groupCount}</span>}
-                  </button>
-                  {!folded && g.items.map(renderItem)}
+                <div key={g.id} role="group" aria-label={g.label} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? 12 : 0 }}>
+                  <div style={{ padding: "2px 11px 4px", color: T.textDim, fontSize: 10.5, fontWeight: 800, letterSpacing: 0.7, textTransform: "uppercase" }}>{g.label}</div>
+                  {g.items.map(renderItem)}
                 </div>
               );
             });

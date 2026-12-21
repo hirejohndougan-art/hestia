@@ -75,7 +75,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(/Support status/.test(t) && /Find supporters/.test(t) && !/\bMembers?\b/.test(t.replace(/Board member|committee member/gi, '')), 'the Membership page reads Support / supporters throughout');
   await nav('People', 'Committees');
   ok(/member/i.test(await body()), 'committee members are still called members');
-  await nav('Reports', 'Support & contacts'); await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   await btnT(/^Print$/).click(); await p.waitForTimeout(700);
   doc = await previewDoc();
   ok(/Supporter list/.test(doc) && !/Member list/.test(doc), 'printed reports use the supporter wording too');

@@ -290,7 +290,7 @@ function ObjectDonations({ T }) {
   const donorOf = (d) => { const c = d.contactId && (ctx.contacts || []).find((x) => x.id === d.contactId); return c ? fullName(c) : (d.contact || "Anonymous"); };
   const missingDeed = all.filter((d) => !d.deedDate).length, missingAcc = all.filter((d) => !String(d.accession || "").trim()).length;
   return (
-    <Page T={T} title="Object donations" help={HELP.objects} sub="Objects given to the collection: who gave them, the accession number and whether the deed of gift is signed. Mark a gift as a museum object on the in-kind gift form (Giving \u2192 Record donation \u2192 Donated items).">
+    <Page T={T} title="Object donations" help={HELP.objects} sub="Objects given to the collection: who gave them, the accession number and whether the deed of gift is signed. Mark a gift as a museum object on the in-kind gift form (Giving → Record donation → Donated items).">
       <div className="stat-row" style={statRow}>
         <Stat T={T} n={all.length} l="Object gifts" onClick={() => setShow("all")} />
         <Stat T={T} n={missingDeed} l="No signed deed of gift" tone={missingDeed ? T.orange : undefined} onClick={() => setShow("nodeed")} />

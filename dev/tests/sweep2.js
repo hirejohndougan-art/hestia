@@ -1,8 +1,8 @@
 const { chromium } = require('./pw');
-const NAV = { '': ['Dashboard','Calendar','Supplies and Equipment','Document Center','Settings','Help'],
-  PEOPLE: ['Contacts','Volunteers','Committees','Tasks'], FUNDRAISING: ['Membership','Giving','Events','Grants'],
-  STORE: ['Register','Shop Catalog'], MUSEUM: ['Visitor Log','Research Requests'], REPORTS: ['Membership & contacts','Financial','Sales & register','Volunteer hours','Tasks','Grants','Annual Report','Board Packet'],
-  CORRESPONDENCE: ['Letters','Envelopes','Postcards','Labels'] };
+const NAV = { '': ['Dashboard','Calendar','Tasks','Membership','Reports','Notifications','Change history','Settings','Help'],
+  PEOPLE: ['Contacts','Lists','Volunteers','Committees','Connections'], 'MONEY IN': ['Giving','Events','Grants','Register','Shop Catalog'],
+  'MAIL & PRINT': ['Letters','Envelopes','Labels','Postcards','Batch email'], MUSEUM: ['Visitor Log','Research Requests','Object donations'],
+  OFFICE: ['Document Center','Supplies and Equipment'] }; // menus rebuilt by job (build list 54); report categories are visited below
 const SETTINGS_TABS = ['Organization','Theme','Import & Export','Membership Levels','Point of Sale','Letter Templates','Letterheads','Notifications','Recently deleted','Backup & Restore','About','Custom Fields','Help'];
 (async () => {
   const b = await chromium.launch();
@@ -19,6 +19,9 @@ const SETTINGS_TABS = ['Organization','Theme','Import & Export','Membership Leve
   };
   for (const [g, items] of Object.entries(NAV)) for (const it of items) {
     try { await clickNav(g, it); await scan(it); console.log('ok', it); } catch(e) { problems.push('NAV FAIL '+g+'/'+it+': '+e.message.slice(0,60)); }
+  }
+  for (const cat of ['contact','financial','pos','volunteers','tasks','grants','annual','board']) {
+    try { await clickNav('', 'Reports'); await p.locator(`[data-report-cat="${cat}"]`).click(); await p.waitForTimeout(500); await scan('Reports/' + cat); console.log('ok', 'Reports/' + cat); } catch(e) { problems.push('REPORTS FAIL '+cat+': '+e.message.slice(0,60)); }
   }
   try { await clickNav('', 'Settings'); for (const t of SETTINGS_TABS) { await p.locator('button').filter({hasText: new RegExp('^\\s*'+t.replace(/[&]/g,'\\$&')+'\\s*$')}).first().click({timeout:4000}); await p.waitForTimeout(350); await scan('Settings/'+t); } } catch(e) { problems.push('SETTINGS FAIL '+e.message.slice(0,80)); }
   // open a contact detail + edit + giving entry modal

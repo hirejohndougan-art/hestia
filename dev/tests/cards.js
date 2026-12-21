@@ -101,7 +101,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/memberNo/.test(head) && /spouse/.test(head) && /custom: Favorite era/.test(head) && /Victorian/.test(csv) && /Kit Ames/.test(csv), 'contact CSV has member #, spouse/family links and custom fields');
 
   // ── 6. donor retention: the split, and no crash with rows (listName was shadowed)
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('Donor retention (LYBUNT / SYBUNT)');
   const rt = await body();
   ok(/Repeat donors kept\s*100%/.test(rt) && /New donors kept\s*0%/.test(rt) && /First-time donors\s*1/.test(rt), 'retention split: Amy (repeat) kept, Zed (new last year) not, Dee first-time this year');
@@ -110,7 +110,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // ── 7. welcome calls
   await nav('', 'Dashboard');
   ok(/new donors? or members? to welcome/.test(await body()), 'Dashboard: new donors/members to welcome');
-  await nav('Reports', 'Membership & contacts'); await pick('Welcome calls');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Welcome calls');
   ok(/Donor, Dee[\s\S]*First gift/.test(await body()) && /New, Nia[\s\S]*New member/.test(await body()), 'Welcome calls lists Dee (first gift) and Nia (new member)');
   await p.locator('tr:has-text("Donor, Dee") button:has-text("Log call")').click(); await p.waitForTimeout(500);
   ok(!/Donor, Dee/.test(await body()), 'logging the call takes Dee off the list');
