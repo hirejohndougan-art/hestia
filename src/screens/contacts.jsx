@@ -919,6 +919,14 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
 }
 // ── attachments on a contact: signed forms, correspondence, photos (stored inline) ──
 // ── Contact Timeline: chronological history of every interaction ──
+// Plain words for the activity log's internal kinds (0.9.115: the timeline showed "status_change").
+const ACTIVITY_LABELS = {
+  status_change: "Status changed", renewal: "Membership renewed", contact_saved: "Record edited", contact: "Record changed",
+  donation_added: "Donation recorded", donation_edited: "Donation edited", donation_deleted: "Donation deleted",
+  dues_edited: "Dues payment edited", dues_deleted: "Dues payment deleted", restored: "Restored", deposit: "Bank deposit",
+  data_fixup: "Data corrected", merge: "Records merged", undo: "Change undone", letter: "Letter", email: "Email", ack: "Thank-you",
+};
+const activityLabel = (k) => ACTIVITY_LABELS[k] || (k ? String(k).replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()) : "Activity");
 function ContactTimeline({ T, contact, donations, payments, volHours, events, activityLog }) {
   const [expanded, setExpanded] = useState(false);
   const { mailLog, visitorLog } = React.useContext(HestiaCtx) || {};
@@ -946,7 +954,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     });
     // Activity log entries mentioning this contact
     (activityLog || []).filter((a) => a.who === name).forEach((a) => {
-      list.push({ date: (a.ts || "").slice(0, 10), icon: "📋", label: a.kind || "Activity", detail: a.desc, id: "al" + a.id });
+      list.push({ date: (a.ts || "").slice(0, 10), icon: "📋", label: activityLabel(a.kind), detail: a.desc, id: "al" + a.id });
     });
     // Soft credits: gifts where this person is recognized (the money is the donor's)
     (donations || []).filter((d) => d && d.softCreditId === c.id).forEach((d) => {
