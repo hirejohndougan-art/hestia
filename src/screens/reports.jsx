@@ -7,6 +7,7 @@ import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, s
 import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
 import { useRemembered } from "../ui/remember.js";
+import { barChart, hbarChart, pieChart, monthBuckets } from "../lib/charts.js";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode, duesAwaitingThanks } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
@@ -853,6 +854,16 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const [filterLevel, setFilterLevel] = useRemembered(rkey("level"), "All");
   const [filterStatus, setFilterStatus] = useRemembered(rkey("status"), "All");
   const filtersActive = filterFrom || filterTo || filterLevel !== "All" || filterStatus !== "All";
+  // ── chart helpers (0.9.116, build list 37–40) ──
+  const ymOf = (d) => (toISODate(d) || "").slice(0, 7);
+  // Months to chart: the date filter's span (up to 24 months), else the last 12 months.
+  const chartMonths = () => {
+    const end = filterTo || todayISO();
+    if (filterFrom) { const a = new Date(filterFrom + "T00:00:00"), b = new Date(end + "T00:00:00"); const n = Math.min(24, Math.max(1, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1)); return monthBuckets({ startISO: filterFrom, months: n }); }
+    const s0 = new Date(end + "T00:00:00"); s0.setDate(1); s0.setMonth(s0.getMonth() - 11);
+    return monthBuckets({ startISO: todayISO(s0), months: 12 });
+  };
+  const levelOfPayment = (p) => { const c = p.contact && cs.find((x) => x.id === p.contact); return (c && c.level) || String(p.what || "").replace(/ membership dues$/i, "") || "Other"; };
   const clearFilters = () => { setFilterFrom(""); setFilterTo(""); setFilterLevel("All"); setFilterStatus("All"); };
   // date-range predicate (works on any YYYY-MM-DD string)
   const inDateRange = (raw) => {
@@ -903,6 +914,20 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       const dateNote = (filterFrom || filterTo) ? ` from ${filterFrom || "the start"} to ${filterTo || "now"}` : " (all time — set a date range above to scope to a year)";
       return `
       <h1>Member counts by level</h1><div class="sub">As of ${new Date().toLocaleDateString()}${filterNote}</div>
+      ${(() => { const act = rows.filter((c) => c.status === "active" || isLifetime(c));
+        const byLevel = LV.map((l, i) => ({ label: l.name, value: act.filter((c) => c.level === l.name).length })).concat([{ label: "Level not in Settings", value: act.filter((c) => !LV.some((l) => l.name === c.level)).length }]);
+        const noLevel = cs.filter((c) => !c.level && !c.familyOf && !c.deceased && c.status).length;
+        const t0 = dayStart(todayISO()); const buckets = monthBuckets({ startISO: todayISO(), months: 12 });
+        const renew = buckets.map((b) => ({ label: b.label, values: [rows.filter((c) => !c.familyOf && !isLifetime(c) && ymOf(c.renews) === b.key && dayStart(c.renews) >= t0).length] }));
+        return `<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        ${pieChart({ title: "Active members by level", sub: "Current and lifetime members, covered family members included", data: byLevel })}
+        ${hbarChart({ title: "Where members stand", data: [
+          { label: "Current (paid)", value: rows.filter((c) => c.status === "active" && !isLifetime(c)).length },
+          { label: "Lifetime", value: rows.filter((c) => isLifetime(c)).length },
+          { label: "Renewal due", value: rows.filter((c) => c.status === "due").length, color: "#b45309" },
+          { label: "Lapsed", value: rows.filter((c) => c.status === "lapsed").length, color: "#be123c" },
+          ...(noLevel ? [{ label: "Status but no level", value: noLevel, color: "#6b7280", note: "(fix in status review)" }] : []) ] })}</div>
+        ${barChart({ title: "Renewals coming due, next 12 months", sub: "Primary members only; covered family members renew with them", data: renew, series: [{ name: "Renewals" }] })}`; })()}
       <table><thead><tr><th>Level</th><th>Members</th><th>Dues</th></tr></thead><tbody>
       ${LV.map(l => `<tr><td>${E(l.name)}</td><td>${rows.filter(c=>c.level===l.name).length}</td><td>${money(l.dues)}</td></tr>`).join("")}
       </tbody></table>
@@ -1036,6 +1061,20 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       return `
       <h1>Donations</h1><div class="sub">${rows.length} gift${rows.length === 1 ? "" : "s"}${rangeNote}, ${money(rows.filter((d) => !isInkind(d)).reduce((a,d)=>a+num(d.amount),0))} in cash gifts</div>
       ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No donations in this period.</p>` : `
+      ${(() => { const ms = chartMonths(); const sum = (list) => list.reduce((a, d) => a + num(d.amount), 0);
+        const hasInk = rows.some(isInkind);
+        const monthly = barChart({ title: "Gifts by month", sub: filterFrom ? "" : "Last 12 months \u2014 set dates above for another period", isMoney: true,
+          data: ms.map((m) => { const g = rows.filter((d) => ymOf(d.date) === m.key); return { label: m.label, values: hasInk ? [sum(g.filter((d) => !isInkind(d))), sum(g.filter(isInkind))] : [sum(g)] }; }),
+          series: hasInk ? [{ name: "Cash gifts" }, { name: "Donated items (donor-estimated)" }] : [{ name: "Gifts" }] });
+        // per donor, cash only for tiers and the top list; anonymous gifts stay together
+        const per = new Map(); rows.forEach((d) => { const k = isAnon(d) ? "Anonymous" : (d.contact || "Unknown"); const v = per.get(k) || { cash: 0, ink: 0 }; if (isInkind(d)) v.ink += num(d.amount); else v.cash += num(d.amount); per.set(k, v); });
+        const tiers = (givingTiers && givingTiers.length ? givingTiers : seedGivingTiers).slice().sort((a, b) => (Number(b.min) || 0) - (Number(a.min) || 0));
+        const tierRows = tiers.map((t) => { const names = Array.from(per.entries()).filter(([k, v]) => k !== "Anonymous" && v.cash > 0 && (tierFor(v.cash, tiers) || {}).name === t.name); return { label: t.name, value: names.reduce((a, [, v]) => a + v.cash, 0), note: `(${names.length} donor${names.length === 1 ? "" : "s"})` }; }).filter((r) => r.value > 0);
+        const top = Array.from(per.entries()).filter(([k]) => k !== "Anonymous").sort((a, b) => (b[1].cash + b[1].ink) - (a[1].cash + a[1].ink)).slice(0, 10)
+          .map(([k, v]) => ({ label: k, value: v.cash + v.ink, note: v.ink ? `(${money(v.ink).replace(/\.00$/, "")} in donated items)` : "" }));
+        return monthly + `<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">`
+          + (tierRows.length ? hbarChart({ title: "Gifts by giving level", sub: "Cash gifts in this period, by each donor\u2019s total", isMoney: true, data: tierRows }) : "")
+          + hbarChart({ title: "Top donors", sub: hasInk ? "Cash and donated items together; donated items noted" : "", isMoney: true, data: top }) + `</div>`; })()}
       <table><thead><tr><th>Donor</th><th>Amount</th><th>Date</th><th>Fund</th><th>Method</th><th>Ack</th></tr></thead><tbody>
       ${rows.map(d => `<tr><td>${E(isAnon(d) ? "Anonymous" : d.contact)}</td><td>${money(d.amount)}</td><td>${fmtAnyDate(d.date)}</td><td>${E(isInkind(d) ? (d.desc || "Donated items") : (d.fund || "—"))}</td><td>${E(d.method || "—")}</td><td>${d.ack ? "✓" : "—"}</td></tr>`).join("")}
       </tbody></table><div class="row tot"><span>Total cash donations</span><span>${money(rows.filter((d) => !isInkind(d)).reduce((a,d)=>a+num(d.amount),0))}</span></div>
@@ -1047,6 +1086,10 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       return `
       <h1>Dues payments received</h1><div class="sub">${rows.length} payment${rows.length === 1 ? "" : "s"}${rangeNote}</div>
       ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No dues payments in this period.</p>` : `
+      ${(() => { const ms = chartMonths(); const lv = Array.from(new Set(rows.map(levelOfPayment)));
+        const byLv = lv.map((n) => ({ label: n, value: rows.filter((p) => levelOfPayment(p) === n).reduce((a, p) => a + (Number(p.amt) || 0), 0), note: `(${rows.filter((p) => levelOfPayment(p) === n).length})` })).sort((a, b) => b.value - a.value);
+        return barChart({ title: "Dues collected by month", sub: filterFrom ? "" : "Last 12 months \u2014 set dates above for another period", isMoney: true, data: ms.map((m) => ({ label: m.label, values: [rows.filter((p) => ymOf(p.date) === m.key).reduce((a, p) => a + (Number(p.amt) || 0), 0)] })), series: [{ name: "Dues" }] })
+          + hbarChart({ title: "Dues collected by level", sub: "Number of payments in brackets", isMoney: true, data: byLv }); })()}
       <table><thead><tr><th>Member</th><th>Amount</th><th>Date</th><th>Method</th><th>Notes</th></tr></thead><tbody>
       ${rows.map(p => `<tr><td>${E(p.who || "—")}</td><td>${money(p.amt)}</td><td>${fmtAnyDate(p.date) || "—"}</td><td>${E(p.type || "—")}</td><td>${E(p.checkNumber || p.ref || p.note || "")}</td></tr>`).join("")}
       </tbody></table>
