@@ -556,7 +556,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   const [fundFilter, setFundFilter] = useState("All");
   const SHOW = ["All gifts", "Needs a thank-you", "This year"];
   const [showFilter, setShowFilter] = useState(intent && SHOW.includes(intent.show) ? intent.show : "All gifts");
-  React.useEffect(() => { if (intent && SHOW.includes(intent.show)) setShowFilter(intent.show); }, [intent && intent.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { if (intent && SHOW.includes(intent.show)) setShowFilter(intent.show); }, [intent && intent.at]);
 
   const addDonation = (d) => {
     setDonations((prev) => [withReceipt(d, prev), ...prev]);
@@ -1166,7 +1166,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const [statusFilter, setStatusFilter] = React.useState((intent && intent.status) || "All");
   const [levelFilter, setLevelFilter] = React.useState("All");
   const [renewFilter, setRenewFilter] = React.useState((intent && intent.renew) || "All"); // All | 30 | 60 | 90 | overdue
-  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); }, [intent && intent.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); }, [intent && intent.at]);
   const found = React.useMemo(() => {
     const ql = q.trim().toLowerCase();
     const now0 = new Date(); const day = 864e5;
