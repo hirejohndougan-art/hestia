@@ -7,7 +7,7 @@ import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, s
 import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
 import { useRemembered } from "../ui/remember.js";
-import { barChart, hbarChart, pieChart, monthBuckets } from "../lib/charts.js";
+import { barChart, hbarChart, pieChart, compareChart, monthBuckets } from "../lib/charts.js";
 import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode, duesAwaitingThanks } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
@@ -1304,6 +1304,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <p style="font-size:12px;color:#64748b;margin-top:14px">Cash income is money received: dues, Giving-page donations, event tickets, shop sales (including gifts rung up at the register), and grants. Refunds are subtracted. In-kind gifts are listed separately and never counted as cash.</p>`; } },
     { id: "deposits", cat: "financial", icon: "🏦", title: "Bank deposits", desc: "Cash and checks not yet deposited; record a deposit and print the slip.", special: "deposits" },
     { id: "acctexport", cat: "financial", icon: "📤", title: "Accounting export (CSV)", desc: "Every income item for QuickBooks or your bookkeeper.", special: "acctexport" },
+    { id: "compare", cat: "financial", icon: "↔️", title: "Compare two periods", desc: "Any two date ranges side by side — this fiscal year vs last, a month vs the same month last year, or your own — for members, renewals, dues and giving.", special: "compare" },
     { id: "yoy", cat: "financial", icon: "📈", title: "Year over year", desc: "Giving, dues, events, members, visitors, and volunteer hours, five years side by side.", special: "yoy" },
     { id: "appeals", cat: "contact", icon: "📣", title: "Giving by appeal", desc: "What each letter, event, or campaign raised.", special: "appeals" },
     { id: "retention", cat: "contact", icon: "🔁", title: "Donor retention (LYBUNT / SYBUNT)", desc: "Donors who gave before but haven\u2019t given this year. LYBUNT (Last Year But Unfortunately Not This year) gave last year; SYBUNT (Some Year But Unfortunately Not This year) gave in an earlier year but not since.", special: "retention" },
@@ -1320,7 +1321,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     retention: "Donors who stopped giving", pledges: "Pledges and balances", tributes: "Gifts in honor or memory", planned: "Planned gifts (bequests)",
     contactroster: "Everyone, with addresses", listmailing: "Mailing list addresses", lists: "How many are on each list", unreachable: "People mail can\u2019t reach",
     badaddress: "Bad addresses", statusreview: "Membership statuses to fix", bgchecks: "Volunteer background checks", termrebuild: "Rebuild membership history",
-    treasurer: "Treasurer\u2019s report", yoy: "Year over year", payments: "Money in, by payment type",
+    treasurer: "Treasurer\u2019s report", yoy: "Year over year", compare: "Compare two periods", payments: "Money in, by payment type",
     ledger: "Every payment", donsdues: "Dues and donations", giving: "Donations", dues: "Dues payments received",
     sales: "Shop sales", salestax: "Sales tax collected", drawer: "Cash drawer close-outs",
     deposits: "Bank deposits", acctexport: "Export for QuickBooks (CSV)",
@@ -1331,7 +1332,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     ["Lists & mailing", ["contactroster", "nonmembers", "listmailing", "lists", "unreachable"]],
     ["Clean-up", ["badaddress", "statusreview", "bgchecks", "termrebuild"]],
   ] : [
-    ["Summaries", ["treasurer", "yoy", "payments"]],
+    ["Summaries", ["treasurer", "yoy", "compare", "payments"]],
     ["Line by line", ["ledger", "donsdues", "giving", "dues"]],
     ["Shop", ["sales", "salestax", "drawer"]],
     ["Bank & bookkeeping", ["deposits", "acctexport"]],
@@ -1464,6 +1465,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {current && current.special === "deposits" && <BankDeposits T={T} payments={payments} donations={donations} />}
       {current && current.special === "acctexport" && <AccountingExport T={T} payments={payments} donations={donations} inDateRange={inDateRange} filterFrom={filterFrom} filterTo={filterTo} />}
       {current && current.special === "yoy" && <YearOverYearReport T={T} contacts={contacts} donations={donations} payments={payments} />}
+      {current && current.special === "compare" && <ComparePeriodsReport T={T} contacts={contacts} donations={donations} payments={payments} />}
       {current && current.special === "appeals" && <AppealsReport T={T} donations={donations} inDateRange={inDateRange} />}
       {current && current.special === "retention" && <RetentionReport T={T} contacts={contacts} donations={donations} />}
       {current && current.special === "planned" && <PlannedGivingReport T={T} contacts={contacts} />}
@@ -1710,16 +1712,96 @@ function YearOverYearReport({ T, contacts, donations, payments }) {
     ["Museum visitors", (y) => (ctx.visitorLog || []).filter((v) => fiscalYearOf(v.date) === y).reduce((a, v) => a + visitorTotal(v), 0)],
     ["Volunteer hours", (y) => (ctx.volHours || []).filter((h) => fiscalYearOf(h.date) === y).reduce((a, h) => a + (Number(h.hours) || 0), 0).toFixed(1)],
   ];
-  const print = () => printHTML("Year over year", `<h1>Year over year</h1><div class="sub">${fiscalStartMonth() === 1 ? "Calendar years" : "Fiscal years"}</div>
+  // chart (0.9.116, build list 43): cash income by kind for each year
+  const sumCat = (y, cat) => fyRows(y).filter((r) => r.cat === cat && !r.noncash).reduce((a, r) => a + r.amount, 0);
+  const yoyChart = barChart({ title: "Cash income by year", sub: "The current year is still in progress", isMoney: true, height: 190,
+    series: [{ name: "Dues" }, { name: "Cash gifts" }, { name: "Events and shop" }],
+    data: years.map((y) => ({ label: label(y), values: [sumCat(y, "dues"), sumCat(y, "donation"), sumCat(y, "event") + sumCat(y, "sale")] })) });
+  const print = () => printHTML("Year over year", `<h1>Year over year</h1><div class="sub">${fiscalStartMonth() === 1 ? "Calendar years" : "Fiscal years"}</div>${yoyChart}
     <table><thead><tr><th></th>${years.map((y) => `<th style="text-align:right">${label(y)}</th>`).join("")}</tr></thead><tbody>
     ${metrics.map(([n, f]) => `<tr><td>${n}</td>${years.map((y) => `<td style="text-align:right">${f(y)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
   return (
     <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
       <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>The last five {fiscalStartMonth() === 1 ? "calendar" : "fiscal"} years side by side. The current year is still in progress.</p>
+      <div style={{ background: "#fff", borderRadius: T.radiusMd, padding: "6px 12px", marginBottom: 12, overflowX: "auto" }} dangerouslySetInnerHTML={{ __html: safeHTML(yoyChart) }} />
       <div style={{ overflowX: "auto" }}><SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead><tr><Th T={T}></Th>{years.map((y) => <Th key={y} T={T}>{label(y)}{y === now ? " (so far)" : ""}</Th>)}</tr></thead>
         <tbody>{metrics.map(([n, f]) => (<tr key={n} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{n}</Td>{years.map((y) => <Td key={y} T={T}>{f(y)}</Td>)}</tr>))}</tbody>
       </SortTable></div>
+    </Panel>
+  );
+}
+// ── Compare two periods (0.9.116, build list 43) ──
+// Pick two date ranges (presets for fiscal year, calendar year, a month vs the same month a
+// year earlier) and see members, dues, giving and renewals side by side, as bars and a table.
+// "Members at the end" counts membership-history terms covering that day, so it needs the
+// history: run Rebuild membership history first for members imported without it.
+function ComparePeriodsReport({ T, contacts, donations, payments }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const iso = (d) => todayISO(d);
+  const monthRange = (offY) => { const n = new Date(); const a = new Date(n.getFullYear() + offY, n.getMonth(), 1); const b = new Date(n.getFullYear() + offY, n.getMonth() + 1, 0); return { from: iso(a), to: iso(b) }; };
+  const calRange = (offY) => { const y = new Date().getFullYear() + offY; return { from: `${y}-01-01`, to: `${y}-12-31` }; };
+  const PRESETS = [
+    ["fy", fiscalStartMonth() === 1 ? "This year vs last year" : "This fiscal year vs last", () => [fiscalYearRange(-1), fiscalYearRange(0)]],
+    ["cal", "This calendar year vs last", () => [calRange(-1), calRange(0)]],
+    ["month", "This month vs the same month last year", () => [monthRange(-1), monthRange(0)]],
+  ];
+  const [preset, setPreset] = useState("fy");
+  const init = PRESETS[0][2]();
+  const [a, setA] = useState({ from: init[0].from, to: init[0].to });
+  const [b, setB] = useState({ from: init[1].from, to: init[1].to });
+  const choose = (k) => { setPreset(k); const pr = PRESETS.find((x) => x[0] === k); if (pr) { const [x, y] = pr[2](); setA({ from: x.from, to: x.to }); setB({ from: y.from, to: y.to }); } };
+  const inR = (d, r) => { const v = toISODate(d) || ""; return !!v && (!r.from || v >= r.from) && (!r.to || v <= r.to); };
+  const cs = contacts || []; const ds = donations || []; const ps = payments || [];
+  const hasTerms = cs.some((c) => (c.terms || []).length);
+  const membersOn = (day) => cs.filter((c) => !c.deceased && (c.terms || []).some((t) => (t.start || "") <= day && (!t.end || t.end >= day))).length;
+  const measure = (r) => {
+    const act = membershipActivity(cs, r.from, r.to, { orgInfo: ctx.orgInfo });
+    const gifts = ds.filter((d) => !isInkind(d) && inR(d.date, r));
+    const dues = ps.filter((p) => p.src === "dues" && !p.noncash && inR(p.date, r));
+    const end = r.to && r.to < todayISO() ? r.to : todayISO();
+    return {
+      members: hasTerms ? membersOn(end) : null, newm: hasTerms ? act.new.length : cs.filter((c) => c.level && inR(c.joined, r)).length, // without history: by join date, as Year over year counts renew: act.renewal.length + act.upgrade.length + act.downgrade.length, rejoin: act.rejoin.length, lapsed: act.lapsed.length,
+      dues: dues.reduce((x, p) => x + num(p.amt), 0), duesN: dues.length,
+      gifts: gifts.reduce((x, d) => x + num(d.amount), 0), giftsN: gifts.length,
+      donors: new Set(gifts.filter((d) => !isAnon(d)).map(donorKey)).size + (gifts.some(isAnon) ? 1 : 0),
+    };
+  };
+  const ma = measure(a), mb = measure(b);
+  const nm = (r) => `${fmtDate(r.from) || "start"} \u2013 ${fmtDate(r.to) || "today"}`;
+  const aName = nm(a), bName = nm(b);
+  const ROWS = [
+    ["Members at the end", "members", false], ["New members", "newm", false], ["Renewals", "renew", false], ["Rejoined", "rejoin", false], ["Lapsed (grace period over)", "lapsed", false],
+    ["Dues collected", "dues", true], ["Dues payments", "duesN", false], ["Cash gifts", "gifts", true], ["Number of gifts", "giftsN", false], ["Donors", "donors", false],
+  ].filter(([, k]) => !(k === "members" && !hasTerms));
+  const show = (v, isMoney) => v == null ? "\u2014" : isMoney ? money(v) : String(v);
+  const change = (x, y) => !x ? (y ? "new" : "") : `${y >= x ? "+" : ""}${Math.round(((y - x) / x) * 100)}%`;
+  const chart = compareChart({ aName: "Earlier: " + aName, bName: "Later: " + bName, aShort: "earlier", bShort: "later", rows: ROWS.map(([label, k, isMoney]) => ({ label, a: ma[k] || 0, b: mb[k] || 0, isMoney })) });
+  const tableHTML = `<table><thead><tr><th></th><th style="text-align:right">${escHtml(aName)}</th><th style="text-align:right">${escHtml(bName)}</th><th style="text-align:right">Change</th></tr></thead><tbody>
+    ${ROWS.map(([label, k, isMoney]) => `<tr><td>${escHtml(label)}</td><td style="text-align:right">${show(ma[k], isMoney)}</td><td style="text-align:right">${show(mb[k], isMoney)}</td><td style="text-align:right">${change(ma[k] || 0, mb[k] || 0)}</td></tr>`).join("")}</tbody></table>`;
+  const print = () => printHTML("Compare two periods", `<h1>Compare two periods</h1><div class="sub">${escHtml(aName)} vs ${escHtml(bName)}</div>${chart}${tableHTML}
+    <p style="font-size:12px;color:#64748b;margin-top:10px">Members at the end counts membership-history terms covering the last day of each period (or today). Dues and gifts are cash and checks; donated items are left out.</p>`);
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 12.5 };
+  const rangeBox = (label, r, set) => (
+    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+      <span style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, width: 62 }}>{label}</span>
+      <input type="date" aria-label={`${label} from`} value={r.from} onChange={(e) => { setPreset("custom"); set({ ...r, from: e.target.value }); }} style={inp} />
+      <span style={{ color: T.textDim }}>to</span>
+      <input type="date" aria-label={`${label} to`} value={r.to} onChange={(e) => { setPreset("custom"); set({ ...r, to: e.target.value }); }} style={inp} />
+    </div>);
+  return (
+    <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>Two periods side by side: members, renewals, dues and giving. Pick a preset or set any two date ranges.</p>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+        {PRESETS.map(([k, label]) => <button key={k} onClick={() => choose(k)} style={{ ...btn(T, preset === k ? undefined : "secondary", "sm") }}>{label}</button>)}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>{rangeBox("Earlier", a, setA)}{rangeBox("Later", b, setB)}</div>
+      {!hasTerms && <p style={{ fontSize: 12, color: T.orange, margin: "0 0 8px" }}>No membership history yet, so member counts at the end of each period are left out. Reports {"\u2192"} Rebuild membership history fills it in from dues records.</p>}
+      <div style={{ background: "#fff", borderRadius: T.radiusMd, padding: "6px 12px", overflowX: "auto" }} dangerouslySetInnerHTML={{ __html: safeHTML(chart) }} />
+      <div style={{ overflowX: "auto", marginTop: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead><tr><Th T={T}></Th><Th T={T}>{aName}</Th><Th T={T}>{bName}</Th><Th T={T}>Change</Th></tr></thead>
+        <tbody>{ROWS.map(([label, k, isMoney]) => (<tr key={k} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{label}</Td><Td T={T}>{show(ma[k], isMoney)}</Td><Td T={T}>{show(mb[k], isMoney)}</Td><Td T={T}>{change(ma[k] || 0, mb[k] || 0)}</Td></tr>))}</tbody>
+      </table></div>
     </Panel>
   );
 }

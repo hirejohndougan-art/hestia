@@ -86,14 +86,14 @@ function pieChart({ data, title: t, sub, isMoney }) {
 }
 
 // Two periods side by side for each measure (build list 43). rows: [{ label, a, b, isMoney }]
-function compareChart({ rows, aName, bName, title: t, sub }) {
+function compareChart({ rows, aName, bName, aShort, bShort, title: t, sub }) {
   const list = rows || []; if (!list.length) return "";
-  const LW = 150, BW = 250, VW = 120, GH = 44; const W = LW + BW + VW; const H = list.length * GH + 4;
+  const LW = 176, BW = 240, VW = 130, GH = 44; const W = LW + BW + VW; const H = list.length * GH + 4;
   const body = list.map((r, i) => {
     const y = i * GH + 2; const max = Math.max(1, Number(r.a) || 0, Number(r.b) || 0);
     const bar = (v, k) => { const w = Math.max((Number(v) || 0) > 0 ? 2 : 0, ((Number(v) || 0) / max) * BW); const yy = y + 4 + k * 17;
       return `<rect x="${LW}" y="${yy}" width="${w.toFixed(1)}" height="14" rx="2" fill="${k ? LIGHT[0] : PALETTE[0]}" stroke="#0f172a" stroke-opacity="0.3" stroke-width="0.6"/>`
-        + `<text x="${LW + w + 5}" y="${yy + 11}" font-size="10.5" fill="#0f172a"><tspan font-weight="700">${esc(fmt(Number(v) || 0, r.isMoney))}</tspan><tspan fill="#64748b"> ${esc(k ? bName : aName)}</tspan></text>`; };
+        + `<text x="${LW + w + 5}" y="${yy + 11}" font-size="10.5" fill="#0f172a"><tspan font-weight="700">${esc(fmt(Number(v) || 0, r.isMoney))}</tspan><tspan fill="#64748b"> ${esc(k ? (bShort || bName) : (aShort || aName))}</tspan></text>`; };
     const a = Number(r.a) || 0, b = Number(r.b) || 0; const ch = a ? Math.round(((b - a) / a) * 100) : null;
     return `<text x="${LW - 8}" y="${y + 15}" text-anchor="end" font-size="11" font-weight="700" fill="#0f172a">${esc(r.label)}</text>`
       + `<text x="${LW - 8}" y="${y + 30}" text-anchor="end" font-size="10" fill="#475569">${ch == null ? "" : (ch > 0 ? "+" : "") + ch + "%"}</text>` + bar(a, 0) + bar(b, 1);
