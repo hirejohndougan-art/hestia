@@ -15,7 +15,8 @@ function todayISO(d) {
   return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
 }
 const humanBytes = (b) => { if (b == null) return ""; if (b < 1024) return b + " B"; if (b < 1048576) return (b / 1024).toFixed(0) + " KB"; return (b / 1048576).toFixed(1) + " MB"; };
-const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+// "$2,275.00" (0.9.115: was "$2275.00"). Negative amounts read "-$5.00".
+const money = (n) => { const v = Number(n) || 0; const s = Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","); return (v < 0 && s !== "0.00" ? "-$" : "$") + s; };
 const fmtDate = (iso) => { if (!iso) return ""; if (!/^\d{4}-\d{2}-\d{2}/.test(String(iso))) return String(iso); const [y, m, d] = String(iso).slice(0, 10).split("-"); return `${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m-1]} ${+d}, ${y}`; };
 // Parse a YYYY-MM-DD string to LOCAL midnight. new Date("YYYY-MM-DD") parses as
 // UTC midnight, which in US Central is 6-7pm the PREVIOUS day — that shifted

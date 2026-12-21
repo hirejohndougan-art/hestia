@@ -145,7 +145,8 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   })();
   const ackNeeded = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
   const lowStock = st.filter((p) => p.stock <= 3);
-  const fmtK = (n) => n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : money(n);
+  // whole dollars with commas, like the rest of Hestia (0.9.115: was "$3.0k")
+  const fmtK = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
   return (
     <Page T={T} title="Dashboard" help={HELP.dash} sub="The state of the society at a glance.">
       {attention.length > 0 && (
