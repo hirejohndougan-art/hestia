@@ -84,7 +84,23 @@ const byText = (a, b) => String(a || "").localeCompare(String(b || ""), undefine
 // reports changed — this only gathers them.
 // ── Annual Report: one-page board-ready summary of a year's activity ──
 // ── Board Packet: meeting-prep printout ──
+// Charts on the Board Packet and the Annual Report (0.9.116, build list 41). Money in
+// by month (dues and cash gifts stacked), active members by level, renewals coming due.
+const ymKey = (d) => (toISODate(d) || "").slice(0, 7);
+function moneyInChart({ donations, payments, startISO, months, title, sub }) {
+  const ms = monthBuckets({ startISO, months });
+  return barChart({ title, sub, isMoney: true, series: [{ name: "Dues" }, { name: "Cash gifts" }],
+    data: ms.map((m) => ({ label: m.label, values: [
+      (payments || []).filter((p) => p.src === "dues" && ymKey(p.date) === m.key).reduce((a, p) => a + num(p.amt), 0),
+      (donations || []).filter((d) => !isInkind(d) && ymKey(d.date) === m.key).reduce((a, d) => a + num(d.amount), 0)] })) });
+}
+function membersByLevelChart(members, levels, title) {
+  const act = members.filter((c) => c.status === "active" || isLifetime(c));
+  const names = Array.from(new Set([...(levels || []).map((l) => l.name), ...act.map((c) => c.level)]));
+  return pieChart({ title: title || "Active members by level", data: names.map((n) => ({ label: n, value: act.filter((c) => c.level === n).length })) });
+}
 function BoardPacket({ T, contacts, donations, payments, volHours, events, grants, tasks, orgName }) {
+  const bctx = React.useContext(HestiaCtx) || {};
   const [meetingDate, setMeetingDate] = useState(todayISO());
   const members = contacts.filter((c) => c.level && !c.deceased);
   const due = members.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed")).sort(byLastName);
@@ -103,7 +119,11 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
       '<h1>' + E(orgName || "Board Meeting") + '</h1>' +
       '<div class="sub">Meeting packet prepared ' + new Date().toLocaleDateString() + ' for ' + meetingDate + '</div>' +
       section("Membership", row("Total members", members.length) + row("Renewals due/lapsed", due.length) + (() => { const fy = fiscalYearRange(0); const a = membershipActivity(contacts, fy.from, fy.to); const rr = renewalRates(contacts, fiscalYearRange(-1).from, fiscalYearRange(-1).to); return (contacts || []).some((c) => (c.terms || []).length) ? row(`New / renewed / rejoined (${fy.label})`, `${a.new.length} / ${a.renewal.length + a.upgrade.length + a.downgrade.length} / ${a.rejoin.length}`) + row(`Lapsed (${fy.label})`, a.lapsed.length) + (rr.overall.due ? row(`Renewal rate (${fiscalYearRange(-1).label})`, `${rr.overallPct}%${rr.firstPct !== null ? ` \u00b7 first-year ${rr.firstPct}%` : ""}`) : "") : ""; })() + (due.length ? '<div style="font-size:12px;margin-top:6px">' + due.slice(0, 10).map((c) => E(listName(c)) + " (" + E(c.status) + ", renews " + (c.renews ? fmtDate(c.renews) : "—") + ")").join("<br>") + (due.length > 10 ? "<br>… and " + (due.length - 10) + " more" : "") + '</div>' : "")) +
-      section("Finances (this month)", row("Dues collected", money(monthDues)) + row("Cash donations received", money(monthDonations))) +
+      (() => { const t0 = dayStart(todayISO()); const ms = monthBuckets({ startISO: todayISO(), months: 6 });
+        const counts = ms.map((m) => ({ label: m.label, values: [members.filter((c) => !c.familyOf && !isLifetime(c) && ymKey(c.renews) === m.key && dayStart(c.renews) >= t0).length] }));
+        return '<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">' + membersByLevelChart(members, bctx.levels) + barChart({ title: "Renewals coming due, next 6 months", data: counts, series: [{ name: "Renewals" }], height: 150 }) + '</div>'; })() +
+      section("Finances (this month)", row("Dues collected", money(monthDues)) + row("Cash donations received", money(monthDonations)) +
+        (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 11); return moneyInChart({ donations, payments, startISO: todayISO(d), months: 12, title: "Money in, last 12 months", sub: "Dues and cash gifts; donated items not included" }); })()) +
       section("Upcoming Events", upcoming.length ? upcoming.map((e) => '<div style="font-size:12px;margin:3px 0">' + (e.date ? fmtDate(e.date) : "") + " — " + E(e.name || e.title || "") + " (" + (e.regs || []).length + " registered)</div>").join("") : '<div style="font-size:12px;color:#64748b">None scheduled.</div>') +
       section("Open Tasks", openTasks.length ? '<table style="width:100%;font-size:12px"><thead><tr><th style="text-align:left">Task</th><th>Due</th><th>Priority</th></tr></thead><tbody>' + openTasks.map((t) => '<tr><td>' + E(t.title || "") + '</td><td>' + (t.due ? fmtDate(t.due) : "—") + '</td><td>' + E(t.priority || "normal") + '</td></tr>').join("") + '</tbody></table>' : '<div style="font-size:12px;color:#64748b">All tasks complete.</div>') +
       (activeGrants.length ? section("Active Grants", activeGrants.map((g) => '<div style="font-size:12px;margin:3px 0">' + E(g.funder || "") + " — " + E(g.stage || "") + (g.amountAwarded ? " (" + money(g.amountAwarded) + ")" : "") + '</div>').join("")) : "")
@@ -147,8 +167,9 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   const printIt = () => printHTML("Annual Report " + yr, '' +
     '<h1>' + E(orgName || "Annual Report") + '</h1>' +
     '<div class="sub">Year in Review — ' + yr + '</div>' +
-    section("Membership", row("Total members", members.length) + row("Active / lifetime", active) + row("New this year", newMembers) + row("Lapsed", lapsed) + row("Dues collected", money(totalDues))) +
-    section("Fundraising", row("Cash donations received", money(totalDonations)) + row("Unique donors", donorCount) + (inkindCount ? row("In-kind gifts (donor-estimated value)", inkindCount + " · " + money(inkindTotal)) : "") + row("Grants awarded (all time)", money(grantTotal))) +
+    section("Membership", row("Total members", members.length) + row("Active / lifetime", active) + row("New this year", newMembers) + row("Lapsed", lapsed) + row("Dues collected", money(totalDues)) + membersByLevelChart(members, ctx.levels, "Active members by level (today)")) +
+    section("Fundraising", row("Cash donations received", money(totalDonations)) + row("Unique donors", donorCount) + (inkindCount ? row("In-kind gifts (donor-estimated value)", inkindCount + " · " + money(inkindTotal)) : "") + row("Grants awarded (all time)", money(grantTotal)) +
+      moneyInChart({ donations, payments, startISO: yr + "-01-01", months: 12, title: "Money in by month, " + yr, sub: "Dues and cash gifts; donated items not included" })) +
     ((visitors || researchAnswered) ? section("Museum", (visitors ? row("Visitors", visitors) + row("School / tour group visits", groupVisits) : "") + (researchAnswered ? row("Research requests answered", researchAnswered) : "")) : "") +
     section("Volunteers", row("Volunteer hours logged", volTotal.toFixed(1)) + row("Active volunteers", volCount)) +
     section("Events", row("Events held", eventCount) + row("Total attendees", eventAttendees)) +
