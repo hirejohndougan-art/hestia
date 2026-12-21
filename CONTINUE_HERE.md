@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-12-21 (0.9.116, branch `feature/membership-followup`; see §2r, §2q, §2p).
+### The one current handoff for Hestia. Updated 2026-12-21 (0.9.116, branch `feature/membership-followup`; see §2s, §2r, §2q, §2p).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -98,6 +98,14 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
 
+## 2s. 2026-12-21 (night) — same branch, on top of 0.9.116 (no version bump): build list 79, 78, 61, 60, 57
+- **Membership home (79).** `Membership` (screens/giving.jsx) has tabs: Overview · Members · Renewals · Lapsed · Thank-yous · Cards · Checks (`tab` state; a navIntent with `status`/`renew` opens Members, `intent.tab` any tab). New `MembershipRenewals` (stage counts from `stageMembers`, next 30 days; printing stays in the Renewal run) and `MembershipLapsed` (payers lapsed, newest first, no-date last). Checks reuse `MembershipChecks` (new `screens/memberchecks.jsx`, also used by Clean up contacts). A family-level member with a linked spouse no longer counts as "nobody covered".
+- **Object donations (78).** In-kind gift form: "A museum object" + accession number + deed-of-gift date (`museumObject`, `accession`, `deedDate` on the donation). Museum → Object donations (`objects`, `ObjectDonations` in museum.jsx): list, counts of gifts with no deed / no accession (click to filter).
+- **Tabs (61).** `Tabs` in ui/primitives.jsx (role=tablist/tab, underline). Used by Membership, Letters (templates / invoices / headers) and Clean up contacts. The old `RecordsReports` pill tabs are left (not reachable from the menu).
+- **Settings side list (60).** `SETTINGS_GROUPS` in settings.jsx; same 14 tab ids and button labels; every id must be in a group.
+- **Contact header (57).** Edit (main), Letter, Email, then `MoreMenu` (Mailing label, Membership card, Print this record, Delete). Not done: the "$ Donation" button on every list row.
+- Tests: new `dev/tests/followup2.js` (24); membership, undo, family, cards, visitors and f89 now click the right tab / More first. Units: HELP re-recorded. Full run: everything else green; `drawer.js` flaked once in the full run and passed alone.
+
 ## 2r. 2026-12-21 (late) — v0.9.116, same branch: charts (build list 37–43) and layout items 59, 63, 64
 - **`src/lib/charts.js`**: SVG strings, no library: `barChart` (stacked when several series), `hbarChart`, `pieChart`, `compareChart`, `monthBuckets`. Every bar/slice prints its number (42); colors step dark→light for grayscale. Sanitized with `safeHTML` when shown in the app.
 - **Reports:** Member counts by level (`mem`): active members by level (pie), where members stand, renewals over the next 12 months. Dues payments received (`dues`): by month and by level. Donations (`giving`): by month (cash and donated items stacked), by giving level, top donors. Month span follows the date filter (up to 24 months), else the last 12 (`chartMonths()` in `Reports`).
@@ -105,14 +113,6 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - **Compare two periods (43):** Reports → Financial → Summaries, `ComparePeriodsReport` (`special: "compare"`). Members at the end come from `c.terms` (left out when there's no history; new members then by join date). Year over year gets a cash-income-by-year chart.
 - **59** Contacts list: Type column removed, "· organization" beside the name. **63** Dashboard "Society at a glance" shows only numbers the cards don't. **64** Giving: Appeals and Funds panels moved under the donations list.
 Not tested on Windows. Not merged.
-
-## 2r. 2026-12-21 (night) — same branch, on top of 0.9.116 (no version bump): build list 79, 78, 61, 60, 57
-- **Membership home (79).** `Membership` (screens/giving.jsx) has tabs: Overview · Members · Renewals · Lapsed · Thank-yous · Cards · Checks (`tab` state; a navIntent with `status`/`renew` opens Members, `intent.tab` any tab). New `MembershipRenewals` (stage counts from `stageMembers`, next 30 days; printing stays in the Renewal run) and `MembershipLapsed` (payers lapsed, newest first, no-date last). Checks reuse `MembershipChecks` (new `screens/memberchecks.jsx`, also used by Clean up contacts). A family-level member with a linked spouse no longer counts as "nobody covered".
-- **Object donations (78).** In-kind gift form: "A museum object" + accession number + deed-of-gift date (`museumObject`, `accession`, `deedDate` on the donation). Museum → Object donations (`objects`, `ObjectDonations` in museum.jsx): list, counts of gifts with no deed / no accession (click to filter).
-- **Tabs (61).** `Tabs` in ui/primitives.jsx (role=tablist/tab, underline). Used by Membership, Letters (templates / invoices / headers) and Clean up contacts. The old `RecordsReports` pill tabs are left (not reachable from the menu).
-- **Settings side list (60).** `SETTINGS_GROUPS` in settings.jsx; same 14 tab ids and button labels; every id must be in a group.
-- **Contact header (57).** Edit (main), Letter, Email, then `MoreMenu` (Mailing label, Membership card, Print this record, Delete). Not done: the "$ Donation" button on every list row.
-- Tests: new `dev/tests/followup2.js` (24); membership, undo, family, cards, visitors and f89 now click the right tab / More first. Units: HELP re-recorded. Full run: everything else green; `drawer.js` flaked once in the full run and passed alone.
 
 ## 2q. 2026-12-21 (evening) — same branch `feature/membership-followup`, on top of 0.9.115 (no version bump yet): build list 80, 74, 75, 72
 - **People → Lists (80).** New nav item `lists` (help.js NAV_GROUPS + HELP.lists) → `ListsScreen` in `screens/selections.jsx`: the saved selections, quick counts of members / non-members / each contact list ("Show in Contacts" uses `ctx.goWith("contacts", { member })`; "Save as a selection" pre-fills one), and Manage contact lists. Letters' "Saved selections" button now opens People → Lists. Contacts takes `intent.member` (sets its Membership filter). `goWith` is now on the context.
