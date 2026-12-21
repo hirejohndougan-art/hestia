@@ -155,6 +155,8 @@ const mock = (seed) => {
   // it lasts after closing
   await p.reload(); await p.waitForTimeout(1500);
   await btnT(/Change history/).first().click(); await p.waitForTimeout(400);
+  // wait for the list rather than a fixed pause (failed now and then on a busy machine, main included)
+  await p.waitForFunction((n) => document.querySelectorAll('[data-change]').length === n, d.changeLog.length, { timeout: 6000 }).catch(() => {});
   ok((await p.locator('[data-change]').count()) === d.changeLog.length, 'Change history is still there after Hestia restarts');
 
   // ── Settings › Claude ──
