@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-12-21 (0.9.115 + build list 80/74/75/72, branch `feature/membership-followup`; see §2q, §2p).
+### The one current handoff for Hestia. Updated 2026-12-21 (0.9.116, branch `feature/membership-followup`; see §2r, §2q, §2p).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -97,6 +97,14 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2r. 2026-12-21 (late) — v0.9.116, same branch: charts (build list 37–43) and layout items 59, 63, 64
+- **`src/lib/charts.js`**: SVG strings, no library: `barChart` (stacked when several series), `hbarChart`, `pieChart`, `compareChart`, `monthBuckets`. Every bar/slice prints its number (42); colors step dark→light for grayscale. Sanitized with `safeHTML` when shown in the app.
+- **Reports:** Member counts by level (`mem`): active members by level (pie), where members stand, renewals over the next 12 months. Dues payments received (`dues`): by month and by level. Donations (`giving`): by month (cash and donated items stacked), by giving level, top donors. Month span follows the date filter (up to 24 months), else the last 12 (`chartMonths()` in `Reports`).
+- **Board Packet / Annual Report (41):** `moneyInChart`, `membersByLevelChart` above `BoardPacket`.
+- **Compare two periods (43):** Reports → Financial → Summaries, `ComparePeriodsReport` (`special: "compare"`). Members at the end come from `c.terms` (left out when there's no history; new members then by join date). Year over year gets a cash-income-by-year chart.
+- **59** Contacts list: Type column removed, "· organization" beside the name. **63** Dashboard "Society at a glance" shows only numbers the cards don't. **64** Giving: Appeals and Funds panels moved under the donations list.
+Not tested on Windows. Not merged.
 
 ## 2q. 2026-12-21 (evening) — same branch `feature/membership-followup`, on top of 0.9.115 (no version bump yet): build list 80, 74, 75, 72
 - **People → Lists (80).** New nav item `lists` (help.js NAV_GROUPS + HELP.lists) → `ListsScreen` in `screens/selections.jsx`: the saved selections, quick counts of members / non-members / each contact list ("Show in Contacts" uses `ctx.goWith("contacts", { member })`; "Save as a selection" pre-fills one), and Manage contact lists. Letters' "Saved selections" button now opens People → Lists. Contacts takes `intent.member` (sets its Membership filter). `goWith` is now on the context.
