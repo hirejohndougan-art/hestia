@@ -212,7 +212,7 @@ function AboutModal({ T, iconURL, buildInfo, onClose }) {
   );
 }
 function HelpOverview({ T }) {
-  const order = ["dash", "calendar", "notifications", "history", "contacts", "connections", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "recordsreports", "settings"];
+  const order = ["dash", "calendar", "notifications", "history", "contacts", "lists", "connections", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "recordsreports", "settings"];
   const [picked, setPicked] = React.useState("overview"); // default landing
   const [q, setQ] = React.useState("");
   const query = q.trim().toLowerCase();

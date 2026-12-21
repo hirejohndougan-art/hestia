@@ -323,6 +323,10 @@ function OrgInfoEditor({ T, orgInfo, setOrgInfo }) {
           <Field T={T} label="Email" value={o.email || ""} onChange={(v) => set("email", v)} w={1.4} />
           <Field T={T} label="Website" value={o.website || ""} onChange={(v) => set("website", v)} w={1.4} />
         </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
+          <Field T={T} label="Join / renew online page" value={o.renewUrl || ""} onChange={(v) => set("renewUrl", v.trim())} placeholder="e.g. dickinsonhistoricalsociety.org/join" w={1} />
+        </div>
+        <p style={{ fontSize: 12, color: T.textMuted, margin: "6px 0 0" }}>Letters can print it with the {"{renew_url}"} field (the website is used when this is blank).</p>
       </Panel>
       <Panel T={T} title="Social media">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>

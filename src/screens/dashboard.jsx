@@ -9,6 +9,7 @@ import { incomeRows, isCashOrCheck, duesAwaitingThanks } from "../lib/giving.js"
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 import { graceDays, welcomeList } from "../lib/terms.js";
+import { renewalStages, stageMembers } from "../lib/renewals.js";
 import { pledgesDue, recurringExpected } from "../lib/pledges.js";
 // ════ DASHBOARD ════
 // ── Giving Trends: 12-month bar chart of donations + dues ──
@@ -79,6 +80,10 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     const overdue = payers.filter((c) => { const d = dayStart(c.renews); if (!d) return false; const n = days(c.renews); return n < 0 && n >= -graceD && c.status !== "lapsed"; });
     if (overdue.length) items.push({ key: "overdue", tone: T.red, icon: "⏰", label: `${overdue.length} renewal${overdue.length === 1 ? "" : "s"} past due (inside the ${graceD}-day grace period)`, action: () => go("membership", { renew: "overdue" }) });
     // lapsed members
+    // what the Renewal run would send today, stage by stage (74): the run only happens when someone opens it
+    const stages = renewalStages(ctx.orgInfo); // counted exactly as the Renewal run screen counts them
+    const ready = stages.filter((st) => st.enabled).map((st) => ({ st, n: stageMembers(st, contacts, ctx.mailLog, stages).length })).filter((x) => x.n > 0);
+    if (ready.length) { const total = ready.reduce((a, x) => a + x.n, 0); items.push({ key: "renewalrun", tone: T.orange, icon: "\u{1F4EC}", label: `Renewal run: ${total} notice${total === 1 ? "" : "s"} ready (${ready.map((x) => `${x.st.label} ${x.n}`).join(" \u00b7 ")})`, action: () => startRenewals ? startRenewals() : go("letters") }); }
     if (lapsed) items.push({ key: "lapsed", tone: T.red, icon: "⚠", label: `${lapsed} lapsed member${lapsed === 1 ? "" : "s"} to win back`, action: () => go("membership", { status: "Lapsed" }) });
     // reachable-by-email-only members — the ones a mailing alone would miss
     // statuses that disagree with renewal dates (same rule as the review report, 30-day grace)

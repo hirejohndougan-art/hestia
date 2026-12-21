@@ -5,7 +5,7 @@ import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
 import { unpackAck } from "../lib/ackcopy.js";
 import React, { useMemo, useState } from "react";
-import { isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
+import { byLastName, isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
 import { duesForContact, renewDateFor, proratedDuesFor, fiscalYearRange, isLifetime } from "../lib/dues.js";
 import { hasDuesOverride, isInkind, withReceipt, PLANNED_STATUSES, PLANNED_TYPES, levelLabel, visitorTotal } from "../lib/giving.js";
@@ -16,6 +16,7 @@ import { mergeLetter, customFieldValue } from "../lib/letters.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus } from "../lib/pledges.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
 import { TagPicker, mergeTagList } from "../ui/tagpicker.jsx";
+import { MEMBERSHIP_CHECKS, membershipIssues } from "../lib/memberchecks.js";
 import { CONNECTION_KINDS, blankConnection, isConnection } from "../lib/connections.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -256,7 +257,8 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
   );
 }
 // ── Contact cleanup hub: flag non-standard fields, normalize, and find duplicates ──
-function ContactCleanup({ T, contacts, setContacts, dupePairs, tab, setTab, onCompare, onEdit, onBack }) {
+function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePairs, tab, setTab, onCompare, onEdit, onBack }) {
+  const memIssues = membershipIssues(contacts, levels); // 72: membership problems, fixed one click at a time
   const cs = contacts || [];
   // contacts with at least one issue
   const flagged = cs.map((c) => ({ c, issues: contactIssues(c) })).filter((x) => x.issues.length > 0);
@@ -284,6 +286,7 @@ function ContactCleanup({ T, contacts, setContacts, dupePairs, tab, setTab, onCo
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         <button onClick={() => setTab("flagged")} style={btn(T, tab === "flagged" ? "primary" : "secondary")}>Flagged fields ({flagged.length})</button>
         <button onClick={() => setTab("dupes")} style={btn(T, tab === "dupes" ? "primary" : "secondary")}>Duplicates ({dupePairs.length})</button>
+        <button onClick={() => setTab("membership")} style={btn(T, tab === "membership" ? "primary" : "secondary")}>Membership ({memIssues.length})</button>
       </div>
 
       {tab === "flagged" && (
@@ -333,10 +336,26 @@ function ContactCleanup({ T, contacts, setContacts, dupePairs, tab, setTab, onCo
           ))}
         </Panel>
       )}
+      {tab === "membership" && (
+        <div data-membership-checks>
+          <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>Problems that make member counts, renewal letters or cards come out wrong. Nothing changes until you click a fix or open the record.</p>
+          {memIssues.length === 0 && <Panel T={T}><div style={{ fontSize: 13.5, color: T.textMuted }}>No membership problems found.</div></Panel>}
+          {MEMBERSHIP_CHECKS.map(([code, title]) => { const rows = memIssues.filter((x) => x.code === code); if (!rows.length) return null; return (
+            <Panel key={code} T={T} title={`${title} (${rows.length})`}>
+              {rows.slice().sort((a, b) => byLastName(a.c, b.c)).map(({ c, detail, fix }) => (
+                <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
+                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600 }}>{displayName(c)}</div><div style={{ fontSize: 12, color: T.textMuted }}>{detail}</div></div>
+                  {fix && <button onClick={() => (saveContact ? saveContact({ ...c, ...fix.patch }) : setContacts((prev) => prev.map((x) => x.id === c.id ? { ...x, ...fix.patch } : x)))} style={btn(T, "secondary", "sm")}>{fix.label}</button>}
+                  <button onClick={() => onEdit(c)} style={linkBtn(T)}>Edit</button>
+                </div>
+              ))}
+            </Panel>); })}
+        </div>
+      )}
     </Page>
   );
 }
-function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
+function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
   const ctx = React.useContext(HestiaCtx);
   const [q, setQ] = useState(""); const [tag, setTag] = useState("All");
   const [manageLists, setManageLists] = useState(false);
@@ -392,7 +411,8 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   const [page, setPage] = useState(0); // contacts list pagination (keeps each render cheap for big rosters)
   const PER_PAGE = 50;
   const [show, setShow] = useState("all"); // all | connections | noconnections (0.9.108)
-  const [memFilter, setMemFilter] = useState("all"); // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
+  const [memFilter, setMemFilter] = useState((intent && intent.member) || "all");
+  React.useEffect(() => { if (intent && intent.member) { setMemFilter(intent.member); setQ(""); setTag("All"); } }, [intent && intent.at]); // a page opened with a filter (People → Lists, 0.9.116) // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
   // one word for where someone stands; covered family members follow their primary
   const memState = (c) => !c.level ? "none" : isLifetime(c, LV) ? "lifetime" : c.status === "lapsed" ? "lapsed" : c.status === "due" ? "due" : "current";
   const memOk = (c) => memFilter === "all" ? true : memFilter === "members" ? !!c.level : memFilter === "nonmembers" ? !c.level : memState(c) === memFilter;
@@ -524,7 +544,7 @@ function Contacts({ T, goLetter, contacts, saveContact, setContacts, letterTempl
   if (letterFor) { const _dh = (letterheads || []).find((h) => h.isDefault) || (letterheads || [])[0] || null; return <ContactLetter T={T} contact={letterFor} contacts={contacts} templates={letterTemplates || []} orgInfo={orgInfo} levels={levels} logoHTML={renderLetterhead(_dh, orgInfo, letterLogo)} onClose={() => setLetterFor(null)} />; }
   if (comparePair) return <DuplicateCompare T={T} pair={comparePair} onCommit={commitMerge} onDelete={deleteDuplicate} onCancel={() => setComparePair(null)} />;
   if (manageLists) return <ManageContactLists T={T} contactTags={allTags} setContactTags={setContactTags} contacts={contacts} setContacts={setContacts} onBack={() => setManageLists(false)} />;
-  if (cleanup) return <ContactCleanup T={T} contacts={contacts} setContacts={setContacts} dupePairs={dupePairs} tab={cleanupTab} setTab={setCleanupTab} onCompare={(p) => setComparePair(p)} onEdit={(c) => setEditing(c)} onBack={() => setCleanup(false)} />;
+  if (cleanup) return <ContactCleanup T={T} contacts={contacts} setContacts={setContacts} saveContact={saveContact} levels={LV} dupePairs={dupePairs} tab={cleanupTab} setTab={setCleanupTab} onCompare={(p) => setComparePair(p)} onEdit={(c) => setEditing(c)} onBack={() => setCleanup(false)} />;
 
   // Renew and TxnEdit overlays rendered below as proper components (RenewModal / TxnEditModal)
 

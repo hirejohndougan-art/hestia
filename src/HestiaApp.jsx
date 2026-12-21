@@ -43,6 +43,7 @@ import { Committees, Tasks } from "./screens/tasks.jsx";
 import { ResearchRequests, VisitorLog } from "./screens/museum.jsx";
 import { GivingTiersEditor, ReportsCenter } from "./screens/reports.jsx";
 import { Contacts } from "./screens/contacts.jsx";
+import { ListsScreen } from "./screens/selections.jsx";
 import { Settings } from "./screens/settings.jsx";
 import { NotificationsPage, useNotifications } from "./screens/notifications.jsx";
 import { WordingRewriter } from "./ui/wording.jsx";
@@ -747,6 +748,7 @@ export default function HestiaApp() {
   const ctxValue = {
     ackImages, setAckImages, // pictures in stored thank-you letters (lib/ackcopy.js)
     saveContact, // the one contact save: keeps gift names and covered family members in step (0.9.114)
+    goWith, // open a page with a filter already set (0.9.115; People → Lists uses it, 0.9.116)
     setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
     changeLog, undoFromLog, logOutside,
     deletedBin, binPut, binRestore, binPurge, binEmpty,
@@ -941,7 +943,8 @@ export default function HestiaApp() {
             <span style={{ color: T.textMuted }}>Opened from a report. Back, or saving an edit, takes you straight back to it.</span>
           </div>
         )}
-        {page === "contacts" && <Contacts fromReport={!!returnTo} goLetter={(c) => { setLettersIntent({ contactId: c.id }); setPage("letters"); }} T={T} contacts={contacts} saveContact={saveContact} setContacts={setContacts} letterTemplates={letterTemplates} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} addActivity={addActivity} contactTags={contactTags} setContactTags={setContactTags} letterLogo={letterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} sel={sel} setSel={(id) => { setSel(id); noteRecent(id); }} recentContacts={recentContacts} go={setPage} sendToLabels={(c) => { setLabelTarget(c); setPage("mailings"); }} volHours={volHours} setVolHours={setVolHours} shifts={shifts} setShifts={setShifts} events={events} setEvents={setEvents} activityLog={activityLog} customFields={customFields} />}
+        {page === "lists" && <ListsScreen T={T} contacts={contacts} levels={levels} contactTags={contactTags} setContactTags={setContactTags} setContacts={setContacts} />}
+        {page === "contacts" && <Contacts intent={navIntent && navIntent.page === "contacts" ? navIntent : null} fromReport={!!returnTo} goLetter={(c) => { setLettersIntent({ contactId: c.id }); setPage("letters"); }} T={T} contacts={contacts} saveContact={saveContact} setContacts={setContacts} letterTemplates={letterTemplates} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} addActivity={addActivity} contactTags={contactTags} setContactTags={setContactTags} letterLogo={letterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} sel={sel} setSel={(id) => { setSel(id); noteRecent(id); }} recentContacts={recentContacts} go={setPage} sendToLabels={(c) => { setLabelTarget(c); setPage("mailings"); }} volHours={volHours} setVolHours={setVolHours} shifts={shifts} setShifts={setShifts} events={events} setEvents={setEvents} activityLog={activityLog} customFields={customFields} />}
         {page === "volunteers" && <Volunteers T={T} contacts={contacts} setContacts={setContacts} shifts={shifts} setShifts={setShifts} volHours={volHours} setVolHours={setVolHours} tasks={tasks} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "membership" && <Membership T={T} intent={navIntent && navIntent.page === "membership" ? navIntent : null} contacts={contacts} setContacts={setContacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} payments={payments} levels={levels} setPage={setPage} setSel={setSel} addActivity={addActivity} orgInfo={orgInfo} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} />}
         {page === "events" && <Events T={T} events={events} setEvents={setEvents} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} addPayment={addPayment} />}

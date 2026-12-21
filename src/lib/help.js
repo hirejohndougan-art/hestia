@@ -7,6 +7,7 @@ const NAV_GROUPS = [
   { id: "notifnav", label: null, items: [{ id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" }, { id: "history", label: "Change history", icon: "\uD83D\uDD58" }] },
   { id: "people", label: "People", items: [
     { id: "contacts", label: "Contacts", icon: "🗂️" },
+    { id: "lists", label: "Lists", icon: "📋" },
     { id: "connections", label: "Connections", icon: "🤝" },
     { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
     { id: "committees", label: "Committees", icon: "🏛" },
@@ -213,12 +214,18 @@ const HELP = {
     { heading: "How it works", body: "Pick who it goes to (a group or one of your contact lists), set your message, and print. The same rules as Letters, Labels, and Envelopes apply: no card for anyone with no mailing address or one flagged bad, anyone who has died, or anyone whose contact preference is \u201cNo contact\u201d; and couples get one card addressed to both unless you untick \u201cOne per household\u201d." },
     { heading: "Printing tips", body: "Set your printer\u2019s paper size to match the postcard stock and run one as a test before the whole batch. Card stock usually wants the manual feed tray." },
   ] },
+  lists: { title: "Lists", intro: "Groups of people to mail, call or look at together. Saved selections work themselves out fresh each time (members renewing next month, non-members who gave this year); contact lists are tags you add people to by hand.", sections: [
+    { heading: "Where they are used", body: "Every saved selection appears as \u201cSaved: \u2026\u201d and every contact list as \u201cList: \u2026\u201d in the group pickers on Letters, Labels, Envelopes, Postcards and Batch Email." },
+    { heading: "Non-members", body: "A saved selection with People set to \u201cNon-members only\u201d lists everyone with no membership level. Contacts \u2192 Membership \u2192 Non-members shows the same people on screen, and Reports \u2192 Non-members prints them." },
+    { heading: "Contact lists", body: "Manage contact lists adds, renames and removes the tags. Renaming updates every contact that carries it." },
+  ] },
   contactlists: { title: "Manage contact lists", intro: "Add, rename, and remove the lists (tags) you sort contacts into \u2014 Member, Donor, Volunteer, or anything you invent.", sections: [
-    { heading: "Saved selections", body: "Letters \u2192 Saved selections makes a reusable group from a few conditions \u2014 members or not, status, level, a contact list, renewal date within a window of days, and giving (this year, last year, last year but not this year, ever, never). It appears as \u201cSaved: \u2026\u201d in every mailing picker and is worked out fresh each time, so \u201crenewing 30 to 60 days from now\u201d is always next month\u2019s batch." },
+    { heading: "Saved selections", body: "People \u2192 Lists \u2192 Saved selections makes a reusable group from a few conditions \u2014 members or not, status, level, a contact list, renewal date within a window of days, and giving (this year, last year, last year but not this year, ever, never). It appears as \u201cSaved: \u2026\u201d in every mailing picker and is worked out fresh each time, so \u201crenewing 30 to 60 days from now\u201d is always next month\u2019s batch." },
     { heading: "What lists are for", body: "A contact can be on as many lists as you like. Every list appears as \u201cList: \u2026\u201d in the group pickers on Letters, Labels, Envelopes, Postcards, and Batch Email, so a list you build anywhere (for example with \u201cAdd to list\u201d on the Donor retention report) can be mailed straight away." },
     { heading: "Renaming", body: "Renaming a list updates it on every contact that carries it \u2014 you don\u2019t have to re-tag anyone." },
   ] },
   cleanup: { title: "Contact cleanup", intro: "Find and fix duplicate or incomplete contact records.", sections: [
+    { heading: "Membership", body: "The Membership tab lists records that make member counts, renewal letters or cards come out wrong: a status with no level, a lifetime member with a renewal date, a level that isn\u2019t in Settings, a family level with nobody covered, a covered member whose family membership doesn\u2019t fit, a renewal date still ahead while the status says due or lapsed, and members with no address and no email. Where there is an obvious fix it has a button; nothing changes until you click it." },
     { heading: "Compare & merge", body: "When two records look like the same person, compare them side by side and merge. Merging keeps one record and folds the other\u2019s details into it." },
     { heading: "Before you merge", body: "Merging can\u2019t be undone, so check you\u2019re looking at the same person and not, say, a parent and child sharing an address. Back up first if you\u2019re working through a long list." },
   ] },

@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-12-21 (0.9.115, branch `feature/membership-followup`; see §2p).
+### The one current handoff for Hestia. Updated 2026-12-21 (0.9.115 + build list 80/74/75/72, branch `feature/membership-followup`; see §2q, §2p).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -97,6 +97,13 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2q. 2026-12-21 (evening) — same branch `feature/membership-followup`, on top of 0.9.115 (no version bump yet): build list 80, 74, 75, 72
+- **People → Lists (80).** New nav item `lists` (help.js NAV_GROUPS + HELP.lists) → `ListsScreen` in `screens/selections.jsx`: the saved selections, quick counts of members / non-members / each contact list ("Show in Contacts" uses `ctx.goWith("contacts", { member })`; "Save as a selection" pre-fills one), and Manage contact lists. Letters' "Saved selections" button now opens People → Lists. Contacts takes `intent.member` (sets its Membership filter). `goWith` is now on the context.
+- **Renewal run on the Dashboard (74).** Needs-attention line "Renewal run: N notices ready (First notice 1 · …)" from `stageMembers()`, counted exactly as the Renewal run screen does (all stages passed, enabled ones counted); opens the run.
+- **{member_no} and {renew_url} (75)** in `LETTER_FIELDS`; Settings → Organization → "Join / renew online page" (`orgInfo.renewUrl`; the website when blank). Not done: a QR code on cards.
+- **Membership data checks (72).** `lib/memberchecks.js` `membershipIssues(contacts, levels)`: status with no level, lifetime level with a renewal date, level not in Settings, family level with nobody covered, covered member whose primary is gone or not on a family level, renewal date ahead but status due/lapsed, member with no address and no email. Contacts → Clean up contacts → Membership tab; fixes (clear status / make lifetime and clear date / mark active) run through `saveContact` on a click.
+- Test: `dev/tests/followup.js` (28; fails without these changes), in run-all. Units snapshot: HELP, NAV_GROUPS, LETTER_FIELDS re-recorded; memberchecks added.
 
 ## 2p. 2026-12-21 — v0.9.115 (branch `feature/membership-followup`, off `main` c661aaa): membership follow-through
 Build-list items (project doc `claude/HESTIA_TODO.md`) 67, 68, 71, 73, 76 (redone: the branch `fix/membership-quick-fixes` that a Dec 21 session reported was never pushed), then 69, 70, 44, 62, 55, 77.

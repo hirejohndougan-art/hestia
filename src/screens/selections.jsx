@@ -1,4 +1,4 @@
-// ════ SAVED SELECTIONS (Letters → Saved selections) ════
+// ════ SAVED SELECTIONS (People → Lists; was Letters → Saved selections before 0.9.116) ════
 // Named filters — "Members renewing in the next 60 days", "Gave last year, not this year" —
 // that appear as "Saved: …" in every mailing picker and are re-run each time they're used.
 import React, { useState } from "react";
@@ -8,6 +8,8 @@ import { appConfirm } from "../lib/runtime.js";
 import { byLastName } from "../lib/contacts.js";
 import { listName } from "../lib/tablesort.js";
 import { selectionFilter } from "../lib/groups.js";
+import { HELP } from "../lib/help.js";
+import { ManageContactLists } from "./contacts.jsx";
 
 const GAVE = [["any", "Any giving"], ["this", "Gave this year"], ["last", "Gave last year"], ["lastNotThis", "Gave last year, not yet this year"], ["ever", "Has ever given"], ["never", "Has never given"]];
 const WHO = [["everyone", "Everyone"], ["members", "Members only"], ["nonmembers", "Non-members only"]];
@@ -28,7 +30,7 @@ function describe(s) {
   return parts.join(" · ");
 }
 
-function SavedSelections({ T, contacts, levels, onBack }) {
+function SavedSelections({ T, contacts, levels, onBack, asLists, onManageLists }) {
   const ctx = React.useContext(HestiaCtx) || {};
   const sels = ctx.selections || [];
   const [editing, setEditing] = useState(null);
@@ -74,7 +76,9 @@ function SavedSelections({ T, contacts, levels, onBack }) {
     );
   }
   return (
-    <Page T={T} title="Saved selections" back={onBack} sub="Reusable groups for mailings, worked out fresh each time you use them." action={<button onClick={() => setEditing(blankSel())} style={btn(T)}>+ New selection</button>}>
+    <Page T={T} title={asLists ? "Lists" : "Saved selections"} help={asLists ? HELP.lists : undefined} back={onBack} sub={asLists ? "Groups of people to mail, call or look at together: saved selections work themselves out each time; contact lists are tags you add people to." : "Reusable groups for mailings, worked out fresh each time you use them."}
+      action={<>{onManageLists && <button onClick={onManageLists} style={btn(T, "secondary")}>Manage contact lists</button>}<button onClick={() => setEditing(blankSel())} style={btn(T)}>+ New selection</button></>}>
+      {asLists && <ListShortcuts T={T} contacts={contacts} ctx={ctx} onNew={(patch) => setEditing({ ...blankSel(), ...patch })} />}
       <Panel T={T} title="Your selections">
         <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>Each one appears as {"“"}Saved: {"…"}{"”"} in Letters, Labels, Envelopes, Postcards and Batch Email. Unlike a contact list, nobody is added by hand {"—"} it{"’"}s re-worked out every time, so {"“"}renewing next month{"”"} is always right.</p>
         {sels.length === 0 ? <p style={{ fontSize: 13, color: T.textDim, margin: 0 }}>None yet.</p> : sels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((s) => (
@@ -87,4 +91,37 @@ function SavedSelections({ T, contacts, levels, onBack }) {
   );
 }
 
-export { SavedSelections };
+// Quick answers at the top of People → Lists (80): how many non-members and members there are today,
+// with one click to open them in Contacts or turn them into a saved selection.
+function ListShortcuts({ T, contacts, ctx, onNew }) {
+  const live = (contacts || []).filter((c) => !c.deceased);
+  const non = live.filter((c) => !c.level).length;
+  const mem = live.filter((c) => c.level).length;
+  const tagCounts = (ctx.contactTags || []).map((t) => [t, live.filter((c) => (c.tags || []).includes(t)).length]);
+  const open = (f) => { if (ctx.goWith) ctx.goWith("contacts", { member: f }); else if (ctx.setPage) ctx.setPage("contacts"); };
+  const row = (label, n, f, patch) => (
+    <div key={label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
+      <div style={{ fontSize: 13.5, color: T.text }}><strong>{label}</strong> <Badge T={T}>{n}</Badge></div>
+      <span style={{ display: "flex", gap: 12 }}>{f && <button onClick={() => open(f)} style={linkBtn(T)}>Show in Contacts</button>}{patch && <button onClick={() => onNew(patch)} style={linkBtn(T)}>Save as a selection</button>}</span>
+    </div>);
+  return (
+    <div className="two-col" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+      <Panel T={T} title="Members and non-members">
+        {row("Non-members (no level)", non, "nonmembers", { name: "Non-members", who: "nonmembers" })}
+        {row("Members (any status)", mem, "members", { name: "Members", who: "members" })}
+      </Panel>
+      <Panel T={T} title="Contact lists">
+        {tagCounts.length === 0 ? <p style={{ fontSize: 13, color: T.textDim, margin: 0 }}>No contact lists yet.</p> : tagCounts.map(([t, n]) => row(t, n, null, { name: t, list: t }))}
+      </Panel>
+    </div>
+  );
+}
+
+// People → Lists: saved selections, the quick member/non-member answers, and Manage contact lists.
+function ListsScreen({ T, contacts, levels, contactTags, setContactTags, setContacts }) {
+  const [manage, setManage] = useState(false);
+  if (manage) return <ManageContactLists T={T} contactTags={contactTags} setContactTags={setContactTags} contacts={contacts} setContacts={setContacts} onBack={() => setManage(false)} />;
+  return <SavedSelections T={T} contacts={contacts} levels={levels} asLists onManageLists={() => setManage(true)} />;
+}
+
+export { SavedSelections, ListsScreen };
