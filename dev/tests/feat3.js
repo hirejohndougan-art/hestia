@@ -60,7 +60,7 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
     await p.locator('input[placeholder="0.00"]').first().fill('50'); await p.waitForTimeout(200);
     ok(await p.getByText('this payment only').first().isVisible(), 'one-time override note in renew');
     { const bt = await p.locator('body').innerText(); const mm = bt.match(/.{0,50}\\u[0-9a-f]{4}.{0,30}/g); ok(!mm, 'no raw escapes on f4_renew' + (mm ? ' :: ' + JSON.stringify(mm) : '')); } await p.screenshot({path:'f4_renew.png'});
-    await p.getByText('Confirm renewal').click(); await p.waitForTimeout(2500);
+    await p.getByText('Confirm renewal').click(); await p.waitForTimeout(2500); await p.locator('button').filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await p.waitForTimeout(300); // 0.9.115: the dialog stays open to offer the thank-you
     d = await stored();
     ok((d.payments||[]).some(x=>x.contact==='c1' && x.amt===50), 'renewal payment recorded at $50');
   } else ok(false,'renew button not found');

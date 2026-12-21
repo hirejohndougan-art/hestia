@@ -51,7 +51,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.locator('button').filter({ hasText: /^Edit details$/ }).click(); await p.waitForTimeout(300);
   await p.locator('select').filter({ has: p.locator('option[value="Awarded"]') }).first().selectOption('Awarded');
   await p.locator('button').filter({ hasText: /^Save grant$/ }).click(); await p.waitForTimeout(400);
-  const prompt = /Record the \$1000\.00 award from Edit Fund as income\?/.test(await p.locator('body').innerText());
+  const prompt = /Record the \$1,000\.00 award from Edit Fund as income\?/.test(await p.locator('body').innerText());
   if (await okBtn().count()) await okBtn().first().click(); await p.waitForTimeout(900);
   d = await data();
   const pay = (d.payments || []).find((x) => x.src === 'grant');

@@ -76,7 +76,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 4. contacts search by number; custom field and linked task on the contact page
   await nav('People', 'Contacts');
-  await p.locator('input[placeholder*="Search" i]').first().fill('#1002'); await p.waitForTimeout(300);
+  await p.locator('input[placeholder*="Search" i]:not([aria-label="Search everything"])').first().fill('#1002'); await p.waitForTimeout(300);
   ok(await p.locator('tr.hrow').count() === 1 && /Zed Zane/.test(await p.locator('tr.hrow').first().innerText()), 'searching #1002 finds Zed');
   await p.locator('tr.hrow').first().click(); await p.waitForTimeout(500);
   const zt = await body();
@@ -119,7 +119,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Correspondence', 'Letters');
   await btnT(/^Saved selections$/).click(); await p.waitForTimeout(300);
   await btnT(/^\+ New selection$/).click(); await p.waitForTimeout(300);
-  await p.locator('input').filter({ hasText: '' }).first().fill('Renewing soon');
+  await p.locator('input:not([aria-label="Search everything"])').filter({ hasText: '' }).first().fill('Renewing soon');
   await p.getByLabel('Renewal from (days)').fill('0'); await p.getByLabel('Renewal to (days)').fill('60'); await p.waitForTimeout(300);
   ok(/Matches today\s*1/.test(await body()), 'preview: Zed (renews in 40 days) only');
   await btnT(/^Save$/).click(); await p.waitForTimeout(400);

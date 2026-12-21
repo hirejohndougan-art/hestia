@@ -44,7 +44,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('People', 'Contacts');
   await p.locator('tr.hrow:has-text("Pat Parent")').first().click(); await p.waitForTimeout(500);
   await btnT(/^(Mark dues paid|Renew now)$/).first().click(); await p.waitForTimeout(300);
-  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(1200);
+  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(1200); await p.locator('button').filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await p.waitForTimeout(300); // 0.9.115: the dialog stays open to offer the thank-you
   d = await data(); const pr = c(d, 'p1'); k = c(d, 'k1'); s = c(d, 's1');
   ok(pr.status === 'active' && k.status === 'active' && s.status === 'active' && k.renews === pr.renews && s.renews === pr.renews && pr.renews > '2026-10-01', 'renewing Pat renews Kim and Sam too (' + [pr.renews, k.renews, s.renews].join(', ') + ')');
   ok(d.payments.filter((x) => x.src === 'dues').length === 1, 'one dues payment, for the primary only');

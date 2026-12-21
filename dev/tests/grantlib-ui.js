@@ -135,7 +135,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   d = await data(); const pay = (d.payments || []).find((x) => x.grantId === 'g1');
   ok(pay && pay.amt === 5000 && pay.src === 'grant' && pay.ref === '1042', 'a payment received is recorded as grant income, tied to the grant');
   t = await body();
-  ok(/\$5000\.00\s*\n?\s*Received/.test(t) && /\$3000\.00\s*\n?\s*Still to come/.test(t) && /\$3500\.00\s*\n?\s*Unspent restricted funds/.test(t), 'awarded / received / still to come / unspent restricted funds are worked out');
+  ok(/\$5,000\.00\s*\n?\s*Received/.test(t) && /\$3,000\.00\s*\n?\s*Still to come/.test(t) && /\$3,500\.00\s*\n?\s*Unspent restricted funds/.test(t), 'awarded / received / still to come / unspent restricted funds are worked out');
   await btnT(/^\+ Add report$/).click(); await p.waitForTimeout(300);
   await p.locator('[data-report-row]').first().locator('input[type=date]').first().fill(inDays(-2)); await p.waitForTimeout(300);
   ok(/overdue/.test(await body()), 'an unsubmitted report past its due date is flagged overdue');
