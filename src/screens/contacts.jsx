@@ -890,6 +890,8 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
         </div>
       )}
       <Panel T={T} pad={6}>
+          {/* row buttons show on hover or keyboard focus (0.9.118, build list 57); a flagged bad address stays visible */}
+          <style>{`.hrow .row-act{opacity:0;transition:opacity .12s}.hrow:hover .row-act,.hrow:focus-within .row-act,.row-act:focus-visible{opacity:1}@media (hover:none){.hrow .row-act{opacity:1}}`}</style>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
           <thead><tr>
             {[["name", "Name"], ["membership", "Membership"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
@@ -914,13 +916,13 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 <Td T={T}><span style={{ display: "flex", gap: 5 }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span></Td>
                 <Td T={T}>
                   <span style={{ display: "flex", gap: 6 }}>
-                    <button
+                    <button className="row-act"
                       onClick={(e) => { e.stopPropagation(); setDonateFor(c); }}
-                      title={`Record a donation from ${fullName(c)}`}
+                      title={`Record a donation from ${fullName(c)}`} aria-label={`Record a donation from ${fullName(c)}`}
                       style={{ border: `1px solid ${T.accent}55`, background: "transparent", color: T.accent, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
                       $ Donation
                     </button>
-                    <button
+                    <button className={c.addressBad ? undefined : "row-act"}
                       onClick={(e) => { e.stopPropagation(); saveContact({ ...c, addressBad: !c.addressBad }); }}
                       title={c.addressBad ? "Address flagged bad — click to clear" : "Mark this address as bad (removes from mailing lists until fixed)"}
                       style={{ border: `1px solid ${c.addressBad ? (T.red || "#dc2626") : T.border}`, background: c.addressBad ? (T.red || "#dc2626") : "transparent", color: c.addressBad ? "#fff" : T.textMuted, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
