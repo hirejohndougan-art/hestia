@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-12-21 (0.9.116, branch `feature/membership-followup`; see §2t, §2s, §2r, §2q, §2p).
+### The one current handoff for Hestia. Updated 2026-12-21 (0.9.118, branch `feature/membership-followup`; see §2u and the sections after it).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -97,6 +97,14 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2u. 2026-12-21 (late night) — v0.9.118, same branch: build list 85, 82, 83, 84, 57 (rest), 65 (menus)
+- **85 read-only after a crash:** `isOwnLeftover()` / `heldByOther()` in `electron/main.js`. A lock from this computer and Windows user with another pid is taken over (Hestia is single-instance per user). `ReadOnlyBanner` (ui/shell.jsx) retries every minute and reloads when the file is free. Tests: four lock cases at the end of `dev/tests/mainproc.js`.
+- **82** Settings "Last automatic backup" = newest of `backupCfg.lastRun` and `backupStatus().lastRun`. **83** `localDay()` in main.js for the manual backup name and the document-export folder.
+- **84** `dev/electron-smoke.js` walks the same menu list as sweep2 (needs 28 of 31 pages). Not run in real Electron here (no binary).
+- **57 (rest)** Contact list row buttons ($ Donation, ✉) show on hover/focus (`.row-act`); always on touch screens; a flagged bad address stays visible.
+- **65 (menus)** `lucide-react` dependency; `src/ui/icons.jsx` `NavIcon` keyed by NAV_GROUPS id, used in the sidebar, icon rail, top menu, bell, change history (also the undo strip), settings, help. Page-content emoji unchanged.
+Not tested on Windows. Not merged.
 
 ## 2u. 2026-12-21 (night) — v0.9.117: Connect to Claude desktop opens Claude by itself
 John clicked Connect after a Windows reinstall and Windows asked which app opens hestia.mcpb. New `electron/claude/finddesktop.js`: finds claude.exe (program registered for claude:// links, else `%LOCALAPPDATA%\\AnthropicClaude`) and starts it with the file; Windows is only asked when Claude isn't found that way and .mcpb is registered (Store version); otherwise Settings explains. Connect also turns the connector on, and Settings › Claude notices the install by itself (3 s checks for 3 minutes). Test: dev/tests/claudefind.js (14).
