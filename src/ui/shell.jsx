@@ -3,6 +3,7 @@ import { tiny, lblS, btn } from "./style.jsx";
 import { Panel } from "./primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { NotificationBell } from "../screens/notifications.jsx";
+import { NavIcon } from "./icons.jsx";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -126,7 +127,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
                   return (
                     <button key={it.id} onClick={() => { setPage(it.id); setOpenMenu(null); }}
                       style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", borderRadius: T.radiusSm, border: "none", background: active ? T.accentSoft : "transparent", color: active ? T.accent : T.text, fontSize: 13.5, fontWeight: active ? 700 : 500, cursor: "pointer", textAlign: "left" }}>
-                      <span style={{ width: 18, textAlign: "center" }}>{it.icon}</span>
+                      <span style={{ width: 18, display: "flex", justifyContent: "center" }}><NavIcon id={it.id} emoji={it.icon} size={16} /></span>
                       <span style={{ flex: 1 }}>{it.label}</span>
                       {badge ? <span style={{ fontSize: 11, fontWeight: 700, background: T.accent, color: "#fff", borderRadius: 99, padding: "1px 7px" }}>{badge}</span> : null}
                     </button>
@@ -142,12 +143,12 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
         {/* Change history lives in the sidebar's Notifications group, which this menu leaves out (0.9.115) */}
         <button onClick={() => setPage("history")} title="Change history" aria-label="Change history"
           style={{ background: page === "history" ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === "history" ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>
-          {"\u{1F558}"}
+          <NavIcon id="history" emoji={"\u{1F558}"} size={15} />
         </button>
         {[["settings", "Settings", "\u2699\uFE0F"], ["help", "Help", "?"]].map(([id, label, icon]) => (
           <button key={id} onClick={() => setPage(id)} title={label} aria-label={label}
             style={{ background: page === id ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === id ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, fontWeight: 700, cursor: "pointer", lineHeight: 1 }}>
-            {icon}
+            <NavIcon id={id} emoji={icon} size={15} />
           </button>))}
         {setDark && (
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}

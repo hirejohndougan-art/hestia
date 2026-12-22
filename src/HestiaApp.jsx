@@ -27,6 +27,7 @@ import { ChangeHistory } from "./screens/changelog.jsx";
 import { runClaudeTool } from "./lib/claudetools.js";
 import { makeEntry, makeOutsideEntry, addEntry, canUndo, planUndo } from "./lib/changelog.js";
 import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav, GlobalSearch } from "./ui/shell.jsx";
+import { NavIcon } from "./ui/icons.jsx";
 import { Dashboard } from "./screens/dashboard.jsx";
 import { DonationEntryModal, GivingPage, Membership, PledgeModal, RecordDonation, RecordMembership, RenewModal, TxnEditModal } from "./screens/giving.jsx";
 import { Calendar } from "./screens/calendar.jsx";
@@ -864,7 +865,7 @@ export default function HestiaApp() {
                 return (
                   <button key={n.id} onClick={() => { setPage(n.id); setSel(null); }} title={n.label + (count > 0 ? ` (${count})` : "")}
                     style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "10px 0", borderRadius: T.radiusMd, border: "none", background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.textMuted, width: "100%", cursor: "pointer" }}>
-                    <span style={{ fontSize: 17 }}>{n.icon}</span>
+                    <NavIcon id={n.id} emoji={n.icon} size={18} />
                     {count > 0 && <span style={{ position: "absolute", top: 5, right: 8, minWidth: 7, height: 7, borderRadius: 5, background: T.orange }} />}
                   </button>
                 );
@@ -872,7 +873,7 @@ export default function HestiaApp() {
               return (
                 <button key={n.id} onClick={() => { setPage(n.id); setSel(null); setDrawerOpen(false); }}
                   style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "12px 11px" : "9px 11px", paddingLeft: n.sub ? (isMobile ? 34 : 30) : (isMobile ? 11 : 11), borderRadius: T.radiusMd, border: "none", background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.textMuted, fontSize: isMobile ? 15 : 13.5, fontWeight: on ? 700 : 500, textAlign: "left", width: "100%", cursor: "pointer" }}>
-                  <span style={{ fontSize: n.sub ? 12 : 14, width: 18, textAlign: "center" }}>{n.icon}</span>
+                  <span style={{ fontSize: n.sub ? 12 : 14, width: 18, display: "flex", justifyContent: "center", opacity: on ? 1 : 0.85 }}><NavIcon id={n.id} emoji={n.icon} size={n.sub ? 14 : 17} /></span>
                   <span style={{ flex: 1 }}>{n.label}</span>
                   {count > 0 && <span style={{ minWidth: 18, height: 18, padding: "0 5px", borderRadius: 9, background: on ? T.accent : T.orange, color: "#fff", fontSize: 10.5, fontWeight: 800, display: "grid", placeItems: "center" }}>{count}</span>}
                 </button>
