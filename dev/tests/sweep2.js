@@ -23,7 +23,7 @@ const SETTINGS_TABS = ['Organization','Theme','Import & Export','Membership Leve
   for (const cat of ['contact','financial','pos','volunteers','tasks','grants','annual','board']) {
     try { await clickNav('', 'Reports'); await p.locator(`[data-report-cat="${cat}"]`).click(); await p.waitForTimeout(500); await scan('Reports/' + cat); console.log('ok', 'Reports/' + cat); } catch(e) { problems.push('REPORTS FAIL '+cat+': '+e.message.slice(0,60)); }
   }
-  try { await clickNav('', 'Settings'); for (const t of SETTINGS_TABS) { await p.locator('button').filter({hasText: new RegExp('^\\s*'+t.replace(/[&]/g,'\\$&')+'\\s*$')}).first().click({timeout:4000}); await p.waitForTimeout(350); await scan('Settings/'+t); } } catch(e) { problems.push('SETTINGS FAIL '+e.message.slice(0,80)); }
+  try { await clickNav('', 'Settings'); for (const t of SETTINGS_TABS) { await p.locator('main button').filter({hasText: new RegExp('^\\s*'+t.replace(/[&]/g,'\\$&')+'\\s*$')}).first().click({timeout:4000}); await p.waitForTimeout(350); await scan('Settings/'+t); } } catch(e) { problems.push('SETTINGS FAIL '+e.message.slice(0,80)); }
   // open a contact detail + edit + giving entry modal
   try { await clickNav('PEOPLE','Contacts'); await p.locator('tr.hrow').first().click(); await p.waitForTimeout(400); await scan('contact detail');
         await p.locator('button').filter({hasText:/^\s*(✏️\s*)?Edit\s*$/}).first().click(); await p.waitForTimeout(400); await scan('contact edit');
