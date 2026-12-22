@@ -1225,7 +1225,9 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
             </tbody>
           </table>
         )}
-        {on && c.lastRun && <p style={tiny(T)}>Last automatic backup: {fmtWhen(new Date(c.lastRun).getTime())}.</p>}
+        {/* the newest of a scheduled backup (backup-state.json) and "Back up now" (0.9.118, build list 82) */}
+        {(() => { const times = [c.lastRun, bstatus && bstatus.lastRun].map((x) => x ? new Date(x).getTime() : 0).filter((n) => n && !isNaN(n)); const last = times.length ? Math.max(...times) : 0;
+          return on && last ? <p style={tiny(T)}>Last automatic backup: {fmtWhen(last)}.</p> : null; })()}
       </Panel>
 
       {preview && (

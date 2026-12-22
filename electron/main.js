@@ -97,6 +97,8 @@ function dataLocationProblem() {
 // Only one running copy of Hestia may write a given data file. The owner
 // refreshes hestia.lock every 30 s; a lock older than 2 minutes is stale (the
 // other copy crashed or the PC slept) and can be taken over.
+// Today's date on this computer, YYYY-MM-DD (toISOString() is UTC: after 6 PM in Texas it says tomorrow)
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const LOCK_STALE_MS = 2 * 60 * 1000;
 const myLockId = { host: os.hostname(), user: (() => { try { return os.userInfo().username; } catch { return ""; } })(), pid: process.pid };
 let readOnly = false;
@@ -615,7 +617,7 @@ ipcMain.on("hestia:saveSyncNow", (evt, data) => { evt.returnValue = writeDataSyn
 ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
   const { canceled, filePath } = await dialog.showSaveDialog({
     title: "Save Hestia backup",
-    defaultPath: `hestia-backup-${new Date().toISOString().slice(0, 10)}.zip`,
+    defaultPath: `hestia-backup-${localDay()}.zip`, // local date (0.9.118, build list 83: UTC gave an evening backup tomorrow's date)
     filters: [{ name: "Hestia backup (zip)", extensions: ["zip"] }],
   });
   if (canceled || !filePath) return { ok: false };
@@ -1049,7 +1051,7 @@ ipcMain.handle("hestia:docRuleTest", docArgs(({ rule, within }) => ({ ok: true, 
 ipcMain.handle("hestia:docExport", docAsync(async ({ files, csv, texts }) => {
   const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose where to put the export", properties: ["openDirectory", "createDirectory"] });
   if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = localDay(); // local date, like the backup name (0.9.118)
   let out = path.join(filePaths[0], `Hestia documents ${stamp}`); let n = 1;
   while (fs.existsSync(out)) { n++; out = path.join(filePaths[0], `Hestia documents ${stamp} (${n})`); }
   fs.mkdirSync(out, { recursive: true });
