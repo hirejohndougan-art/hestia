@@ -392,9 +392,22 @@ function ReadOnlyBanner({ T, owner }) {
     finally { setBusy(false); }
   };
   const since = owner && owner.since ? new Date(owner.since).toLocaleString() : "";
+  // Check by itself every minute (0.9.118, build list 85): when the other copy closes or its
+  // lock goes stale, take the file and reload so changes save again.
+  const [freed, setFreed] = useState(false);
+  React.useEffect(() => {
+    const t = setInterval(async () => {
+      try { const r = await window.hestia.retryLock(); if (r && !r.readOnly) { clearInterval(t); setFreed(true); setTimeout(() => window.location.reload(), 2500); } } catch {}
+    }, 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (freed) return (
+    <div role="status" style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 70, background: T.green, color: "#fff", borderRadius: T.radiusMd, padding: "10px 14px", boxShadow: T.shadowMd, fontSize: 13 }}>
+      <strong>The data file is free again.</strong> Reloading so your changes save{"\u2026"}
+    </div>);
   return (
     <div style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 70, background: T.orange, color: "#111", borderRadius: T.radiusMd, padding: "10px 14px", boxShadow: T.shadowMd, display: "flex", gap: 12, alignItems: "center", maxWidth: "calc(100vw - 32px)", fontSize: 13 }}>
-      <span><strong>Read-only.</strong> Hestia is open on <strong>{(owner && owner.host) || "another computer"}</strong>{owner && owner.user ? ` (${owner.user})` : ""}{since ? ` since ${since}` : ""}. Changes you make here won’t be saved.</span>
+      <span><strong>Read-only.</strong> Hestia is open on <strong>{(owner && owner.host) || "another computer"}</strong>{owner && owner.user ? ` (${owner.user})` : ""}{since ? ` since ${since}` : ""}. Changes you make here won’t be saved. Hestia checks again every minute.</span>
       <button onClick={retry} disabled={busy} style={{ ...btn(T, "secondary", "sm"), background: "#fff", color: "#111", whiteSpace: "nowrap" }}>Check again</button>
     </div>
   );

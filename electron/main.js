@@ -105,13 +105,18 @@ let lockTimer = null;
 function lockPath() { return path.join(path.dirname(dataFile), "hestia.lock"); }
 function readLock() { try { return JSON.parse(fs.readFileSync(lockPath(), "utf8")); } catch { return null; } }
 function isMine(l) { return !!l && l.host === myLockId.host && l.pid === myLockId.pid; }
+// A lock left by this same computer and Windows user with another process number is
+// our own leftover from a crash or sudden restart (0.9.118, build list 85): Hestia allows
+// only one copy per user (requestSingleInstanceLock), so it can't be a live copy.
+function isOwnLeftover(l) { return !!l && l.host === myLockId.host && String(l.user || "") === String(myLockId.user || "") && l.pid !== myLockId.pid; }
+const heldByOther = (l) => !!l && !isMine(l) && !isOwnLeftover(l) && Date.now() - (Number(l.beat) || 0) < LOCK_STALE_MS;
 function writeLock() {
   try { fs.mkdirSync(path.dirname(lockPath()), { recursive: true }); fs.writeFileSync(lockPath(), JSON.stringify({ ...myLockId, since: (lockInfo && lockInfo.since) || new Date().toISOString(), beat: Date.now() })); return true; }
   catch (err) { console.error("Could not write lock:", err); return false; }
 }
 function acquireLock() {
   const l = readLock();
-  if (l && !isMine(l) && Date.now() - (Number(l.beat) || 0) < LOCK_STALE_MS) {
+  if (heldByOther(l)) {
     readOnly = true; lockInfo = l; return false;
   }
   readOnly = false; lockInfo = { since: new Date().toISOString() };
@@ -119,7 +124,7 @@ function acquireLock() {
   if (lockTimer) clearInterval(lockTimer);
   lockTimer = setInterval(() => {
     const cur = readLock();
-    if (cur && !isMine(cur) && Date.now() - (Number(cur.beat) || 0) < LOCK_STALE_MS) {
+    if (heldByOther(cur)) {
       // someone else took over (our heartbeat lapsed while asleep) \u2014 stop writing
       readOnly = true; lockInfo = cur; clearInterval(lockTimer); lockTimer = null;
       if (mainWindow) try { mainWindow.webContents.send("hestia:lockLost", cur); } catch {}
