@@ -98,6 +98,9 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
 
+## 2u. 2026-12-21 (night) — v0.9.117: Connect to Claude desktop opens Claude by itself
+John clicked Connect after a Windows reinstall and Windows asked which app opens hestia.mcpb. New `electron/claude/finddesktop.js`: finds claude.exe (program registered for claude:// links, else `%LOCALAPPDATA%\\AnthropicClaude`) and starts it with the file; Windows is only asked when Claude isn't found that way and .mcpb is registered (Store version); otherwise Settings explains. Connect also turns the connector on, and Settings › Claude notices the install by itself (3 s checks for 3 minutes). Test: dev/tests/claudefind.js (14).
+
 ## 2t. 2026-12-21 (late night) — same branch, on top of 0.9.116 (no version bump): the new menus (build list 54)
 John approved the mockup "Hestia proposed layout — mockup (Dec 2026)" and said build it.
 - **`NAV_GROUPS` (lib/help.js) rewritten by job:** Home (Dashboard, Calendar, Tasks) · People (Contacts, Lists, Volunteers, Committees, Connections) · Membership · Money in (Giving, Events, Grants, Register, Shop Catalog) · Mail & print (Letters, Envelopes, Labels, Postcards, Batch email) · Museum (Visitor Log, Research Requests, Object donations) · Reports · Office (Document Center, Password Vault, Supplies and Equipment) · utility group (Notifications, Change history, Settings, Help; `utility: true`). Item labels kept as they were. An item's `prefix` keeps it highlighted on matching pages (Reports → `reports-*`).

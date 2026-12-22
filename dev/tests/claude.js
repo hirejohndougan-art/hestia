@@ -166,7 +166,7 @@ const mock = (seed) => {
   await btnT(/^Turn on$/).click(); await p.waitForTimeout(300);
   await btnT(/^Connect to Claude desktop$/).click(); await p.waitForTimeout(400);
   txt = await body();
-  ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /Click Install/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect (extension install hint), recent activity');
+  ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /Connected\. Start a new chat/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect (the install is noticed by itself, 0.9.117), recent activity');
   // ── 0.9.114: field types and field names ──
   r = await call('update_record', { collection: 'contacts', id: 'c2', changes: { tags: 'Board' } }); await p.waitForTimeout(1300); // autosave
   let c2 = JSON.parse(await p.evaluate(() => localStorage.getItem('hx'))).data.contacts.find((c) => c.id === 'c2');

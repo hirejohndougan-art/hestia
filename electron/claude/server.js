@@ -240,6 +240,7 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     return { removed: done, failed };
   }
   async function connectDesktop() {
+    if (!cfg().enabled) await setEnabled(true); // connecting is asking for it to work (0.9.117)
     const file = buildExtension();
     const legacy = removeLegacyEntries();
     const err = openFile ? await openFile(file) : "Hestia can't open files here.";
