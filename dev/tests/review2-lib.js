@@ -28,5 +28,9 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
     const sen = { id: 's1', level: 'Student & Senior', status: 'active' }, senL = { id: 's2', level: 'Student & Senior', status: 'lapsed' }, ind = { id: 'i1', level: 'Individual', status: 'lapsed' };
     const pick = (st) => [sen, senL, ind].filter(L.groups.selectionFilter({ who: 'members', statuses: st }, [])).map((c) => c.id).join();
     ok(pick(['lifetime']) === 's1,s2' && pick(['lapsed']) === 'i1' && pick(['active']) === 's1', 'saved selection "lifetime" finds lifetime-level members, "lapsed" leaves them out (' + [pick(['lifetime']), pick(['lapsed']), pick(['active'])] + ')'); }
+  // households
+  { const town = [{ id: 'a', city: 'Dickinson', zip: '77539' }, { id: 'b', city: 'Dickinson', zip: '77539' }], st = [{ id: 'c', addr1: '1 Main St', city: 'Dickinson', zip: '77539' }, { id: 'd', addr1: '1 main st', city: 'Dickinson', zip: '77539' }];
+    const hh = L.contacts.findHouseholds([...town, ...st]);
+    ok(hh.length === 1 && hh[0].map((c) => c.id).join() === 'c,d', 'people with a town but no street address are not one household'); }
   done();
 })().catch(crash);
