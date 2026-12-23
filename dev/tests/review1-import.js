@@ -9,10 +9,10 @@ const t = reporter(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r1i-'))
   const pickKind = async (k) => { await p.nav('Dashboard'); await p.nav('Settings'); await p.btn(/^Import & Export$/).click(); await p.waitForTimeout(300); await p.locator('select').first().selectOption(k); await p.waitForTimeout(200); };
   // contacts, saved by Excel as "CSV (Comma delimited)": Windows-1252, not UTF-8
   await pickKind('Contacts'); await p.btn(/^Import CSV$/).click();
-  await p.locator('input[type=file]').setInputFiles(file('excel.csv', 'First,Last,Phone,Home Phone,Address,Street,Level,Renewal date\r\nJos\u00e9,Mu\u00f1oz,4095550111,,12 Bay St,,Individual,12/31/26\r\nAmy,Plain,,4095550112,,9 Elm St,Individual,12/31/2026\r\n', 'latin1'));
+  await p.locator('input[type=file]').setInputFiles(file('excel.csv', 'First,Last,Phone,Home Phone,Address,Street,Level,Renewal date\r\nJos\u00e9,Mu\u00f1oz,4095550111,,12 Bay St,,Individual,Dec 31\r\nAmy,Plain,,4095550112,,9 Elm St,Individual,12/31/2026\r\n', 'latin1'));
   await p.waitForTimeout(400); await p.btn(/^Review matches$/).click(); await p.waitForTimeout(300);
   const rev = await p.text();
-  t.ok(/12\/31\/26/.test(rev) && /can.t read|couldn.t read/i.test(rev), 'review: a date Hestia can\u2019t read is pointed out before importing');
+  t.ok(/Dec 31/.test(rev) && /can.t read|couldn.t read/i.test(rev), 'review: a date Hestia can\u2019t read is pointed out before importing');
   await p.btn(/^Import 2 records$/).click(); let d = await p.data();
   const jose = d.contacts.find((c) => c.zip !== undefined && /^12 Bay/.test(c.addr1)) || d.contacts[0], amy = d.contacts.find((c) => c.first === 'Amy');
   t.ok(jose.first === 'Jos\u00e9' && jose.last === 'Mu\u00f1oz', 'accents survive a CSV saved by Excel (' + jose.first + ' ' + jose.last + ')');

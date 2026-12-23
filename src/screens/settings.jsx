@@ -18,6 +18,14 @@ import { guessField, parseCSV, readCSVText } from "../lib/csvimport.js";
 import { fundNames } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+// A date from a spreadsheet. Excel often writes a two-digit year: 12/31/26 is 2026, and one more than 10
+// years ahead is in the last century (5/1/98 is 1998). John, 2026-12-22. Only for imports.
+function importDate(v) {
+  const iso = toISODate(v); if (iso) return iso;
+  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2})$/.exec(String(v || "").trim()); if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return null;
+  const now = new Date().getFullYear(); let y = Math.floor(now / 100) * 100 + Number(m[3]); if (y > now + 10) y -= 100;
+  return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+}
 function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags, saveContact, done }) {
   const isContacts = mode === "contacts";
   const [step, setStep] = useState(1);
@@ -96,8 +104,8 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       // "Aug 12, 2026"; stored raw, dayStart() can't parse them and the contact
       // silently behaves as if they had no renewal date at all — no reminders,
       // missing from Members Due, skipped by the status review.
-      status, joined: toISODate(r.joined) || (r.joined ? r.joined : todayISO()),
-      renews: toISODate(r.renews) || r.renews || "",
+      status, joined: importDate(r.joined) || (r.joined ? r.joined : todayISO()),
+      renews: importDate(r.renews) || r.renews || "",
       commPref: r.commPref || "Email",
       emailOptOut: "emailOptOut" in r ? parseBool(r.emailOptOut) : false,
       notes: r.notes || "",
@@ -125,9 +133,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "new").length;
   const hasName = records.some((r) => recName(r));
-  // dates Hestia can't read ("12/31/26", no century): imported as written, they'd give no reminders and
+  // dates Hestia can't read ("Dec 31", no year): imported as written, they'd give no reminders and
   // no renewal, so say so before importing rather than guess
-  const badDates = records.flatMap((r) => ["joined", "renews"].filter((k) => r[k] && !toISODate(r[k])).map((k) => ({ who: recName(r) || "(no name)", what: FIELD_LABEL[k], v: r[k] })));
+  const badDates = records.flatMap((r) => ["joined", "renews"].filter((k) => r[k] && !importDate(r[k])).map((k) => ({ who: recName(r) || "(no name)", what: FIELD_LABEL[k], v: r[k] })));
 
   return (
     <Page T={T} title={isContacts ? "Import contacts from CSV" : "Import memberships from CSV"} sub="Choose your CSV, match the columns, review matches, then import. Hestia flags possible duplicates and never merges automatically." back={done}>
@@ -826,7 +834,7 @@ function DonationImport({ T, contacts, done }) {
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const parsed = (rows || []).map((r, i) => {
     const amount = Number(String(cell(r, "amount")).replace(/[$,\s]/g, "")) || 0;
-    const date = toISODate(cell(r, "date")) || "";
+    const date = importDate(cell(r, "date")) || "";
     const em = cell(r, "email").toLowerCase(); const nm = cell(r, "name");
     const byEmail = em ? contacts.filter((c) => (c.email || "").toLowerCase() === em || (c.altEmail || "").toLowerCase() === em) : [];
     const byName = nm ? contacts.filter((c) => norm(fullName(c)) === norm(nm) || (c.org && norm(c.org) === norm(nm))) : [];
