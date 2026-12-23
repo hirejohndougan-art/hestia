@@ -169,6 +169,8 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
   const [draft, setDraft] = React.useState({ ...rec });
   const patch = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const save = () => {
+    // a record with no date drops out of every report for a period
+    if (rec.date && !draft.date) { appAlert("Enter the date before saving."); return; }
     if (isDonation) {
       if (setDonations) setDonations((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft } : x));
       if (addActivity) addActivity({ kind: "donation_edited", who: draft.contact || "", desc: `Edited donation — ${money(Number(draft.amount))} on ${draft.date} (${draft.fund || "—"})` });
@@ -942,7 +944,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
 
   const isAnon = mode === "anonymous";
   const donor = isAnon ? "Anonymous" : mode === "existing" ? (contactId ? fullName((contacts || []).find((c) => c.id === contactId)) || "" : "") : donorName.trim();
-  const canSave = (isAnon || donor) && (inkind ? !!desc.trim() && !(Number(amount) < 0) : Number(amount) > 0) && (tribute === "none" || honoree.trim());
+  const canSave = (isAnon || donor) && !!date && (inkind ? !!desc.trim() && !(Number(amount) < 0) : Number(amount) > 0) && (tribute === "none" || honoree.trim());
 
   const save = () => {
     const dateStr = toISODate(date) || date; // store ISO; screens format via fmtAnyDate

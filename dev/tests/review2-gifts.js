@@ -43,12 +43,22 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await p.locator('select').filter({ has: p.locator('option[value="memory"]') }).selectOption('none'); await saveGift();
   g = await gift('g1');
   ok(!g.tribute && !g.honoree && !g.tributeNotified, 'choosing "Not a tribute gift" removes the tribute');
+  // a cleared date can't be saved
+  await editRow('#2026-0001');
+  await p.locator('input[type=date]').first().fill('');
+  ok(await p.locator('button', { hasText: /^Save changes$/ }).isDisabled(), 'a gift with its date cleared can\'t be saved');
+  await p.locator('button', { hasText: /^Cancel$/ }).last().click();
   // a gift recorded for the wrong person, corrected by typing the right name
   await editRow('#2026-0001');
   await p.locator('button', { hasText: /^Enter name$/ }).click();
   await p.locator('input[placeholder="First Last or organization name"]').fill('Carl Gamma'); await saveGift();
   g = await gift('g1');
   ok(g.contact === 'Carl Gamma' && !g.contactId, 'retyping the donor unlinks the gift from the old donor');
+  await a.openContact('Bob');
+  await p.locator('div').filter({ hasText: 'Register' }).filter({ has: p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await p.waitForTimeout(300);
+  await p.locator('input[type=date]').last().fill(''); await saveGift();
+  g = await gift('g3');
+  ok(g.date === iso(-10) && /Enter the date before saving/.test(await a.body()), 'the same on the contact page: it asks for the date');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);
