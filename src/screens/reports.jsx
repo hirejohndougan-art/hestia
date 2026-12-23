@@ -715,7 +715,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
     printHTML(`Dues paid — ${yearLabel}`, `<h1 style="margin:0 0 4px">Membership dues — ${hesc(modeLabel)}</h1><p style="color:#666;font-size:13px;margin:0 0 12px">${hesc(orgName || "")}${orgName ? " · " : ""}${hesc(yearLabel)}${level ? " · " + hesc(level) : ""} · ${rows.length} member${rows.length === 1 ? "" : "s"}${mode !== "unpaid" ? " · " + hesc(money(totalPaid)) + " received" : ""} · printed ${hesc(fmtDate(todayISO()))}</p><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th style="padding:5px 6px">Member</th><th style="padding:5px 6px">Level</th><th style="padding:5px 6px">Paid on</th><th style="padding:5px 6px;text-align:right">Amount</th><th style="padding:5px 6px">Method</th><th style="padding:5px 6px">Ref</th></tr></thead><tbody>${body}</tbody></table>`);
   };
   const exportCSV = () => {
-    const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const q = csvCell; // the shared cell writer: a name or reference starting with = + - @ can't run as a formula in Excel
     const lines = [["Member", "Level", "Paid on", "Amount", "Method", "Ref", "Email"].map(q).join(",")];
     rows.forEach((r) => lines.push([fullName(r.c), r.c.level || "", r.pay ? r.pay.iso : "", r.pay ? r.pay.amt : "", r.pay ? r.pay.type || "" : "", r.pay ? r.pay.ref || "" : "", r.c.email || ""].map(q).join(",")));
     const blob = new Blob([lines.join("\n")], { type: "text/csv" });

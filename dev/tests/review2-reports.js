@@ -41,7 +41,7 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   const du = await app({ ...SEED, contacts: [...SEED.contacts, { id: 'gil', first: 'Gil', last: 'Giver', email: '', level: '', status: '', type: 'Individual', tags: [], family: [] }, { id: 'up', first: 'Uma', last: 'Upgraded', email: '', level: 'Patron', status: 'active', renews: iso(200), ...A('3 C St') }], donations: [],
     payments: [
       { id: 'q1', who: 'Uma Upgraded', contact: 'up', what: 'Individual membership dues', amt: 35, type: 'Check', src: 'dues', date: iso(-20) },
-      { id: 'q2', who: 'Uma Upgraded', contact: 'up', what: 'Patron membership dues', amt: 150, type: 'Check', src: 'dues', date: iso(-2) },
+      { id: 'q2', who: 'Uma Upgraded', contact: 'up', what: 'Patron membership dues', amt: 150, type: 'Check', src: 'dues', date: iso(-2), checkNumber: '=HYPERLINK("http://x.example","click")' },
       { id: 'q3', who: 'Gil Giver', contact: 'gil', forContact: 'bob', what: 'Individual gift membership for Bob Beta', amt: 35, type: 'Check', src: 'dues', date: iso(-3) },
       { id: 'q4', who: 'Ann Alpha', contact: 'ann', what: 'Individual membership dues', amt: 35, type: 'Cash', src: 'dues', date: iso(-4), saleId: 'S0044' },
       { id: 'q5', who: 'Walk-in', contact: 'ann', what: 'Refund \u2014 Individual membership dues \u2014 Ann Alpha (sale S0044)', amt: -35, type: 'Cash', src: 'dues', refund: true, date: iso(-4), saleId: 'S0044' } ] });
@@ -52,6 +52,10 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   const uma = await du.p.locator('tr', { hasText: 'Upgraded' }).innerText();
   ok(/\$185\.00 \(2 payments\)/.test(uma) && /\$220\.00\s*received/.test(await du.body()), 'Who has paid dues: two payments add up (' + uma.replace(/\s+/g, ' ') + ')');
   ok(!/Alpha/.test(await du.p.locator('tbody').last().innerText()), 'Who has paid dues: fully refunded dues are not "paid"');
+  await du.p.evaluate(() => { window.__csv = ''; URL.createObjectURL = (b) => { b.text().then((x) => { window.__csv = x; }); return 'blob:x'; }; });
+  await du.p.locator('button', { hasText: /^Export CSV$/ }).click(); await du.p.waitForTimeout(300);
+  const csv = await du.p.evaluate(() => window.__csv);
+  ok(/Uma Upgraded/.test(csv) && !/(^|,)"?=HYPERLINK/m.test(csv) && /HYPERLINK/.test(csv), 'Who has paid dues: the CSV can\'t run a formula typed into a reference (' + (csv.split('\n').find((x) => /HYPER/.test(x)) || '').slice(0, 90) + ')');
   await du.report('contact', 'mem');
   const duLine = async (label) => ((await du.body()).split(label)[1] || '').trim().split('\n')[0].trim();
   ok(await duLine('Members who have paid') === '2' && await duLine('Total collected') === '$220.00', 'member counts: a gift membership counts as paid for the member (' + await duLine('Members who have paid') + ', ' + await duLine('Total collected') + ')');
