@@ -48,5 +48,7 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
     ok(kept.vol.status === 'Active' && kept.vol.emergencyName === 'Pat' && kept.vol.bgCheckExpires === '2027-01-01', "merge fills in the duplicate's volunteer details (emergency contact, background check)");
     ok(kept.connection && kept.connection.trade === 'Electrician' && kept.connection.rating === 4, 'merge keeps the Connections details');
     ok(kept.customData.f1 === 'theirs' && kept.customData.f2 === 'mine', 'merge: a blank custom field takes the duplicate\'s value'); }
+  { const { out } = await merge({}, {}, { payments: [pay('p1', 'Annie Alpha', undefined, 35), pay('p2', 'Zoe Zed', undefined, 35)] });
+    ok(out.payments.find((x) => x.id === 'p1').contact === 'k1' && !out.payments.find((x) => x.id === 'p2').contact, "merge: an older dues payment with only the duplicate's name moves to the kept record"); }
   done();
 })().catch(crash);

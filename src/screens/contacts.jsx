@@ -515,7 +515,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     // Everything else linked to the dropped record by id moves to the kept one too
     // (before 0.9.89 only gifts did; dues payments, volunteer hours, shift
     // sign-ups and event registrations stayed pointed at a record that no longer existed).
-    if (setPayments) setPayments((prev) => prev.map((p) => (p.contact === dropId || p.forContact === dropId) ? { ...p, contact: p.contact === dropId ? keepId : p.contact, forContact: p.forContact === dropId ? keepId : p.forContact } : p));
+    // (an older payment with only the removed person's name on it is linked now, unless someone else has that name)
+    const dropName = dropC ? fullName(dropC) : ""; const onlyOne = !!dropName && !(contacts || []).some((c) => c.id !== dropId && c.id !== keepId && fullName(c) === dropName);
+    if (setPayments) setPayments((prev) => prev.map((p) => onlyOne && !p.contact && !p.forContact && p.who === dropName ? { ...p, contact: keepId } : (p.contact === dropId || p.forContact === dropId) ? { ...p, contact: p.contact === dropId ? keepId : p.contact, forContact: p.forContact === dropId ? keepId : p.forContact } : p));
     if (setVolHours) setVolHours((prev) => (prev || []).map((h) => h.volId === dropId ? { ...h, volId: keepId } : h));
     if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(dropId) ? { ...sh, signups: Array.from(new Set(sh.signups.map((x) => x === dropId ? keepId : x))) } : sh));
     if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === dropId) || (ev.waitlist || []).some((w) => w.contactId === dropId) ? { ...ev, regs: (ev.regs || []).map((r) => r.contactId === dropId ? { ...r, contactId: keepId } : r), waitlist: (ev.waitlist || []).map((w) => w.contactId === dropId ? { ...w, contactId: keepId } : w) } : ev));
