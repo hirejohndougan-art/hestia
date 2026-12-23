@@ -174,10 +174,13 @@ function floatingImgsHTML(imgs) {
 // margins and the SAME padding/fonts as the editor canvas (0.5in/0.75in,
 // Georgia 14px/1.75). class="label-sheet" opts printNow into raw mode (no
 // PRINT_CSS body padding/max-width) — envelopes already use the same trick.
+// A letter longer than one sheet runs on to the next, with the same margins on every sheet
+// (box-decoration-break). The page used to be a fixed 11in box that hid whatever didn't fit, so
+// the end of a two-page letter was never printed.
 const LETTER_PAGE_CSS = `@page{size:8.5in 11in;margin:0}html,body{margin:0;padding:0}
 .label-sheet{break-after:page;page-break-after:always;}
 .label-sheet:last-of-type{break-after:auto;page-break-after:auto;}
-.letter-page{width:8.5in;height:calc(11in - 0.04in);box-sizing:border-box;padding:0.5in 0.75in;position:relative;overflow:hidden;break-inside:avoid;page-break-inside:avoid;font-family:Georgia,serif;font-size:14px;line-height:1.75;color:#1e293b;background:#fff}`;
+.letter-page{width:8.5in;min-height:calc(11in - 0.04in);box-sizing:border-box;padding:0.5in 0.75in;-webkit-box-decoration-break:clone;box-decoration-break:clone;position:relative;overflow:hidden;font-family:Georgia,serif;font-size:14px;line-height:1.75;color:#1e293b;background:#fff}`;
 // The starter templates a fresh install ships with (users can edit or delete them).
 const DEFAULT_LETTER_TEMPLATES = [
   { id: "lt-renew", name: "Renewal reminder", kind: "letter", body: "Dear {first_name},\n\nYour {level} membership with {org_name} is up for renewal on {renews}. We'd love to have you continue with us, your support keeps our work going.\n\nWith gratitude,\n{org_name}" },
