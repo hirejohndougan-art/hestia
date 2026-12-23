@@ -90,4 +90,7 @@ suite('review3-desk', [
   ['a full event says it will add to the waitlist, not charge', { data: { contacts: [], events: [{ id: 'e1', name: 'Gala', date: '2099-01-01', time: '', capacity: 1, ticket: 50, regs: [{ id: 'r1', name: 'Ann', paid: 50 }], waitlist: [] }] } }, async ({ p, ok, nav, btn, wait, body }) => {
     await nav('Events'); await p.locator('.hrow', { hasText: 'Gala' }).click(); await wait(300); ok(await btn(/^Add to the waitlist$/).count() === 1 && await btn(/^Register & charge/).count() === 0 && !/is recorded as a payment automatically/.test(await body()), 'button matches what happens');
   }],
+  ['an event without a date doesn\'t show today\'s date', { at: '2026-12-22T12:00:00-06:00', data: { events: [{ id: 'e1', name: 'Someday Tour', date: '', regs: [] }] } }, async ({ p, ok, nav, body }) => {
+    await nav('Events'); const t = await p.locator('.hrow', { hasText: 'Someday Tour' }).innerText(); ok(!/Dec\s+22/i.test(t) && /no date/i.test(t), JSON.stringify(t));
+  }],
 ]);

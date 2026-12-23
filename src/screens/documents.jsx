@@ -299,7 +299,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const commitDelete = () => {
     const { id } = folderAction;
     const kids = descendants(id);
-    setDocuments((prev) => prev.map((d) => kids.includes(d.folderId) ? { ...d, folderId: null } : d));
+    setDocuments((prev) => prev.map((d) => kids.includes(d.folderId) ? { ...d, folderId: null, ...(d.category ? { category: "" } : {}) } : d)); // without its old category too, or the folders were made again the next time this page opened
     setFolders(FOLDERS.filter((f) => !kids.includes(f.id)));
     if (kids.includes(activeFolder)) setActiveFolder("all");
     setFolderAction(null);

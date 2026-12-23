@@ -51,4 +51,8 @@ suite('review3-docs', [
     const { rtfText } = require(path.join(root, 'electron/docindex/extract.js')); const a = rtfText("{\\rtf1\\ansi don\\'92t \\'93stop\\'94 Jos\\'e9}"); ok(a === 'don\u2019t \u201cstop\u201d Jos\u00e9', JSON.stringify(a));
     const b = rtfText("{\\rtf1\\ansi don\\u8217\\'92t D\\u345?vo\\u-10179?x}"); ok(/^don\u2019t D\u0159vo/.test(b), JSON.stringify(b));
   }],
+  ['deleted folders stay deleted', { bridge: BRIDGE, data: { documents: [doc('d1', 'Old.pdf', { category: 'legal', folderId: 'fold-legal' })], docFolders: [{ id: 'fold-legal', name: 'Legal', parent: null }] } }, async ({ p, ok, nav, btn, wait, saved }) => {
+    await nav('Document Center'); await p.locator('[title="Delete folder"]').first().click(); await wait(200); await btn(/^Delete folder$/).last().click(); await wait(300); await nav('Dashboard'); await nav('Document Center'); const d = await saved();
+    ok(d.docFolders.length === 0 && d.documents[0].folderId === null, 'the starter folders don\'t come back: ' + JSON.stringify(d.docFolders.map((f) => f.name)));
+  }],
 ]);
