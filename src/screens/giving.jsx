@@ -280,7 +280,11 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
   const shortDate = today; // ISO — was a yearless "Aug 12" label, which broke report date filters and giving statements
   const durationLabel = isPermanent ? "permanent" : duration === "Set end date" ? `through ${fmtDate(endDate)}` : "for one year";
 
-  const save = () => {
+  const save = async () => {
+    // Someone covered by a family membership getting one of their own: they come off the family's list.
+    // Left on it, the next change to the family put its level and renewal date back over the paid one.
+    const primary = pickedC && pickedC.familyOf ? (contacts || []).find((x) => x.id === pickedC.familyOf) : null;
+    if (primary && !await appConfirm(`${fullName(pickedC)} is covered by ${fullName(primary)}\u2019s family membership.\n\nRecord a ${level} membership of their own? They come off ${fullName(primary)}\u2019s family membership. To renew the family membership instead, choose Cancel and pick ${fullName(primary)}.`)) return;
     let who = newName.trim(); let whoId = "";
     // From the register, the member record is updated only when the sale is completed
     // (an abandoned sale used to leave someone marked as a paid-up member).
@@ -293,7 +297,9 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     else if (tender === "Free period") memberNote = `Complimentary${span}.`;
 
     if (mode === "existing" && contactId) {
-      const c = contacts.find((x) => x.id === contactId);
+      const c = { ...contacts.find((x) => x.id === contactId) };
+      if (primary) { doSave({ ...primary, family: (primary.family || []).filter((x) => x !== c.id) }); }
+      delete c.familyOf;
       who = fullName(c); whoId = c.id;
       const termArgs = { level, start: c.renews && c.level && c.renews > today ? c.renews : today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver };
       doSave({ ...c, terms: addTerm(c, termArgs), cardDue: true, memberNo: c.memberNo || nextMemberNo(contacts), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });

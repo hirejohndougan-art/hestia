@@ -14,5 +14,18 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   await a.p.locator('button', { hasText: /^Save contact$/ }).click(); d = await a.data(); const by = (id) => d.contacts.find((c) => c.id === id);
   ok(by('kid').familyOf === 'f2' && by('kid').renews === iso(100) && !by('f1').family.includes('kid') && by('f2').family.includes('kid'), 'moved to the second family, and off the first family\'s list');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
+
+  // ── a covered family member gets a membership of their own ──
+  a = await app({ ...BASE, contacts: [P('f1', 'Fay', 'First', { level: 'Family', family: ['kid'], renews: iso(40) }), P('kid', 'Kid', 'First', { level: 'Family', familyOf: 'f1', renews: iso(40) })] });
+  await a.nav('Membership'); await a.p.locator('button', { hasText: /Record membership$/ }).click(); await a.p.waitForTimeout(300);
+  await a.p.locator('input[placeholder="Type a name or email…"]').first().fill('Kid'); await a.p.waitForTimeout(250); await a.p.locator('button', { hasText: 'Kid First' }).first().click();
+  await a.p.locator('button', { hasText: /^Record \$35\.00$/ }).click(); await a.p.waitForTimeout(300);
+  ok(/covered by Fay First/.test(await a.body()), 'recording a membership for a covered family member asks first');
+  await a.p.locator('button', { hasText: /^(OK|Yes|Confirm)$/ }).last().click({ timeout: 2000 }).catch(() => {}); await a.p.locator('button', { hasText: /^Done$/ }).click(); await a.p.waitForTimeout(300);
+  // the family is renewed / edited afterwards
+  await a.openContact('Fay'); await a.p.locator('button', { hasText: /^Edit$/ }).first().click(); await a.p.waitForTimeout(300); await a.p.locator('button', { hasText: /^Save contact$/ }).click();
+  d = await a.data(); const kid = d.contacts.find((c) => c.id === 'kid');
+  ok(kid.level === 'Individual' && !kid.familyOf && kid.renews !== iso(40) && kid.renews > iso(300), 'their own paid membership and renewal date stay after the family record is saved (' + kid.level + ', ' + kid.renews + ')');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);
