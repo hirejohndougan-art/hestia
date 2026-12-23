@@ -10,4 +10,14 @@ suite('review3-mail', [
     ok(/12 Oak St/.test(doc) && /Apt 4B/.test(doc), 'postcard address includes the second address line');
     ok(!/<div>, TX 77539/.test(doc) && /<div>TX 77539<\/div>/.test(doc), 'postcard with no city has no stray comma');
   }],
+  ['emailed letters fill in the same fields as printed ones', { data: { levels: LEVELS, customFields: [{ id: 'cf1', label: 'Table', type: 'text' }], orgInfo: { name: 'DHS', website: 'dhs.org', renewUrl: 'https://dhs.org/renew' },
+    contacts: [C('c1', 'Ann', 'Hale', { email: 'ann@x.org', customData: { cf1: 'Seven' }, pledges: [{ id: 'p1', amount: 100, total: 300, frequency: 'monthly', start: '2026-01-01', status: 'open' }] })],
+    donations: [{ id: 'd1', contact: 'Ann Hale', contactId: 'c1', amount: 100, date: '2026-01-05', fund: 'General', method: 'Check', pledgeId: 'p1' }],
+    letterTemplates: [{ id: 't1', name: 'Pledge note', kind: 'letter', body: 'Balance {pledge_balance}. Table {custom_table}. Renew at {renew_url}' }] } }, async ({ p, ok, nav, btn, pick, wait }) => {
+    await nav('Letters'); await btn(/^Generate$/).first().click(); await pick('Ann', 'Ann Hale');
+    await btn(/^Email in batches/).click(); await wait(300); await btn(/^Open this batch/).click(); await wait(600);
+    const m = (await p.evaluate(() => window.__mail))[0] || {};
+    ok(/Balance \$200\.00/.test(m.body || ''), 'emailed letter has the real pledge balance: ' + m.body);
+    ok(/Table Seven/.test(m.body || '') && /https:\/\/dhs\.org\/renew/.test(m.body || ''), 'emailed letter has the custom field and the renewal page');
+  }],
 ]);

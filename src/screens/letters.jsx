@@ -409,6 +409,9 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
   const MAILTO_SAFE = 1800, MAILTO_LIMIT = 2000;
   // Build every message in this batch up front so length warnings show BEFORE
   // opening anything, not discovered one at a time.
+  // Same data as a printed letter: pledge fields need the gifts, {renew_url} the organization's
+  // settings, {custom_…} the custom fields. (They came out blank, wrong or as {code} in emails.)
+  const mergeData = { orgInfo: { ...(mctx.orgInfo || {}), ...orgInfo }, levels: LEVELS, contacts, customFields: mctx.customFields || [], donations: mctx.donations || [] };
   const built = batch.map((c) => {
     // Strip any floating images (QR codes, embedded photos) BEFORE merging —
     // these are stored as a hidden <div data-floating-imgs>[JSON with base64
@@ -417,7 +420,7 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
     // this the raw JSON (including the full base64 image) leaks straight into
     // the email body as unreadable text.
     const { html: bodyNoImages } = extractFloatingImgs(template.body);
-    const mergedRaw = mergeLetter(bodyNoImages, c, { orgInfo: { name: orgInfo.name }, levels: LEVELS, contacts });
+    const mergedRaw = mergeLetter(bodyNoImages, c, mergeData);
     const plainBody = letterBodyPlainText(mergedRaw);
     const mailtoLen = `mailto:${encodeURIComponent(c.email || "")}?subject=${encodeURIComponent(step.subject || "")}&body=${encodeURIComponent(plainBody)}`.length;
     const lenTone = mailtoLen > MAILTO_LIMIT ? "bad" : mailtoLen > MAILTO_SAFE ? "warn" : "ok";
