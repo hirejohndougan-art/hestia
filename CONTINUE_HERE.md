@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-12-21 (0.9.118, branch `feature/membership-followup`; see §2v and the sections after it).
+### The one current handoff for Hestia. Updated 2026-12-23 (0.9.119, branch `fix/review-2026-12-22`; see §2w and the sections after it).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -12,11 +12,13 @@ Branches, each built on the one before:
 - `main` — 0.9.108
 - `feature/document-ocr` — 0.9.109–0.9.111 (Document Center reads documents)
 - `feature/claude-connector` — 0.9.112–0.9.113 (Claude connector, change history)
-- `fix/review-2026-11` — 0.9.114 (code review fixes, §2o). A pull request into `main` carries all of it.
+- `fix/review-2026-11` — 0.9.114 (code review fixes, §2o). Merged into `main` 2026-11-25.
+- `feature/membership-followup` — 0.9.115–0.9.118. Not merged.
+- `fix/review-2026-12-22` — 0.9.119 (code review, §2w), built on it. Not merged. **Start from this one.**
 
 ### First commands of a new session
 ```bash
-git clone https://github.com/hirejohndougan-art/hestia && cd hestia && git checkout fix/review-2026-11
+git clone https://github.com/hirejohndougan-art/hestia && cd hestia && git checkout fix/review-2026-12-22
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci          # the test tools are dev dependencies now (0.9.114)
 npx playwright install chromium                  # once per computer; Claude's sandbox has one under /opt
 bash dev/run-all.sh                              # the whole regression run; "ALL GREEN" at the end
@@ -97,6 +99,17 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2w. 2026-12-23 — v0.9.119, branch `fix/review-2026-12-22` (from f93ba1d): code review of the whole app
+Three review chats (`fix/review-1`, `-2`, `-3`) and a fourth that read their changes, combined them and did the leftovers. Every finding, with its commit: `docs/review/lane-1.md`, `lane-2.md`, `lane-3.md`; the build list has them under "Code review 2026-12-22". No fix was backed out. No old record is rewritten on start.
+- **Saving (lane 1):** `stillOurs()` checks the lock and the data file's size and time before every save; `mustReload` refuses saves until the window has loaded the file it now points at; a failed save is retried every 10 s; each save is flushed to the disk before the swap. Locked later than start, the page stays mounted but hidden (`openedOnce`), except the vault.
+- **Money (lane 2):** `isCashDues` / `isNoncashPay` in `lib/giving.js` are the test for dues received as money; `isDuesPayment` leaves out refunds. Receipt numbers look in Recently deleted too: pass `deletedBin` to `withReceipt` / `nextReceiptNo` / `withDuesReceipt`.
+- **Letters and dates (lane 3):** `.letter-page` grows past one sheet; `clockTime`, `nextMeetingDate` (its twin is in `electron/main.js`) and `repeatFor` in `lib/calendar.js`; `CommaInput` for lists typed with commas.
+- **Done while combining** (`dev/tests/review4-combine.js`): register receipt numbers and the drawer figure after a refund, ticket and grant amounts with cents, shop catalog import accents, Claude's `fill_letter`, Claude's dues for a covered family member or in-kind, lifetime members in "Lapsed members" mailings, anonymous gifts in the thank-you reminder, names on member cards with the Supporter wording, `review1-searchopen`, `review3-main`.
+- **A number box must be given a number:** `<Field type="number" value={Number(x) || 0}>`, never `String(x)`, or "12.0" snaps back while typing and 12.05 becomes 125.
+- Tests: `review1-*` to `review4-*` are in `dev/run-all.sh`; `review1-harness`, `review1-browser`, `review2-kit` and `review3-lib` are helpers.
+- The Claude extension changed, so Settings › Claude says "Needs updating": click "Update in Claude desktop" once.
+Not tested on Windows, on a real shared folder, on paper or with the real Claude desktop app. Not merged. Open choices for John: the eight at the end of `docs/review/lane-2.md`.
 
 ## 2v. 2026-12-21 (late night) — v0.9.118, same branch: build list 85, 82, 83, 84, 57 (rest), 65 (menus)
 - **85 read-only after a crash:** `isOwnLeftover()` / `heldByOther()` in `electron/main.js`. A lock from this computer and Windows user with another pid is taken over (Hestia is single-instance per user). `ReadOnlyBanner` (ui/shell.jsx) retries every minute and reloads when the file is free. Tests: four lock cases at the end of `dev/tests/mainproc.js`.
