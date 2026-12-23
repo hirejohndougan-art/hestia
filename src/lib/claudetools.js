@@ -11,7 +11,7 @@
 // Password Vault is names only — never a password, never its notes.
 
 import { fullName, nextMemberNo } from "./contacts.js";
-import { todayISO, toISODate, money } from "./format.js";
+import { todayISO, toISODate, money, fmtPhone } from "./format.js";
 import { renewDateFor, duesForContact, isLifetime } from "./dues.js";
 import { addTerm } from "./terms.js";
 import { mergeLetter } from "./letters.js";
@@ -22,31 +22,31 @@ import { withDuesReceipt } from "./giving.js";
 
 // friendly name → { key in the data, what it is, id prefix, readOnly? }
 const COLLECTIONS = {
-  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, phone, addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, commPref (Email / Mail / Phone / \"No contact\"), emailOptOut. Use record_membership_payment to renew." },
+  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, cell, work, landline (phone numbers), addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, commPref (Email / Mail / Phone / \"No contact\"), emailOptOut. Use record_membership_payment to renew." },
   gifts: { key: "donations", prefix: "don", about: "Donations. amount, date (YYYY-MM-DD), contactId + contact (name), method (Cash, Check, Card…), checkNumber, fund, appealId (appeal id), note, inkind + description/value for in-kind gifts, tribute fields, receiptNo (assigned automatically), ack (true once thanked)." },
   payments: { key: "payments", prefix: "pay", about: "Money received that isn't a gift: membership dues, event fees, shop sales posted to records. amt, date, who, contact (contact id), what, type (Cash, Check…), src (dues / event / …), checkNumber, note." },
   events: { key: "events", prefix: "ev", about: "Events: name, date, time, location, capacity, ticket (price), notes, regs [{id, contactId, name, paid, attended}], waitlist." },
   tasks: { key: "tasks", prefix: "t", about: "To-dos: title, due (YYYY-MM-DD), priority (High / Medium / Low), done, assignedTo (contact id), assignedToCommittee, contactId (who it's about), description, recurrence {type: none / weekly / monthly / yearly}, reminder, completionNotes." },
   committees: { key: "committees", prefix: "cm", about: "Committees: name, description, memberIds [contact ids], chairId (contact id), meetings [{date, notes}], reminders." },
   grants: { key: "grants", prefix: "g", about: "Grant applications: funder, program, amount (asked), amountAwarded, stage (Researching, Drafting, Submitted, Awarded, Declined, Closed…), deadlines {key: date}, narrative sections, checklist, reports, deliverables, notes." },
-  grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, name, deadline, amount, url, notes, status." },
+  grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, program, deadline, loiDeadline, amountMin, amountMax, cycle (once / yearly / rolling), website, appLink, status (Watching / Planning to apply / Applied / Not a fit), notes." },
   funders: { key: "funders", prefix: "fd", about: "Funder records: name, contact person, email, url, notes, history." },
   boilerplate: { key: "grantBoiler", prefix: "bp", about: "Reusable text for grant applications: label, text." },
-  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, time, end, repeat, color, notes. (Use get_calendar for everything on the calendar.)" },
+  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, allDay (true / false), start and end (HH:MM, when not all day), type, repeat (none / daily / weekly / monthly / yearly), repeatUntil, notes. (Use get_calendar for everything on the calendar.)" },
   volunteers: { key: "volunteers", prefix: "vol", about: "Volunteer profiles: name / contactId, skills, availability, status, notes." },
-  volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: title / role, date, start, end, slots, signups [contact ids]." },
-  volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, task, note." },
-  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, sku, stock (number on hand), category, taxable." },
-  supplies: { key: "inventory", prefix: "inv", about: "Supplies and equipment: name, qty, location, condition, notes." },
-  appeals: { key: "appeals", prefix: "ap", about: "Fundraising appeals / campaigns gifts can be credited to: name, goal, start, end." },
-  visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupSize, note." },
+  volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: role, date, start, end, slots, signups [contact ids], notes." },
+  volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, role, taskId, notes." },
+  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, code, stock (number on hand), cat (category), taxExempt (true = no sales tax)." },
+  supplies: { key: "inventory", prefix: "inv", about: "Supplies and equipment: name, cat (category), qty, value, location, acquired (date), source, vendor, notes." },
+  appeals: { key: "appeals", prefix: "ap", about: "Fundraising appeals / campaigns gifts can be credited to: name, date, cost." },
+  visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupName, groupSize, notes." },
   research_requests: { key: "researchRequests", prefix: "rr", about: "Research / genealogy requests: requester, email, topic, received, status, fee, notes." },
   deposits: { key: "deposits", prefix: "dep", about: "Bank deposits: date, amount, items (which payments / gifts went in), note." },
   membership_levels: { key: "levels", prefix: "lvl", about: "Membership levels: name, dues, term (\"1 year\", \"lifetime\"…), benefits." },
   giving_tiers: { key: "givingTiers", prefix: "tier", about: "Giving recognition tiers: name, min amount." },
   letter_templates: { key: "letterTemplates", prefix: "lt", about: "Letter templates: name, body (may be HTML) with merge fields like {first_name}, {last_name}, {full_name}, {household_name}, {full_address}, {level}, {renews}, {dues}, {gift_amount}, {today}, {org_name}." },
   letterheads: { key: "letterheads", prefix: "lh", about: "Letterheads (header blocks for printed letters)." },
-  contact_fields: { key: "customFields", prefix: "cf", about: "Custom fields on contacts: label, type, options. Values are stored on each contact." },
+  contact_fields: { key: "customFields", prefix: "cf", about: "Custom fields on contacts: label, type, options. Values are on each contact under customData {field id: value}." },
   saved_selections: { key: "selections", prefix: "sel", about: "Saved mailing selections (named, re-runnable contact filters)." },
   mail_log: { key: "mailLog", prefix: "ml", about: "Mailings marked as sent: date, name, kind, template, stage, ids [contact ids]." },
   documents: { key: "documents", prefix: "doc", about: "Document Center entries (the files live on disk): name, folderId, tags, description, correspondent (From), docType, docDate, asn (archive number), fields {custom field id: value}, linkRef {type, id}, expiry, inbox, version, history. Add files with add_document; read their words with read_document_text." },
@@ -98,6 +98,9 @@ function clean(v, max = 4000, depth = 0) {
   return v;
 }
 const newId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// Contacts keep cell, work and landline numbers; "phone" (which Claude was told to use) was stored but
+// shown nowhere. It goes to the cell number, written the way Hestia writes them.
+function phoneToCell(o) { if ("phone" in o) { if (o.phone && !o.cell) o.cell = String(o.phone); delete o.phone; } if (o.cell) o.cell = fmtPhone(o.cell); return o; }
 const isoDate = (v) => (v ? toISODate(v) || String(v) : "");
 const low = (v) => String(v == null ? "" : v).toLowerCase();
 
@@ -283,6 +286,7 @@ function fillLetter(A, { template, contactId }) {
 function prepNew(col, record, A) {
   if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
   const r = { ...record };
+  if (col.key === "contacts") phoneToCell(r);
   delete r.name; // computed for contacts; real names are first / last / org
   if (col.key === "contacts") { if (record.name && !r.first && !r.last && !r.org) { const parts = String(record.name).trim().split(/\s+/); r.last = parts.pop(); r.first = parts.join(" "); } if (!r.first && !r.last && !r.org) throw new Error("A contact needs first and last (or org for an organization)."); }
   if (col.key === "documents") throw new Error("Add a document with add_document (it needs the file).");
@@ -355,6 +359,7 @@ const WRITES = {
     const was = findIn(A, col, id);
     const next = { ...was };
     const checked = checkFields(changes, "");
+    if (col.key === "contacts") phoneToCell(checked);
     for (const [k, v] of Object.entries(checked)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
     if (col.key === "donations" && "contactId" in changes && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
     if (col.key === "contacts") A.saveContact(next);
