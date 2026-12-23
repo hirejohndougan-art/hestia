@@ -109,4 +109,13 @@ suite('review3-desk', [
     d = await add('Al Poe', 'al@x.org'); ok(d.length === 3, 'the contact person of an organization is matched to it');
     d = await add('John Hale Jr.', 'hales@x.org'); ok(d.length === 4, 'a son with the same name is not put on his father\'s record');
   }],
+  ['a monthly task on the 31st goes back to the 31st after a short month', { at: '2027-01-31T12:00:00-06:00', data: { tasks: [{ id: 't1', title: 'Close the books', due: '2027-01-31', priority: 'High', recurrence: { type: 'monthly' }, done: false }] } }, async ({ ok, nav, btn, saved }) => {
+    await nav('Tasks'); const dues = []; let ts = []; for (let i = 0; i < 4; i++) { await btn(/^Done$/).first().click(); ts = (await saved()).tasks; dues.push((ts.find((t) => !t.done) || {}).due); }
+    ok(dues.join() === '2027-02-28,2027-03-31,2027-04-30,2027-05-31', 'next dates: ' + dues.join(', ')); ok(ts.length === 5 && ts.find((t) => t.id === 't1').recurrence.day === undefined, 'one new task each time, and the finished ones aren\'t changed');
+  }],
+  ['changing the due date of a monthly task starts from the new day', { at: '2027-02-20T12:00:00-06:00', data: { tasks: [{ id: 't1', title: 'Close the books', description: '', due: '2027-02-28', priority: 'High', recurrence: { type: 'monthly', day: 31 }, done: false }] } }, async ({ p, ok, nav, btn, wait, saved, libs }) => {
+    await nav('Tasks'); await p.getByText('Close the books').first().click(); await wait(300); await btn(/^Edit/).first().click(); await wait(300); await p.locator('input[type=date]').fill('2027-04-30'); await btn(/^Save task$/).click(); const t = (await saved()).tasks[0];
+    ok(t.due === '2027-04-30' && t.recurrence.type === 'monthly' && !t.recurrence.day, 'the old 31st is forgotten: ' + JSON.stringify(t.recurrence));
+    const n = libs().calendar.nextOccurrence; ok(n('2032-02-28', { type: 'yearly' }) === '2033-02-28' && n('2031-02-28', { type: 'yearly', day: 29 }) === '2032-02-29' && n('2027-02-15', { type: 'monthly', day: 31 }) === '2027-03-15', 'February 29 comes back in leap years; a day in mid-month is never moved');
+  }],
 ]);

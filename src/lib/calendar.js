@@ -35,15 +35,24 @@ const fmtReminder = (r) => {
   const ap = h >= 12 ? "PM" : "AM"; const h12 = h % 12 || 12;
   return `${h12}:${String(m).padStart(2, "0")} ${ap}`;
 };
-// next occurrence date for a recurring task after completion
+// next occurrence date for a recurring task after completion. rec.day is the day it first fell on, kept by
+// repeatFor when a short month moved it (the 31st to Feb 28), so the next one goes back to the 31st.
 function nextOccurrence(due, rec) {
   if (!rec || rec.type === "none" || !due) return null;
   const d = new Date(due + "T00:00:00");
   if (rec.type === "weekly") d.setDate(d.getDate() + 7);
-  else if (rec.type === "monthly") return todayISO(addMonthsClamped(d, 1)); // Jan 31 → Feb 28, not Mar 3
-  else if (rec.type === "yearly") return todayISO(addMonthsClamped(d, 12)); // Feb 29 → Feb 28, not Mar 1
+  else if (rec.type === "monthly") return todayISO(addMonthsClamped(d, 1, repeatDay(d, rec))); // Jan 31 → Feb 28, not Mar 3
+  else if (rec.type === "yearly") return todayISO(addMonthsClamped(d, 12, repeatDay(d, rec))); // Feb 29 → Feb 28, not Mar 1
   else return null;
   return todayISO(d);
+}
+// the day of the month a repeating task belongs on: rec.day only counts while the task sits on a month's last day
+const repeatDay = (d, rec) => { const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); return d.getDate() === last && rec.day > last ? rec.day : d.getDate(); };
+// The repeat setting for the task made next: remembers the day when `next` falls short of it, forgets it otherwise.
+function repeatFor(due, rec, next) {
+  if (!rec) return rec; const { day: _old, ...rest } = rec; if (rec.type !== "monthly" && rec.type !== "yearly") return rest;
+  const day = repeatDay(new Date(due + "T00:00:00"), rec);
+  return day > Number(next.slice(8, 10)) ? { ...rest, day } : rest;
 }
 // The start time in an event's Time box ("6:30 PM", "2 - 4 pm", "noon", "18:30") as "18:30", or ""
 // when it isn't a clock time ("after church"). The box is free text, but the calendar and the .ics
@@ -93,4 +102,4 @@ function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDea
 }
 
 // ── exports ──
-export { CAL_COLORS, CAL_REPEAT, DOW, expandEvent, PRIORITIES, priTone, fmtReminder, nextOccurrence, clockTime, buildCalItems };
+export { CAL_COLORS, CAL_REPEAT, DOW, expandEvent, PRIORITIES, priTone, fmtReminder, nextOccurrence, repeatFor, clockTime, buildCalItems };

@@ -1,7 +1,7 @@
 import { Badge, Page, Panel, Td, Th, Tip, MemberSearch, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, lblS, tiny } from "../ui/style.jsx";
-import { PRIORITIES, fmtReminder, nextOccurrence, priTone } from "../lib/calendar.js";
+import { PRIORITIES, fmtReminder, nextOccurrence, priTone, repeatFor } from "../lib/calendar.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { committeeName, fullName, teamMemberName } from "../lib/contacts.js";
 import { fmtDate, todayISO, escHtml, dayStart, addMonthsClamped } from "../lib/format.js";
@@ -21,10 +21,12 @@ const toggleTaskIn = (prev, id) => {
   if (nowDone && cur.recurrence && cur.recurrence.type !== "none") {
     const nd = nextOccurrence(cur.due, cur.recurrence);
     const series = cur.seriesId || cur.id;
-    if (nd && !prev.some((x) => (x.seriesId || x.id) === series && x.due === nd)) next = [{ ...cur, id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), seriesId: series, due: nd, done: false, completionNotes: "" }, ...next];
+    if (nd && !prev.some((x) => (x.seriesId || x.id) === series && x.due === nd)) next = [{ ...cur, id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), seriesId: series, due: nd, recurrence: repeatFor(cur.due, cur.recurrence, nd), done: false, completionNotes: "" }, ...next];
   }
   return next;
 };
+// A new due date set by hand starts the repeat from that day (forgets the 31st it was remembering).
+const withDue = (t, due) => { if (!t.recurrence || !t.recurrence.day) return { ...t, due }; const { day: _old, ...recurrence } = t.recurrence; return { ...t, due, recurrence }; };
 // Assignee is a contact id. Older committee tasks stored the person's NAME; resolve either.
 const assigneeId = (contacts, v) => { if (!v) return ""; if ((contacts || []).some((c) => c.id === v)) return v; const c = (contacts || []).find((x) => fullName(x) === v); return c ? c.id : v; };
 const assigneeName = (contacts, v) => teamMemberName(contacts, assigneeId(contacts, v)) || v || "";
@@ -74,7 +76,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
 
   if (editing) {
     // a task Claude or an older version made may have no repeat setting (this page then went blank)
-    const t = { ...editing, recurrence: editing.recurrence || { type: "none" } }; const set = (k, v) => setEditing({ ...t, [k]: v });
+    const t = { ...editing, recurrence: editing.recurrence || { type: "none" } }; const set = (k, v) => setEditing(k === "due" ? withDue(t, v) : { ...t, [k]: v });
     const setRec = (k, v) => setEditing({ ...t, recurrence: { ...t.recurrence, [k]: v } });
     return (
       <Page T={T} title={tasks.some((x) => x.id === t.id) ? "Edit task" : "New task"} back={() => setEditing(null)}
@@ -663,7 +665,7 @@ function CommitteeTaskModal({ T, task, contacts, memberIds, onSave, onCancel, in
   const members = (memberIds || []).map((id) => byId.get(id)).filter(Boolean);
   const others = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !(memberIds || []).includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
   const [t, setT] = React.useState(task);
-  const set = (k, v) => setT({ ...t, [k]: v });
+  const set = (k, v) => setT(k === "due" ? withDue(t, v) : { ...t, [k]: v });
   const canSave = t.title && t.title.trim();
   return (
     <div onClick={onCancel} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 100, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
