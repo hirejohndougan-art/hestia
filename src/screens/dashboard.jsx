@@ -89,7 +89,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     // reachable-by-email-only members — the ones a mailing alone would miss
     // statuses that disagree with renewal dates (same rule as the review report, 30-day grace)
     const orgGrace = graceDays(ctx.orgInfo);
-    const statusDrift = members.filter((c) => !isLifetime(c)).filter((c) => {
+    const statusDrift = payers.filter((c) => { // (covered family members follow their primary, as on the review)
       const r = dayStart(c.renews); if (!r) return false;
       const dd = Math.round((r - (() => { const x = new Date(); x.setHours(0,0,0,0); return x; })()) / 864e5);
       const should = dd < -orgGrace ? "lapsed" : dd <= 0 ? "due" : "active";
@@ -123,7 +123,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving", { show: "Needs a thank-you" }) });
     // dues payments not yet thanked (recorded since 0.9.115)
     const duesThanks = duesAwaitingThanks(payments).length;
-    if (duesThanks) items.push({ key: "duesack", tone: T.accent, icon: "\u{1F39F}\uFE0F", label: `${duesThanks} dues payment${duesThanks === 1 ? "" : "s"} need a thank-you`, action: () => go("membership") });
+    if (duesThanks) items.push({ key: "duesack", tone: T.accent, icon: "\u{1F39F}\uFE0F", label: `${duesThanks} dues payment${duesThanks === 1 ? "" : "s"} need a thank-you`, action: () => go("membership", { tab: "thanks" }) });
     // pledge payments coming due, and recurring donors whose next gift is late (nothing happens on its own)
     const pdue = pledgesDue(contacts, donations, donationBelongsTo);
     if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact") });
