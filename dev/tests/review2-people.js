@@ -41,6 +41,11 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   ok(/Thank you for giving Ann Alpha an Individual membership/.test(letter) && !/for renewing/i.test(letter), "the giver's letter thanks them for the gift, not for renewing");
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
 
+  // ── contact search finds a landline ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { landline: '(409) 555-0142' }), P('k2', 'Bea', 'Beta')] });
+  await a.nav('Contacts'); await a.p.locator('input[placeholder^="Search name, nickname"]').fill('555-0142'); await a.p.waitForTimeout(300);
+  ok(await a.p.locator('tr.hrow').count() === 1, 'searching Contacts by a landline number finds the person'); await a.close();
+
   // ── renaming a contact list ──
   a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { tags: ['Newsletter'] })], selections: [{ id: 's1', name: 'News people', who: 'everyone', statuses: [], levels: [], list: 'Newsletter', renews: { from: '', to: '' }, gave: 'any' }] });
   await a.nav('Lists'); await a.p.locator('button', { hasText: /^Manage contact lists$/ }).click(); await a.p.waitForTimeout(300);

@@ -445,7 +445,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
     // search also looks at tags, what a connection does and their company (0.9.108)
-    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && memOk(c) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
+    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && memOk(c) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.landline || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
   }, [contacts, tag, q, show, memFilter]);
   // sort the filtered list by the chosen column/direction
   const sortVal = (c) => {
