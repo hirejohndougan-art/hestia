@@ -200,6 +200,14 @@ function writeData(data) {
   if (writeInFlight) { pendingWrite = { seq, data }; return true; }
   return startWrite(seq, data);
 }
+// Write a file and wait until it is really on the disk (John, 2026-12-22). Swapping the new file in before
+// that could leave an empty or half-written data file if the power goes out right then.
+function writeAndSync(file, text, cb) {
+  fs.open(file, "w", (err, fd) => {
+    if (err) { cb(err); return; }
+    fs.writeFile(fd, text, "utf8", (e1) => (e1 ? fs.close(fd, () => cb(e1)) : fs.fsync(fd, (e2) => fs.close(fd, (e3) => cb(e2 || e3 || null)))));
+  });
+}
 function startWrite(seq, data) {
   writeInFlight = true; inFlight = { seq, data };
   const done = (err) => { writeInFlight = false; inFlight = null; reportSave(err || null); flushPending(); };
@@ -212,7 +220,7 @@ function startWrite(seq, data) {
     // no benefit here. Write async so the main process never blocks on disk
     // (which, combined with antivirus scanning a multi-MB write, caused UI jank).
     const json = JSON.stringify(data);
-    fs.writeFile(tmp, json, "utf8", (err) => {
+    writeAndSync(tmp, json, (err) => {
       if (err) { console.error("Could not write data file:", err); done(err); return; }
       // a newer save reached the file while this one was being written: keep the newer one
       if (committedSeq > seq) { fs.unlink(tmp, () => done(null)); return; }
@@ -627,7 +635,8 @@ function writeDataSync(data, seq) {
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".sync.tmp";
-    fs.writeFileSync(tmp, JSON.stringify(data), "utf8");
+    const fd = fs.openSync(tmp, "w");
+    try { fs.writeFileSync(fd, JSON.stringify(data), "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } // on the disk first (see writeAndSync)
     fs.renameSync(tmp, dataFile); noteDataFile();
     committedSeq = Math.max(committedSeq, mySeq);
     return true;
