@@ -30,7 +30,7 @@ const looksLikeAsk = (t) => !!t && (t.solicit === true || (t.solicit !== false &
 //   renews: null | { from, to } (days from today; minus = past), gave: "any"|"this"|"last"|"lastNotThis"|"ever"|"never" }
 // Relative dates keep a monthly batch ("renewing next month") right without editing it.
 import { dayStart, todayISO } from "./format.js";
-import { fiscalYearOf } from "./dues.js";
+import { fiscalYearOf, isLifetime } from "./dues.js";
 const SEL_PREFIX = "sel:";
 function selectionFilter(sel, donations, today) {
   const s = sel || {}; const t = dayStart(today || todayISO());
@@ -41,7 +41,9 @@ function selectionFilter(sel, donations, today) {
     if (!c) return false;
     if (s.who === "members" && !c.level) return false;
     if (s.who === "nonmembers" && c.level) return false;
-    if ((s.statuses || []).length && !s.statuses.includes(c.status)) return false;
+    // "lifetime" is anyone on a lifetime level, whatever their status says (DHS's is "Student & Senior", with
+    // status active); a lifetime member is never picked up by "due" or "lapsed"
+    if ((s.statuses || []).length) { const life = !!c.level && isLifetime(c); if (!((life && s.statuses.includes("lifetime")) || (s.statuses.includes(c.status) && !(life && (c.status === "due" || c.status === "lapsed"))))) return false; }
     if ((s.levels || []).length && !s.levels.includes(c.level)) return false;
     if (s.list && !(c.tags || []).includes(s.list)) return false;
     if (s.renews && (s.renews.from !== "" || s.renews.to !== "")) {

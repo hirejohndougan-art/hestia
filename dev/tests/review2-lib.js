@@ -23,5 +23,10 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
     ok(/giving Jane Doe a Family membership/.test(text({ amt: 60, date: '2026-06-01', contact: 'g1', forContact: 'c2', what: 'Family membership dues (gift for Jane Doe)' }, giver)), 'the same for one rung up at the register');
     const own = text({ id: 'p2', src: 'dues', amt: 35, type: 'Cash', date: '2026-01-01', contact: 'g1', what: 'Individual membership dues' }, giver);
     ok(/your Individual membership dues of \$35\.00/.test(own) && /1007/.test(own), 'an earlier payment is thanked for the level it paid for, not the level they have now'); }
+  // saved selections: status "lifetime" and "lapsed"
+  { L.runtime.setLEVELS([{ name: 'Individual', dues: 35, term: '1 year' }, { name: 'Student & Senior', dues: 20, term: 'lifetime' }]);
+    const sen = { id: 's1', level: 'Student & Senior', status: 'active' }, senL = { id: 's2', level: 'Student & Senior', status: 'lapsed' }, ind = { id: 'i1', level: 'Individual', status: 'lapsed' };
+    const pick = (st) => [sen, senL, ind].filter(L.groups.selectionFilter({ who: 'members', statuses: st }, [])).map((c) => c.id).join();
+    ok(pick(['lifetime']) === 's1,s2' && pick(['lapsed']) === 'i1' && pick(['active']) === 's1', 'saved selection "lifetime" finds lifetime-level members, "lapsed" leaves them out (' + [pick(['lifetime']), pick(['lapsed']), pick(['active'])] + ')'); }
   done();
 })().catch(crash);
