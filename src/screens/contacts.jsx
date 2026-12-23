@@ -13,7 +13,7 @@ import { printHTML, printInkindReceipt, printTributeNotice } from "../lib/receip
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
 import DOMPurify from "dompurify";
 import { mergeLetter, customFieldValue } from "../lib/letters.js";
-import { pledgesOf, isOpen, pledgeId, pledgeStatus } from "../lib/pledges.js";
+import { LEGACY, pledgesOf, isOpen, pledgeId, pledgeStatus, pledgeGifts } from "../lib/pledges.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
 import { TagPicker, mergeTagList } from "../ui/tagpicker.jsx";
 import { membershipIssues } from "../lib/memberchecks.js";
@@ -476,6 +476,17 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   // commit a resolved merge: `keep` is the final record (keepId = which original to overwrite), drop the other
   const commitMerge = (resolved, keepId, dropId) => {
     const dropC = contacts.find((c) => c.id === dropId);
+    // The removed record's pledges come along. One from before 0.9.100 (or converted from one) counts
+    // "every gift since its start", which would mix in the kept person's gifts, so its own gifts are
+    // linked to it and its progress stays what it was. An old single pledge on either record used to be
+    // lost: dropped from the removed one, hidden on the kept one once another pledge joined it.
+    const linkGift = new Map(); // gift id -> pledge id
+    const dropPledges = dropC ? pledgesOf(dropC).filter(Boolean).map((pl) => {
+      if (pl.id !== LEGACY && !pl.legacyCount) return pl;
+      const real = { ...pl, id: pl.id === LEGACY ? pledgeId() : pl.id }; delete real.legacyCount;
+      pledgeGifts(pl, dropC, donations, donationBelongsTo).forEach((g) => { if (!g.pledgeId) linkGift.set(g.id, real.id); });
+      return real;
+    }) : [];
     // Re-point the dropped record's donations at the kept contact. Donations
     // carry contactId now, but older ones may only have the name — both cases
     // are handled below. Runs even when the names match, so a same-name merge
@@ -485,6 +496,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       setDonations((prev) => prev.map((d) => {
         let x = (d.contactId === dropId || (!d.contactId && fromName && d.contact === fromName)) ? { ...d, contact: toName || d.contact, contactId: keepId } : d;
         if (x.softCreditId === dropId) x = { ...x, softCreditId: keepId }; // soft credits (0.9.114)
+        if (linkGift.has(x.id)) x = { ...x, pledgeId: linkGift.get(x.id) };
         return x;
       }));
     }
@@ -508,9 +520,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     if (ctx.setVisitorLog) ctx.setVisitorLog((prev) => (prev || []).map((v) => (v.memberId === dropId || v.contactId === dropId) ? { ...v, memberId: v.memberId === dropId ? keepId : v.memberId, contactId: v.contactId === dropId ? keepId : v.contactId } : v));
     // the removed record's pledges and member number aren't lost when the kept one has none
     if (dropC) {
-      const have = new Set((resolved.pledges || []).map((pl) => pl.id));
-      const extra = (Array.isArray(dropC.pledges) ? dropC.pledges : []).filter((pl) => pl && !have.has(pl.id));
-      if (extra.length) resolved = { ...resolved, pledges: [...(resolved.pledges || []), ...extra] };
+      const mine = pledgesOf(resolved).filter(Boolean); const have = new Set(mine.map((pl) => pl.id));
+      const extra = dropPledges.filter((pl) => !have.has(pl.id));
+      if (extra.length) { resolved = { ...resolved, pledges: [...mine.map((pl) => pl.id === LEGACY ? { ...pl, id: pledgeId(), legacyCount: true } : pl), ...extra] }; delete resolved.pledge; }
       if (!resolved.memberNo && dropC.memberNo) resolved = { ...resolved, memberNo: dropC.memberNo };
     }
     setContacts((prev) => prev.map((c) => c.id === keepId ? resolved : c).filter((c) => c.id !== dropId)
