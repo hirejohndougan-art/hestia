@@ -140,7 +140,10 @@ function letterBodyPlainText(merged) {
     // up with an unreadable image blob pasted into the body.
     .replace(/<div data-floating-imgs[^>]*>[^<]*<\/div>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>|<\/div>/gi, "\n\n")
+    // lists, headings and table rows each keep their own line (they used to run together: "TourLecture")
+    .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol>/gi, (_, inner) => { let n = 0; return "\n" + inner.replace(/<li\b[^>]*>/gi, () => `${++n}. `) + "\n"; })
+    .replace(/<li\b[^>]*>/gi, "- ").replace(/<\/li>|<ul\b[^>]*>|<\/ul>|<\/tr>/gi, "\n").replace(/<\/t[dh]>/gi, " ")
+    .replace(/<\/p>|<\/div>|<\/h[1-6]>|<\/blockquote>/gi, "\n\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&amp;/gi, "&")
     .replace(/\n{3,}/g, "\n\n")

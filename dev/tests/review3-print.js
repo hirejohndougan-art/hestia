@@ -20,4 +20,8 @@ suite('review3-print', [
     ok(/to john\.smith@example\.org, info@dhs\.org or a\.b\.c@mail\.example\.org\./.test(t), 'emailed letter: ' + t);
     ok(/https:\/\/www\.dhs\.org\/join and https:\/\/dhs\.org\./.test(t), 'web addresses still become links');
   }],
+  ['a list in a letter keeps its lines when emailed', null, async ({ ok, libs }) => {
+    const t = libs().print.letterBodyPlainText('<h2>Coming up</h2><p>Three things:</p><ul><li>Tour</li><li>Lecture</li></ul><p>Thanks</p>');
+    ok(/Coming up\n+Three things:\n+- Tour\n- Lecture\n+Thanks/.test(t), JSON.stringify(t));
+  }],
 ]);
