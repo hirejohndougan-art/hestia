@@ -262,7 +262,7 @@ function listChanges(A, { by, search, limit }) {
 function calendar(A, { from, to }) {
   const f = isoDate(from) || todayISO(); const t = isoDate(to) || todayISO(new Date(Date.now() + 30 * 864e5));
   const day = (iso, end) => { const [y, m, d] = iso.split("-").map(Number); return end ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d); };
-  const items = buildCalItems(day(f), day(t, true), { calEvents: A.calEvents, events: A.events, grants: A.grants, contacts: A.contacts, grantDeadlines: (A.grantConfig || {}).deadlines, tasks: A.tasks, grantOpps: A.grantOpps }) || [];
+  const items = buildCalItems(day(f), day(t, true), { calEvents: A.calEvents, events: A.events, grants: A.grants, contacts: A.contacts, grantDeadlines: (A.grantConfig || {}).deadlines, tasks: A.tasks, grantOpps: A.grantOpps, committees: A.committees }) || [];
   return { from: f, to: t, items: clean(items.map((i) => ({ date: typeof i.date === "string" ? i.date.slice(0, 10) : todayISO(i.date), time: i.time || "", title: i.title || i.label, kind: i.source, ...(i.refId ? { recordId: i.refId } : {}), ...(i.notes ? { notes: i.notes } : {}) }))) };
 }
 

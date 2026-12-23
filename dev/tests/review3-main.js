@@ -1,6 +1,6 @@
 // dev/tests/review3-main.js — the real electron/main.js: scanning a deleted document again, and
 // notifications for repeating committee meetings (lane 3 of the 2026-12-22 code review).
-// Fails until docs/review/lane-3-main.patch is applied. Uses the electron stand-in from mainproc.js.
+// Uses the electron stand-in from mainproc.js.
 const tests = async () => {
   const D = 864e5, iso = (t) => new Date(t).toLocaleDateString('en-CA'); const now = Date.now();
   const store = path.join(ud, 'documents'); const scans = path.join(ud, 'scans'); fs.mkdirSync(store, { recursive: true }); fs.mkdirSync(scans);

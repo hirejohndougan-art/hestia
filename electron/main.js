@@ -1023,7 +1023,7 @@ ipcMain.handle("hestia:openDocumentsFolder", () => {
 // filing suggestions, and the scan folder. See electron/docindex/. Everything runs
 // on this computer; nothing is sent anywhere.
 const { createIndex } = require("./docindex");
-const { createIntake } = require("./docindex/intake");
+const { createIntake, storedCopyOf } = require("./docindex/intake");
 function sendToWindow(ch, payload) { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); } catch {} }
 // OCR languages (English always; others chosen in the Document Center): <userData>/doc-text-settings.json
 const docTextSettingsFile = path.join(dataDir, "doc-text-settings.json");
@@ -1035,7 +1035,7 @@ const docPages = require("./docindex/pages");
 const pagesRun = require("./docindex/pagesrun").run;
 const docIntake = createIntake({
   dataDir, docsRoot, humanSize,
-  duplicateOf: (file) => { const sha = docPages.checksum(file); const all = docPages.checksums(docsRoot()); return Object.keys(all).find((sn) => all[sn] === sha) || null; },
+  duplicateOf: (file) => storedCopyOf(docPages.checksum(file), docPages.checksums(docsRoot()), () => ((readDataQuiet() || {}).data || {}).deletedBin), // not counting Recently deleted
   canRun: () => !readOnly, // a second computer viewing shared data read-only leaves the scan folder alone
   onNew: (docs) => { docIndex.enqueue(docs); sendToWindow("hestia:intakeReady", { count: docs.length }); },
 });
@@ -1310,6 +1310,19 @@ function saveSettings(next) {
 }
 // A stable per-item key so we don't re-alert the same thing every check.
 function itemKey(kind, refId, extra) { return `${kind}:${refId}${extra ? ":" + extra : ""}`; }
+// When a committee's repeating meeting next falls (same rule as nextMeetingDate in src/lib/calendar.js).
+function nextMeetingDate(rem) {
+  const d = new Date(rem.nextDate + "T12:00:00"); if (isNaN(d)) return "";
+  const iso = () => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const now = new Date(); now.setHours(0, 0, 0, 0); if (d >= now) return rem.nextDate;
+  if (rem.frequency === "once") return "";
+  const day = d.getDate(); const step = rem.frequency === "weekly" ? 7 : rem.frequency === "biweekly" ? 14 : 0;
+  while (d < now) {
+    if (step) d.setDate(d.getDate() + step);
+    else { d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  }
+  return iso();
+}
 function dayStartLocal(iso) {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
@@ -1372,12 +1385,13 @@ function computeCandidates(snap, settings) {
     for (const c of (snap.committees || [])) {
       for (const rem of (c.reminders || [])) {
         if (!rem.enabled || !rem.nextDate) continue;
-        const meetingDays = days(rem.nextDate);
+        const nextDate = nextMeetingDate(rem); if (!nextDate) continue;
+        const meetingDays = days(nextDate);
         if (meetingDays == null) continue;
         // Bell/toast item: fires once the meeting is within 3 days.
         const calDue = meetingDays >= 0 && meetingDays <= 3;
         if (calDue) {
-          out.push({ key: itemKey("committeeRem", rem.id, rem.nextDate), kind: "committeeReminder", title: rem.title || "Committee meeting", body: `${c.name || "Committee"} — ${meetingDays === 0 ? "today" : meetingDays === 1 ? "tomorrow" : "in " + meetingDays + " days"}${rem.time ? " at " + rem.time : ""}`, page: "committees", refId: c.id, when: rem.nextDate });
+          out.push({ key: itemKey("committeeRem", rem.id, nextDate), kind: "committeeReminder", title: rem.title || "Committee meeting", body: `${c.name || "Committee"} — ${meetingDays === 0 ? "today" : meetingDays === 1 ? "tomorrow" : "in " + meetingDays + " days"}${rem.time ? " at " + rem.time : ""}`, page: "committees", refId: c.id, when: nextDate });
         }
       }
     }
