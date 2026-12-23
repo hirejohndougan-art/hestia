@@ -114,4 +114,16 @@ function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true
   return { info, scan, take, start, stop, setConfig, config };
 }
 
-module.exports = { createIntake, IMPORTED };
+/**
+ * The stored file with the same bytes as a scan (its name), or null. Files that belong only to documents in
+ * Recently deleted don't count: scanning that paper again brings it in as new. `deletedBin` is a function
+ * giving the app's list of deleted things, asked for only when there is a match.
+ */
+function storedCopyOf(sha, checksums, deletedBin = () => []) {
+  const same = sha ? Object.keys(checksums).filter((sn) => checksums[sn] === sha) : [];
+  if (!same.length) return null;
+  const gone = new Set((deletedBin() || []).filter((e) => e && e.kind === "document" && e.record).flatMap((e) => [e.record, ...(e.record.history || [])].map((f) => f.storedName)));
+  return same.find((sn) => !gone.has(sn)) || null;
+}
+
+module.exports = { storedCopyOf, createIntake, IMPORTED };

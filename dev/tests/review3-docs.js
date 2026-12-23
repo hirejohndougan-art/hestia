@@ -55,4 +55,14 @@ suite('review3-docs', [
     await nav('Document Center'); await p.locator('[title="Delete folder"]').first().click(); await wait(200); await btn(/^Delete folder$/).last().click(); await wait(300); await nav('Dashboard'); await nav('Document Center'); const d = await saved();
     ok(d.docFolders.length === 0 && d.documents[0].folderId === null, 'the starter folders don\'t come back: ' + JSON.stringify(d.docFolders.map((f) => f.name)));
   }],
+  ['a document that was deleted can be scanned in again', null, async ({ ok, root }) => {
+    const { createIntake, storedCopyOf = () => 'missing' } = require(path.join(root, 'electron/docindex/intake.js')); const pages = require(path.join(root, 'electron/docindex/pages.js')); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'r3d-')); const mk = (n) => { const x = path.join(d, n); fs.mkdirSync(x); return x; }; const dir = mk('scans'), store = mk('store'), data = mk('data');
+    fs.writeFileSync(path.join(store, 'gone.pdf'), 'old deed'); fs.writeFileSync(path.join(store, 'gone0.pdf'), 'older deed'); fs.writeFileSync(path.join(store, 'kept.pdf'), 'minutes');
+    let bin = [{ kind: 'contact', record: { id: 'c1' } }, { kind: 'document', record: { id: 'd1', storedName: 'gone.pdf', history: [{ storedName: 'gone0.pdf' }] } }];
+    const it = createIntake({ dataDir: data, docsRoot: () => store, humanSize: String, intervalMs: 1e9, duplicateOf: (f) => storedCopyOf(pages.checksum(f), pages.checksums(store), () => bin) }); it.setConfig({ dir, enabled: true }); it.stop();
+    const scan = (name, words) => { const f = path.join(dir, name); fs.writeFileSync(f, words); const t = new Date(Date.now() - 60000); fs.utimesSync(f, t, t); it.scan(); return it.scan().map((x) => x.name).join(); };
+    ok(scan('Deed.pdf', 'old deed') === 'Deed.pdf', 'the deleted document\'s paper comes into the Inbox as new'); ok(scan('Deed0.pdf', 'older deed') === 'Deed0.pdf', 'so does an earlier version of it');
+    ok(scan('Minutes.pdf', 'minutes') === '' && it.info().skipped.length === 1, 'a document that is still there isn\'t added twice'); ok(scan('Deed again.pdf', 'old deed') === '', 'nor is the new copy, scanned once more');
+    ok(fs.readFileSync(path.join(store, 'gone.pdf'), 'utf8') === 'old deed', 'the deleted document\'s own file is left alone, so it can still be put back'); bin = null; ok(scan('Minutes2.pdf', 'minutes') === '', 'works when there is no list of deleted things');
+  }],
 ]);
