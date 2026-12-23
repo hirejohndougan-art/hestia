@@ -12,7 +12,7 @@ const t = reporter(); const who = (n) => Array.from({ length: n }, (_, i) => ({ 
   t.ok(await p.btn(/Lock$/).count() === 1, 'turning on the password shows the Lock button at once');
   await p.evaluate(() => window.__fire('lockNow')); await p.waitForTimeout(300);
   t.ok(/Hestia is locked/.test(await p.text()), 'and closing to the tray locks Hestia, without restarting it first');
-  if (/Hestia is locked/.test(await p.text())) { await p.locator('input[type=password]').fill('secret1'); await p.btn(/^Unlock$/).click(); await p.waitForTimeout(400); }
+  if (/Hestia is locked/.test(await p.text())) { await p.locator('[data-lockscreen] input').fill('secret1'); await p.btn(/^Unlock$/).click(); await p.waitForTimeout(400); }
   await p.nav('Settings'); await p.btn(/^Backup & Restore$/).click(); await p.waitForTimeout(400);
   await p.locator('input[type=password]').nth(0).fill('secret1'); if (await p.btn(/^Turn off/).count()) await p.btn(/^Turn off/).click(); await p.waitForTimeout(400);
   await p.evaluate(() => window.__fire('lockNow')); await p.waitForTimeout(300);
