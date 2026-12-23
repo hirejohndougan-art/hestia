@@ -95,7 +95,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
       id: payId,
       who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
       amt, type: rdMethod, date: rdDate, src: "dues", ...(rdMethod === "In-kind" ? { noncash: true } : {}), checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
-    }, prev), ...prev]);
+    }, prev, rctx.deletedBin), ...prev]);
     if (addActivity) addActivity({ kind: "renewal", who: fullName(rc), desc: `Renewed ${rc.level} membership. Dues ${money(amt)} paid by ${rdMethod} on ${rdDate}. Renews: ${rdNewRenews || "—"}.` });
     setSaved({ payId, renews: end }); // stay open to offer the thank-you and the card (0.9.115)
   };
@@ -650,7 +650,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   React.useEffect(() => { if (intent && SHOW.includes(intent.show)) setShowFilter(intent.show); }, [intent && intent.at]);
 
   const addDonation = (d) => {
-    setDonations((prev) => [withReceipt(d, prev), ...prev]);
+    setDonations((prev) => [withReceipt(d, prev, ctx.deletedBin), ...prev]);
     if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
     setShowEntry(false);
   };
@@ -720,7 +720,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
         </label>
         <button onClick={() => setBatchEntry(true)} style={btn(T, "secondary")}>Enter a batch</button>
         <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button></span>}>
-      {batchEntry && <BatchGiftEntry T={T} contacts={contacts} onSave={(list) => { setDonations((prev) => { let next = prev; list.forEach((d) => { next = [withReceipt(d, next), ...next]; }); return next; }); if (addActivity) addActivity({ kind: "donation_added", who: `${list.length} gifts`, desc: `Recorded a batch of ${list.length} gifts, ${money(list.reduce((a, d) => a + d.amount, 0))}` }); setBatchEntry(false); }} onClose={() => setBatchEntry(false)} />}
+      {batchEntry && <BatchGiftEntry T={T} contacts={contacts} onSave={(list) => { setDonations((prev) => { let next = prev; list.forEach((d) => { next = [withReceipt(d, next, ctx.deletedBin), ...next]; }); return next; }); if (addActivity) addActivity({ kind: "donation_added", who: `${list.length} gifts`, desc: `Recorded a batch of ${list.length} gifts, ${money(list.reduce((a, d) => a + d.amount, 0))}` }); setBatchEntry(false); }} onClose={() => setBatchEntry(false)} />}
 
       {/* Stats row */}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>

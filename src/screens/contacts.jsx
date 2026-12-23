@@ -595,7 +595,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   if (editing) return <ContactEdit T={T} init={editing} contactTags={allTags} contacts={contacts} onSave={(c) => { saveContact(c); setEditing(null); if (cleanup) { /* stay in cleanup, keep the same tab */ } else if (fromReport) { setSel(null); /* opened from a report: saving finishes, back to the report (0.9.104) */ } else { setSel(c.id); } }} onCancel={() => setEditing(null)} onCreateOrg={(o) => { saveContact(o); return o.id; }} onSaveOther={saveContact} customFields={customFields} />;
   if (donateFor) {
     return <DonationEntryModal T={T} contacts={contacts} initial={{ contact: fullName(donateFor), contactId: donateFor.id }} onSave={(d) => {
-      setDonations((prev) => [withReceipt(d, prev), ...prev]);
+      setDonations((prev) => [withReceipt(d, prev, ctx.deletedBin), ...prev]);
       if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
       setDonateFor(null);
     }} onClose={() => setDonateFor(null)} />;

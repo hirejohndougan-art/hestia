@@ -3,33 +3,36 @@ import { toISODate, todayISO, money } from "./format.js";
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Sequential, human-readable receipt numbers (2026-0001). Scoped per calendar
 // year and derived from the highest existing number in that year, so it
-// survives restores and never reuses a number even after a deletion.
-function nextReceiptNo(isoDate, list) {
+// survives restores. `bin` is Recently deleted: a deleted gift keeps its number there, so
+// the next donor isn't given a number that is already on someone else's receipt.
+const inBin = (bin, kind) => (Array.isArray(bin) ? bin : []).filter((e) => e && e.kind === kind && e.record).map((e) => e.record);
+function nextReceiptNo(isoDate, list, bin, kind = "donation") {
   const yr = (toISODate(isoDate) || todayISO()).slice(0, 4);
-  const max = (list || []).reduce((hi, d) => {
+  const highest = (hi, d) => {
     const m = /^[A-Z]*-?(\d{4})-(\d{4,})$/.exec(d.receiptNo || "");
     return m && m[1] === yr ? Math.max(hi, Number(m[2])) : hi;
-  }, 0);
+  };
+  const max = inBin(bin, kind).reduce(highest, (list || []).reduce(highest, 0));
   return `${yr}-${String(max + 1).padStart(4, "0")}`;
 }
 // Dues payments get their own receipt series, "M-2026-0001" (0.9.115), so a member's
 // thank-you letter can cite one without taking numbers from the donation series.
 // New cash dues payments also start unthanked (ack: false); payments recorded before
 // this version have no ack field and are never listed as waiting.
-const nextDuesReceiptNo = (isoDate, payments) => "M-" + nextReceiptNo(isoDate, (payments || []).filter((p) => /^M-/.test(p.receiptNo || "")));
+const nextDuesReceiptNo = (isoDate, payments, bin) => "M-" + nextReceiptNo(isoDate, (payments || []).filter((p) => /^M-/.test(p.receiptNo || "")), bin, "payment");
 // Donated goods or services recorded as a payment. Renewals marked "In-kind" before 2026-12 have the type but not the flag.
 const isNoncashPay = (p) => !!p && (!!p.noncash || p.type === "In-kind");
 // dues received as money (refunds are negative and included, so totals come out net)
 const isCashDues = (p) => !!p && p.src === "dues" && !isNoncashPay(p);
 // A refund is a dues payment with a negative amount: it gets no receipt number and no thank-you.
 const isDuesPayment = (p) => isCashDues(p) && !p.refund && !(Number(p.amt) < 0);
-const withDuesReceipt = (p, payments) => !isDuesPayment(p) || p.receiptNo ? p : { ...p, receiptNo: nextDuesReceiptNo(p.date, payments), ack: p.ack === undefined ? false : p.ack };
+const withDuesReceipt = (p, payments, bin) => !isDuesPayment(p) || p.receiptNo ? p : { ...p, receiptNo: nextDuesReceiptNo(p.date, payments, bin), ack: p.ack === undefined ? false : p.ack };
 const duesAwaitingThanks = (payments) => {
   const refunded = new Set((payments || []).filter((p) => p && p.refund && p.src === "dues" && p.saleId).map((p) => p.saleId + "|" + (p.forContact || p.contact || "")));
   return (payments || []).filter((p) => isDuesPayment(p) && p.ack === false && !(p.saleId && refunded.has(p.saleId + "|" + (p.forContact || p.contact || ""))));
 };
 // Stamp a receipt number on a donation being added, unless it already has one.
-const withReceipt = (d, list) => d.receiptNo ? d : { ...d, receiptNo: nextReceiptNo(d.date, list) };
+const withReceipt = (d, list, bin) => d.receiptNo ? d : { ...d, receiptNo: nextReceiptNo(d.date, list, bin) };
 // One-time, idempotent backfill: gifts recorded before receipt numbering
 // existed have none. Number them in chronological order within each year so
 // the sequence reads sensibly (oldest gift of the year is -0001), and so a
