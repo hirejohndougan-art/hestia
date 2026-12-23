@@ -109,4 +109,10 @@ suite('review3-mail', [
     await nav('Envelopes'); await btn(/All contacts/).first().click(); await wait(300); await btn(/^Print envelopes \(1\)$/).click(); ok(/Members Choice Credit Union/.test(await printed()), 'envelope'); await p.keyboard.press('Escape'); await wait(200);
     await nav('Postcards'); await p.locator('textarea').first().fill('A night for members'); await btn(/^Print 1 postcard$/).click(); const d = await printed(); ok(/Members Choice Credit Union/.test(d) && /A night for members/.test(d), 'postcard address and message');
   }],
+  ['a QR code with accents or curly quotes holds the real text', { data: { letterTemplates: [{ id: 't1', name: 'QR', kind: 'letter', body: '<p>Hi</p>' }] } }, async ({ p, ok, nav, btn, wait }) => {
+    const qr = (await import(require('url').pathToFileURL(require('path').resolve(__dirname, '../../src/vendor/qrcode.mjs')).href)).default; const bytes = qr.stringToBytesFuncs['UTF-8'];
+    const want = (s) => { const was = qr.stringToBytes; qr.stringToBytes = bytes; const c = qr(0, 'M'); c.addData(s); c.make(); qr.stringToBytes = was; return c.createDataURL(5, 8); };
+    await nav('Letters'); await btn(/^Edit$/).first().click(); await wait(500); await btn(/QR$/).dispatchEvent('mousedown'); await wait(200); await p.locator('input[placeholder="https://…"]').fill('Café “José”'); await btn(/^Insert QR$/).click(); await wait(300);
+    ok(await p.locator('[data-fltimg] img').getAttribute('src') === want('Café “José”'), 'the code is made from the text as UTF-8, the way phones read it');
+  }],
 ]);

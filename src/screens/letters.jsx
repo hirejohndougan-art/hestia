@@ -16,6 +16,7 @@ import { LETTER_FIELDS, mergeLetter, letterDocHTML, customKey } from "../lib/let
 import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
 import { isInkind } from "../lib/giving.js";
 import qrcode from "../vendor/qrcode.mjs";
+qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"]; // the library's default drops everything outside plain English letters ("José", curly quotes)
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // A short readable preview of a template body for lists: no tags, no hidden
