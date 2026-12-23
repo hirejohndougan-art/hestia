@@ -1154,7 +1154,7 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
   // Connecting a record that isn't typed as an Organization marks it as one,
   // so it behaves like an organization everywhere else from then on.
   const connectAny = (o) => { if (!isOrg(o) && createOrg) createOrg({ ...o, type: "Organization" }); connect(o.id); };
-  const createAndConnect = () => { const id = createOrg({ id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), type: "Organization", org: q.trim(), first: "", last: "", email: "", cell: "", work: "", landline: "", addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], family: [], level: "", status: "active", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" }); if (id) connect(id); };
+  const createAndConnect = () => { const id = createOrg({ id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), type: "Organization", org: q.trim(), first: "", last: "", email: "", cell: "", work: "", landline: "", addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], family: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" }); if (id) connect(id); };
   const remove = (orgId) => {
     const org = (contacts || []).find((x) => x.id === orgId);
     appConfirm(`Disconnect ${fullName(person) || "this contact"} from ${org ? fullName(org) : "this organization"}?\n\nNeither record is deleted \u2014 only the connection.`).then((ok) => {

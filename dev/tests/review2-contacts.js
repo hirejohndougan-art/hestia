@@ -61,5 +61,13 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   ok(!d.contacts.some((c) => c.id === 'd1') && !kid.familyOf && !kid.level, 'delete duplicate: the family it covered is no longer pointing at a deleted contact');
   ok(d.volHours.length === 0 && d.events[0].regs.length === 0 && d.deletedBin[0].related.volHours.length === 1 && d.deletedBin[0].related.eventRegs.length === 1, 'delete duplicate: its hours and sign-ups go to Recently deleted with it');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
+
+  // ── an organization created from a person's record isn't a member ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha')] });
+  await a.openContact('Ann'); await a.p.locator('input[placeholder^="Search organizations"]').fill('Rotary Club'); await a.p.waitForTimeout(200);
+  await a.p.locator('button', { hasText: /as a new organization$/ }).dispatchEvent('mousedown'); d = await a.data();
+  const org = d.contacts.find((c) => c.org === 'Rotary Club');
+  ok(org && org.status === '' && d.contacts[0].orgLinks.length === 1, 'an organization created from a person\'s record has no membership status');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);
