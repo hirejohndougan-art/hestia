@@ -29,5 +29,16 @@ const BASE = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   const back = d.payments.find((x) => x.refund && x.src === 'dues');
   ok(back.who === 'Cal Check' && back.amt === -35 && back.contact === d.contacts.find((c) => c.first === 'Cal').id && !back.receiptNo, 'refunded dues are listed under the person who paid, not "Walk-in" (' + back.who + ')');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
+  await a.close();
+
+  // ── a price list (no stock column) updating the catalog ──
+  a = await app({ ...BASE, contacts: [] }); p = a.p;
+  await a.nav('Settings'); await p.locator('main button, button', { hasText: /^Import & [Ee]xport/ }).last().click(); await p.waitForTimeout(300);
+  await p.locator('select').first().selectOption('Shop catalog'); await p.waitForTimeout(200); await p.locator('button', { hasText: /^Import CSV$/ }).click(); await p.waitForTimeout(200);
+  await p.locator('input[type=file]').first().setInputFiles({ name: 'prices.csv', mimeType: 'text/csv', buffer: Buffer.from('code,name,price\nMUG1,History mug,12.50\n') }); await p.waitForTimeout(400);
+  await p.locator('button', { hasText: /^Update$/ }).click(); await p.locator('button', { hasText: /^Import 1 item$/ }).click(); d = await a.data();
+  const mug = d.catalog.find((x) => x.id === 'p1');
+  ok(mug.price === 12.5 && mug.stock === 5 && mug.cat === 'Merch', 'updating prices from a CSV keeps the stock count and category (' + mug.price + ', ' + mug.stock + ', ' + mug.cat + ')');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);

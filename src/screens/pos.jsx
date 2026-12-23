@@ -1032,6 +1032,9 @@ function CatalogImport({ T, stock, setStock, done }) {
           cat: cati >= 0 ? (r[cati] || "").trim() : "Misc",
           price: pi >= 0 ? Number(String(r[pi]).replace(/[^0-9.]/g, "")) || 0 : 0,
           stock: si >= 0 ? parseInt(String(r[si]).replace(/[^0-9-]/g, ""), 10) || 0 : 0,
+          // what this row really says: updating an existing item changes only these. A price list with no
+          // stock column used to set every updated item's stock to 0 (and category to Misc).
+          given: [["name", ni], ["cat", cati], ["price", pi], ["stock", si]].filter(([, i]) => i >= 0 && String(r[i] === undefined ? "" : r[i]).trim() !== "").map(([k]) => k),
         })).filter((r) => r.name);
         setParsed(recs); setStep(1);
       } catch (err) { setError("Could not read that file as CSV. " + String(err)); }
@@ -1052,7 +1055,7 @@ function CatalogImport({ T, stock, setStock, done }) {
     const newCode = () => { let c; do { c = "SKU-" + Math.floor(1000 + Math.random() * 9000); } while (used.has(lc(c))); used.add(lc(c)); return c; };
     const adds = fresh.map((r) => ({ id: "p" + Date.now() + Math.random().toString(36).slice(2, 7), code: r.code || newCode(), name: r.name, cat: r.cat, price: r.price, stock: r.stock }));
     setStock((s) => [...s, ...adds]);
-    dups.forEach((r, i) => { if (decisions[i] === "update") setStock((s) => s.map((p) => lc(p.code) === lc(r.code) ? { ...p, name: r.name, cat: r.cat, price: r.price, stock: r.stock } : p)); });
+    dups.forEach((r, i) => { if (decisions[i] === "update") setStock((s) => s.map((p) => lc(p.code) === lc(r.code) ? { ...p, ...Object.fromEntries(r.given.map((k) => [k, r[k]])) } : p)); });
     setStep(2);
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "update").length;
