@@ -36,6 +36,9 @@ const SEED = { orgInfo: { name: 'Test' }, levels: [{ id: 'l1', name: 'Individual
   // renewals
   r = await p.claude('membership_renewals', { within_days: 60 });
   t.ok(!r.result.members.some((m) => m.id === 'c3'), 'a lifetime member is not listed as past renewal');
+  // names
+  await p.claude('create_record', { collection: 'events', record: { name: 'Spring Tea', date: iso(40) } }); r = await p.claude('create_record', { collection: 'membership_levels', record: { name: 'Patron', dues: 250, term: '1 year' } }); await p.claude('create_record', { collection: 'shop_items', record: { name: 'Mug', price: 9 } }); d = await p.data();
+  t.ok(d.events.some((x) => x.name === 'Spring Tea') && d.catalog.some((x) => x.name === 'Mug') && d.levels.some((x) => x.name === 'Patron'), 'records Claude adds keep their name (events, shop items, levels…): ' + JSON.stringify(r.error || d.events[d.events.length - 1].name || 'no name'));
   // undo twice
   await p.claude('update_record', { collection: 'contacts', id: 'c2', changes: { city: 'One' } }); await p.waitForTimeout(100);
   await p.claude('update_record', { collection: 'contacts', id: 'c2', changes: { state: 'LA' } }); await p.waitForTimeout(100);

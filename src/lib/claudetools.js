@@ -294,7 +294,7 @@ function prepNew(col, record, A) {
   if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
   const r = { ...record };
   if (col.key === "contacts") phoneToCell(r);
-  delete r.name; // computed for contacts; real names are first / last / org
+  if (col.key === "contacts") delete r.name; // computed for contacts (it used to go from every record: an event Claude added had no name); real names are first / last / org
   if (col.key === "contacts") { if (record.name && !r.first && !r.last && !r.org) { const parts = String(record.name).trim().split(/\s+/); r.last = parts.pop(); r.first = parts.join(" "); } if (!r.first && !r.last && !r.org) throw new Error("A contact needs first and last (or org for an organization)."); }
   if (col.key === "documents") throw new Error("Add a document with add_document (it needs the file).");
   for (const k of ["date", "renews", "due", "docDate", "deadline", "expiry"]) if (r[k]) r[k] = isoDate(r[k]);
