@@ -43,4 +43,8 @@ suite('review3-docs', [
     const odt = await odf('odt', '<office:text><text:h>Minutes</text:h><text:p>Railroad</text:p></office:text>'); ok(odt === 'Minutes\nRailroad', 'a heading and the text under it: ' + JSON.stringify(odt));
     const ods = await odf('ods', '<table:table-row><table:table-cell><text:p>Smith</text:p></table:table-cell><table:table-cell><text:p>1912</text:p></table:table-cell></table:table-row>'); ok(/^Smith\s+1912$/.test(ods), 'spreadsheet cells: ' + JSON.stringify(ods));
   }],
+  ['a two-digit year like 12/25/48 is suggested as 1948', null, async ({ ok, root }) => {
+    const { findDates } = require(path.join(root, 'electron/docindex/suggest.js')); const now = new Date('2026-11-15T12:00:00'); const one = (s) => (findDates(s, now)[0] || {}).iso;
+    ok(one('Dated 12/25/48') === '1948-12-25', String(one('Dated 12/25/48'))); ok(one('Dated 3/4/21') === '2021-03-04' && one('Dated 3/4/75') === '1975-03-04' && one('Dated 3/4/2048') === undefined, 'others unchanged');
+  }],
 ]);
