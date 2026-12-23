@@ -80,7 +80,10 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
   // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
   // Hover-open with a small close delay so moving between the button and its
   // dropdown doesn't snap it shut. Click still toggles (and works on touch).
-  const hoverOpen = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
+  // The click that follows the hover leaves the menu open (it used to close the one the mouse had just
+  // opened); the next click closes it.
+  const byHover = React.useRef(null);
+  const hoverOpen = (id) => { if (openMenu !== id) byHover.current = id; if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
   const hoverClose = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setOpenMenu(null), 180); };
   React.useEffect(() => {
     const close = () => setOpenMenu(null);
@@ -114,7 +117,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
         const activeG = isActiveGroup(g);
         return (
           <div key={g.id} onMouseEnter={() => hoverOpen(g.id)} onMouseLeave={hoverClose} style={{ position: "relative", flexShrink: 0 }}>
-            <button onClick={(e) => { e.stopPropagation(); setOpenMenu(open ? null : g.id); }}
+            <button onClick={(e) => { e.stopPropagation(); const keep = byHover.current === g.id; byHover.current = null; setOpenMenu(open && !keep ? null : g.id); }}
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: T.radiusMd, border: "none", background: activeG ? T.accentSoft : "transparent", color: activeG ? T.accent : T.text, fontSize: 13.5, fontWeight: activeG ? 700 : 600, cursor: "pointer", whiteSpace: "nowrap" }}>
               <span>{g.label}</span>
               <span style={{ fontSize: 9, color: T.textDim }}>▼</span>
