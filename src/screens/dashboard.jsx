@@ -53,7 +53,8 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   const members = cs.filter((c) => c.level && !c.deceased);
   const activeMembers = members.filter((c) => c.status === "active" || isLifetime(c)).length;
   // renewals are the primary member's to make: covered family members aren't counted as due/lapsed/renewing
-  const payers = members.filter((c) => !c.familyOf);
+  // and lifetime members never renew, even with an old date or status left on the record
+  const payers = members.filter((c) => !c.familyOf && !isLifetime(c));
   const due = payers.filter((c) => c.status === "due").length;
   const lapsed = payers.filter((c) => c.status === "lapsed").length;
   const lifetime = members.filter((c) => isLifetime(c)).length;
@@ -63,7 +64,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   // "This year" means the current calendar year — the label on the stat says so.
   const thisYear = String(new Date().getFullYear());
   const giving = ds.filter((d) => (d.date || "").startsWith(thisYear)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
-  const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return payers.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
+  const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 30); /* not +30 × 24 h, which is a day short when clocks change */ return payers.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
 
   // ── "Needs attention": pull every time-sensitive item into one actionable list ──
   const attention = (() => {

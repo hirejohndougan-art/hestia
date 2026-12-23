@@ -105,7 +105,7 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
   const bctx = React.useContext(HestiaCtx) || {};
   const [meetingDate, setMeetingDate] = useState(todayISO());
   const members = contacts.filter((c) => c.level && !c.deceased);
-  const due = members.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed")).sort(byLastName);
+  const due = members.filter((c) => !c.familyOf && !isLifetime(c) && (c.status === "due" || c.status === "lapsed")).sort(byLastName);
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const upcoming = (events || []).filter((e) => { const d = dayStart(e.date); return d && d >= now; }).sort((a, b) => (dayStart(a.date) || 0) - (dayStart(b.date) || 0)).slice(0, 10);
   const openTasks = (tasks || []).filter((t) => !t.done).sort((a, b) => (a.due || "z").localeCompare(b.due || "z")).slice(0, 15);
@@ -150,7 +150,7 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   const members = contacts.filter((c) => c.level && !c.deceased);
   const active = members.filter((c) => c.status === "active" || isLifetime(c)).length;
   const newMembers = members.filter((c) => inYear(c.joined)).length;
-  const lapsed = members.filter((c) => c.status === "lapsed").length;
+  const lapsed = members.filter((c) => c.status === "lapsed" && !isLifetime(c)).length;
   const totalDonations = (donations || []).filter((d) => inYear(d.date) && !isInkind(d)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const inkindTotal = (donations || []).filter((d) => inYear(d.date) && isInkind(d)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const inkindCount = (donations || []).filter((d) => inYear(d.date) && isInkind(d)).length;
@@ -922,7 +922,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   // Filtered member subset for custom-filter reports
   const filteredMem = mem.filter((c) => {
     if (filterLevel !== "All" && c.level !== filterLevel) return false;
-    if (filterStatus !== "All" && c.status !== filterStatus) return false;
+    if (filterStatus !== "All" && (filterStatus === "lifetime" ? !isLifetime(c) : c.status !== filterStatus || (filterStatus !== "active" && isLifetime(c)))) return false; // lifetime comes from the level, not just the status
     if (filterFrom && c.renews && c.renews < filterFrom) return false;
     if (filterTo   && c.renews && c.renews > filterTo)   return false;
     return true;
@@ -957,16 +957,16 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
         ${hbarChart({ title: "Where members stand", data: [
           { label: "Current (paid)", value: rows.filter((c) => c.status === "active" && !isLifetime(c)).length },
           { label: "Lifetime", value: rows.filter((c) => isLifetime(c)).length },
-          { label: "Renewal due", value: rows.filter((c) => c.status === "due").length, color: "#b45309" },
-          { label: "Lapsed", value: rows.filter((c) => c.status === "lapsed").length, color: "#be123c" },
+          { label: "Renewal due", value: rows.filter((c) => c.status === "due" && !isLifetime(c)).length, color: "#b45309" },
+          { label: "Lapsed", value: rows.filter((c) => c.status === "lapsed" && !isLifetime(c)).length, color: "#be123c" },
           ...(noLevel ? [{ label: "Status but no level", value: noLevel, color: "#6b7280", note: "(fix in status review)" }] : []) ] })}</div>
         ${barChart({ title: "Renewals coming due, next 12 months", sub: "Primary members only; covered family members renew with them", data: renew, series: [{ name: "Renewals" }] })}`; })()}
       <table><thead><tr><th>Level</th><th>Members</th><th>Dues</th></tr></thead><tbody>
       ${LV.map(l => `<tr><td>${E(l.name)}</td><td>${rows.filter(c=>c.level===l.name).length}</td><td>${money(l.dues)}</td></tr>`).join("")}
       </tbody></table>
       <div class="row"><span class="k">Active</span><span>${rows.filter(c=>c.status==="active"||isLifetime(c)).length}</span></div>
-      <div class="row"><span class="k">Renewal due</span><span>${rows.filter(c=>c.status==="due").length}</span></div>
-      <div class="row"><span class="k">Lapsed</span><span>${rows.filter(c=>c.status==="lapsed").length}</span></div>
+      <div class="row"><span class="k">Renewal due</span><span>${rows.filter(c=>c.status==="due"&&!isLifetime(c)).length}</span></div>
+      <div class="row"><span class="k">Lapsed</span><span>${rows.filter(c=>c.status==="lapsed"&&!isLifetime(c)).length}</span></div>
       <div class="row tot"><span>Total matched</span><span>${rows.length}</span></div>
       <h1 style="margin-top:22px">Dues paid</h1><div class="sub">Payments recorded${dateNote}${filterNote}</div>
       <div class="row"><span class="k">Members who have paid</span><span>${paidCount}</span></div>
@@ -985,7 +985,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       // This report used to check only "due", silently dropping anyone who had
       // since drifted to "lapsed" — including people who were mailed an invoice
       // and never paid it, which made the list look almost empty over time.
-      const rows = filteredMem.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed"));
+      const rows = filteredMem.filter((c) => !c.familyOf && !isLifetime(c) && (c.status === "due" || c.status === "lapsed"));
       const tot = rows.reduce((a,c)=>a+duesForContact(c, LV),0);
       return `
       <h1>Members who owe dues</h1><div class="sub">${rows.length} member${rows.length===1?"":"s"} owe dues (due or lapsed), as of ${new Date().toLocaleDateString()}</div>

@@ -1329,20 +1329,21 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const mctx = React.useContext(HestiaCtx) || {};
   const found = React.useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const now0 = new Date(); const day = 864e5;
+    const now0 = dayStart(todayISO()); const day = 864e5;
     return members.filter((c) => {
       if (ql && !(fullName(c).toLowerCase().includes(ql) || (c.email || "").toLowerCase().includes(ql) || (c.level || "").toLowerCase().includes(ql))) return false;
       if (statusFilter !== "All") {
         if (statusFilter === "Current" && !(c.status === "active" || isLifetime(c))) return false;
-        if (statusFilter === "Renewal due" && c.status !== "due") return false;
-        if (statusFilter === "Lapsed" && c.status !== "lapsed") return false;
+        // a lifetime member never owes dues, whatever status or date is left on the record
+        if (statusFilter === "Renewal due" && (c.status !== "due" || isLifetime(c))) return false;
+        if (statusFilter === "Lapsed" && (c.status !== "lapsed" || isLifetime(c))) return false;
         if (statusFilter === "Lifetime" && !(isLifetime(c))) return false;
       }
       if (levelFilter !== "All" && c.level !== levelFilter) return false;
       if (renewFilter !== "All") {
         const r0 = dayStart(c.renews);
-        if (!r0) return false;
-        const days = (r0 - now0) / day;
+        if (!r0 || isLifetime(c)) return false;
+        const days = Math.round((r0 - now0) / day); // whole days: someone renewing today is due, not overdue
         if (renewFilter === "overdue" && days >= 0) return false;
         if (renewFilter !== "overdue" && !(days >= 0 && days <= Number(renewFilter))) return false;
       }
@@ -1356,13 +1357,13 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const current = members.filter((c) => c.status === "active" && !isLifetime(c)).length;
   const lifetime = members.filter((c) => isLifetime(c)).length;
   // covered family members renew with their primary: not counted, listed or flagged separately
-  const payers = members.filter((c) => !c.familyOf);
+  const payers = members.filter((c) => !c.familyOf && !isLifetime(c)); // nor do lifetime members owe or renew
   const due = payers.filter((c) => c.status === "due").length;
   const lapsed = payers.filter((c) => c.status === "lapsed").length;
 
   const now = new Date();
   const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const in30 = new Date(today0.getTime() + 30 * 864e5);
+  const in30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
   const renewingSoon = payers
     .filter((c) => { const r = dayStart(c.renews); return r && r >= today0 && r <= in30; })
     .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
@@ -1393,7 +1394,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const ytdDues = duesPayments.reduce((s, p) => s + (Number(p.amt) || 0), 0);
 
   const outstanding = members
-    .filter((c) => !c.deceased && (c.status === "due" || c.status === "lapsed"))
+    .filter((c) => !c.deceased && !isLifetime(c) && (c.status === "due" || c.status === "lapsed"))
     .reduce((s, c) => s + duesForContact(c, LV), 0);
 
   const annualPotential = members
