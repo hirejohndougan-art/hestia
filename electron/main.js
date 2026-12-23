@@ -767,6 +767,9 @@ ipcMain.handle("hestia:replaceDataFromBackup", (_evt, name) => {
     if (!fs.existsSync(p)) return { ok: false, error: "That backup isn't there any more." };
     const r = readBackupFile(p); pendingRestores.clear();
     if (!r.ok) return r;
+    // not while another computer has the file open: it may only be half-copied here, and that
+    // computer's work would be replaced
+    if (!acquireLock()) return { ok: false, error: `Hestia is open on ${(lockInfo && lockInfo.host) || "another computer"}, which is using this data. Close it there, then try again.` };
     if (fs.existsSync(dataFile)) keepUnreadableCopy();
     readOnly = false; mustReload = false; // this window holds the lock; hestia:load re-checks it on reload
     if (!writeDataSync(r.data)) return { ok: false, error: "Couldn't write the data file." };
