@@ -109,6 +109,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   // "Parent / Child" so same-named sub-folders can be told apart in pickers; tree order
   const folderPath = (id) => { const parts = []; let f = FOLDERS.find((x) => x.id === id); const seen = new Set(); while (f && !seen.has(f.id)) { seen.add(f.id); parts.unshift(f.name); f = FOLDERS.find((x) => x.id === f.parent); } return parts.join(" / "); };
   const folderOptions = () => { const out = []; const walk = (p) => childFolders(p).forEach((f) => { out.push(f); walk(f.id); }); walk(null); return out; };
+  // a document whose folder no longer exists counts as unfiled, so it can always be found
+  const folderIds = new Set(FOLDERS.map((f) => f.id));
   // descendant folder ids (so a parent folder shows files in its subfolders too)
   const descendants = (id) => { const out = [id]; const walk = (p) => childFolders(p).forEach((c) => { out.push(c.id); walk(c.id); }); walk(id); return out; };
 
@@ -125,7 +127,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       if ((fDateA || fDateB) && (!d.docDate || (fDateA && d.docDate < fDateA) || (fDateB && d.docDate > fDateB))) return false;
       if (fText) { const ti = textInfo[d.storedName]; const st = ti ? ti.state : "unread"; if (fText === "scanned" && !(ti && (ti.method === "ocr" || ti.method === "mixed"))) return false; if (fText === "none" && !["empty", "error", "unsupported"].includes(st)) return false; if (fText === "unread" && !["unread", "waiting", "reading"].includes(st)) return false; if (fText === "low" && !(ti && ti.confidence != null && ti.confidence < 70)) return false; }
       if (activeFolder === "inbox") { if (!d.inbox) return false; }
-      else if (activeFolder === "unfiled") { if (d.folderId) return false; }
+      else if (activeFolder === "unfiled") { if (d.folderId && folderIds.has(d.folderId)) return false; }
       else if (visible) { if (!visible.has(d.folderId)) return false; }
       if (tagFilter && !(d.tags || []).includes(tagFilter)) return false;
       if (ql) {
@@ -165,7 +167,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     try {
       const r = await window.hestia.addDocument();
       if (r && r.ok && r.documents) {
-        const folderId = (activeFolder !== "all" && activeFolder !== "unfiled") ? activeFolder : null;
+        const folderId = FOLDERS.some((f) => f.id === activeFolder) ? activeFolder : null; // "Inbox", "All" and "Unfiled" aren't folders
         const stamped = r.documents.map((d) => { const { duplicateOf, ...rest } = d; return { ...rest, folderId, tags: d.tags || [], description: "", linkRef: null, expiry: "" }; });
         const owner = (sn) => (documents || []).find((x) => x.storedName === sn || (x.history || []).some((h) => h.storedName === sn)) || stamped.find((x) => x.storedName === sn);
         const found = r.documents.filter((d) => d.duplicateOf).map((d) => { const o = owner(d.duplicateOf); return { id: d.id, name: d.name, of: o ? o.name : "an earlier copy" }; });
@@ -308,7 +310,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   // One pass over docs for direct counts, one tree walk to roll subtotals up.
   const folderCounts = useMemo(() => {
     const direct = new Map(); let unfiled = 0;
-    for (const d of docs) { if (d.folderId) direct.set(d.folderId, (direct.get(d.folderId) || 0) + 1); else unfiled++; }
+    for (const d of docs) { if (d.folderId && folderIds.has(d.folderId)) direct.set(d.folderId, (direct.get(d.folderId) || 0) + 1); else unfiled++; }
     const kidsOf = new Map();
     for (const f of FOLDERS) { const p = f.parent || null; if (!kidsOf.has(p)) kidsOf.set(p, []); kidsOf.get(p).push(f.id); }
     const totals = new Map();
