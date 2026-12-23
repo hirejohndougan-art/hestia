@@ -121,8 +121,8 @@ function printMemberCards(members, orgName, opts) {
     return '<div class="mcard">' +
       (recip ? '<div class="mc-recip">' + escHtml(recip) + '</div>' : '') +
       '<div class="mc-org">' + escHtml(orgName || "") + '</div>' +
-      '<div class="mc-name' + (also.length === 1 ? ' two' : '') + '">' + names + '</div>' +
-      (also.length > 1 ? '<div class="mc-also">Also: ' + also.map((x) => escHtml(fullName(x))).join(", ") + '</div>' : '') +
+      '<div data-noterm class="mc-name' + (also.length === 1 ? ' two' : '') + '">' + names + '</div>' +
+      (also.length > 1 ? '<div data-noterm class="mc-also">Also: ' + also.map((x) => escHtml(fullName(x))).join(", ") + '</div>' : '') +
       '<div class="mc-level">' + escHtml(c.level || "") + ' Member</div>' +
       '<div class="mc-since">Since ' + (c.joined ? fmtAnyDate(c.joined) : "\u2014") + '</div>' +
       '<div class="mc-exp">' + exp + '</div>' +
