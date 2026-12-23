@@ -93,4 +93,7 @@ suite('review3-desk', [
   ['an event without a date doesn\'t show today\'s date', { at: '2026-12-22T12:00:00-06:00', data: { events: [{ id: 'e1', name: 'Someday Tour', date: '', regs: [] }] } }, async ({ p, ok, nav, body }) => {
     await nav('Events'); const t = await p.locator('.hrow', { hasText: 'Someday Tour' }).innerText(); ok(!/Dec\s+22/i.test(t) && /no\s+date/i.test(t), JSON.stringify(t));
   }],
+  ['a shift saved without a number of slots can still be filled', { data: { contacts: [V('v1', 'Ann', 'Hale')], shifts: [{ id: 's1', date: '2099-01-05', role: 'Front desk', start: '10:00', end: '12:00', signups: [] }] } }, async ({ p, ok, nav, btn, wait, body, saved, choose }) => {
+    await nav('Volunteers'); await btn(/^Schedule$/).click(); await wait(200); ok(/1 open/.test(await body()) && !/NaN/.test(await body()), 'counts as one open place, not "Full"'); await choose('v1'); await btn(/^Add$/).click(); ok((await saved()).shifts[0].signups[0] === 'v1', 'Ann can be added');
+  }],
 ]);

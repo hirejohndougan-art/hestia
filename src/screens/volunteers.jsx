@@ -196,14 +196,15 @@ function VolSchedule({ T, volunteers, shifts, setShifts, nameFor }) {
   const [assignTo, setAssignTo] = useState({}); // shiftId -> volunteerId pending pick
   const addShift = () => { if (s.start && s.end && s.end <= s.start) { appAlert("The shift has to end after it starts."); return; } setShifts((prev) => [...prev, { id: "sh" + Date.now(), ...s, slots: Number(s.slots) || 1, signups: [] }]); setCreating(false); setS({ date: "", start: "09:00", end: "12:00", role: VOL_ROLES[0], slots: 2, notes: "" }); };
   const removeShift = (id) => { appConfirm("Delete this shift?").then((ok) => { if (ok) setShifts((prev) => prev.filter((x) => x.id !== id)); }); };
-  const signUp = (shiftId, volId) => { if (!volId) return; setShifts((prev) => prev.map((x) => x.id === shiftId && !(x.signups || []).includes(volId) && (x.signups || []).length < x.slots ? { ...x, signups: [...(x.signups || []), volId] } : x)); setAssignTo({ ...assignTo, [shiftId]: "" }); };
+  const slotsOf = (x) => Number(x.slots) || Number(x.need) || 1; // a shift Claude or the sample data made may not say; it read "Full" and nobody could be added
+  const signUp = (shiftId, volId) => { if (!volId) return; setShifts((prev) => prev.map((x) => x.id === shiftId && !(x.signups || []).includes(volId) && (x.signups || []).length < slotsOf(x) ? { ...x, signups: [...(x.signups || []), volId] } : x)); setAssignTo({ ...assignTo, [shiftId]: "" }); };
   const dropOut = (shiftId, volId) => setShifts((prev) => prev.map((x) => x.id === shiftId ? { ...x, signups: (x.signups || []).filter((id) => id !== volId) } : x));
   const sorted = [...shifts].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.start || "").localeCompare(b.start || ""));
   const upcoming = sorted.filter((x) => x.date >= todayISO());
   const past = sorted.filter((x) => x.date < todayISO()).reverse();
   const ShiftCard = ({ x }) => {
     const filled = (x.signups || []).length;
-    const open = x.slots - filled;
+    const open = slotsOf(x) - filled;
     return (
       <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "13px 15px", marginBottom: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
