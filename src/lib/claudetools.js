@@ -32,8 +32,8 @@ const COLLECTIONS = {
   grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, program, deadline, loiDeadline, amountMin, amountMax, cycle (once / yearly / rolling), website, appLink, status (Watching / Planning to apply / Applied / Not a fit), notes." },
   funders: { key: "funders", prefix: "fd", about: "Funder records: name, contact person, email, url, notes, history." },
   boilerplate: { key: "grantBoiler", prefix: "bp", about: "Reusable text for grant applications: label, text." },
-  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, allDay (true / false), start and end (HH:MM, when not all day), type, repeat (none / daily / weekly / monthly / yearly), repeatUntil, notes. (Use get_calendar for everything on the calendar.)" },
-  volunteers: { key: "volunteers", prefix: "vol", about: "Volunteer profiles: name / contactId, skills, availability, status, notes." },
+  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, allDay (true / false), start and end (HH:MM, when not all day), type, repeat (none / weekly / biweekly / monthly / yearly), repeatUntil, notes. (Use get_calendar for everything on the calendar.)" },
+  volunteers: { key: "volunteers", prefix: "vol", readOnly: true, about: "The volunteer roster: contacts on the Volunteer list, with their volunteer details (status, roles, skills, days, startDate, bgCheckDate…). id is the contact id. To add or change one, use contacts: tags including \"Volunteer\" and vol {status, roles [], skills [], days []…}." },
   volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: role, date, start, end, slots, signups [contact ids], notes." },
   volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, role, taskId, notes." },
   shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, code, stock (number on hand), cat (category), taxExempt (true = no sales tax)." },
@@ -72,6 +72,12 @@ const SETTINGS = {
 };
 const READ_ONLY_KEYS = new Set(["salesHistory", "drawerHistory", "activityLog", "deletedBin", "till", "posSales", "drawerRefunds"]);
 
+// A collection's records. Volunteers are contacts tagged "Volunteer" (the separate list was folded into
+// Contacts long ago and is always empty, so Claude used to be told there were none).
+function rowsOf(A, col) {
+  if (col.key !== "volunteers") return A[col.key] || [];
+  return (A.contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map((c) => ({ id: c.id, name: fullName(c), email: c.email || "", phone: c.cell || c.work || c.landline || "", ...(c.vol || {}), status: (c.vol && c.vol.status) || "Active" }));
+}
 function resolveCollection(name) {
   const n = String(name || "").trim();
   if (COLLECTIONS[n]) return { name: n, ...COLLECTIONS[n] };
@@ -100,7 +106,7 @@ function clean(v, max = 4000, depth = 0) {
 const newId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // Contacts keep cell, work and landline numbers; "phone" (which Claude was told to use) was stored but
 // shown nowhere. It goes to the cell number, written the way Hestia writes them.
-function phoneToCell(o) { if ("phone" in o) { if (o.phone && !o.cell) o.cell = String(o.phone); delete o.phone; } if (o.cell) o.cell = fmtPhone(o.cell); return o; }
+function phoneToCell(o) { if ("phone" in o) { if (!o.cell) o.cell = o.phone ? String(o.phone) : o.phone; delete o.phone; } if (o.cell) o.cell = fmtPhone(o.cell); return o; }
 const isoDate = (v) => (v ? toISODate(v) || String(v) : "");
 const low = (v) => String(v == null ? "" : v).toLowerCase();
 
@@ -154,7 +160,7 @@ function deleteContact(A, c) {
 }
 
 function findIn(A, col, id) {
-  const list = A[col.key] || [];
+  const list = rowsOf(A, col);
   const r = list.find((x) => x && String(x.id) === String(id));
   if (!r) throw new Error(`No ${col.name.replace(/_/g, " ")} record with id "${id}". Use list_records to find the id.`);
   return r;
@@ -173,7 +179,7 @@ function overview(A) {
   const members = contacts.filter((c) => c.level && !c.deceased);
   const year = today.slice(0, 4);
   const ytdGifts = (A.donations || []).filter((d) => String(d.date || "").startsWith(year));
-  const counts = {}; for (const [n, c] of Object.entries(COLLECTIONS)) counts[n] = (A[c.key] || []).length;
+  const counts = {}; for (const [n, c] of Object.entries(COLLECTIONS)) counts[n] = rowsOf(A, c).length;
   return {
     organization: clean({ name: (A.orgInfo || {}).name, city: (A.orgInfo || {}).city, state: (A.orgInfo || {}).state }),
     today, hestiaVersion: A.version || "", readOnly: !!A.readOnly,
@@ -196,7 +202,7 @@ function overview(A) {
 
 function describe(A, { collection }) {
   const col = resolveCollection(collection);
-  const list = A[col.key] || [];
+  const list = rowsOf(A, col);
   const fields = {};
   for (const r of list.slice(0, 2000)) for (const [k, v] of Object.entries(r || {})) {
     if (v === undefined || v === null || v === "") continue;
@@ -208,7 +214,7 @@ function describe(A, { collection }) {
 
 function listRecords(A, { collection, search, where, sort, descending, limit, offset, fields }) {
   const col = resolveCollection(collection);
-  let list = (A[col.key] || []).filter(Boolean);
+  let list = rowsOf(A, col).filter(Boolean);
   if (search) { const words = low(search).split(/\s+/).filter(Boolean); list = list.filter((r) => { const t = textOf(withName(col.key, r)); return words.every((w) => t.includes(w)); }); }
   if (where) list = list.filter((r) => matches(withName(col.key, r), where));
   if (sort) { const s = String(sort); list = [...list].sort((a, b) => { const x = withName(col.key, a)[s]; const y = withName(col.key, b)[s]; if (x == null || x === "") return 1; if (y == null || y === "") return -1; return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); }); if (descending) list.reverse(); }
@@ -305,8 +311,8 @@ function prepNew(col, record, A) {
 // numbers given as text ("25.00", "$1,200") become numbers, "true"/"false" become yes/no, and
 // anything that can't be made the right kind is refused with a message saying what's expected.
 const LIST_FIELDS = new Set(["tags", "family", "memberIds", "regs", "waitlist", "signups", "committeeIds", "volunteerIds", "ids", "meetings", "reminders", "terms", "orgLinks", "pledges", "grantIds", "reports", "deliverables", "history", "commLog", "options", "items"]);
-const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate"]);
-const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
+const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate", "qty", "slots"]);
+const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "taxExempt", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
 const TEXT_FIELDS = new Set(["first", "last", "org", "name", "title", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "level", "status", "notes", "note", "description", "fund", "method", "contact", "who", "what", "type", "location", "time", "funder", "program", "stage", "priority", "assignedTo", "contactId", "chairId", "appealId", "commPref", "prefix", "suffix", "preferred", "memberNo", "receiptNo", "checkNumber", "sku", "category", "body", "label", "text"]);
 function checkField(k, v, where) {
   if (v === null || v === undefined) return v;
@@ -339,10 +345,14 @@ function checkFields(obj, where) {
   return out;
 }
 
+function refuseReadOnly(col) {
+  if (col.key === "volunteers") throw new Error("Volunteers are contacts on the Volunteer list. Use the contacts collection: tags including \"Volunteer\", and vol {status, roles, skills…} for the details.");
+  if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+}
 const WRITES = {
   create_record(A, { collection, record }) {
     const col = resolveCollection(collection);
-    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    refuseReadOnly(col);
     if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
     const r = prepNew(col, checkFields(record, ""), A);
     if (col.key === "levels" && !String(r.name || "").trim()) throw new Error("A membership level needs a name.");
@@ -354,7 +364,7 @@ const WRITES = {
   },
   update_record(A, { collection, id, changes }) {
     const col = resolveCollection(collection);
-    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    refuseReadOnly(col);
     if (!changes || typeof changes !== "object") throw new Error("changes must be an object of fields to set (null removes a field).");
     const was = findIn(A, col, id);
     const next = { ...was };
@@ -368,7 +378,7 @@ const WRITES = {
   },
   delete_record(A, { collection, id }) {
     const col = resolveCollection(collection);
-    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    refuseReadOnly(col);
     const r = findIn(A, col, id);
     const binKinds = { contacts: "contact", donations: "donation", payments: "payment", events: "event", documents: "document" };
     if (col.key === "contacts") deleteContact(A, r);
