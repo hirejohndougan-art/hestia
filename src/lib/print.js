@@ -171,7 +171,9 @@ function floatingImgsHTML(imgs) {
   if (!imgs || !imgs.length) return "";
   return imgs.map((f) => {
     const l = (f.x / 96).toFixed(3), t = (f.y / 96).toFixed(3), w = (f.w / 96).toFixed(3);
-    return `<img src="${f.src}" alt="" style="position:absolute;left:${l}in;top:${t}in;width:${w}in;height:auto;" />`;
+    // the whole photo, centered in its box, as in the editor (it used to start at the top of the box, and a tall one ran below it)
+    const h = f.h > 0 ? `${(f.h / 96).toFixed(3)}in;object-fit:contain` : "auto";
+    return `<img src="${f.src}" alt="" style="position:absolute;left:${l}in;top:${t}in;width:${w}in;height:${h};" />`;
   }).join("");
 }
 // Exact-print letter page: a self-contained 8.5×11in sheet with zero @page

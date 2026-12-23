@@ -30,4 +30,13 @@ suite('review3-print', [
     ok(letters.mergeLetter('Bill to:\n{full_address}', c, {}) === 'Bill to:\n1 Main St\nDickinson, TX 77539', 'plain templates are unchanged');
     ok(/1 Main St\nDickinson/.test(print.letterBodyPlainText(letters.mergeLetter('<p>{full_address}</p>', c, {}))), 'and in the emailed version');
   }],
+  ['photos in a letter print where the editor shows them', null, async ({ ok, libs, chromium }) => {
+    const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>'); const F = libs().print.floatingImgsHTML;
+    const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 816, height: 1056 } }); const top = async (h) => { await p.setContent(`<body style="margin:0">${h}</body>`); const png = (await p.screenshot()).toString('base64');
+      return p.evaluate(async (src) => { const i = new Image(); i.src = 'data:image/png;base64,' + src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let a = 1e9, z = -1, l = 1e9, r = -1; for (let y = 0; y < c.height; y++) for (let q = 0; q < c.width; q++) { const o = (y * c.width + q) * 4; if (d[o] > 200 && d[o + 1] < 60) { a = Math.min(a, y); z = Math.max(z, y); l = Math.min(l, q); r = Math.max(r, q); } } return [l, a, r + 1, z + 1]; }, png); };
+    const near = (g, w) => g.every((v, i) => Math.abs(v - w[i]) <= 1);
+    const wide = await top(F([{ src: svg, x: 100, y: 300, w: 200, h: 200, v: 2 }])); ok(near(wide, [100, 350, 300, 450]), 'a wide photo in a square box is centered in it, as on screen: ' + wide);
+    const tall = await top(F([{ src: svg.replace('width%3D%22200%22%20height%3D%22100%22%3E%3Crect', 'width%3D%22100%22%20height%3D%22200%22%3E%3Crect').replace('width%3D%22200%22%20height%3D%22100%22%20fill', 'width%3D%22100%22%20height%3D%22200%22%20fill'), x: 100, y: 300, w: 200, h: 200, v: 2 }])); ok(near(tall, [150, 300, 250, 500]), 'a tall photo stays inside its box instead of running below it: ' + tall);
+    const old = await top(F([{ src: svg, x: 100, y: 300, w: 200, v: 2 }])); ok(near(old, [100, 300, 300, 400]), 'a photo saved without a height prints as before: ' + old); await b.close();
+  }],
 ]);

@@ -1591,7 +1591,7 @@
 "print.js:floatingImgsHTML#20":"\"<img src=\\\"undefined\\\" alt=\\\"\\\" style=\\\"position:absolute;left:NaNin;top:NaNin;width:NaNin;height:auto;\\\" /><img src=\\\"undefined\\\" alt=\\\"\\\" style=\\\"position:absolute;left:NaNin;top:NaNin;width:NaNin;height:auto;\\\" />\"",
 "print.js:floatingImgsHTML#21":"\"\"",
 "print.js:floatingImgsHTML#22":"\"\"",
-"print.js:floatingImgsHTML#23":"\"<img src=\\\"data:x\\\" alt=\\\"\\\" style=\\\"position:absolute;left:0.104in;top:0.208in;width:1.042in;height:auto;\\\" />\"",
+"print.js:floatingImgsHTML#23":"\"<img src=\\\"data:x\\\" alt=\\\"\\\" style=\\\"position:absolute;left:0.104in;top:0.208in;width:1.042in;height:0.521in;object-fit:contain;\\\" />\"",
 "print.js:labelAlignFor#0":"{\"cols\":{},\"nudgeX\":0,\"nudgeY\":0}",
 "print.js:labelAlignFor#1":"{\"cols\":{},\"nudgeX\":0,\"nudgeY\":0}",
 "print.js:labelAlignFor#2":"{\"cols\":{},\"nudgeX\":0,\"nudgeY\":0}",
