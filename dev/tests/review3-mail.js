@@ -63,9 +63,10 @@ suite('review3-mail', [
     await btn(/^Print…$/).click(); await wait(300); await btn(/^Mark as sent$/).click();
     const log = ((await saved()).mailLog || [])[0] || {}; ok(log.ids && !log.ids.includes('c3') && log.ids.includes('c4'), 'the mailing history leaves out a partner who has died: ' + JSON.stringify(log.ids));
   }],
-  ['"Print only" people are left out of emailed group letters', { data: { contacts: [C('c1', 'Ann', 'Hale', { email: 'a@x.org', tags: ['Donor'] }), C('c2', 'Pat', 'Paper', { email: 'p@x.org', commPref: 'Print only', tags: ['Donor'] })], letterTemplates: [{ id: 't1', name: 'Note', kind: 'letter', body: 'Dear {first_name}' }] } }, async ({ ok, nav, btn, choose, wait, pick }) => {
+  ['"Print only" people are left out of emailed group letters', { data: { contacts: [C('c1', 'Ann', 'Hale', { email: 'a@x.org', addr1: '1 A St', tags: ['Donor'] }), C('c2', 'Pat', 'Paper', { email: 'p@x.org', addr1: '2 B St', commPref: 'Print only', tags: ['Donor'] })], letterTemplates: [{ id: 't1', name: 'Note', kind: 'letter', body: 'Dear {first_name}' }] } }, async ({ ok, nav, btn, choose, wait, pick, body }) => {
     await nav('Letters'); await btn(/^Generate$/).first().click(); await wait(300); await btn(/^A group$/).click(); await choose('donors');
     ok(await btn(/^Email in batches \(1\)$/).count() === 1, 'group email skips "Print only": ' + (await btn(/^Email in batches/).innerText()));
+    ok(/\n1\s*need to be printed \(incl\. 1 excluded/.test(await body()) || /1\s+need to be\s+printed/.test(await body()), 'and "Who this reaches" counts them as printed');
     await btn(/^One contact$/).click(); await pick('Pat', 'Pat Paper'); ok(await btn(/^Email in batches \(1\)$/).count() === 1, 'one person picked by hand can still be emailed');
   }],
 ]);

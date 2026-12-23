@@ -588,9 +588,10 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // and why. Uses the same filters the send/print paths use so the numbers match.
   const breakdown = useMemo(() => {
     if (scope !== "group") return null;
-    const mailMergeable = recipients.filter((c) => c.email && !c.emailOptOut);
+    const optsOut = (c) => c.emailOptOut || c.commPref === "Print only";
+    const mailMergeable = recipients.filter((c) => c.email && !optsOut(c));
     const noEmail = recipients.filter((c) => !c.email);
-    const optedOut = recipients.filter((c) => c.email && c.emailOptOut);
+    const optedOut = recipients.filter((c) => c.email && optsOut(c));
     return {
       total: recipients.length,
       groupTotal: groupMatches.length + noContactExcluded, // people the group filter picked, before ANY exclusion
