@@ -62,6 +62,7 @@ function ContactLetter({ T, contact, contacts, templates, logoHTML, orgInfo, lev
 function ManageContactLists({ T, contactTags, setContactTags, contacts, setContacts, onBack }) {
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState(null); // { i, draft }
+  const mctx = React.useContext(HestiaCtx) || {};
   const tags = contactTags || [];
   const countFor = (t) => (contacts || []).filter((c) => (c.tags || []).includes(t)).length;
   const add = () => {
@@ -80,12 +81,15 @@ function ManageContactLists({ T, contactTags, setContactTags, contacts, setConta
     if (tags.some((t, k) => k !== i && t.toLowerCase() === n.toLowerCase())) { appAlert(`"${n}" already exists.`); return; }
     setContactTags(tags.map((t, k) => k === i ? n : t));
     // update the tag on every contact that has it
-    setContacts((prev) => prev.map((c) => (c.tags || []).includes(old) ? { ...c, tags: c.tags.map((x) => x === old ? n : x) } : c));
+    setContacts((prev) => prev.map((c) => (c.tags || []).includes(old) ? { ...c, tags: Array.from(new Set(c.tags.map((x) => x === old ? n : x))) } : c));
+    // and in the saved selections built on it (they went on looking for the old name and matched nobody)
+    if (mctx.setSelections && (mctx.selections || []).some((x) => x && x.list === old)) mctx.setSelections((prev) => (prev || []).map((x) => x && x.list === old ? { ...x, list: n } : x));
     setRenaming(null);
   };
   const remove = (i) => {
     const t = tags[i]; const n = countFor(t);
-    appConfirm(`Remove the "${t}" list?${n ? ` It will be removed from ${n} contact${n === 1 ? "" : "s"}.` : ""} This doesn't delete any contacts.`).then((ok) => {
+    const uses = (mctx.selections || []).filter((x) => x && x.list === t);
+    appConfirm(`Remove the "${t}" list?${n ? ` It will be removed from ${n} contact${n === 1 ? "" : "s"}.` : ""} This doesn't delete any contacts.${uses.length ? `\n\nSaved selections that use this list will match nobody until you change them: ${uses.map((x) => `\u201c${x.name}\u201d`).join(", ")}.` : ""}`).then((ok) => {
       if (!ok) return;
       setContactTags(tags.filter((_, k) => k !== i));
       setContacts((prev) => prev.map((c) => (c.tags || []).includes(t) ? { ...c, tags: c.tags.filter((x) => x !== t) } : c));

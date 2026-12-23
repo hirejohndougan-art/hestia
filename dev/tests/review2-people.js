@@ -40,5 +40,16 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   let letter = await a.body(); for (const f of a.p.frames()) letter += await f.locator('body').innerText().catch(() => '');
   ok(/Thank you for giving Ann Alpha an Individual membership/.test(letter) && !/for renewing/i.test(letter), "the giver's letter thanks them for the gift, not for renewing");
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
+
+  // ── renaming a contact list ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { tags: ['Newsletter'] })], selections: [{ id: 's1', name: 'News people', who: 'everyone', statuses: [], levels: [], list: 'Newsletter', renews: { from: '', to: '' }, gave: 'any' }] });
+  await a.nav('Lists'); await a.p.locator('button', { hasText: /^Manage contact lists$/ }).click(); await a.p.waitForTimeout(300);
+  const rowBtn = (name) => a.p.locator('div').filter({ hasText: /^Newsletter/ }).filter({ has: a.p.locator('button', { hasText: name }) }).last().locator('button', { hasText: name });
+  await rowBtn(/^Remove$/).click(); await a.p.waitForTimeout(200);
+  ok(/News people/.test(await a.body()), 'removing a list says which saved selections use it'); await a.p.locator('button', { hasText: /^Cancel$/ }).last().click();
+  await rowBtn(/^Rename$/).click(); await a.p.locator('.modal-card input').fill('Bulletin'); await a.p.locator('.modal-card button', { hasText: /^Rename$/ }).click();
+  d = await a.data();
+  ok(d.contacts[0].tags.join() === 'Bulletin' && d.selections[0].list === 'Bulletin', 'renaming a list renames it in saved selections too');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);
