@@ -361,7 +361,11 @@ async function runAutoBackupNow(_keep, offsiteDir) {
     if (offsiteDir) {
       try {
         if (!fs.existsSync(offsiteDir)) throw new Error("folder not found (drive unplugged or network offline?)");
-        await fs.promises.copyFile(dest, path.join(offsiteDir, path.basename(dest)));
+        // under a ".part" name first, like the backup itself: a copy cut off half-way (drive full or
+        // pulled out) never looks like a finished backup
+        const copy = path.join(offsiteDir, path.basename(dest)), part = copy + ".part";
+        try { await fs.promises.copyFile(dest, part); await fs.promises.rename(part, copy); }
+        catch (err) { try { fs.unlinkSync(part); } catch {} throw err; }
         const k2 = retention.applyRetention(offsiteDir, path.basename(dest));
         offsite = { ok: true, dir: offsiteDir, time, milestone: k2.milestone };
         clearSystemNotice("offsiteFail");
