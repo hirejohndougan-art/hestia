@@ -13,6 +13,16 @@ const BASE = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await a.nav('Register'); await memberLine('Nan New'); await memberLine('Ned New'); await payBy('Cash');
   let d = await a.data(); const nos = d.contacts.map((c) => c.memberNo);
   ok(nos.length === 3 && new Set(nos).size === 3, 'two new members in one sale get different member numbers (' + nos.join(', ') + ')');
+  // a gift and dues paid by check
+  await p.locator('button', { hasText: /^New sale$/ }).click(); await p.waitForTimeout(200);
+  await memberLine('Cal Check'); await p.locator('button').filter({ hasText: '🎁' }).last().click(); await p.waitForTimeout(300);
+  await p.locator('input[placeholder="Type a name or email…"]').first().fill('Olga'); await p.waitForTimeout(250); await p.locator('button', { hasText: 'Olga Old' }).first().click();
+  await p.locator('.modal-card input[type=number]').first().fill('50'); await p.locator('button', { hasText: /^Add \$50\.00 to sale$/ }).click(); await p.waitForTimeout(300);
+  await payBy('Check', '4321'); d = await a.data();
+  ok(d.contacts.find((c) => c.first === 'Cal').terms[0].tender === 'Check', 'dues paid by check at the register say Check in the membership history');
+  await a.report('financial', 'deposits');
+  const giftRow = await p.locator('tr', { hasText: 'Donation' }).first().innerText();
+  ok(d.donations[0].checkNumber === '4321' && /4321/.test(giftRow) && !/missing/.test(giftRow), "a gift paid by check at the register keeps its check number, so the deposit slip doesn't say \"missing\"");
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);

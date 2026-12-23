@@ -214,7 +214,10 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
     const known = (contacts || []).slice();
     const ownNumber = (c) => {
       const clash = c.memberNo && known.some((x) => x.id !== c.id && String(x.memberNo || "").trim() === String(c.memberNo).trim());
-      const next = clash ? { ...c, memberNo: nextMemberNo(known) } : c;
+      // and the membership's history says how this sale was paid (it always said Cash)
+      const newest = (c.terms || []).length - 1; const was = (contacts || []).find((x) => x.id === c.id);
+      const terms = newest >= 0 && (c.terms || []).length > (((was || {}).terms) || []).length ? c.terms.map((t, i) => i === newest ? { ...t, tender: tt.label } : t) : c.terms;
+      const next = { ...c, ...(terms ? { terms } : {}), ...(clash ? { memberNo: nextMemberNo(known) } : {}) };
       known.push(next); return next;
     };
     lines.filter((l) => l.kind === "nonsale").forEach((l) => {
@@ -223,7 +226,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
         if (m.apply) m.apply(ownNumber);
         if (addPayment) addPayment({ who: m.payerName || m.who || (member ? fullName(member) : "Walk-in"), contact: m.payerId || m.contactId || undefined, forContact: m.payerId ? m.contactId : undefined, what: `${m.level || ""} membership dues${m.payerId ? " (gift for " + (m.who || "") + ")" : ""}`.trim(), amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "dues", saleId: sale.id });
       } else if (m.kind === "donation" && m.donation) {
-        if (addDonation) addDonation({ ...m.donation, amount: l.ext, method: tt.label, date: todayISO(), saleId: sale.id });
+        if (addDonation) addDonation({ ...m.donation, amount: l.ext, method: tt.label, ...(needsRef && ref.trim() ? (tender === "check" ? { checkNumber: ref.trim() } : { ref: ref.trim() }) : {}), date: todayISO(), saleId: sale.id });
       } else if (addPayment) {
         // an older/unknown non-sale line: keep it out of shop sales
         addPayment({ who: member ? fullName(member) : "Walk-in", what: `${l.name} (sale ${sale.id})`, amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "other", saleId: sale.id });
