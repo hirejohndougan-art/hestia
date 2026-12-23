@@ -18,6 +18,7 @@ import { mergeLetter } from "./letters.js";
 import { buildCalItems } from "./calendar.js";
 import { daysPast } from "./renewals.js";
 import { canUndo, keyName, fieldChanges } from "./changelog.js";
+import { withDuesReceipt } from "./giving.js";
 
 // friendly name → { key in the data, what it is, id prefix, readOnly? }
 const COLLECTIONS = {
@@ -412,7 +413,8 @@ const WRITES = {
     const start = c.renews && c.renews > paid ? c.renews : paid;
     const tender = method || "Cash";
     A.saveContact({ ...base, status: "active", renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });
-    A.S.payments((prev) => [{ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, ...(prev || [])]);
+    // with a receipt number and waiting under "Dues to thank", like the Renew button's (0.9.115)
+    A.S.payments((prev) => [withDuesReceipt({ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, prev || []), ...(prev || [])]);
     return { renewed: fullName(c), level: lvl, paid: money(amt), method: tender, date: paid, renewsNow: end, memberCard: "A new member card is marked to print." };
   },
   register_for_event(A, { eventId, contactId, name, count, paid }) {
