@@ -950,7 +950,11 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       const first = desc.trim().split(/\n/)[0].slice(0, 80);
       ctx.setInventory((prev) => [{ id: "inv" + Date.now(), name: first || "Donated item", cat: "Donated", location: "", qty: 1, value: Number(amount) || 0, acquired: dateStr, source: "Donated", vendor: isAnon ? "Anonymous" : donor, notes: `Donated in-kind${condition ? " · condition: " + condition : ""}. ${desc.trim()}`.trim() }, ...(prev || [])]);
     }
+    // An edit starts from the gift as it was: the thank-you date, letter used and stored copy, "family
+    // notified", the in-kind dues link and the check number aren't on this form and used to be lost.
     onSave({
+      ...(editing ? initial : {}),
+      ...(editing && !inkind ? { duesInkind: undefined } : {}),
       id: initial?.id || ("d" + Date.now() + Math.random().toString(36).slice(2, 5)),
       contact: isAnon ? "Anonymous" : donor,
       contactId: (!isAnon && mode === "existing" && contactId) ? contactId : (initial?.contactId || undefined),
@@ -960,8 +964,8 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       ...(initial?.receiptNo ? { receiptNo: initial.receiptNo } : {}),
       ...(softCredit.trim() ? { softCredit: softCredit.trim(), ...(softCreditId ? { softCreditId } : {}) } : { softCredit: undefined, softCreditId: undefined }),
       ...(!inkind && towardPledge && openPledges.some((p) => p.id === towardPledge) ? { pledgeId: towardPledge } : { pledgeId: undefined }),
-      ...(tribute !== "none" ? { tribute, honoree: honoree.trim(), notify: notify.trim() } : {}),
-      ...(recurring && !inkind ? { recurring: true, recurFreq } : {}),
+      ...(tribute !== "none" ? { tribute, honoree: honoree.trim(), notify: notify.trim() } : { tribute: undefined, honoree: undefined, notify: undefined, tributeNotified: undefined }),
+      ...(recurring && !inkind ? { recurring: true, recurFreq } : { recurring: undefined, recurFreq: undefined }),
       appealId: appealId || undefined,
       ...(inkind ? { inkind: true, desc: desc.trim(), condition: condition || undefined, quidDesc: quidDesc.trim() || undefined, quidValue: Number(quidValue) > 0 ? Number(quidValue) : undefined } : { inkind: undefined, desc: undefined, condition: undefined, quidDesc: undefined, quidValue: undefined }),
       ...(inkind && isObject ? { museumObject: true, accession: accession.trim() || undefined, deedDate: deedDate || undefined } : { museumObject: undefined, accession: undefined, deedDate: undefined }),
