@@ -31,7 +31,7 @@ function refusedPath(p, dataDir) {
   return "";
 }
 
-function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launch, version, onActivity, openFile, revealFile }) {
+function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launch, version, onActivity, openFile, revealFile, callTimeoutMs = CALL_TIMEOUT_MS, readyDelayMs = 500 }) {
   const file = path.join(dataDir, "claude-connector.json");
   let server = null; let port = 0;
   const pending = new Map();
@@ -64,10 +64,14 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
       args._stored = storeFile(p);
     }
     if (tool === "show_in_hestia") { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    // Claude can open Hestia itself; its first call then arrives before the window has loaded, was sent
+    // to nobody, and failed 90 seconds later. Wait for the page (and a moment for it to start listening).
+    const wc = win.webContents;
+    if (typeof wc.isLoading === "function" && wc.isLoading()) await new Promise((res) => { const t = setTimeout(res, 30000); wc.once("did-finish-load", () => { clearTimeout(t); setTimeout(res, readyDelayMs); }); });
     const callId = crypto.randomUUID();
     const stored = tool === "add_document" ? args._stored : null;
     const result = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => { pending.delete(callId); reject(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window.")); }, CALL_TIMEOUT_MS);
+      const t = setTimeout(() => { pending.delete(callId); reject(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window.")); }, callTimeoutMs);
       pending.set(callId, { resolve: (r) => { clearTimeout(t); resolve(r); }, reject: (e) => { clearTimeout(t); reject(e); } });
       win.webContents.send("hestia:claude-call", { callId, tool, args });
     }).catch((err) => {

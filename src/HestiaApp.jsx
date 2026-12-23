@@ -749,7 +749,7 @@ export default function HestiaApp() {
   claudeRef.current = {
     ...undoData, changeLog, activityLog, version: buildInfo && buildInfo.version,
     S: undoSetters, saveContact, addDonation, addPayment, binPut, binRestore, addActivity, undoFromLog,
-    readOnly: !!readOnlyInfo, locked: appLocked !== false,
+    readOnly: !!readOnlyInfo, locked: appLocked !== false, loaded, stuck: !!(readProblem || locationProblem || loadError),
     flush: (meta) => undo.flush(meta), settle,
     show: (pg, id) => jumpTo(pg, id),
   };
@@ -758,7 +758,12 @@ export default function HestiaApp() {
     let queue = Promise.resolve(); // one call at a time, in order, so each change is its own step
     return window.hestia.onClaudeCall(({ callId, tool, args }) => {
       queue = queue.then(async () => {
-        try { window.hestia.claudeReply(callId, { result: await runClaudeTool(tool, args, claudeRef.current) }); }
+        // Claude can open Hestia itself, and its first call then arrives while the data is still being
+        // read: it saw no records, and a change it made was lost when the data came in. Wait for it.
+        for (let i = 0; i < 600 && !claudeRef.current.loaded && !claudeRef.current.stuck; i++) await new Promise((r) => setTimeout(r, 100));
+        try {
+          if (!claudeRef.current.loaded) throw new Error("Hestia hasn't opened its data yet. Look at the Hestia window on the computer, then try again.");
+          window.hestia.claudeReply(callId, { result: await runClaudeTool(tool, args, claudeRef.current) }); }
         catch (err) { window.hestia.claudeReply(callId, { error: (err && err.message) || String(err) }); }
       });
     });
