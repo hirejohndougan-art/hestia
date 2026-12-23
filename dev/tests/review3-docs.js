@@ -30,4 +30,10 @@ suite('review3-docs', [
     const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'r3x-')), 'a.xlsx'); await wb.xlsx.writeFile(f); const r = await extractFile(f, 'xlsx');
     ok(/Railroad depot\t1912/.test(r.text), 'words, not a cell\'s internal number: ' + JSON.stringify(r.text)); ok(/Galveston/.test(r.text), 'a partly bold word stays one word');
   }],
+  ['a scan from a scanner with a fast clock is brought in', null, async ({ ok, root }) => {
+    const { createIntake } = require(path.join(root, 'electron/docindex/intake.js')); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'r3i-')); const mk = (n) => { const x = path.join(d, n); fs.mkdirSync(x); return x; }; const dir = mk('scans'), store = mk('store'), data = mk('data');
+    const it = createIntake({ dataDir: data, docsRoot: () => store, humanSize: String, intervalMs: 1e9 }); it.setConfig({ dir, enabled: true }); it.stop();
+    fs.writeFileSync(path.join(dir, 'scan.pdf'), 'x'); const ahead = new Date(Date.now() + 3 * 3600e3); fs.utimesSync(path.join(dir, 'scan.pdf'), ahead, ahead); it.scan(); ok(it.scan().length === 1, 'file dated three hours ahead comes in once it stops changing');
+    fs.writeFileSync(path.join(dir, 'fresh.pdf'), 'x'); it.scan(); ok(it.scan().length === 0, 'a file written this second still waits');
+  }],
 ]);
