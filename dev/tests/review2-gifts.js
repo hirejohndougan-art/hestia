@@ -21,6 +21,7 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   let g = await gift('g1');
   ok(g.note === 'Check #1234, corrected', 'the edit itself is saved');
   ok(g.ack === true && g.ackDate === iso(-25) && g.ackTemplate === 'Built-in thank-you' && g.ackCopy === '<p>the letter we sent</p>', 'thank-you date, letter name and stored letter survive an edit');
+  ok(g.pledgeId === 'pl1', 'a gift that paid off a finished pledge stays on that pledge');
   ok(g.tributeNotified === iso(-24) && g.checkNumber === '1234', '"family notified" and the check number survive an edit');
   await editRow('#2026-0002'); await saveGift();
   g = await gift('g2');

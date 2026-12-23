@@ -918,7 +918,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
   const [softCredit, setSoftCredit] = useState(initial?.softCredit || "");
   const [softCreditId, setSoftCreditId] = useState(initial?.softCreditId || "");
   // a gift toward an open pledge of this donor (one open pledge is picked for a new gift; editable)
-  const openPledges = mode === "existing" && contactId ? pledgesOf((contacts || []).find((c) => c.id === contactId)).filter((p) => isOpen(p) && p.id !== "legacy") : [];
+  const openPledges = mode === "existing" && contactId ? pledgesOf((contacts || []).find((c) => c.id === contactId)).filter((p) => (isOpen(p) || p.id === initial?.pledgeId) && p.id !== "legacy") : []; // (a gift already counted toward a finished pledge stays on it when edited)
   const [pledgeChoice, setPledgeChoice] = useState(initial && initial.id ? (initial.pledgeId || "") : null);
   const towardPledge = pledgeChoice === null ? (openPledges.length === 1 ? openPledges[0].id : "") : pledgeChoice;
   const [recurring, setRecurring] = useState(initial?.recurring || false);
