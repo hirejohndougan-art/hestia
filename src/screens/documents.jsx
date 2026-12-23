@@ -8,6 +8,7 @@ import { fmtDate, humanBytes, dayStart } from "../lib/format.js";
 import { fullName, byLastName } from "../lib/contacts.js";
 import { RulesManager, FieldsManager, FieldInputs, LanguagesPanel, ExportDialog, fmtAsn, nextAsn, fieldText } from "./docsetup.jsx";
 import { HestiaCtx } from "../ui/primitives.jsx";
+import { CommaInput } from "./commainput.jsx";
 import { useThumbs, DocThumb, DocPreview, canPreview, hasPreview } from "./docpreview.jsx";
 import { ScanFolderPanel, TextStatusBar, TextBadge, Suggestions, TextViewer, FilingFields, highlight, hasDocText, hasIntake } from "./doctext.jsx";
 
@@ -569,7 +570,6 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       {editDoc && (() => {
         const d = docs.find((x) => x.id === editDoc.id) || editDoc;
         const set = (patch) => patchDoc(d.id, patch);
-        const tagsStr = (d.tags || []).join(", ");
         return (
           <div onClick={() => setEditDoc(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
             <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
@@ -593,7 +593,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
               <label style={lbl(T)}>Tags (comma-separated)</label>
-              <input value={tagsStr} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })} placeholder="e.g. 2026, audit, urgent" style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
+              <CommaInput key={d.id} list={d.tags} onList={(tags) => set({ tags })} placeholder="e.g. 2026, audit, urgent" style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
               <label style={lbl(T)}>Notes</label>
               <textarea value={d.description || ""} onChange={(e) => set({ description: e.target.value })} rows={3} style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12, resize: "vertical", fontFamily: "inherit" }} />
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

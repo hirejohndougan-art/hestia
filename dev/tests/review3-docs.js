@@ -10,4 +10,10 @@ suite('review3-docs', [
     ok(d.folderId === null, 'saved as Unfiled: folder ' + JSON.stringify(d.folderId)); await p.getByText(/📭 Unfiled/).click(); await wait(300); const rows = await p.locator('button:text-is("Details")').count(); const t = await body(); ok(rows === 3 && /3 documents in Unfiled/.test(t) && /Stray\.pdf/.test(t), 'it shows under Unfiled, with one saved that way before: ' + rows);
     await p.getByText('📁 Deeds').click(); await wait(200); await btn(/^\+ Add document$/).click(); ok((await saved()).documents[0].folderId === 'f1', 'adding inside a real folder still files it there');
   }],
+  ['more than one tag can be typed on a document', { bridge: BRIDGE, data: { documents: [doc('d1', 'Audit.pdf', { tags: ['2026'] }), doc('d2', 'Deed.pdf')] } }, async ({ p, ok, nav, btn, wait, saved }) => {
+    await nav('Document Center'); await btn(/^Details$/).first().click(); await wait(300); const i = p.locator('input[placeholder="e.g. 2026, audit, urgent"]'); await i.click(); await p.keyboard.press('End'); await p.keyboard.type(', board minutes, urgent');
+    ok(await i.inputValue() === '2026, board minutes, urgent', 'the box keeps commas and spaces while typing: ' + await i.inputValue());
+    ok(JSON.stringify((await saved()).documents[0].tags) === '["2026","board minutes","urgent"]', 'three tags saved: ' + JSON.stringify((await saved()).documents[0].tags));
+    await btn(/^Done$/).click(); await wait(200); await btn(/^Details$/).nth(1).click(); await wait(300); ok(await i.inputValue() === '', 'the next document starts with its own tags');
+  }],
 ]);
