@@ -73,4 +73,8 @@ suite('review3-desk', [
     await nav('Visitor Log'); await p.getByLabel('Name', { exact: true }).fill('Rosa Vela'); await btn(/^Add this line$/).click(); const c = (await saved()).contacts[0] || {};
     ok(c.first === 'Rosa' && c.level === '' && c.status === '', 'no level, so no membership status: ' + JSON.stringify([c.level, c.status]));
   }],
+  ['two people sharing one email are told apart on the sign-in sheet', { data: { contacts: [{ id: 'c1', first: 'John', last: 'Hale', email: 'hales@x.org', tags: [], family: [] }, { id: 'c2', first: 'Mary', last: 'Hale', email: 'hales@x.org', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, saved, body }) => {
+    await nav('Visitor Log'); await p.getByLabel('Name', { exact: true }).fill('Mary Hale'); await p.getByLabel('Email', { exact: true }).fill('hales@x.org'); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); const d = (await saved()).contacts;
+    ok(d.find((c) => c.id === 'c2').tags.includes('Volunteer') && !d.find((c) => c.id === 'c1').tags.length, 'Mary is the volunteer, not John: ' + JSON.stringify(d.map((c) => [c.first, c.tags])));
+  }],
 ]);

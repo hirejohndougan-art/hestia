@@ -107,7 +107,8 @@ function VisitorLog({ T }) {
     const contacts = ctx.contacts || [];
     // the person: their member # first, then email, then the exact name
     let who = row.memberNo.trim() ? findByMemberNo(contacts, row.memberNo.trim()) : null;
-    if (!who && email) who = contacts.find((c) => !c.deceased && String(c.email || "").trim().toLowerCase() === email.toLowerCase()) || null;
+    // (a couple often shares one email: the one with the name on the sheet comes first)
+    if (!who && email) { const same = contacts.filter((c) => !c.deceased && String(c.email || "").trim().toLowerCase() === email.toLowerCase()); who = same.find((c) => fullName(c).trim().toLowerCase() === name.toLowerCase()) || same[0] || null; }
     if (!who && name) { const same = contacts.filter((c) => !c.deceased && fullName(c).trim().toLowerCase() === name.toLowerCase()); if (same.length === 1) who = same[0]; }
     const tags = ["Visitor", ...(row.wantsInfo ? [PROSPECT] : []), ...(row.newsletter ? ["Newsletter"] : []), ...(row.volunteer ? ["Volunteer"] : [])];
     const note = [row.firstVisit ? `First visit ${fmtAnyDate(f.date)}` : `Visited ${fmtAnyDate(f.date)}`, row.heard.trim() ? `heard about us: ${row.heard.trim()}` : ""].filter(Boolean).join("; ");
@@ -130,7 +131,7 @@ function VisitorLog({ T }) {
     const isMember = !!(who && who.level);
     if (party > 0) ctx.setVisitorLog((prev) => [{ id: "vis" + Date.now(), date: f.date || todayISO(), adults: Number(row.adults) || 0, children: Number(row.children) || 0, seniors: Number(row.seniors) || 0, groupName: "", groupSize: 0,
       notes: `${isMember ? "Member visit" : "Sign-in"}: ${name || (who && fullName(who)) || email}`, ...(isMember ? { memberId: id } : { contactId: id }) }, ...(prev || [])]);
-    setEntered((prev) => [{ key: id + Date.now(), text: `${name || (who && fullName(who)) || email} \u2014 ${isNew ? "new contact" : "matched an existing contact"}${row.wantsInfo ? ", on the \u201c" + PROSPECT + "\u201d list" : ""}${party ? `, ${party} visitor${party === 1 ? "" : "s"} counted` : ", no visitors counted (no party size)"}` }, ...prev].slice(0, 12));
+    setEntered((prev) => [{ key: id + Date.now(), text: `${name || (who && fullName(who)) || email} \u2014 ${isNew ? "new contact" : "matched an existing contact"}${who && name && fullName(who).trim().toLowerCase() !== name.toLowerCase() ? ` (${fullName(who)})` : ""}${row.wantsInfo ? ", on the \u201c" + PROSPECT + "\u201d list" : ""}${party ? `, ${party} visitor${party === 1 ? "" : "s"} counted` : ", no visitors counted (no party size)"}` }, ...prev].slice(0, 12));
     setRow(blankRow);
   };
   const prospects = (ctx.contacts || []).filter((c) => !c.deceased && !c.level && (c.tags || []).includes(PROSPECT)).length;
