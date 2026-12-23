@@ -45,13 +45,31 @@ function nextOccurrence(due, rec) {
   else return null;
   return todayISO(d);
 }
+// The start time in an event's Time box ("6:30 PM", "2 - 4 pm", "noon", "18:30") as "18:30", or ""
+// when it isn't a clock time ("after church"). The box is free text, but the calendar and the .ics
+// file need a real time: they used to show "6:NaNam" and file 6:30 PM under 6 in the morning.
+function clockTime(text) {
+  const t = String(text || "").trim().toLowerCase(); if (!t) return "";
+  const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])?(?:\.?m\b)?/.exec(t);
+  const word = /\bnoon\b/.test(t) ? "12:00" : /\bmidnight\b/.test(t) ? "00:00" : "";
+  if (!m) return word;
+  let h = Number(m[1]); const min = m[2] || "00"; if (h > 23 || Number(min) > 59) return "";
+  let ap = m[3] || "";
+  if (!ap) { // "2 - 4 pm": the first time takes the second one's am/pm, unless that would run backwards ("10 - 2 pm")
+    const end = /^\s*(?:-|–|—|to|until|till)\s*(\d{1,2})(?::\d{2})?\s*([ap])\.?m?\b/.exec(t.slice(m.index + m[0].length));
+    if (end) { ap = end[2]; if (h % 12 > Number(end[1]) % 12) ap = ap === "p" ? "a" : "p"; }
+  }
+  if (!ap && !m[2]) return word; // a bare number could be anything
+  if (ap && h >= 1 && h <= 12) h = (h % 12) + (ap === "p" ? 12 : 0);
+  return `${String(h).padStart(2, "0")}:${min}`;
+}
 // build all calendar items (synthesized + user) within [from,to]
 function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks, grantOpps }) {
   const list = [];
   // user events store start/end; the views and .ics read `time` (it was never set, so timed events showed as all-day)
   (calEvents || []).forEach((ev) => expandEvent(ev, from, to).forEach((i) => list.push({ ...i, time: i.allDay ? "" : (i.start || i.time || ""), source: "user", color: CAL_COLORS.user })));
   (tasks || []).forEach((t) => { if (t.due && !t.done) { const d = parseYMD(t.due); if (d >= from && d <= to) list.push({ id: "tk-" + t.id, title: t.title, date: t.due, time: t.reminder || "", allDay: !t.reminder, source: "task", refId: t.id, color: CAL_COLORS.task, notes: t.description || "" }); } });
-  (events || []).forEach((ev) => { if (ev.date) { const d = parseYMD(ev.date); if (d >= from && d <= to) list.push({ id: "ev-" + ev.id, title: ev.name, date: ev.date, time: ev.time || "", allDay: !ev.time, source: "event", refId: ev.id, color: CAL_COLORS.event, notes: ev.location || "" }); } });
+  (events || []).forEach((ev) => { if (ev.date) { const d = parseYMD(ev.date); const at = clockTime(ev.time); if (d >= from && d <= to) list.push({ id: "ev-" + ev.id, title: ev.name, date: ev.date, time: at, allDay: !at, source: "event", refId: ev.id, color: CAL_COLORS.event, notes: [at ? "" : ev.time, ev.location].filter(Boolean).join(" · ") }); } });
   (grants || []).forEach((g) => ((g.structure && g.structure.deadlines) || grantDeadlines || GRANT_DEADLINES).forEach((d) => { const v = g.deadlines && g.deadlines[d.key]; if (!v) return; const dt = parseYMD(v); if (dt >= from && dt <= to) list.push({ id: `gr-${g.id}-${d.key}`, title: `${d.label}: ${g.funder}`, date: v, allDay: true, source: d.key === "reportDue" ? "report" : "grant", refId: g.id, color: d.key === "reportDue" ? CAL_COLORS.report : CAL_COLORS.grant, notes: g.program || "" }); }));
   // 0.9.106: reports and deliverables promised to funders, and grant-library deadlines (yearly ones every year)
   const inWin = (v) => { if (!v) return false; const dt = parseYMD(v); return dt && dt >= from && dt <= to; };
@@ -75,4 +93,4 @@ function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDea
 }
 
 // ── exports ──
-export { CAL_COLORS, CAL_REPEAT, DOW, expandEvent, PRIORITIES, priTone, fmtReminder, nextOccurrence, buildCalItems };
+export { CAL_COLORS, CAL_REPEAT, DOW, expandEvent, PRIORITIES, priTone, fmtReminder, nextOccurrence, clockTime, buildCalItems };

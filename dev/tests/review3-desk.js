@@ -1,0 +1,15 @@
+// dev/tests/review3-desk.js — calendar, tasks, committees, events, grants, visitors, volunteers.
+// Lane 3 of the 2026-12-22 code review: each check fails on 0.9.118 before its fix. Shared parts: review3-lib.js.
+const { suite } = require('./review3-lib');
+const fs = require('fs');
+const V = (id, first, last, more) => ({ id, first, last, type: 'Individual', tags: ['Volunteer'], family: [], ...more });
+const task = (id, title, more) => ({ id, title, description: '', contact: '', priority: 'Medium', due: '', reminder: '', done: false, assignedTo: '', assignedToCommittee: '', recurrence: { type: 'none' }, ...more });
+suite('review3-desk', [
+  ['society events show their real time on the calendar and in the .ics file', { at: '2026-12-22T12:00:00-06:00', data: { events: [{ id: 'e1', name: 'Storm Lecture', date: '2026-12-22', time: '6:30 PM', regs: [] }, { id: 'e2', name: 'Open House', date: '2026-12-22', time: 'after church', regs: [] }, { id: 'e3', name: 'Tea', date: '2026-12-22', time: '2 - 4 pm', regs: [] }] } }, async ({ p, ok, nav, btn, body, wait }) => {
+    await nav('Calendar'); const t = await body(); ok(/6:30pm Storm Lecture/.test(t) && !/NaN/.test(t), 'month view: ' + ((t.match(/.*Storm Lecture/) || [''])[0]));
+    ok(/Open House/.test(t) && /2:00pm Tea/.test(t), 'a time in words shows as an all-day entry; "2 - 4 pm" starts at 2pm');
+    await btn(/^Export$/).click(); await wait(200); const [dl] = await Promise.all([p.waitForEvent('download'), btn(/^Download \.ics$/).click()]); const ics = fs.readFileSync(await dl.path(), 'utf8');
+    ok(/DTSTART:20261222T183000/.test(ics) && /DTSTART;VALUE=DATE:20261222/.test(ics) && !/T630 PM/.test(ics), 'calendar file has a valid start time: ' + (ics.match(/DTSTART.*/) || [''])[0]);
+    await btn(/^Day$/).click(); await wait(300); const top = await p.evaluate(() => { const el = [...document.querySelectorAll('[title="Storm Lecture"]')].pop(); return el ? el.parentElement.parentElement.firstChild.innerText : ''; }); ok(top === '6pm', 'day view puts it at 6pm, not 6am: ' + top);
+  }],
+]);
