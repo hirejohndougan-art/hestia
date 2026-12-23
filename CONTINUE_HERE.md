@@ -109,6 +109,8 @@ Three review chats (`fix/review-1`, `-2`, `-3`) and a fourth that read their cha
 - **A number box must be given a number:** `<Field type="number" value={Number(x) || 0}>`, never `String(x)`, or "12.0" snaps back while typing and 12.05 becomes 125.
 - Tests: `review1-*` to `review4-*` are in `dev/run-all.sh`; `review1-harness`, `review1-browser`, `review2-kit` and `review3-lib` are helpers.
 - The Claude extension changed, so Settings › Claude says "Needs updating": click "Update in Claude desktop" once.
+- **"After a restart" checks:** use `restart(p)` from `dev/tests/pw.js`, not `p.reload()`. The test browser itself sometimes loses its storage over a reload on a busy computer (seen with a blank page), which made `drawer.js`, `claude.js` and `security.js` fail now and then.
+- **GitHub Actions doesn't run:** since 2026-12-22 GitHub refuses to start jobs (account payment failed or spending limit reached). The full run was done in Claude's sandbox, real Electron smoke test included.
 Not tested on Windows, on a real shared folder, on paper or with the real Claude desktop app. Not merged. Open choices for John: the eight at the end of `docs/review/lane-2.md`.
 
 ## 2v. 2026-12-21 (late night) — v0.9.118, same branch: build list 85, 82, 83, 84, 57 (rest), 65 (menus)

@@ -1,6 +1,6 @@
 // dev/tests/review1-choices.js — John's choices of 2026-12-22: saves wait for the disk, the idle lock
 // keeps a half-typed form, Change history has a size limit, a party is one entry per person.
-const fs = require('fs'); const { chromium, open } = require('./review1-browser'); const { start, wait, wrap, firstId, reporter } = require('./review1-harness');
+const fs = require('fs'); const { chromium, open } = require('./review1-browser'); const { restart } = require('./pw'); const { start, wait, wrap, firstId, reporter } = require('./review1-harness');
 const t = reporter();
 (async () => {
   // 1. on the disk before the new file takes the old one's place
@@ -26,7 +26,7 @@ const t = reporter();
   t.ok(/Hestia is locked/.test(await p.text()) && !/Tasks/.test(await p.text()) && !(await p.locator('main').isVisible()), 'locked: the page is hidden');
   await p.locator('body').press('Control+k'); await unlock();
   t.ok(await p.evaluate(() => [...document.querySelectorAll('main input')].some((x) => x.value === 'Half-typed')), 'unlocked: the half-typed form is still there');
-  await p.reload(); await p.waitForTimeout(1200); await unlock();
+  await restart(p); await p.waitForTimeout(1200); await unlock();
   await p.nav('Password Vault'); await p.locator('main input[type=password]').fill('x'); await p.btn(/^Unlock$/).click(); await p.waitForTimeout(300); await p.btn(/^SHOW$/).click(); await p.waitForTimeout(200);
   await p.evaluate(() => window.__fire('lockNow')); await p.waitForTimeout(300);
   t.ok(!(await p.content()).includes('hunter2'), 'a shown vault password is gone when Hestia locks'); await unlock();

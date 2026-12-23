@@ -1,4 +1,4 @@
-const { chromium } = require('./pw');
+const { chromium, restart } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // 0.9.114: an open cash drawer survives closing Hestia; deleted default thank-you templates stay deleted.
 const SEED = { app: 'Hestia', version: 1, data: { levels: [{ name: 'Individual', dues: 35, term: '1 year' }], contacts: [{ id: 'c1', first: 'Ann', last: 'Smith', type: 'Individual', tags: [], family: [] }], donations: [],
@@ -19,7 +19,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.waitForTimeout(1200);
   ok((await saved()).letterTemplates.length === 2, 'the two default thank-you templates are added on the first start');
   await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('hx')); d.data.letterTemplates = []; localStorage.setItem('hx', JSON.stringify(d)); });
-  await p.reload(); await p.waitForTimeout(2500);
+  await restart(p); await p.waitForTimeout(2500);
   ok((await saved()).letterTemplates.length === 0, 'deleted, they stay deleted after a restart');
   // the drawer
   await go('STORE', 'Register');
@@ -27,7 +27,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.locator('button').filter({ hasText: /Open drawer/ }).first().click(); await p.waitForTimeout(2000);
   const d1 = (await saved()).drawer;
   ok(d1 && d1.till === 150 && Array.isArray(d1.sales), 'opening the drawer saves it, with its $150 opening till');
-  await p.reload(); await p.waitForTimeout(2500); await go('STORE', 'Register');
+  await restart(p); await p.waitForTimeout(2500); await go('STORE', 'Register');
   let stillOpen = false; for (let i = 0; i < 20 && !stillOpen; i++) { stillOpen = !/Open the drawer/.test(await p.locator('body').innerText()); if (!stillOpen) await p.waitForTimeout(250); }
   ok(stillOpen, 'after a restart the drawer is still open');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));

@@ -1,6 +1,6 @@
 // dev/tests/claude.js — the Claude connector's tools (run in the window, as Claude desktop's
 // calls arrive) and the Change history (every change kept, undoable one by one). Desktop mocked.
-const { chromium } = require('./pw');
+const { chromium, restart } = require('./pw');
 const path = require('path');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const SEED = { app: 'Hestia', version: 1, data: {
@@ -153,7 +153,7 @@ const mock = (seed) => {
   await p.locator('body').click({ position: { x: 700, y: 20 } }); await p.keyboard.press('Control+z'); await p.waitForTimeout(1500);
   d = await data(); ok(d.changeLog.length === before + 1 && /^Undo: /.test(d.changeLog[0].label) && d.donations.length === 1, 'Ctrl+Z undoes and is listed in Change history');
   // it lasts after closing
-  await p.reload(); await p.waitForTimeout(1500);
+  await restart(p); await p.waitForTimeout(1500);
   await btnT(/Change history/).first().click(); await p.waitForTimeout(400);
   // wait for the list rather than a fixed pause (failed now and then on a busy machine, main included)
   await p.waitForFunction((n) => document.querySelectorAll('[data-change]').length === n, d.changeLog.length, { timeout: 6000 }).catch(() => {});

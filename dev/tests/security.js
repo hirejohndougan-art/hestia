@@ -1,4 +1,4 @@
-const { chromium } = require('./pw');
+const { chromium, restart } = require('./pw');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 // 0.9.114: markup in a letter template or the organization's details can't run inside Hestia.
 // Before, a template body with <img onerror=…> ran as soon as someone clicked Edit or looked at a
@@ -42,7 +42,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(ed.b && ed.table && ed.img, 'the template still shows its formatting, table and picture');
   ok(!ed.handler && !ed.js, 'the onerror handler and the javascript: link were removed');
   // 4. the merged-letter preview (Generate)
-  await p.reload(); await p.waitForTimeout(1300);
+  await restart(p); await p.waitForTimeout(1300);
   await nav('Correspondence', 'Letters');
   await btnT(/^Generate$/).first().click(); await p.waitForTimeout(800);
   await p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await p.waitForTimeout(500);
