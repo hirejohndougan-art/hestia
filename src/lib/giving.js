@@ -17,9 +17,13 @@ function nextReceiptNo(isoDate, list) {
 // New cash dues payments also start unthanked (ack: false); payments recorded before
 // this version have no ack field and are never listed as waiting.
 const nextDuesReceiptNo = (isoDate, payments) => "M-" + nextReceiptNo(isoDate, (payments || []).filter((p) => /^M-/.test(p.receiptNo || "")));
-const isDuesPayment = (p) => !!p && p.src === "dues" && !p.noncash;
+// A refund is a dues payment with a negative amount: it gets no receipt number and no thank-you.
+const isDuesPayment = (p) => !!p && p.src === "dues" && !p.noncash && !p.refund && !(Number(p.amt) < 0);
 const withDuesReceipt = (p, payments) => !isDuesPayment(p) || p.receiptNo ? p : { ...p, receiptNo: nextDuesReceiptNo(p.date, payments), ack: p.ack === undefined ? false : p.ack };
-const duesAwaitingThanks = (payments) => (payments || []).filter((p) => isDuesPayment(p) && p.ack === false);
+const duesAwaitingThanks = (payments) => {
+  const refunded = new Set((payments || []).filter((p) => p && p.refund && p.src === "dues" && p.saleId).map((p) => p.saleId + "|" + (p.contact || "")));
+  return (payments || []).filter((p) => isDuesPayment(p) && p.ack === false && !(p.saleId && refunded.has(p.saleId + "|" + (p.forContact || p.contact || ""))));
+};
 // Stamp a receipt number on a donation being added, unless it already has one.
 const withReceipt = (d, list) => d.receiptNo ? d : { ...d, receiptNo: nextReceiptNo(d.date, list) };
 // One-time, idempotent backfill: gifts recorded before receipt numbering
