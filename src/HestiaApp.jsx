@@ -713,7 +713,7 @@ export default function HestiaApp() {
   // wait until React has drawn the latest state, so the undo history sees it
   const settle = () => new Promise((res) => { const start = undo.current(); let n = 0; const tick = () => { if (undo.current() !== start || ++n > 20) res(); else setTimeout(tick, 15); }; setTimeout(tick, 0); });
   // Undo one change from the change log. Returns { ok, conflicts } — with conflicts and no force, nothing is changed.
-  const undoFromLog = async (entryId, { force = false, by } = {}) => {
+  const undoFromLog = async (entryId, { force = false, by, vaultPassword } = {}) => {
     const entry = changeLog.find((e) => e.id === entryId);
     if (!entry) return { ok: false, conflicts: ["That change isn't in the log any more."] };
     if (!canUndo(entry)) return { ok: false, conflicts: [entry.undone ? "That change was already undone." : "This change can't be undone from the log."] };
@@ -721,7 +721,8 @@ export default function HestiaApp() {
     if (plan.conflicts.length && !force) return { ok: false, conflicts: plan.conflicts };
     for (const c of plan.outside) {
       if (c.key === "vault" && c.revert && window.api && window.api.vaultRevert) {
-        const r = await window.api.vaultRevert({ changeId: c.revert }).catch((e) => ({ ok: false, error: String(e) }));
+        const r = await window.api.vaultRevert({ changeId: c.revert, ...(vaultPassword ? { password: vaultPassword } : {}) }).catch((e) => ({ ok: false, error: String(e) }));
+        if (r && r.ok === false && !by && /vault is locked|vault password isn.t right/i.test(r.error || "")) return { ok: false, vaultLocked: true, wrong: !!vaultPassword, conflicts: [r.error] }; // Change history asks for the password
         if (!r || r.ok === false) return { ok: false, conflicts: [`The Password Vault change couldn't be undone: ${(r && r.error) || "unknown error"}`] };
         setChangeLog((prev) => addEntry(prev.map((e) => (e.id === entry.id ? { ...e, undone: true } : e)), makeOutsideEntry({ by, label: "Undo: " + entry.label, key: "vault", id: c.id, name: c.name, kind: "undo" })));
       }

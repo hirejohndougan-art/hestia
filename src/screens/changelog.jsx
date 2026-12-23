@@ -58,8 +58,11 @@ function ChangeHistory({ T }) {
   const doUndo = async (e, force) => {
     if (force && !await appConfirm(`Undo “${e.label}” anyway? The fields it changed go back to how they were before it, replacing the later changes to those same fields (you can undo this too).`)) return;
     const r = await ctx.undoFromLog(e.id, { force });
-    setMsg({ id: e.id, ...r });
+    setVaultPw(""); setMsg({ id: e.id, ...r });
   };
+  // a Password Vault change: the vault is locked on this page, so its password is asked for here
+  const [vaultPw, setVaultPw] = useState("");
+  const undoVault = async (e) => { if (!vaultPw) return; const r = await ctx.undoFromLog(e.id, { vaultPassword: vaultPw }); setVaultPw(""); setMsg({ id: e.id, ...r }); };
   let lastDay = "";
   return (
     <div>
@@ -85,7 +88,13 @@ function ChangeHistory({ T }) {
               </div>
               {e.note && <div style={{ fontSize: 12.5, color: T.textMuted, margin: "4px 0 0 72px" }}>{e.note}</div>}
               {isOpen && <div style={{ margin: "8px 0 0 72px" }}>{e.changes.map((c, i) => <ChangeDetail key={i} T={T} c={c} />)}</div>}
-              {m && (m.ok ? <div style={{ fontSize: 12.5, color: T.green, margin: "6px 0 0 72px" }}>Undone. {m.conflicts && m.conflicts.length ? `(${m.conflicts.join("; ")})` : ""} The undo is listed at the top, so it can be undone too.</div> : (
+              {m && (m.ok ? <div style={{ fontSize: 12.5, color: T.green, margin: "6px 0 0 72px" }}>Undone. {m.conflicts && m.conflicts.length ? `(${m.conflicts.join("; ")})` : ""} The undo is listed at the top, so it can be undone too.</div> : m.vaultLocked ? (
+                <form onSubmit={(ev) => { ev.preventDefault(); undoVault(e); }} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, color: T.orange, margin: "6px 0 0 72px" }}>
+                  <span>{m.wrong ? "That password isn’t right. Enter the vault password to undo this:" : "Enter the vault password to undo this:"}</span>
+                  <input type="password" autoFocus aria-label="Vault password" autoComplete="off" value={vaultPw} onChange={(ev) => setVaultPw(ev.target.value)} style={{ ...sel, padding: "5px 9px", width: 170 }} />
+                  <button type="submit" disabled={!vaultPw} style={btn(T, "secondary", "sm")}>Undo</button>
+                </form>
+              ) : (
                 <div style={{ fontSize: 12.5, color: T.orange, margin: "6px 0 0 72px" }}>
                   Not undone: {m.conflicts.join("; ")}.{" "}
                   {canUndo(e) && <button onClick={() => doUndo(e, true)} style={{ ...linkBtn(T), color: T.orange }}>Undo anyway</button>}

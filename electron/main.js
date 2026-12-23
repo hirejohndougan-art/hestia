@@ -1136,7 +1136,13 @@ ipcMain.handle("vault:list", gated(async () => vaultStorage.listEntries()));
 ipcMain.handle("vault:add", gated(async (entry) => vaultStorage.addEntry(entry)));
 ipcMain.handle("vault:update", gated(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
 ipcMain.handle("vault:remove", gated(async ({ id }) => vaultStorage.removeEntry(id)));
-ipcMain.handle("vault:revert", gated(async ({ changeId }) => vaultStorage.revertChange(changeId)));
+// Undo from Change history: leaving the vault page locks the vault, so there it is always locked and
+// this always refused. The vault password can come with the request instead; the vault stays locked.
+ipcMain.handle("vault:revert", ipcSafe(async ({ changeId, password }) => {
+  if (vaultUnlocked || !password) { vaultGate(); return vaultStorage.revertChange(changeId); }
+  if (!vaultStorage.verifyMasterPassword(password)) throw new Error("The vault password isn't right.");
+  try { vaultStorage.openPortable(password); return vaultStorage.revertChange(changeId); } finally { vaultStorage.closePortable(); }
+}));
 ipcMain.handle("vault:reveal", gated(async ({ id }) => vaultStorage.revealPassword(id)));
 ipcMain.handle("vault:generatePassword", ipcSafe(async ({ length } = {}) => vaultStorage.generatePassword(length || 20)));
 ipcMain.handle("vault:hasMasterPassword", ipcSafe(async () => vaultStorage.hasMasterPassword()));
