@@ -42,10 +42,16 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
     payments: [
       { id: 'q1', who: 'Uma Upgraded', contact: 'up', what: 'Individual membership dues', amt: 35, type: 'Check', src: 'dues', date: iso(-20) },
       { id: 'q2', who: 'Uma Upgraded', contact: 'up', what: 'Patron membership dues', amt: 150, type: 'Check', src: 'dues', date: iso(-2) },
-      { id: 'q3', who: 'Gil Giver', contact: 'gil', forContact: 'bob', what: 'Individual gift membership for Bob Beta', amt: 35, type: 'Check', src: 'dues', date: iso(-3) } ] });
+      { id: 'q3', who: 'Gil Giver', contact: 'gil', forContact: 'bob', what: 'Individual gift membership for Bob Beta', amt: 35, type: 'Check', src: 'dues', date: iso(-3) },
+      { id: 'q4', who: 'Ann Alpha', contact: 'ann', what: 'Individual membership dues', amt: 35, type: 'Cash', src: 'dues', date: iso(-4), saleId: 'S0044' },
+      { id: 'q5', who: 'Walk-in', contact: 'ann', what: 'Refund \u2014 Individual membership dues \u2014 Ann Alpha (sale S0044)', amt: -35, type: 'Cash', src: 'dues', refund: true, date: iso(-4), saleId: 'S0044' } ] });
   await du.report('financial', 'dues');
   const levels = await du.p.locator('svg[aria-label="Dues collected by level"]').innerHTML();
   ok(/Individual<\/text>.*?\$70/.test(levels) && /Patron<\/text>.*?\$150/.test(levels), 'dues by level go by the level each payment was for (Individual $70, Patron $150)');
+  await du.report('contact', 'duespaid');
+  const uma = await du.p.locator('tr', { hasText: 'Upgraded' }).innerText();
+  ok(/\$185\.00 \(2 payments\)/.test(uma) && /\$220\.00\s*received/.test(await du.body()), 'Who has paid dues: two payments add up (' + uma.replace(/\s+/g, ' ') + ')');
+  ok(!/Alpha/.test(await du.p.locator('tbody').last().innerText()), 'Who has paid dues: fully refunded dues are not "paid"');
   await du.report('contact', 'mem');
   const duLine = async (label) => ((await du.body()).split(label)[1] || '').trim().split('\n')[0].trim();
   ok(await duLine('Members who have paid') === '2' && await duLine('Total collected') === '$220.00', 'member counts: a gift membership counts as paid for the member (' + await duLine('Members who have paid') + ', ' + await duLine('Total collected') + ')');

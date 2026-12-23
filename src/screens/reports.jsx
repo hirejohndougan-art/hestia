@@ -664,7 +664,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const hesc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const members = (contacts || []).filter((c) => c.level && c.level !== "None" && !c.deceased && !c.familyOf); // family members covered by someone else's family membership pay through the primary; anyone else with a membership level (individuals and organizations); not the deceased
-  const dues = (payments || []).filter((p) => p.src === "dues" && (p.amt || 0) > 0);
+  const dues = (payments || []).filter((p) => p.src === "dues" && num(p.amt) !== 0);
   const inYear = (p) => {
     const iso = toISODate(p.date);
     if (year === "all") return !!iso;
@@ -673,15 +673,20 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   };
   const yearDues = dues.filter(inYear);
 
-  // latest dues payment per contact within the chosen year (by contact id, else by name)
+  // per contact within the chosen year (by contact id, else by name): everything paid, less refunds,
+  // with the date and method of the latest payment. It used to keep only the latest payment, so two
+  // installments (or "Any time") came up short, and refunded dues still counted as paid.
   const paidMap = new Map();
   yearDues.forEach((p) => {
     // a gift membership is paid by the giver (contact) FOR the member (forContact): credit the member
     const key = p.forContact || p.contact || ("name:" + (p.who || "").trim().toLowerCase());
     const prev = paidMap.get(key);
     const iso = toISODate(p.date) || "";
-    if (!prev || iso > prev.iso) paidMap.set(key, { iso, amt: p.amt, type: p.type, what: p.what, ref: p.checkNumber || p.ref || p.note, id: p.id, who: p.who });
+    const sum = { amt: Math.round((num(p.amt) + (prev ? prev.amt : 0)) * 100) / 100, cash: (isNoncashPay(p) ? 0 : num(p.amt)) + (prev ? prev.cash : 0), n: (num(p.amt) > 0 ? 1 : 0) + (prev ? prev.n : 0) };
+    paidMap.set(key, num(p.amt) > 0 && (!prev || iso > prev.iso) ? { iso, type: p.type, what: p.what, ref: p.checkNumber || p.ref || p.note, id: p.id, who: p.who, ...sum } : { iso: "", ...(prev || {}), ...sum });
   });
+  [...paidMap].forEach(([k, v]) => { if (!(v.amt > 0)) paidMap.delete(k); }); // all of it refunded
+  const amtText = (pay) => money(pay.amt) + (pay.n > 1 ? ` (${pay.n} payments)` : "");
   const paymentFor = (c) => paidMap.get(c.id) || paidMap.get("name:" + fullName(c).trim().toLowerCase()) || null;
 
   const rows = members
@@ -693,7 +698,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
       if (sortBy === "amount") return ((b.pay && b.pay.amt) || 0) - ((a.pay && a.pay.amt) || 0);
       return byLastName(a.c, b.c);
     });
-  const totalPaid = rows.reduce((a, r) => a + ((r.pay && r.pay.amt) || 0), 0);
+  const totalPaid = rows.reduce((a, r) => a + ((r.pay && r.pay.cash) || 0), 0); // money; dues met in-kind aren't received
   const paidCount = members.filter((c) => (!level || c.level === level) && paymentFor(c)).length;
   const unpaidCount = members.filter((c) => (!level || c.level === level) && !paymentFor(c) && !isLifetime(c)).length;
 
@@ -706,7 +711,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const yearLabel = year === "all" ? "all years" : year === "custom" ? `${from ? fmtDate(from) : "the start"} to ${to ? fmtDate(to) : "today"}` : year;
   const modeLabel = mode === "paid" ? "Members who have paid" : mode === "unpaid" ? "Members who have NOT paid" : "All members";
   const printReport = () => {
-    const body = rows.map((r) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(r.c))}</td><td style="padding:5px 6px">${hesc(r.c.level || "")}</td><td style="padding:5px 6px">${r.pay ? hesc(fmtDate(r.pay.iso)) : '<span style="color:#b91c1c">— not paid</span>'}</td><td style="padding:5px 6px;text-align:right">${r.pay ? hesc(money(r.pay.amt)) : ""}</td><td style="padding:5px 6px">${r.pay ? hesc(r.pay.type || "") : ""}</td><td style="padding:5px 6px;color:#666">${r.pay && r.pay.ref ? hesc(r.pay.ref) : ""}</td></tr>`).join("");
+    const body = rows.map((r) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(r.c))}</td><td style="padding:5px 6px">${hesc(r.c.level || "")}</td><td style="padding:5px 6px">${r.pay ? hesc(fmtDate(r.pay.iso)) : '<span style="color:#b91c1c">— not paid</span>'}</td><td style="padding:5px 6px;text-align:right">${r.pay ? hesc(amtText(r.pay)) : ""}</td><td style="padding:5px 6px">${r.pay ? hesc(r.pay.type || "") : ""}</td><td style="padding:5px 6px;color:#666">${r.pay && r.pay.ref ? hesc(r.pay.ref) : ""}</td></tr>`).join("");
     printHTML(`Dues paid — ${yearLabel}`, `<h1 style="margin:0 0 4px">Membership dues — ${hesc(modeLabel)}</h1><p style="color:#666;font-size:13px;margin:0 0 12px">${hesc(orgName || "")}${orgName ? " · " : ""}${hesc(yearLabel)}${level ? " · " + hesc(level) : ""} · ${rows.length} member${rows.length === 1 ? "" : "s"}${mode !== "unpaid" ? " · " + hesc(money(totalPaid)) + " received" : ""} · printed ${hesc(fmtDate(todayISO()))}</p><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th style="padding:5px 6px">Member</th><th style="padding:5px 6px">Level</th><th style="padding:5px 6px">Paid on</th><th style="padding:5px 6px;text-align:right">Amount</th><th style="padding:5px 6px">Method</th><th style="padding:5px 6px">Ref</th></tr></thead><tbody>${body}</tbody></table>`);
   };
   const exportCSV = () => {
@@ -747,7 +752,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
                   <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(r.c)}</td>
                   <td style={{ padding: "6px 8px" }}>{r.c.level || ""}</td>
                   <td style={{ padding: "6px 8px", color: r.pay ? T.text : T.red }}>{r.pay ? fmtDate(r.pay.iso) : "— not paid"}</td>
-                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{r.pay ? money(r.pay.amt) : ""}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{r.pay ? amtText(r.pay) : ""}</td>
                   <td style={{ padding: "6px 8px" }}>{r.pay ? r.pay.type || "" : ""}</td>
                   <td style={{ padding: "6px 8px", color: T.textMuted }}>{r.pay && r.pay.ref ? r.pay.ref : ""}</td>
                 </tr>
@@ -934,8 +939,8 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       const filteredMemIds = new Set(rows.map((c) => c.id));
       const filteredMemNames = new Set(rows.map((c) => fullName(c)));
       const paidDuesRows = filteredDues.filter((p) => isCashDues(p) && (memberOf(p) ? filteredMemIds.has(memberOf(p)) : filteredMemNames.has(p.who)));
-      const paidMemberKeys = new Set(paidDuesRows.map((p) => memberOf(p) || p.who));
-      const paidCount = paidMemberKeys.size;
+      const paidBy = new Map(); paidDuesRows.forEach((p) => { const k = memberOf(p) || p.who; paidBy.set(k, (paidBy.get(k) || 0) + num(p.amt)); });
+      const paidCount = [...paidBy.values()].filter((v) => v > 0.004).length; // not someone whose dues were refunded
       const paidTotal = paidDuesRows.reduce((a, p) => a + num(p.amt), 0);
       const dateNote = (filterFrom || filterTo) ? ` from ${filterFrom || "the start"} to ${filterTo || "now"}` : " (all time — set a date range above to scope to a year)";
       return `
