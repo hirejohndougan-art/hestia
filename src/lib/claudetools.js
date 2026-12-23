@@ -296,6 +296,7 @@ function prepNew(col, record, A) {
   if (col.key === "contacts") phoneToCell(r);
   if (col.key === "contacts") delete r.name; // computed for contacts (it used to go from every record: an event Claude added had no name); real names are first / last / org
   if (col.key === "contacts") { if (record.name && !r.first && !r.last && !r.org) { const parts = String(record.name).trim().split(/\s+/); r.last = parts.pop(); r.first = parts.join(" "); } if (!r.first && !r.last && !r.org) throw new Error("A contact needs first and last (or org for an organization)."); }
+  if (col.key === "contacts") for (const [k, v] of Object.entries({ type: r.org ? "Organization" : "Individual", tags: [], family: [], level: "", status: "", joined: todayISO(), commPref: "Email", emailOptOut: false })) if (r[k] === undefined || r[k] === null) r[k] = v; // what the New contact form fills in; without a type the page said "undefined"
   if (col.key === "documents") throw new Error("Add a document with add_document (it needs the file).");
   for (const k of ["date", "renews", "due", "docDate", "deadline", "expiry"]) if (r[k]) r[k] = isoDate(r[k]);
   if (col.key === "donations") { r.amount = Number(r.amount); if (!(r.amount > 0)) throw new Error("A gift needs an amount above 0."); if (!r.date) r.date = todayISO(); if (r.contactId) r.contact = fullName(contactRef(A, r.contactId)); }
