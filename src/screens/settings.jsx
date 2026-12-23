@@ -818,7 +818,7 @@ function DonationImport({ T, contacts, done }) {
   const [thanked, setThanked] = useState(true);
   const FIELDS = [["name", "Donor name"], ["email", "Email"], ["amount", "Amount"], ["date", "Date"], ["fund", "Fund"], ["method", "Payment method"], ["check", "Check / reference"], ["note", "Note"]];
   const guess = (h) => { const x = h.toLowerCase().replace(/[^a-z]/g, "");
-    if (/(id|no|number|num)$/.test(x) && !/check|ref|transaction/.test(x)) return ""; // "Gift ID" is not the amount
+    if (/((?<!pa)id|no|number|num)$/.test(x) && !/check|ref|transaction/.test(x)) return ""; // "Gift ID" is not the amount
     if (/^(gift|donation)?(date|type|method|fund|notes?)$/.test(x)) return ({ date: "date", type: "method", method: "method", fund: "fund", note: "note", notes: "note" })[x.replace(/^(gift|donation)/, "")]; // "Gift Date", "Gift Type"
     return /email/.test(x) ? "email" : /amount|gift|total|value/.test(x) ? "amount" : /date|received/.test(x) ? "date" : /fund|designation|campaign/.test(x) ? "fund" : /method|type|tender|payment/.test(x) ? "method" : /check|ref|transaction/.test(x) ? "check" : /note|memo|comment/.test(x) ? "note" : /name|donor|contact|from/.test(x) ? "name" : ""; };
   const onFile = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; readCSVText(f).then((text) => { const all = parseCSV(text); if (!all.length) return; const h = all[0]; setHead(h); const m = {}; h.forEach((col, i) => { const g = guess(col); if (g && m[g] === undefined) m[g] = i; }); setMap(m); setRows(all.slice(1)); }).catch(() => appAlert("Could not read that file.")); };
