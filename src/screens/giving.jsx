@@ -28,9 +28,12 @@ function PledgeModal({ T, contact, pledge, onSave, onClose }) {
   const [note, setNote] = useState(p && p.note ? p.note : "");
   const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const save = () => {
-    const amt = Number(amount) || 0;
+    const num = (v) => Number(String(v).replace(/[$,\s]/g, "")); // "1,000" is a thousand
+    const amt = num(amount) || 0;
     if (amt <= 0) { appAlert("Enter a pledge amount greater than zero."); return; }
-    onSave({ ...(p || {}), id: p && p.id && p.id !== "legacy" ? p.id : pledgeId(), amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: frequency === "once" ? amt : (Number(total) || 0), start: start || todayISO(), fund, note: note.trim(), status: (p && p.status) || "open", ...(p && (p.id === "legacy" || p.legacyCount) ? { legacyCount: true } : {}) });
+    // (a total Hestia couldn't read used to be saved as "open-ended" without a word)
+    if (frequency !== "once" && String(total).trim() && !(num(total) >= 0)) { appAlert("The total pledged isn\u2019t a number. Type it like 1000, or leave it blank if open-ended."); return; }
+    onSave({ ...(p || {}), id: p && p.id && p.id !== "legacy" ? p.id : pledgeId(), amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: frequency === "once" ? amt : (num(total) || 0), start: start || todayISO(), fund, note: note.trim(), status: (p && p.status) || "open", ...(p && (p.id === "legacy" || p.legacyCount) ? { legacyCount: true } : {}) });
   };
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflowY: "auto" }}>

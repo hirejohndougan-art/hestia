@@ -69,6 +69,12 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await p.locator('input[type=date]').last().fill(''); await saveGift();
   g = await gift('g0');
   ok(g.date === iso(-12) && /Enter the date before saving/.test(await a.body()), 'the same on the contact page: it asks for the date');
+  for (const t of [/^OK$/, /^Cancel$/]) { const x = p.locator('button', { hasText: t }).last(); if (await x.count()) await x.click(); }
+  // a pledge typed with a comma
+  await a.openContact('Dot'); await p.locator('button', { hasText: /Add pledge$/ }).first().click(); await p.waitForTimeout(300);
+  await p.locator('input[aria-label="Pledge amount"]').fill('100'); await p.locator('input[aria-label="Pledge total"]').fill('$1,200'); await p.locator('.modal-card button', { hasText: /^Add pledge$/ }).click();
+  const dot = (await a.data()).contacts.find((c) => c.id === 'dot');
+  ok((dot.pledges || []).length === 1 && dot.pledges[0].total === 1200, 'a pledge total typed as "$1,200" is saved as 1200, not as open-ended (' + JSON.stringify((dot.pledges || []).map((x) => x.total)) + ')');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);
