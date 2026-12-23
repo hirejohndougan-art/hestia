@@ -25,4 +25,19 @@ suite('review3-mail', [
     await nav('Envelopes'); ok(await btn(/^Print envelopes \(2\)$/).count() === 1, 'envelopes for Active members: both');
     await nav('Postcards'); await choose('active'); ok(await btn(/^Print 2 postcards$/).count() === 1, 'postcards for Active members: both');
   }],
+  ['"No letterhead" on a template is respected', { data: { orgInfo: { name: 'Dickinson Historical Society' }, contacts: [C('c1', 'Ann', 'Hale', { addr1: '1 A St' })],
+    letterheads: [{ id: 'lh1', name: 'Standard', isDefault: true, showName: true }], letterTemplates: [{ id: 't1', name: 'Plain', kind: 'letter', headerId: 'lh1', body: '<p>Hello {first_name}</p>' }, { id: 't2', name: 'Older one', kind: 'letter', headerId: '', body: '<p>Hi</p>' }] } }, async ({ p, ok, nav, btn, pick, wait, printed, saved }) => {
+    await nav('Letters'); await btn(/^Edit$/).first().click(); await wait(500);
+    await p.locator('select').filter({ has: p.locator('option', { hasText: 'No letterhead' }) }).first().selectOption({ label: 'No letterhead' });
+    await btn(/^\s*Save template\s*$/).dispatchEvent('mousedown'); await wait(400);
+    await btn(/^Generate$/).first().click(); await pick('Ann', 'Ann Hale'); await btn(/^Print 1/).click();
+    ok(!/lh-name">Dickinson/.test(await printed()), 'letter saved with "No letterhead" prints without one');
+    await p.keyboard.press('Escape'); await wait(300);
+    await p.locator('button').filter({ hasText: /Back$/ }).first().click(); await wait(300);
+    await btn(/^Edit$/).first().click(); await wait(500);
+    ok(await p.locator('select').filter({ has: p.locator('option', { hasText: 'No letterhead' }) }).first().evaluate((s) => s.options[s.selectedIndex].text) === 'No letterhead', 'reopening the template still says "No letterhead"');
+    await btn(/← Back/).first().dispatchEvent('mousedown'); await wait(300);
+    await btn(/^Generate$/).nth(1).click(); await pick('Ann', 'Ann Hale'); await btn(/^Print 1/).click();
+    ok(/lh-name">Dickinson/.test(await printed()), 'a template that never picked one still uses the default letterhead');
+  }],
 ]);

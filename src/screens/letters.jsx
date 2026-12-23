@@ -52,7 +52,8 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   const heads = letterheads || [];
   const defaultHead = heads.find((h) => h.isDefault) || heads[0] || null;
   // resolve which letterhead a template should use (its assigned one, else the default)
-  const headFor = (tpl) => heads.find((h) => h.id === (tpl && tpl.headerId)) || defaultHead;
+  // "none" = the person chose "No letterhead"; blank = never chosen, so the default is used
+  const headFor = (tpl) => (tpl && tpl.headerId === "none") ? null : heads.find((h) => h.id === (tpl && tpl.headerId)) || defaultHead;
   // render a template's letterhead to print HTML
   const headerHTMLFor = (tpl) => renderLetterhead(headFor(tpl), orgInfo, logo);
   const onLogoFile = (e) => {
@@ -745,7 +746,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
 function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact, headers, headerHTMLFor }) {
   const _mo = mergeOpts || { orgInfo: undefined, levels: LEVELS };
   const [name, setName] = React.useState(initial?.name || "");
-  const [headerId, setHeaderId] = React.useState(initial?.headerId || (headers && headers.find((h) => h.isDefault) || {}).id || "");
+  const [headerId, setHeaderId] = React.useState(initial?.headerId || (headers && (headers.find((h) => h.isDefault) || headers[0]) || {}).id || "");
   const [kind, setKind] = React.useState(initial?.kind || "letter");
   const initialHeaderId = React.useRef(headerId);
   const edRef = React.useRef(null);
@@ -1003,7 +1004,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
           style={{ flex: "1 1 180px", minWidth: 120, height: 30, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, padding: "0 10px", fontSize: 13.5, outline: "none" }} />
         {heads.length > 0 && (
           <select value={headerId} onChange={(e) => setHeaderId(e.target.value)} style={{ ...selStyle, minWidth: 120 }}>
-            <option value="">No letterhead</option>
+            <option value="none">No letterhead</option>
             {heads.map((h) => <option key={h.id} value={h.id}>{h.name}{h.isDefault ? " ✓" : ""}</option>)}
           </select>
         )}
