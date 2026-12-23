@@ -957,7 +957,8 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       ...(editing && !inkind ? { duesInkind: undefined } : {}),
       id: initial?.id || ("d" + Date.now() + Math.random().toString(36).slice(2, 5)),
       contact: isAnon ? "Anonymous" : donor,
-      contactId: (!isAnon && mode === "existing" && contactId) ? contactId : (initial?.contactId || undefined),
+      // typing a different name makes it that person's gift: it used to stay linked to (and counted for) the old donor
+      contactId: (!isAnon && mode === "existing" && contactId) ? contactId : (mode === "name" && donor !== (initial?.contact || "")) ? undefined : (initial?.contactId || undefined),
       anonymous: isAnon,
       amount: Number(amount) || 0,
       fund, method: inkind ? "In-kind" : (method === "In-kind" ? "Other" : method), date: dateStr, note: note.trim() || undefined, ack: initial?.ack || false,

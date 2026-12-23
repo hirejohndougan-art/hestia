@@ -32,6 +32,12 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await p.locator('select').filter({ has: p.locator('option[value="memory"]') }).selectOption('none'); await saveGift();
   g = await gift('g1');
   ok(!g.tribute && !g.honoree && !g.tributeNotified, 'choosing "Not a tribute gift" removes the tribute');
+  // a gift recorded for the wrong person, corrected by typing the right name
+  await editRow('#2026-0001');
+  await p.locator('button', { hasText: /^Enter name$/ }).click();
+  await p.locator('input[placeholder="First Last or organization name"]').fill('Carl Gamma'); await saveGift();
+  g = await gift('g1');
+  ok(g.contact === 'Carl Gamma' && !g.contactId, 'retyping the donor unlinks the gift from the old donor');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);
