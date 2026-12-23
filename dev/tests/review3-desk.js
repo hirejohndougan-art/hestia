@@ -47,4 +47,11 @@ suite('review3-desk', [
     ok(ev.length === 2 && m.date === '2027-01-19' && m.start === '19:00' && m.notes === 'Bring the budget', 'new date moves the entry instead of adding a second one, notes kept: ' + JSON.stringify(ev.map((e) => [e.date, e.start])));
     ok(ev.some((e) => e.id === 'ce0' && e.date === '2026-12-08'), 'the meeting already held stays where it was');
   }],
+  ['more than one Awarded / Closed / Pending stage can be typed', { data: { grants: [{ id: 'g1', funder: 'Moody Foundation', program: '', stage: 'Researching', amount: 100, deadlines: {}, checklist: {} }] } }, async ({ p, ok, nav, btn, wait, saved }) => {
+    const typeIn = async (label) => { const i = p.locator('div', { has: p.locator(':scope > label', { hasText: label }) }).locator('input').first(); await i.click(); await i.fill(''); await p.keyboard.type('Under review, Site visit'); await p.keyboard.press('Tab'); await wait(200); return i.inputValue(); };
+    await nav('Grants'); await btn(/^Default template$/).click(); await wait(300); ok(await typeIn('"Pending" stages') === 'Under review, Site visit', 'typed text stays as typed (commas and spaces)');
+    ok(JSON.stringify((await saved()).grantConfig.pendingStages) === '["Under review","Site visit"]', 'default template saved: ' + JSON.stringify((await saved()).grantConfig.pendingStages));
+    await p.locator('button').filter({ hasText: /Back$/ }).first().click(); await wait(200); await p.locator('.hrow', { hasText: 'Moody' }).first().click(); await wait(200); await btn(/^Customize$/).click(); await wait(200);
+    await typeIn('"Closed/declined" stages'); ok(JSON.stringify((await saved()).grants[0].structure.closedStages) === '["Under review","Site visit"]', 'and for one grant: ' + JSON.stringify(((await saved()).grants[0].structure || {}).closedStages));
+  }],
 ]);

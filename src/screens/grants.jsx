@@ -10,6 +10,7 @@ import { btn, muted2, statRow, KV, linkBtn, two, tiny, lblS } from "../ui/style.
 import { money, fmtDate, dayStart } from "../lib/format.js";
 import { useState } from "react";
 import { downloadText } from "../lib/print.js";
+import { CommaInput } from "./commainput.jsx";
 import { printHTML } from "../lib/receipts.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -654,15 +655,15 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
             <div>
               <label style={lblS(T)}>"Awarded" stages (count toward awarded $)</label>
-              <input value={(C.awardedStages || []).join(", ")} onChange={(e) => update({ awardedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} />
+              <CommaInput list={C.awardedStages} onList={(awardedStages) => update({ awardedStages })} style={{ ...inp, width: "100%" }} />
             </div>
             <div>
               <label style={lblS(T)}>"Closed/declined" stages (move to closed list)</label>
-              <input value={(C.closedStages || []).join(", ")} onChange={(e) => update({ closedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} />
+              <CommaInput list={C.closedStages} onList={(closedStages) => update({ closedStages })} style={{ ...inp, width: "100%" }} />
             </div>
             <div>
               <label style={lblS(T)}>"Pending" stages (waiting on the funder)</label>
-              <input value={pendingStagesOf(C).join(", ")} onChange={(e) => update({ pendingStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} />
+              <CommaInput list={pendingStagesOf(C)} onList={(pendingStages) => update({ pendingStages })} style={{ ...inp, width: "100%" }} />
             </div>
           </div>
         </Panel>
@@ -818,9 +819,9 @@ function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
             </div>
           ))}
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
-            <div><label style={lblS(T)}>"Awarded" stages</label><input value={(S.awardedStages || []).join(", ")} onChange={(e) => setStruct({ awardedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} /></div>
-            <div><label style={lblS(T)}>"Closed/declined" stages</label><input value={(S.closedStages || []).join(", ")} onChange={(e) => setStruct({ closedStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} /></div>
-            <div><label style={lblS(T)}>"Pending" stages</label><input value={pendingStagesOf(S).join(", ")} onChange={(e) => setStruct({ pendingStages: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} style={{ ...inp, width: "100%" }} /></div>
+            <div><label style={lblS(T)}>"Awarded" stages</label><CommaInput list={S.awardedStages} onList={(awardedStages) => setStruct({ awardedStages })} style={{ ...inp, width: "100%" }} /></div>
+            <div><label style={lblS(T)}>"Closed/declined" stages</label><CommaInput list={S.closedStages} onList={(closedStages) => setStruct({ closedStages })} style={{ ...inp, width: "100%" }} /></div>
+            <div><label style={lblS(T)}>"Pending" stages</label><CommaInput list={pendingStagesOf(S)} onList={(pendingStages) => setStruct({ pendingStages })} style={{ ...inp, width: "100%" }} /></div>
           </div>
         </Panel>
       )}
