@@ -9,7 +9,7 @@
 // Terms are written only at the moments a person records a membership (Renew, Record
 // membership, the register). Editing a contact's dates by hand never writes one.
 import { LEVELS, ORG_INFO } from "./runtime.js";
-import { dayStart, todayISO, addMonthsClamped } from "./format.js";
+import { dayStart, todayISO, toISODate, addMonthsClamped } from "./format.js";
 import { levelDues, termMonths, isLifetime } from "./dues.js";
 
 const DAY = 864e5;
@@ -61,7 +61,7 @@ function rebuildTerms(contacts, payments, { levels, orgInfo } = {}) {
     const cutoff = real.length ? real.map((t) => t.recorded || t.start).sort()[0] : "9999-12-31";
     if ((c.terms || []).some((t) => t.reconstructed)) return; // already rebuilt
     const pays = (payments || []).filter((p) => p && p.src === "dues" && (Number(p.amt) || 0) > 0 && ((p.forContact || p.contact) === c.id))
-      .map((p) => { const d = dayStart(p.date); return { p, iso: d ? todayISO(d) : "" }; })
+      .map((p) => { const d = dayStart(toISODate(p.date)); return { p, iso: d ? todayISO(d) : "" }; })
       .filter((x) => x.iso && x.iso < cutoff).sort((a, b) => a.iso.localeCompare(b.iso));
     const terms = []; let prevEnd = null; let prevLevel = "";
     pays.forEach(({ p, iso }, i) => {
@@ -129,7 +129,7 @@ export { graceDays, classifyTerm, addTerm, rebuildTerms, membershipActivity, ren
 function welcomeList(contacts, donations, { days = 60, today } = {}) {
   const t = today || todayISO(); const since = isoAdd(t, -days);
   const firstGift = new Map();
-  (donations || []).forEach((d) => { if (!d || !d.contactId || d.anonymous) return; const iso = todayISO(dayStart(d.date) || new Date(NaN)); if (!iso) return; const cur = firstGift.get(d.contactId); if (!cur || iso < cur.iso) firstGift.set(d.contactId, { iso, d }); });
+  (donations || []).forEach((d) => { if (!d || !d.contactId || d.anonymous) return; const iso = toISODate(d.date) || ""; if (!iso) return; const cur = firstGift.get(d.contactId); if (!cur || iso < cur.iso) firstGift.set(d.contactId, { iso, d }); });
   const welcomedSince = (c, iso) => (c.commLog || []).some((e) => e && String(e.date || "") >= iso && (e.type === "call" || e.type === "meeting" || /welcome/i.test(e.note || "")));
   const out = [];
   (contacts || []).forEach((c) => {

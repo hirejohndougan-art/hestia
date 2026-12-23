@@ -32,5 +32,12 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
   { const town = [{ id: 'a', city: 'Dickinson', zip: '77539' }, { id: 'b', city: 'Dickinson', zip: '77539' }], st = [{ id: 'c', addr1: '1 Main St', city: 'Dickinson', zip: '77539' }, { id: 'd', addr1: '1 main st', city: 'Dickinson', zip: '77539' }];
     const hh = L.contacts.findHouseholds([...town, ...st]);
     ok(hh.length === 1 && hh[0].map((c) => c.id).join() === 'c,d', 'people with a town but no street address are not one household'); }
+  // dates saved years ago as "Aug 12, 2025"
+  { const LV = [{ name: 'Individual', dues: 35, term: '1 year' }]; const c = { id: 'c1', first: 'Ann', last: 'A', level: 'Individual', joined: '2020-01-01' };
+    const plan = L.terms.rebuildTerms([c], [{ id: 'p1', src: 'dues', amt: 35, contact: 'c1', date: 'Aug 12, 2024' }, { id: 'p2', src: 'dues', amt: 35, contact: 'c1', date: '2025-08-10' }], { levels: LV });
+    ok(plan.length === 1 && plan[0].terms.length === 2 && plan[0].terms[0].start === '2024-08-12' && plan[0].terms[1].kind === 'renewal', 'rebuilding membership history uses payments with older-style dates');
+    const sel = L.groups.selectionFilter({ who: 'everyone', gave: 'last' }, [{ contactId: 'c1', date: 'Aug 12, 2025' }], '2026-06-01');
+    ok(sel(c), 'saved selection "gave last year" sees a gift with an older-style date');
+    ok(L.terms.welcomeList([c], [{ id: 'g0', contactId: 'c1', date: 'Aug 12, 2019', amount: 5 }, { id: 'g1', contactId: 'c1', date: '2026-05-20', amount: 5 }], { today: '2026-06-01' }).length === 0, "someone with an older gift isn't a first-time donor to welcome"); }
   done();
 })().catch(crash);
