@@ -713,6 +713,7 @@ ipcMain.handle("hestia:restore", async () => {
 });
 // Write a read backup's document files and password vault (after confirm).
 ipcMain.handle("hestia:restoreFiles", (_evt, token) => {
+  if (readOnly) return { ok: false, error: "Hestia is read-only on this computer right now." }; // the data itself wouldn't be saved either
   const buf = pendingRestores.get(token);
   if (!buf) return { ok: false, error: "That backup is no longer open — choose it again." };
   pendingRestores.delete(token);

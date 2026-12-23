@@ -1064,6 +1064,10 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
   // Before replacing everything, save what's here now as an automatic backup, so restoring the
   // wrong file can itself be undone from the list below. (Was: replaced with no copy kept.)
   const safetyBackup = async () => {
+    // read-only (another computer has the data): the restored data would never be saved, but the
+    // backup's documents and vault would have been written over the current ones
+    const loc = desktop && window.hestia.getDataLocation ? await window.hestia.getDataLocation().catch(() => null) : null;
+    if (loc && loc.readOnly) { await appAlert("Hestia is open read-only on this computer (another computer is using the data), so a backup can’t be restored here right now. Nothing was changed."); return false; }
     if (!desktop || !window.hestia.autoBackupNow) return true;
     if (GET_SNAPSHOT && window.hestia.saveSync) { try { await window.hestia.saveSync(GET_SNAPSHOT()); } catch { /* backup below still copies the last saved file */ } } // flush unsaved edits first
     const r = await window.hestia.autoBackupNow(Number(c.keep) || 30, null).catch((e) => ({ ok: false, error: String(e) }));
