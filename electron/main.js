@@ -1315,13 +1315,14 @@ function computeCandidates(snap, settings) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = (iso) => { const d = dayStartLocal(iso); return d ? Math.round((d - now) / 864e5) : null; };
   const out = [];
-  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf); // covered family members: the primary gets the reminder
+  const nameOf = (c) => c.org || `${c.first || ""} ${c.last || ""}`.trim(); // as everywhere in Hestia: an organization goes by its name
+  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf && !c.lifetime); // lifetime members don't renew; covered family members: the primary gets the reminder
   if (settings.renewalsSoon && settings.renewalsSoon.on) {
     const lead = Number(settings.renewalsSoon.days) || 30;
-    for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${(c.first || "") + " " + (c.last || "")} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }
+    for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${nameOf(c)} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }
   }
   if (settings.renewalsOverdue && settings.renewalsOverdue.on) {
-    for (const c of members) { const dd = days(c.renews); if (dd != null && dd < 0) out.push({ key: itemKey("renewOver", c.id, c.renews), kind: "renewOver", title: "Membership overdue", body: `${(c.first || "") + " " + (c.last || "")} — ${-dd} day${dd === -1 ? "" : "s"} past renewal`, page: "membership", refId: c.id, when: c.renews }); }
+    for (const c of members) { const dd = days(c.renews); if (dd != null && dd < 0) out.push({ key: itemKey("renewOver", c.id, c.renews), kind: "renewOver", title: "Membership overdue", body: `${nameOf(c)} — ${-dd} day${dd === -1 ? "" : "s"} past renewal`, page: "membership", refId: c.id, when: c.renews }); }
   }
   if (settings.grantDeadlines && settings.grantDeadlines.on) {
     const lead = Number(settings.grantDeadlines.days) || 14;
@@ -1354,7 +1355,7 @@ function computeCandidates(snap, settings) {
   }
   if (settings.donationsAckNeeded && settings.donationsAckNeeded.on) {
     const ack = (snap.donations || []).filter((d) => !d.ack).length;
-    if (ack > 0) out.push({ key: itemKey("acks", "ack", String(new Date().toISOString().slice(0, 10))), kind: "donations", title: "Thank-you letters needed", body: `${ack} donation${ack === 1 ? "" : "s"} awaiting acknowledgement`, page: "contacts", refId: null, when: null });
+    if (ack > 0) out.push({ key: itemKey("acks", "ack", localDay()), kind: "donations", title: "Thank-you letters needed", body: `${ack} donation${ack === 1 ? "" : "s"} awaiting acknowledgement`, page: "giving", refId: null, when: null });
   }
   // Committee meeting reminders — email + calendar + desktop notification
   if (settings.committeeReminders && settings.committeeReminders.on) {
@@ -1464,7 +1465,7 @@ function addSystemNotice(kind, body) {
   try {
     const meta = NOTICE_TEXT[kind]; if (!meta) return;
     const state = normalizeNotifState(readNotifState());
-    const key = `sys:${kind}:${new Date().toISOString().slice(0, 10)}`;
+    const key = `sys:${kind}:${localDay()}`;
     const existing = state.items.find((i) => i.key === key);
     state.items = state.items.filter((i) => !(i.system && i.notice === kind && i.key !== key));
     if (existing) { existing.body = body; existing.lastAt = Date.now(); }

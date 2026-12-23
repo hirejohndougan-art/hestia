@@ -16,7 +16,7 @@ import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewp
 import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setNAME_KEYS, setCONTACT_IDS, setOPEN_RECORD, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
 import { nameKeyIndex, contactIdIndex } from "./lib/tablesort.js";
 import { attachmentRefs, applyAttachmentPatches, migrateInlineAttachments } from "./lib/attachments.js";
-import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
+import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, isLifetime, levelDues } from "./lib/dues.js";
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
 import { printHTML, printInkindReceipt, printMemberCards, printTicketReceipt } from "./lib/receipts.js";
 import { nextDeadline as nextOppDeadline } from "./lib/grantlib.js";
@@ -501,7 +501,7 @@ export default function HestiaApp() {
     if (!loaded || typeof window === "undefined" || !window.hestia || !window.hestia.notifSetSnapshot) return;
     const handle = setTimeout(() => {
       const snap = {
-        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased, familyOf: c.familyOf || "" })),
+        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, org: c.org || "", lifetime: isLifetime(c, levels), email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased, familyOf: c.familyOf || "" })),
         grants: (grants || []).map((g) => ({ id: g.id, funder: g.funder, program: g.program, reportDue: g.reportDue || (g.deadlines && g.deadlines.reportDue) || "", checklist: g.checklist,
           reports: (g.reports || []).map((r) => ({ id: r.id, kind: r.kind, due: r.due, submitted: r.submitted })), deliverables: (g.deliverables || []).map((d) => ({ id: d.id, text: d.text, due: d.due, done: d.done })) })),
         grantOpps: (grantOpps || []).filter((o) => o.status === "Watching" || o.status === "Planning to apply").map((o) => ({ id: o.id, funder: o.funder, program: o.program, status: o.status, due: nextOppDeadline(o), loi: o.loiDeadline || "" })), // yearly entries already rolled forward
@@ -514,7 +514,7 @@ export default function HestiaApp() {
       window.hestia.notifSetSnapshot(snap);
     }, 1200);
     return () => clearTimeout(handle);
-  }, [loaded, contacts, grants, grantOpps, documents, tasks, donations, committees, supporterWord]);
+  }, [loaded, contacts, levels, grants, grantOpps, documents, tasks, donations, committees, supporterWord]);
 
   // Open the page a notification (or search result) points at. For Settings the
   // reference is the tab to open (e.g. "backup"); elsewhere it selects a record.
