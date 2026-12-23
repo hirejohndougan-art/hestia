@@ -3,7 +3,7 @@ import { HELP, RESEARCH_STATUSES } from "../lib/help.js";
 import { ORG_NAME, appAlert, appConfirm } from "../lib/runtime.js";
 import React, { useState } from "react";
 import { btn, linkBtn, statRow, tiny } from "../ui/style.jsx";
-import { escHtml, fmtAnyDate, todayISO } from "../lib/format.js";
+import { escHtml, fmtAnyDate, money, todayISO } from "../lib/format.js";
 import { fiscalYearRange, fiscalYearOf, isLifetime } from "../lib/dues.js";
 import { printHTML } from "../lib/receipts.js";
 import { visitorTotal } from "../lib/giving.js";
@@ -25,7 +25,7 @@ function visitorSheetHTML({ org, levels, message, rows }) {
   const box = '<span class="bx"></span>';
   const body = Array.from({ length: n }, () => `<tr>${cols.map((c, i) => `<td>${i >= 9 || i === 7 ? box : ""}</td>`).join("")}</tr>`).join("");
   const lv = (levels || []).filter((l) => l && l.name && Number(l.dues) > 0);
-  const join = lv.length ? `<div class="join"><div class="jt">Become a member today</div>${message ? `<div class="jm">${e(message)}</div>` : ""}<div class="lv">${lv.map((l) => `<span><b>${e(l.name)}</b> $${Number(l.dues).toFixed(0)}${l.term ? " / " + e(String(l.term).replace(/^1 /, "")) : ""}</span>`).join("")}</div><div class="jm">Ask at the front desk, or tick \u201cSend me membership info\u201d and we\u2019ll be in touch.</div></div>` : "";
+  const join = lv.length ? `<div class="join"><div class="jt">Become a member today</div>${message ? `<div class="jm">${e(message)}</div>` : ""}<div class="lv">${lv.map((l) => `<span><b>${e(l.name)}</b> ${money(l.dues).replace(/\.00$/, "")}${l.term ? " / " + e(String(l.term).replace(/^1 /, "")) : ""}</span>`).join("")}</div><div class="jm">Ask at the front desk, or tick \u201cSend me membership info\u201d and we\u2019ll be in touch.</div></div>` : "";
   return `<div class="label-sheet"><style>
     @page{size:11in 8.5in;margin:0.4in}
     html,body{margin:0;padding:0}

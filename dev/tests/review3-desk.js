@@ -77,4 +77,7 @@ suite('review3-desk', [
     await nav('Visitor Log'); await p.getByLabel('Name', { exact: true }).fill('Mary Hale'); await p.getByLabel('Email', { exact: true }).fill('hales@x.org'); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); const d = (await saved()).contacts;
     ok(d.find((c) => c.id === 'c2').tags.includes('Volunteer') && !d.find((c) => c.id === 'c1').tags.length, 'Mary is the volunteer, not John: ' + JSON.stringify(d.map((c) => [c.first, c.tags])));
   }],
+  ['the sign-in sheet prints dues to the cent', { data: { levels: [{ name: 'Individual', dues: 37.5, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }] } }, async ({ ok, nav, btn, printed }) => {
+    await nav('Visitor Log'); await btn(/^Print sign-in sheet$/).first().click(); const d = await printed(); ok(/\$37\.50 \/ year/.test(d) && /\$60 \/ year/.test(d), '$37.50 isn\'t printed as $38: ' + (d.match(/<b>Individual<\/b>[^<]*/) || [''])[0]);
+  }],
 ]);
