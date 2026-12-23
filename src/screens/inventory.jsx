@@ -46,7 +46,7 @@ function Inventory({ T, inventory, setInventory }) {
       <div class="row"><span class="k">Receipt on file</span><span>${it.receipt ? "Yes" : "No"}</span></div>
       ${it.notes ? `<div class="row"><span class="k">Notes</span><span>${e(it.notes)}</span></div>` : ""}`);
     return (
-      <Page T={T} title={it.name} sub={`${it.cat} · ${it.location}`} back={() => setSel(null)}
+      <Page T={T} title={it.name} sub={[it.cat, it.location].filter(Boolean).join(" · ")} back={() => setSel(null)}
         action={<><button onClick={() => setEditing(it)} style={btn(T, "secondary")}>Edit</button><button onClick={printTag} style={btn(T)}>Print</button></>}>
         <div className="two-col" style={two}>
           <Panel T={T} title="Photo">
@@ -100,7 +100,7 @@ function Inventory({ T, inventory, setInventory }) {
                 <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.3 }}>{it.name}</div>
                 <Badge T={T} tone={it.receipt ? T.green : T.orange}>{it.receipt ? "📄" : "no rcpt"}</Badge>
               </div>
-              <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>{it.cat} · {it.location}</div>
+              <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>{[it.cat, it.location].filter(Boolean).join(" · ")}</div>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 12.5 }}>
                 <span style={{ color: T.textMuted }}>Qty <strong style={{ color: T.text }}>{it.qty}</strong></span>
                 <span style={{ fontFamily: T.fontDisplay, fontWeight: 800 }}>{money(nz(it.value) * nz(it.qty))}</span>

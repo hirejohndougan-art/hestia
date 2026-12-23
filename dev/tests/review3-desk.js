@@ -96,4 +96,7 @@ suite('review3-desk', [
   ['a shift saved without a number of slots can still be filled', { data: { contacts: [V('v1', 'Ann', 'Hale')], shifts: [{ id: 's1', date: '2099-01-05', role: 'Front desk', start: '10:00', end: '12:00', signups: [] }] } }, async ({ p, ok, nav, btn, wait, body, saved, choose }) => {
     await nav('Volunteers'); await btn(/^Schedule$/).click(); await wait(200); ok(/1 open/.test(await body()) && !/NaN/.test(await body()), 'counts as one open place, not "Full"'); await choose('v1'); await btn(/^Add$/).click(); ok((await saved()).shifts[0].signups[0] === 'v1', 'Ann can be added');
   }],
+  ['an item with no category or location doesn\'t say "undefined"', { data: { inventory: [{ id: 'i1', name: 'Podium', qty: 1, value: 5 }, { id: 'i2', name: 'Easel', cat: 'Equipment', location: '', qty: 1, value: 5 }] } }, async ({ p, ok, nav, wait, body }) => {
+    await nav('Supplies and Equipment'); const a = await body(); await p.locator('button.tile', { hasText: 'Podium' }).click(); await wait(300); const t = await body(); ok(!/undefined/.test(a + t) && !/Equipment · *\n/.test(a), (a + t).match(/.*undefined.*/) ? 'shows: ' + (a + t).match(/.*undefined.*/)[0] : 'clean');
+  }],
 ]);
