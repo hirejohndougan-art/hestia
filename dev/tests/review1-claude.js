@@ -39,6 +39,12 @@ const SEED = { orgInfo: { name: 'Test' }, levels: [{ id: 'l1', name: 'Individual
   // names
   await p.claude('create_record', { collection: 'events', record: { name: 'Spring Tea', date: iso(40) } }); r = await p.claude('create_record', { collection: 'membership_levels', record: { name: 'Patron', dues: 250, term: '1 year' } }); await p.claude('create_record', { collection: 'shop_items', record: { name: 'Mug', price: 9 } }); d = await p.data();
   t.ok(d.events.some((x) => x.name === 'Spring Tea') && d.catalog.some((x) => x.name === 'Mug') && d.levels.some((x) => x.name === 'Patron'), 'records Claude adds keep their name (events, shop items, levels…): ' + JSON.stringify(r.error || d.events[d.events.length - 1].name || 'no name'));
+  // a new contact is complete; renaming a level moves its members
+  r = await p.claude('create_record', { collection: 'contacts', record: { first: 'New', last: 'Neighbor' } }); await p.claude('show_in_hestia', { page: 'contacts', recordId: r.result.id }); await p.waitForTimeout(400);
+  t.ok(!/undefined/.test(await p.locator('main').innerText()), 'a contact Claude adds has no "undefined" on its page');
+  await p.claude('update_record', { collection: 'membership_levels', id: 'l1', changes: { name: 'Friend' } }); d = await p.data();
+  t.ok(d.levels.some((l) => l.name === 'Friend') && d.contacts.find((x) => x.id === 'c1').level === 'Friend', 'renaming a level moves its members with it, as Settings does (' + d.contacts.find((x) => x.id === 'c1').level + ')');
+  r = await p.claude('update_record', { collection: 'membership_levels', id: 'l1', changes: { name: 'Senior' } }); t.ok(/already/.test(r.error || ''), 'a name another level has is refused');
   // undo twice
   await p.claude('update_record', { collection: 'contacts', id: 'c2', changes: { city: 'One' } }); await p.waitForTimeout(100);
   await p.claude('update_record', { collection: 'contacts', id: 'c2', changes: { state: 'LA' } }); await p.waitForTimeout(100);

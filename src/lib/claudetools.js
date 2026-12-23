@@ -374,6 +374,12 @@ const WRITES = {
     if (col.key === "contacts") phoneToCell(checked);
     for (const [k, v] of Object.entries(checked)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
     if (col.key === "donations" && "contactId" in changes && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
+    if (col.key === "levels" && next.name !== was.name) { // members carry their level by name: a rename takes them along, as in Settings (they were left on a level that no longer existed, with $0 dues)
+      next.name = String(next.name || "").trim();
+      if (!next.name) throw new Error("A membership level needs a name.");
+      if ((A.levels || []).some((l) => l !== was && l.name === next.name)) throw new Error(`There is already a level named "${next.name}".`);
+      A.S.contacts((prev) => (prev || []).map((c) => (c.level === was.name ? { ...c, level: next.name } : c)));
+    }
     if (col.key === "contacts") A.saveContact(next);
     else A.S[col.key]((prev) => (prev || []).map((x) => (String(x.id) === String(id) ? next : x)));
     return { updated: col.name, id, changed: fieldChanges(was, next).map((f) => ({ field: f.field, from: clean(f.before, 200), to: clean(f.after, 200) })) };
