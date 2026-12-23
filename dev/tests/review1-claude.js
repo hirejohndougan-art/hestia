@@ -31,6 +31,8 @@ const SEED = { orgInfo: { name: 'Test' }, levels: [{ id: 'l1', name: 'Individual
   r = await p.claude('hestia_overview'); t.ok(r.result.counts.volunteers === 1, 'and counted in the overview');
   r = await p.claude('create_record', { collection: 'volunteers', record: { name: 'Nobody Sees' } });
   t.ok(/contact/i.test(r.error || ''), 'adding one there says to use contacts, instead of saving a record no page shows');
+  await p.claude('log_volunteer_hours', { contactId: 'c2', hours: 2, task: 'Archives', note: 'filed maps' }); d = await p.data();
+  t.ok(d.volHours[0].role === 'Archives' && d.volHours[0].notes === 'filed maps', 'hours Claude logs show their work and note on the Volunteers page (' + JSON.stringify(d.volHours[0]) + ')');
   // renewals
   r = await p.claude('membership_renewals', { within_days: 60 });
   t.ok(!r.result.members.some((m) => m.id === 'c3'), 'a lifetime member is not listed as past renewal');

@@ -443,7 +443,7 @@ const WRITES = {
   log_volunteer_hours(A, { contactId, hours, date, task, note }) {
     const c = contactRef(A, contactId);
     const h = Number(hours); if (!(h > 0)) throw new Error("hours must be above 0.");
-    const rec = { id: newId("vh"), volId: c.id, hours: h, date: isoDate(date) || todayISO(), ...(task ? { task } : {}), ...(note ? { note } : {}) };
+    const rec = { id: newId("vh"), volId: c.id, hours: h, date: isoDate(date) || todayISO(), ...(task ? { role: String(task) } : {}), ...(note ? { notes: String(note) } : {}) }; // role and notes: what the Volunteers page shows
     A.S.volHours((prev) => [...(prev || []), rec]);
     return { logged: rec };
   },
