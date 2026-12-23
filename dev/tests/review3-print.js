@@ -24,4 +24,10 @@ suite('review3-print', [
     const t = libs().print.letterBodyPlainText('<h2>Coming up</h2><p>Three things:</p><ul><li>Tour</li><li>Lecture</li></ul><p>Thanks</p>');
     ok(/Coming up\n+Three things:\n+- Tour\n- Lecture\n+Thanks/.test(t), JSON.stringify(t));
   }],
+  ['{full_address} keeps street and city on separate lines', null, async ({ ok, libs }) => {
+    const c = { addr1: '1 Main St', city: 'Dickinson', state: 'TX', zip: '77539' }; const { letters, print } = libs();
+    ok(letters.mergeLetter('<p>Bill to:<br><span data-field="full_address">{full_address}</span></p>', c, {}) === '<p>Bill to:<br>1 Main St<br>Dickinson, TX 77539</p>', 'in a template edited in the letter editor: ' + letters.mergeLetter('<p>{full_address}</p>', c, {}));
+    ok(letters.mergeLetter('Bill to:\n{full_address}', c, {}) === 'Bill to:\n1 Main St\nDickinson, TX 77539', 'plain templates are unchanged');
+    ok(/1 Main St\nDickinson/.test(print.letterBodyPlainText(letters.mergeLetter('<p>{full_address}</p>', c, {}))), 'and in the emailed version');
+  }],
 ]);
