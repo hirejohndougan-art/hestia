@@ -69,7 +69,7 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     // Claude can open Hestia itself; its first call then arrives before the window has loaded, was sent
     // to nobody, and failed 90 seconds later. Wait for the page (and a moment for it to start listening).
     const wc = win.webContents;
-    if (typeof wc.isLoading === "function" && wc.isLoading()) await new Promise((res) => { const t = setTimeout(res, 30000); wc.once("did-finish-load", () => { clearTimeout(t); setTimeout(res, readyDelayMs); }); });
+    if (typeof wc.isLoadingMainFrame === "function" && wc.isLoadingMainFrame()) await new Promise((res) => { const t = setTimeout(res, 30000); wc.once("did-finish-load", () => { clearTimeout(t); setTimeout(res, readyDelayMs); }); });
     const callId = crypto.randomUUID();
     const stored = tool === "add_document" ? args._stored : null;
     const result = await new Promise((resolve, reject) => {

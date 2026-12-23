@@ -6,7 +6,7 @@ const t = reporter(); const { createClaudeServer } = require('../../electron/cla
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'r1c-'))); const own = path.join(dir, 'Hestia'), docs = path.join(own, 'documents'); fs.mkdirSync(docs, { recursive: true });
 const put = (rel) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); return f; };
 let loading = false, once = null, handler = null; let srv;
-const win = { isDestroyed: () => false, isMinimized: () => false, webContents: { isLoading: () => loading, once: (ev, fn) => { once = fn; }, send: (_c, m) => { if (!loading && handler) handler(m); } } };
+const win = { isDestroyed: () => false, isMinimized: () => false, webContents: { isLoadingMainFrame: () => loading, once: (ev, fn) => { once = fn; }, send: (_c, m) => { if (!loading && handler) handler(m); } } };
 srv = createClaudeServer({ dataDir: own, getWindow: () => win, launch: {}, version: 't', callTimeoutMs: 1500, readyDelayMs: 50,
   storeFile: (p) => { const sn = 'doc' + Math.random().toString(36).slice(2) + path.extname(p); fs.copyFileSync(p, path.join(docs, sn)); return { storedName: sn }; }, removeStored: (sn) => fs.unlinkSync(path.join(docs, sn)) });
 (async () => {

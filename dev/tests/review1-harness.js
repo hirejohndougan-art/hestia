@@ -6,7 +6,7 @@ function start({ ud = fs.mkdtempSync(path.join(os.tmpdir(), 'r1-')), prepare } =
   const h = { ud, root, handlers: {}, listeners: {}, sent: [], appOn: {}, wcOn: {}, wcOnce: {}, winOn: {}, openPick: null, loading: false, toasts: [] };
   if (prepare) prepare(ud);
   let readyCb = null;
-  class BW { constructor() { h.win = this; this.webContents = { on: (ev, fn) => { h.wcOn[ev] = fn; }, once: (ev, fn) => { h.wcOnce[ev] = fn; }, isLoading: () => h.loading, send: (ch, p) => { h.sent.push([ch, p]); if (h.onSend) h.onSend(ch, p); }, setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on(ev, fn) { h.winOn[ev] = fn; } isDestroyed() { return false; } isMinimized() { return false; } hide() {} show() {} focus() {} static getAllWindows() { return []; } }
+  class BW { constructor() { h.win = this; this.webContents = { on: (ev, fn) => { h.wcOn[ev] = fn; }, once: (ev, fn) => { h.wcOnce[ev] = fn; }, isLoadingMainFrame: () => h.loading, send: (ch, p) => { h.sent.push([ch, p]); if (h.onSend) h.onSend(ch, p); }, setWindowOpenHandler() {}, openDevTools() {}, toggleDevTools() {} }; } loadFile() {} loadURL() {} on(ev, fn) { h.winOn[ev] = fn; } isDestroyed() { return false; } isMinimized() { return false; } hide() {} show() {} focus() {} static getAllWindows() { return []; } }
   const electron = {
     app: { on: (ev, fn) => { h.appOn[ev] = fn; }, getPath: () => ud, getVersion: () => 'test', requestSingleInstanceLock: () => true, quit() {}, whenReady: () => ({ then: (cb) => { readyCb = cb; } }), setLoginItemSettings() {} },
     ipcMain: { handle: (ch, fn) => { h.handlers[ch] = fn; }, on: (ch, fn) => { h.listeners[ch] = fn; } },
