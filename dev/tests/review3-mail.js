@@ -99,4 +99,9 @@ suite('review3-mail', [
     ok(/^Print 1 /.test(await btn(/^Print \d/).first().innerText()), 'lapsing within 30 days leaves out the lifetime member: ' + await btn(/^Print \d/).first().innerText());
     await choose('members_due'); ok(/^Print 0 /.test(await btn(/^Print \d/).first().innerText()), 'dues due leaves out the lifetime member');
   }],
+  ['batch email keeps text typed in angle brackets', { data: { orgInfo: { name: 'DHS' }, contacts: [C('c1', 'Ann', 'Hale', { email: 'a@x.org' })] } }, async ({ p, ok, nav, btn, wait }) => {
+    await nav('Batch email'); await p.locator('input').last().fill('Hello').catch(() => {}); await p.getByLabel('Subject').fill('Hello'); await p.locator('textarea').first().fill('Dear {first_name},\nReply to Jo <jo@dhs.org> & bring a friend.');
+    await btn(/^Start — 1 recipient$/).click(); await wait(300); await btn(/^Open this batch/).click(); await wait(600);
+    const m = (await p.evaluate(() => window.__mail))[0] || {}; ok(m.body === 'Dear Ann,\nReply to Jo <jo@dhs.org> & bring a friend.', 'message arrives as typed: ' + JSON.stringify(m.body));
+  }],
 ]);
