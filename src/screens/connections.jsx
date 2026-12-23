@@ -13,7 +13,7 @@ import { CONNECTION_KINDS, blankConnection, isConnection, connectionName, connec
 // People and businesses worth knowing, with their details, notes and tags. Each one is a contact
 // (see lib/connections.js), so tags, notes and the full record are shared with Contacts.
 
-const stars = (n) => (n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : "");
+const stars = (v) => { const n = Math.min(5, Math.round(Number(v)) || 0); return (n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : ""); }; // a rating over 5 (from an import or Claude) crashed the page
 const area = (T) => ({ width: "100%", minHeight: 110, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, lineHeight: 1.55, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" });
 const lbl = (T) => ({ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 });
 const webHref = (u) => (/^https?:\/\//i.test(u) ? u : "https://" + u);
