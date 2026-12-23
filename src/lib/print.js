@@ -110,10 +110,11 @@ function letterBodyHTML(merged) {
 // a bare domain like "example.org/page" just sits there as text. Letter
 // templates are usually written for PRINT, where that never mattered, so this
 // adds the scheme automatically wherever a bare domain shows up, without
-// touching already-schemed URLs or email addresses.
+// touching already-schemed URLs or email addresses. (john.smith@example.org is an address,
+// not a web page called john.smith: anything with an @ in it is left alone.)
 function autoSchemeBareUrls(text) {
   return String(text).replace(
-    /(^|[\s(])(?!(?:https?:\/\/|mailto:))((?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?:\/[^\s)]*)?)/g,
+    /(^|[\s(])(?!(?:https?:\/\/|mailto:))(?![^\s()@]*@)((?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?:\/[^\s)]*)?)/g,
     (whole, pre, url) => {
       // Trim trailing sentence punctuation off the URL (a period ending a
       // sentence shouldn't become part of the link) — but keep it in the text.
