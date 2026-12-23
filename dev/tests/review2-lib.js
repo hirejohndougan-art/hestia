@@ -47,5 +47,10 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
     const c = { id: 'c1', level: 'Individual', terms: [t('a', '2024-01-01', '2025-01-01', 'new', '2024-01-01'), t('b', '2025-01-01', '2026-01-01', 'renewal', '2024-08-01')] };
     const r = L.terms.renewalRates([c], '2025-01-01', '2025-01-31', {});
     ok(r.overall.due === 1 && r.overall.renewed === 1, 'renewal rate counts a renewal paid more than 120 days early (' + r.overall.renewed + ' of ' + r.overall.due + ')'); }
+  // tribute notices
+  { let html = ''; L.runtime.setPrintPreviewHandler((j) => { html = j.bodyHTML; });
+    L.receipts.printTributeNotice({ tribute: 'honor', honoree: 'Aunt May', contact: 'Ann' }, null); const honor = html;
+    L.receipts.printTributeNotice({ tribute: 'memory', honoree: 'Old Joe', contact: 'Ann' }, null);
+    ok(!/sympathy/i.test(honor) && /sympathy/i.test(html), 'a notice for a gift in honor of someone doesn\'t offer sympathy; one in memory does'); }
   done();
 })().catch(crash);

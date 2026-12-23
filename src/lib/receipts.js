@@ -222,7 +222,7 @@ function printTributeNotice(g, contact, onSent) {
       <p style="font-size:14px;line-height:1.7">${g.notify ? "Dear " + e(g.notify) + "," : "To the family,"}</p>
       <p style="font-size:14px;line-height:1.7">A generous gift has been made to ${e(org)} ${g.tribute === "memory" ? "in loving memory" : "in honor"} of <strong>${e(g.honoree)}</strong> by ${e(g.anonymous ? "a friend who wishes to remain anonymous" : ((contact && (displayName(contact) || fullName(contact))) || g.contact || "a friend"))}. We are grateful for this thoughtful tribute, which supports our work preserving our community\u2019s history.</p>
       <p style="font-size:13px;line-height:1.7;color:#475569">In keeping with the donor\u2019s wishes, the gift amount is not disclosed.</p>
-      <p style="font-size:14px;line-height:1.7;margin-top:20px">With sympathy and gratitude,<br>${e(ORG_NAME || "")}</p>`;
+      <p style="font-size:14px;line-height:1.7;margin-top:20px">${g.tribute === "memory" ? "With sympathy and gratitude" : "With gratitude"},<br>${e(ORG_NAME || "")}</p>`;
   printHTML(`Tribute notice \u2014 ${g.honoree}`, html, undefined, { kind: "tribute", name: `Tribute notice to ${g.notify || "the family"} (${g.tribute === "memory" ? "in memory of" : "in honor of"} ${g.honoree})`, giftId: g.id, ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (onSent) onSent(entry); } });
 }
 export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice, duesAckHTML, printDuesAck };
