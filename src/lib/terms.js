@@ -108,7 +108,7 @@ function renewalRates(contacts, from, to, { orgInfo } = {}) {
     ts.forEach((t, i) => {
       if (!t.end || !inRange(t.end, from, to) || isoAdd(t.end, g) >= today) return;
       if (isCompTerm(t)) { res.compsLeftOut++; return; }
-      const next = ts.slice(i + 1).find((n) => (n.recorded || n.start) >= isoAdd(t.end, -120));
+      const next = ts.slice(i + 1).find((n) => (n.recorded || n.start) >= isoAdd(t.end, -120) || (n.start || "") >= t.end); // paid more than 120 days early still counts: the new term starts where this one ended
       const renewed = !!next && next.kind !== "rejoin" && next.kind !== "new";
       const firstYear = t.kind === "new"; // a member's very first term
       const bucket = firstYear ? res.first : res.later;

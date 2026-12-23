@@ -42,5 +42,10 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
   // a money gift to a fund that happens to be called "In-kind"
   { const rows = L.giving.incomeRows([], [{ id: 'd1', amount: 75, fund: 'In-kind', method: 'Check', date: '2026-01-02' }, { id: 'd2', amount: 60, fund: 'In-kind', method: 'In-kind', inkind: true, date: '2026-01-02' }]);
     ok(rows.length === 1 && rows[0].id === 'd1', 'a check given to a fund named "In-kind" is counted as income; old in-kind dues still are not'); }
+  // renewal rate: someone who renewed five months early did renew
+  { const t = (id, start, end, kind, recorded) => ({ id, start, end, level: 'Individual', kind, recorded, amount: 35, tender: 'Check' });
+    const c = { id: 'c1', level: 'Individual', terms: [t('a', '2024-01-01', '2025-01-01', 'new', '2024-01-01'), t('b', '2025-01-01', '2026-01-01', 'renewal', '2024-08-01')] };
+    const r = L.terms.renewalRates([c], '2025-01-01', '2025-01-31', {});
+    ok(r.overall.due === 1 && r.overall.renewed === 1, 'renewal rate counts a renewal paid more than 120 days early (' + r.overall.renewed + ' of ' + r.overall.due + ')'); }
   done();
 })().catch(crash);
