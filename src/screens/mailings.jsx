@@ -17,7 +17,8 @@ const cityLine = (c) => [[addrCity(c), addrState(c)].filter(Boolean).join(", "),
 // default (same as Letters): linked spouses get one piece addressed to both.
 const mailList = (recipients, contacts, perHousehold) => {
   const base = recipients.filter(hasMailingAddress).slice().sort(byLastName);
-  if (!perHousehold) return { list: base, nameFor: fullName, merged: 0 };
+  // each person on their own piece: their "Addressee on mail" if there is one, otherwise their name
+  if (!perHousehold) return { list: base, nameFor: (c) => String(c.addressee || "").trim() || fullName(c), merged: 0 };
   const list = dedupeHouseholds(base);
   return { list, nameFor: (c) => householdName(c, contacts) || fullName(c), merged: base.length - list.length };
 };

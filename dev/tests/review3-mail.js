@@ -40,4 +40,11 @@ suite('review3-mail', [
     await btn(/^Generate$/).nth(1).click(); await pick('Ann', 'Ann Hale'); await btn(/^Print 1/).click();
     ok(/lh-name">Dickinson/.test(await printed()), 'a template that never picked one still uses the default letterhead');
   }],
+  ['"Addressee on mail" is used for a single label and with households off', { data: { contacts: [C('c1', 'Jane', 'Smith', { addr1: '1 A St', addressee: 'Mrs. John Smith', level: 'Individual', status: 'active' })] } }, async ({ p, ok, nav, btn, printed, wait }) => {
+    await nav('Labels'); await p.getByText('One per household (couples get a single piece addressed to both)').click(); await wait(200);
+    await btn(/^Print labels \(1\)$/).click(); ok(/Mrs\. John Smith/.test(await printed()), 'households off: label uses the addressee'); await p.keyboard.press('Escape'); await wait(200);
+    await nav('Contacts'); await p.locator('tr', { hasText: 'Smith' }).first().click(); await wait(500);
+    await btn(/More/).first().click(); await wait(200); await btn(/Mailing label/).first().click(); await wait(500);
+    await btn(/^Print labels/).first().click(); ok(/Mrs\. John Smith/.test(await printed()), 'one label from the contact page uses the addressee');
+  }],
 ]);
