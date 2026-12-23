@@ -9,12 +9,22 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   donations: [
     { id: 'g1', contact: 'Ann Alpha', contactId: 'ann', amount: 100, fund: 'General', method: 'Check', checkNumber: '1234', note: 'Check #1234', date: iso(-30), receiptNo: '2026-0001',
       ack: true, ackDate: iso(-25), ackTemplate: 'Built-in thank-you', ackCopy: '<p>the letter we sent</p>', tribute: 'memory', honoree: 'Old Joe', notify: 'The Joes', tributeNotified: iso(-24), pledgeId: 'pl1' },
-    { id: 'g2', contact: 'Bob Beta', contactId: 'bob', amount: 35, fund: 'General', method: 'In-kind', inkind: true, duesInkind: true, desc: 'Printing', date: iso(-20), receiptNo: '2026-0002', ack: false } ] };
+    { id: 'g2', contact: 'Bob Beta', contactId: 'bob', amount: 35, fund: 'General', method: 'In-kind', inkind: true, duesInkind: true, desc: 'Printing', date: iso(-20), receiptNo: '2026-0002', ack: false },
+    { id: 'g3', contact: 'Bob Beta', contactId: 'bob', amount: 12, fund: 'General', method: 'Register', date: iso(-10), receiptNo: '2026-0003', ack: true } ] };
 (async () => {
   const a = await app(SEED); const { p } = a;
   const editRow = async (text) => { await p.locator('div').filter({ hasText: text }).filter({ has: p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await p.waitForTimeout(400); };
   const saveGift = async () => { await p.locator('button', { hasText: /^Save changes$/ }).click(); await p.waitForTimeout(300); };
   const gift = async (id) => (await a.data()).donations.find((d) => d.id === id);
+  await a.nav('Giving');
+  await editRow('#2026-0003');
+  const method = p.locator('select').filter({ has: p.locator('option', { hasText: /^Credit card$/ }) }).last();
+  ok(await method.locator('option:checked').innerText() === 'Register', 'a gift rung up at the register shows "Register" as its method, not Cash');
+  await p.locator('button', { hasText: /^Cancel$/ }).last().click();
+  await a.openContact('Bob');
+  await p.locator('div').filter({ hasText: 'Register' }).filter({ has: p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await p.waitForTimeout(300);
+  ok(await p.locator('select').filter({ has: p.locator('option', { hasText: /^Credit card$/ }) }).last().locator('option:checked').innerText() === 'Register', 'the same on the contact page');
+  await p.locator('button', { hasText: /^Cancel$/ }).last().click();
   await a.nav('Giving');
   await editRow('#2026-0001');
   await p.locator('input[placeholder^="Check #1234"]').fill('Check #1234, corrected'); await saveGift();

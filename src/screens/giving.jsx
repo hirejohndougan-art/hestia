@@ -193,7 +193,8 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
           {isDonation && <div>{lbl("Fund")}<input value={draft.fund || ""} onChange={(e) => patch("fund", e.target.value)} style={fs} /></div>}
           <div>{lbl("Payment method")}
             <select value={isDonation ? (draft.method || "Cash") : (draft.type || "Cash")} onChange={(e) => patch(isDonation ? "method" : "type", e.target.value)} style={fs}>
-              {["Cash","Check","Credit card","Online","In-kind","Other"].map((m) => <option key={m}>{m}</option>)}
+              {/* a method that isn't in the list (Stock, Register, Stripe) used to show as Cash */}
+              {Array.from(new Set(["Cash","Check","Credit card","Online","In-kind","Other", (isDonation ? draft.method : draft.type) || "Cash"])).map((m) => <option key={m}>{m}</option>)}
             </select>
           </div>
           {!isDonation && <div>{lbl("Check number")}<input value={draft.checkNumber || ""} onChange={(e) => patch("checkNumber", e.target.value)} placeholder="e.g. 1042" style={fs} />
@@ -1078,7 +1079,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
           {!inkind && <div style={{ flex: 1 }}>
             {lbl("Payment method")}
             <select value={method} onChange={(e) => setMethod(e.target.value)} style={fs}>
-              {DONATION_METHODS.filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}
+              {Array.from(new Set([...DONATION_METHODS, method])).filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}
             </select>
           </div>}
         </div>
