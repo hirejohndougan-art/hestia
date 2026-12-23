@@ -1315,17 +1315,18 @@ function computeCandidates(snap, settings) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = (iso) => { const d = dayStartLocal(iso); return d ? Math.round((d - now) / 864e5) : null; };
   const out = [];
+  const leadDays = (v, fallback) => (v === "" || v == null || isNaN(Number(v)) ? fallback : Number(v)); // 0 = only on the day (it used to mean the default 14 or 30)
   const nameOf = (c) => c.org || `${c.first || ""} ${c.last || ""}`.trim(); // as everywhere in Hestia: an organization goes by its name
   const members = (snap.contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf && !c.lifetime); // lifetime members don't renew; covered family members: the primary gets the reminder
   if (settings.renewalsSoon && settings.renewalsSoon.on) {
-    const lead = Number(settings.renewalsSoon.days) || 30;
+    const lead = leadDays(settings.renewalsSoon.days, 30);
     for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${nameOf(c)} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }
   }
   if (settings.renewalsOverdue && settings.renewalsOverdue.on) {
     for (const c of members) { const dd = days(c.renews); if (dd != null && dd < 0) out.push({ key: itemKey("renewOver", c.id, c.renews), kind: "renewOver", title: "Membership overdue", body: `${nameOf(c)} — ${-dd} day${dd === -1 ? "" : "s"} past renewal`, page: "membership", refId: c.id, when: c.renews }); }
   }
   if (settings.grantDeadlines && settings.grantDeadlines.on) {
-    const lead = Number(settings.grantDeadlines.days) || 14;
+    const lead = leadDays(settings.grantDeadlines.days, 14);
     for (const g of (snap.grants || [])) {
       if (g.reportDue) { const dd = days(g.reportDue); if (dd != null && dd <= lead) out.push({ key: itemKey("grantReport", g.id, g.reportDue), kind: "grant", title: dd < 0 ? "Grant report overdue" : "Grant report due soon", body: `${g.funder || "grant"} — report due ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: g.reportDue }); }
       for (const arr of Object.values(g.checklist || {})) for (const it of (arr || [])) if (!it.done && it.due) { const dd = days(it.due); if (dd != null && dd <= lead) out.push({ key: itemKey("grantCheck", g.id, it.due + ":" + (it.label || "")), kind: "grant", title: dd < 0 ? "Grant task overdue" : "Grant task due", body: `${g.funder || "grant"}: ${it.label || "task"} — ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: it.due }); }
@@ -1336,18 +1337,18 @@ function computeCandidates(snap, settings) {
   }
   // 0.9.106: grant library opportunities you're watching or planning to apply for (upcoming only)
   if (settings.grantDeadlines && settings.grantDeadlines.on) {
-    const lead = Number(settings.grantDeadlines.days) || 14;
+    const lead = leadDays(settings.grantDeadlines.days, 14);
     for (const o of (snap.grantOpps || [])) for (const [what, due] of [["Application", o.due], ["Letter of inquiry", o.loi]]) {
       const dd = days(due); if (dd == null || dd < 0 || dd > lead) continue;
       out.push({ key: itemKey("grantOpp", o.id, what + ":" + due), kind: "grant", title: `${what} deadline coming up`, body: `${o.funder || "grant"}${o.program ? " \u2014 " + o.program : ""} (library: ${o.status}) \u2014 ${dd === 0 ? "today" : "in " + dd + " days"}`, page: "grants", refId: o.id, when: due });
     }
   }
   if (settings.documentsExpiring && settings.documentsExpiring.on) {
-    const lead = Number(settings.documentsExpiring.days) || 14;
+    const lead = leadDays(settings.documentsExpiring.days, 14);
     for (const d of (snap.documents || [])) if (d.expiry) { const dd = days(d.expiry); if (dd != null && dd <= lead) out.push({ key: itemKey("docExp", d.id, d.expiry), kind: "document", title: dd < 0 ? "Document past review date" : "Document expiring", body: `${d.name || "file"} — ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "documents", refId: d.id, when: d.expiry }); }
   }
   if (settings.tasksDue && settings.tasksDue.on) {
-    const lead = Number(settings.tasksDue.days) || 3;
+    const lead = leadDays(settings.tasksDue.days, 3);
     for (const t of (snap.tasks || [])) if (!t.done && t.due) {
       const dd = days(t.due);
       if (dd != null && dd <= lead) out.push({ key: itemKey("task", t.id, t.due), kind: "task", title: dd < 0 ? "Task overdue" : "Task due", body: `${t.title || t.label || "task"} \u2014 ${dd < 0 ? (dd === -1 ? "yesterday" : -dd + " days ago") : dd === 0 ? "today" : dd === 1 ? "tomorrow" : "in " + dd + " days"}`, page: "tasks", refId: t.id, when: t.due });
