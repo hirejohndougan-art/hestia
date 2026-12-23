@@ -72,9 +72,28 @@ function clockTime(text) {
   if (ap && h >= 1 && h <= 12) h = (h % 12) + (ap === "p" ? 12 : 0);
   return `${String(h).padStart(2, "0")}:${min}`;
 }
+// When a committee's repeating meeting next falls: the saved date, or once that has passed, the next one
+// worked out from it. "" for none (paused, a one-time meeting already held, no usable date). Changes no
+// record. electron/main.js has its own copy of this for notifications.
+function nextMeetingDate(rem, today = todayISO()) {
+  if (!rem || !rem.enabled || !rem.nextDate) return "";
+  let d = new Date(rem.nextDate + "T12:00:00"); if (isNaN(d)) return "";
+  if (rem.nextDate >= today) return rem.nextDate;
+  if (rem.frequency === "once") return "";
+  const day = d.getDate(); const step = rem.frequency === "weekly" ? 7 : rem.frequency === "biweekly" ? 14 : 0;
+  while (todayISO(d) < today) { if (step) d.setDate(d.getDate() + step); else d = addMonthsClamped(d, 1, day); } // monthly: the 31st, or the month's last day
+  return todayISO(d);
+}
 // build all calendar items (synthesized + user) within [from,to]
-function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks, grantOpps }) {
+function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDeadlines, tasks, grantOpps, committees }) {
   const list = [];
+  // The next date of a repeating committee meeting whose saved date has passed. (Saving the committee puts
+  // that date on the calendar as an entry of its own, so an upcoming saved date needs nothing here.)
+  (committees || []).forEach((c) => (c.reminders || []).forEach((rem) => {
+    const next = nextMeetingDate(rem); if (!next || next === rem.nextDate) return;
+    if ((calEvents || []).some((e) => e._remKey === `comrem:${rem.id}:${next}`)) return;
+    const d = parseYMD(next); if (d >= from && d <= to) list.push({ id: "cm-" + rem.id, title: rem.title || "Committee meeting", date: next, time: rem.time || "", allDay: !rem.time, source: "committee", refId: c.id, color: CAL_COLORS.user, notes: `${c.name || "Committee"} meeting` });
+  }));
   // user events store start/end; the views and .ics read `time` (it was never set, so timed events showed as all-day)
   (calEvents || []).forEach((ev) => expandEvent(ev, from, to).forEach((i) => list.push({ ...i, time: i.allDay ? "" : (i.start || i.time || ""), source: "user", color: CAL_COLORS.user })));
   (tasks || []).forEach((t) => { if (t.due && !t.done) { const d = parseYMD(t.due); if (d >= from && d <= to) list.push({ id: "tk-" + t.id, title: t.title, date: t.due, time: t.reminder || "", allDay: !t.reminder, source: "task", refId: t.id, color: CAL_COLORS.task, notes: t.description || "" }); } });
@@ -102,4 +121,4 @@ function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDea
 }
 
 // ── exports ──
-export { CAL_COLORS, CAL_REPEAT, DOW, expandEvent, PRIORITIES, priTone, fmtReminder, nextOccurrence, repeatFor, clockTime, buildCalItems };
+export { CAL_COLORS, CAL_REPEAT, DOW, expandEvent, PRIORITIES, priTone, fmtReminder, nextOccurrence, repeatFor, nextMeetingDate, clockTime, buildCalItems };

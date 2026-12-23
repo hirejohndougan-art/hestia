@@ -1,10 +1,10 @@
 import { Badge, Page, Panel, Td, Th, Tip, MemberSearch, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, lblS, tiny } from "../ui/style.jsx";
-import { PRIORITIES, fmtReminder, nextOccurrence, priTone, repeatFor } from "../lib/calendar.js";
+import { PRIORITIES, fmtReminder, nextMeetingDate, nextOccurrence, priTone, repeatFor } from "../lib/calendar.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { committeeName, fullName, teamMemberName } from "../lib/contacts.js";
-import { fmtDate, todayISO, escHtml, dayStart, addMonthsClamped } from "../lib/format.js";
+import { fmtDate, todayISO, escHtml, dayStart } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import React, { useState } from "react";
 import { renderLetterhead } from "../lib/print.js";
@@ -230,14 +230,8 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     const reminders = (committee.reminders || []).map((rem) => {
       if (!rem.enabled || !rem.nextDate || rem.nextDate >= today) return rem;
       if (rem.frequency === "once") return { ...rem, enabled: false }; // one-shot, disable
-      // Advance: step forward by the interval until nextDate is today or future.
-      let d = new Date(rem.nextDate + "T12:00:00");
-      if (isNaN(d)) return rem; // malformed saved date — leave it alone rather than crash on toISOString
-      const stepDays = rem.frequency === "weekly" ? 7 : rem.frequency === "biweekly" ? 14 : 0;
-      const todayD = new Date(today + "T12:00:00");
-      if (stepDays) { while (d < todayD) d = new Date(d.getTime() + stepDays * 864e5); }
-      else { /* monthly, keeping the day of the month (the 31st stays the 31st, or the month's last day) */ const day = d.getDate(); while (d < todayD) { d = addMonthsClamped(d, 1, day); d.setHours(12); } }
-      return { ...rem, nextDate: todayISO(d) };
+      const next = nextMeetingDate(rem, today);
+      return next ? { ...rem, nextDate: next } : rem; // malformed saved date — leave it alone
     });
     return { ...committee, reminders };
   };
@@ -572,7 +566,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
                   </div>
                   <div style={{ fontSize: 12, color: T.textMuted }}>
                     {freqLabel}{rem.frequency !== "once" && (rem.nextDate || rem.dayOfWeek) ? ` (${dayNames[dayStart(rem.nextDate) ? dayStart(rem.nextDate).getDay() : Number(rem.dayOfWeek)] || ""})` : ""} · {rem.time || "—"} · 📅 Calendar
-                    {rem.nextDate ? ` · Next: ${fmtDate(rem.nextDate)}` : ""}
+                    {rem.nextDate ? ` · Next: ${fmtDate(nextMeetingDate(rem) || rem.nextDate)}` : ""}
                   </div>
                 </div>
               );

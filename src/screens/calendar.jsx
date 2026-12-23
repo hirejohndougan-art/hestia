@@ -24,7 +24,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
   // partway through the 1st of the month being shown, and that day's entries disappeared)
   const winFrom = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1), [cursor]);
   const winTo = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth() + 2, 0), [cursor]);
-  const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks, grantOpps }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks, grantOpps]);
+  const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks, grantOpps, committees }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks, grantOpps, committees]);
   const itemsOn = (d) => items.filter((i) => i.date === ymd(d));
   const today = new Date();
 
@@ -291,8 +291,8 @@ function CalTaskModal({ T, init, contacts, committees, onSave, onClose }) {
   );
 }
 function CalDetail({ T, it, go, onClose, onEdit, onDelete }) {
-  const srcHint = { event: "From Events", grant: "From Grants", report: "From Grants (report)", renewal: "Membership renewal", task: "From Tasks", user: "" }[it.source];
-  const goTo = () => { if (it.source === "event") go("events", it.refId); else if (it.source === "grant" || it.source === "report") go("grants", it.refId); else if (it.source === "renewal") go("contacts", it.refId); else if (it.source === "task") go("tasks"); };
+  const srcHint = { event: "From Events", grant: "From Grants", report: "From Grants (report)", renewal: "Membership renewal", task: "From Tasks", committee: "From Committees", user: "" }[it.source];
+  const goTo = () => { if (it.source === "event") go("events", it.refId); else if (it.source === "grant" || it.source === "report") go("grants", it.refId); else if (it.source === "renewal") go("contacts", it.refId); else if (it.source === "task") go("tasks"); else if (it.source === "committee") go("committees"); };
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 20px" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
