@@ -28,6 +28,7 @@ function importDate(v) {
 }
 function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags, saveContact, done }) {
   const isContacts = mode === "contacts";
+  const customFields = (React.useContext(HestiaCtx) || {}).customFields || [];
   const [step, setStep] = useState(1);
   const [headers, setHeaders] = useState([]);     // raw CSV header names
   const [rawRows, setRawRows] = useState([]);      // arrays of cell values
@@ -38,8 +39,8 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const [importStatus, setImportStatus] = useState("active"); // membership import: 'active' | 'due' | 'lapsed'
 
   // Full contact field set is available in both modes so every field can be mapped for linking.
-  const FIELDS = ["ignore", "prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "legacySociety"];
-  const FIELD_LABEL = { duesOverride: "Custom dues amount", plannedStatus: "Planned gift status", legacySociety: "Legacy society (yes/no)", ignore: "— skip —", prefix: "Title (Dr., Rev.)", first: "First name", preferred: "Goes by / nickname", suffix: "Suffix (Jr., III)", deceased: "Deceased", last: "Last name", org: "Organization", type: "Type (Individual/Organization)", email: "Email", altEmail: "Alternate email", cell: "Cell phone", work: "Work phone", landline: "Landline", addr1: "Address 1", addr2: "Address 2", city: "City", state: "State", zip: "ZIP", addressBad: "Address is bad / undeliverable", tags: "Tags / lists", level: "Membership level", status: "Status", joined: "Member since", renews: "Renews on", commPref: "Contact preference", emailOptOut: "Exclude from email sends", notes: "Notes" };
+  const FIELDS = ["ignore", "prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "legacySociety", "memberNo", "addressee", "salutation", "noSolicit", ...customFields.map((f) => "custom:" + f.id)];
+  const FIELD_LABEL = { ...Object.fromEntries(customFields.map((f) => ["custom:" + f.id, "Custom field: " + f.label])), memberNo: "Member number", addressee: "Name on mail (addressee)", salutation: "Greeting (Dear …)", noSolicit: "No solicitations (yes/no)", duesOverride: "Custom dues amount", plannedStatus: "Planned gift status", legacySociety: "Legacy society (yes/no)", ignore: "— skip —", prefix: "Title (Dr., Rev.)", first: "First name", preferred: "Goes by / nickname", suffix: "Suffix (Jr., III)", deceased: "Deceased", last: "Last name", org: "Organization", type: "Type (Individual/Organization)", email: "Email", altEmail: "Alternate email", cell: "Cell phone", work: "Work phone", landline: "Landline", addr1: "Address 1", addr2: "Address 2", city: "City", state: "State", zip: "ZIP", addressBad: "Address is bad / undeliverable", tags: "Tags / lists", level: "Membership level", status: "Status", joined: "Member since", renews: "Renews on", commPref: "Contact preference", emailOptOut: "Exclude from email sends", notes: "Notes" };
 
   const onFile = (e) => {
     const f = e.target.files?.[0];
@@ -53,6 +54,15 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
         const body = rows.slice(1);
         const initMap = {};
         hdr.forEach((h, i) => { initMap[i] = guessField(h); });
+        // the columns Hestia's own export has beside those (John, 2026-12-22). "Salutation" is the greeting
+        // only when there's a title column too, as in that export; elsewhere it means Mr. or Dr.
+        const hasTitle = hdr.some((h) => /^(prefix|title|courtesy ?title)$/i.test(h));
+        hdr.forEach((h, i) => {
+          const x = h.toLowerCase().replace(/[^a-z0-9]/g, "");
+          const own = { memberno: "memberNo", membernumber: "memberNo", memberid: "memberNo", addressee: "addressee", greeting: "salutation", nosolicit: "noSolicit", nosolicitations: "noSolicit", donotsolicit: "noSolicit" }[x] || (x === "salutation" && hasTitle ? "salutation" : "");
+          const cf = customFields.find((f) => h.toLowerCase() === ("custom: " + f.label).toLowerCase() || (initMap[i] === "ignore" && !own && h.toLowerCase() === f.label.toLowerCase()));
+          if (cf) initMap[i] = "custom:" + cf.id; else if (own) initMap[i] = own;
+        });
         setHeaders(hdr); setRawRows(body); setMapping(initMap); setStep(2);
       } catch (err) { setError("Could not read that file as CSV. " + String(err)); }
     }, () => setError("Could not read the file."));
@@ -82,6 +92,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const parseList = (v) => String(v || "").split(/[;,]/).map((s) => s.trim()).filter(Boolean);
   const parseBool = (v) => { const s = String(v == null ? "" : v).trim().toLowerCase(); return s === "true" || s === "yes" || s === "y" || s === "1"; };
 
+  const cleanNo = (r) => String(r.memberNo || "").trim().replace(/^#/, "");
   const mkContact = (r) => {
     // tags: use the mapped column if present, else the mode's default
     const importedTags = "tags" in r ? parseList(r.tags) : null;
@@ -113,6 +124,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       commPref: r.commPref || "Email",
       emailOptOut: "emailOptOut" in r ? parseBool(r.emailOptOut) : false,
       notes: r.notes || "",
+      ...(cleanNo(r) && !clashes.has(r) ? { memberNo: cleanNo(r) } : {}),
+      ...(r.addressee ? { addressee: r.addressee } : {}), ...(r.salutation ? { salutation: r.salutation } : {}), ...(parseBool(r.noSolicit) ? { noSolicit: true } : {}),
+      ...(() => { const cd = {}; for (const f of customFields) { const v = r["custom:" + f.id]; if (v) cd[f.id] = f.type === "date" ? importDate(v) || v : v; } return Object.keys(cd).length ? { customData: cd } : {}; })(),
       ...(String(r.duesOverride || "").trim() !== "" && !isNaN(Number(String(r.duesOverride).replace(/[$,]/g, ""))) ? { duesOverride: String(Number(String(r.duesOverride).replace(/[$,]/g, ""))) } : {}),
       ...((r.plannedStatus || "").trim() ? { planned: { status: r.plannedStatus.trim(), legacySociety: "legacySociety" in r ? parseBool(r.legacySociety) : false, since: todayISO() } } : {}),
     };
@@ -147,6 +161,8 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const hasName = records.some((r) => recName(r));
   const adding = [...fresh, ...dups.filter((_, i) => decisions[i] === "new")];
   const haveOrg = new Set([...contacts.map((c) => orgKey(c.org)), ...adding.filter((r) => !personAt(r)).map((r) => orgKey(r.org))]);
+  // a member number someone already has (or used earlier in this file) is left blank and listed
+  const clashes = new Set(); { const used = new Set(contacts.map((c) => String(c.memberNo || "").trim()).filter(Boolean)); for (const r of adding) { const n = cleanNo(r); if (!n) continue; if (used.has(n)) clashes.add(r); else used.add(n); } }
   const newCompanies = [...new Map(adding.filter((r) => personAt(r) && !haveOrg.has(orgKey(r.org))).map((r) => [orgKey(r.org), r.org])).values()];
   // dates Hestia can't read ("Dec 31", no year): imported as written, they'd give no reminders and
   // no renewal, so say so before importing rather than guess
@@ -233,6 +249,12 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
           <Panel T={T} title="Dates Hestia can’t read" head={<Badge T={T} tone={T.orange}>{badDates.length}</Badge>}>
             <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>These are imported exactly as written, and Hestia treats them as if there were no date: no renewal reminders. Best to fix them in the spreadsheet first (12/31/2026 or 2026-12-31, with the full year), then choose the file again.</p>
             <p style={{ fontSize: 13, margin: 0 }}>{badDates.slice(0, 6).map((x) => `${x.who}: ${x.what} “${x.v}”`).join("; ")}{badDates.length > 6 ? `; and ${badDates.length - 6} more` : ""}</p>
+          </Panel>
+        )}
+        {clashes.size > 0 && (
+          <Panel T={T} title="Member numbers already in use" head={<Badge T={T} tone={T.orange}>{clashes.size}</Badge>}>
+            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>Someone else already has these numbers, so these people come in without one. Hestia gives them the next free number when they next renew, or you can type one on their record.</p>
+            <p style={{ fontSize: 13, margin: 0 }}>{[...clashes].slice(0, 12).map((r) => `${recName(r) || "(no name)"}: #${cleanNo(r)}`).join("; ")}{clashes.size > 12 ? `; and ${clashes.size - 12} more` : ""}</p>
           </Panel>
         )}
         {dups.length > 0 && (
