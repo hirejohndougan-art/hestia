@@ -371,6 +371,20 @@ John chose a setting: Settings → Membership Levels → Renewal dates (`orgInfo
 ### 4c. First-open migration note
 0.9.73's donation-ID migration runs on first load with real data. John was told to back up first. It's idempotent.
 
+### 4e. BUILD LIST — Website gifts and memberships import (added 2026-12-18, not started)
+John: "Add it to the build list." Why: dickinsonhistoricalsociety.org takes online gifts and memberships through **WPForms + WPForms Stripe Pro** (Donate page id 38, Become a Supporter page id 28; Blueprint only lays out the pages). He deliberately keeps payments in WPForms/Stripe so no payment plugin of his own handles cards. Today every online gift and renewal is retyped into Hestia by hand. Zeffy was considered and rejected for now (would duplicate Hestia; only gain is Stripe fees).
+
+What exists: Settings → Import & Export → Donations (`DonationImport` in screens/settings.jsx) maps name/email/amount/date/fund/method/check/note, matches by email then exact name, holds duplicates back. It does NOT handle memberships or the extra fields the website forms collect.
+
+To build (stay offline; CSV file in, no web connection; human review before any write, per §1 and §6):
+- **WPForms entries CSV preset** for both forms: auto-map their column headers.
+- **Donate form fields:** one-time vs monthly (mark recurring), fund ("Where should your gift go?" → orgInfo.funds, offer to add unknown ones), in honor / in memory + honoree + notify person (into the gift's tribute/note fields), "keep my gift anonymous" → `anonymous: true`, newsletter opt-in → flag on contact (no email sending).
+- **Supporter form → membership payment**, the RecordMembership/RenewModal way: new vs renewing, level (Individual, Family, Senior, Student, Patron, Society Benefactor), household names (offer to link family, never auto-create), optional added gift as a separate donation, "renew automatically each year" flag, how-heard / interests / volunteer interest (volunteer → volunteer prospect).
+- **Contacts:** if "update my contact information" = Yes, show old vs new address/phone side by side and apply only what John ticks; unmatched people offered as new contacts.
+- **Stripe payments CSV** as a second source to cross-check amounts/dates (and catch monthly/annual renewals Stripe charged automatically with no new form entry).
+- Duplicate guard across repeated imports (WPForms entry ID / Stripe charge ID stored on the record).
+- Everything goes through change history + undo. Test file: dev/tests/webimport.js.
+
 ### 4d. Known limitation, not a bug
 Browser mockup demo data has only 10 emailable contacts, so "Next batch" never activates there. Real data will show it.
 
