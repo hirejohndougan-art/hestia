@@ -4,7 +4,7 @@
 
 const COLLECTION_NAMES = ["contacts", "gifts", "payments", "events", "tasks", "committees", "grants", "grant_opportunities", "funders", "boilerplate", "calendar_events", "volunteers", "volunteer_shifts", "volunteer_hours", "shop_items", "supplies", "appeals", "visitor_log", "research_requests", "deposits", "membership_levels", "giving_tiers", "letter_templates", "letterheads", "contact_fields", "saved_selections", "mail_log", "documents", "document_folders", "document_rules", "document_fields", "document_views", "recently_deleted", "sales", "drawer_closeouts", "activity_log"];
 const SETTING_NAMES = ["organization", "register", "register_discounts", "grant_template", "envelopes", "labels", "contact_lists", "default_task_assignee", "backups"];
-const PAGES = ["dash", "calendar", "notifications", "history", "contacts", "connections", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "pos", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "documents", "vault", "visitors", "research", "settings", "help"];
+const PAGES = ["dash", "calendar", "notifications", "history", "contacts", "lists", "connections", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "pos", "catalog", "inventory", "letters", "batchemail", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "objects", "reports", "settings", "help"];
 
 const collection = { type: "string", enum: COLLECTION_NAMES, description: "Which kind of record. hestia_overview describes each one." };
 const request = { type: "string", description: "What the person asked for, in a few words. Shown beside this change in Hestia's Change history." };

@@ -508,7 +508,8 @@ async function runClaudeTool(name, args, A) {
   args = args || {};
   if (A.locked) throw new Error("Hestia is locked. Unlock it on the computer first.");
   if (READS[name]) return READS[name](A, args);
-  if (name === "show_in_hestia") { A.show(args.page, args.recordId); return { shown: args.page, ...(args.recordId ? { record: args.recordId } : {}) }; }
+  if (name === "show_in_hestia") { if (args.page === "email") args = { ...args, page: "batchemail" }; // an older extension's name for it
+    A.show(args.page, args.recordId); return { shown: args.page, ...(args.recordId ? { record: args.recordId } : {}) }; }
   if (name === "list_vault_logins" || name === "search_documents_text" || name === "read_document_text") return DESKTOP[name](A, args);
   const isWrite = WRITES[name] || name === "add_document" || name === "undo_change" || name === "backup_now";
   if (!isWrite) throw new Error(`Hestia doesn't have a tool called "${name}".`);
