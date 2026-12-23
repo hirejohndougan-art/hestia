@@ -12,7 +12,7 @@ import { RecordDonation, RecordMembership } from "./giving.jsx";
 import { fullName, byLastName, findByMemberNo, nextMemberNo } from "../lib/contacts.js";
 import { listName } from "../lib/tablesort.js";
 import { barcodeSVG } from "../lib/print.js";
-import { parseCSV } from "../lib/csvimport.js";
+import { parseCSV, readCSVText } from "../lib/csvimport.js";
 import { AttImg, storeAttachment } from "../lib/attachments.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
@@ -1019,10 +1019,9 @@ function CatalogImport({ T, stock, setStock, done }) {
     const f = e.target.files?.[0];
     if (!f) return;
     setFileName(f.name); setError("");
-    const reader = new FileReader();
-    reader.onload = () => {
+    readCSVText(f).then((text) => {
       try {
-        const rows = parseCSV(String(reader.result));
+        const rows = parseCSV(text);
         if (rows.length < 2) { setError("That file has no data rows."); return; }
         const hdr = rows[0].map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ""));
         const idx = (names) => hdr.findIndex((h) => names.includes(h));
@@ -1041,9 +1040,7 @@ function CatalogImport({ T, stock, setStock, done }) {
         })).filter((r) => r.name);
         setParsed(recs); setStep(1);
       } catch (err) { setError("Could not read that file as CSV. " + String(err)); }
-    };
-    reader.onerror = () => setError("Could not read the file.");
-    reader.readAsText(f);
+    }, () => setError("Could not read the file."));
   };
 
   const hasCode = (r) => r.code && r.code.trim() !== "";
