@@ -177,6 +177,7 @@ function overview(A) {
   const today = todayISO(); const in30 = todayISO(new Date(Date.now() + 30 * 864e5));
   const contacts = A.contacts || [];
   const members = contacts.filter((c) => c.level && !c.deceased);
+  const payers = members.filter((c) => !c.familyOf && !isLifetime(c, A.levels));
   const year = today.slice(0, 4);
   const ytdGifts = (A.donations || []).filter((d) => String(d.date || "").startsWith(year));
   const counts = {}; for (const [n, c] of Object.entries(COLLECTIONS)) counts[n] = rowsOf(A, c).length;
@@ -184,10 +185,10 @@ function overview(A) {
     organization: clean({ name: (A.orgInfo || {}).name, city: (A.orgInfo || {}).city, state: (A.orgInfo || {}).state }),
     today, hestiaVersion: A.version || "", readOnly: !!A.readOnly,
     counts,
-    membership: {
+    membership: { // renewals: lifetime members don't renew, and covered family members renew with the one who pays
       active: members.filter((c) => c.status === "active" || isLifetime(c)).length, // as the Dashboard counts them
-      renewingWithin30Days: members.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
-      pastRenewalDate: members.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
+      renewingWithin30Days: payers.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
+      pastRenewalDate: payers.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
       lapsed: members.filter((c) => c.status === "lapsed").length,
     },
     giving: { thisYear: money(ytdGifts.reduce((s, d) => s + (Number(d.amount) || 0), 0)), giftsThisYear: ytdGifts.length },
@@ -266,7 +267,7 @@ function calendar(A, { from, to }) {
 
 function renewals(A, { within_days, include_past }) {
   const today = todayISO(); const until = todayISO(new Date(Date.now() + (Number(within_days) || 30) * 864e5));
-  const list = (A.contacts || []).filter((c) => c.level && !c.familyOf && !c.deceased && c.renews && (c.renews >= today ? c.renews <= until : include_past !== false && c.status !== "lapsed"));
+  const list = (A.contacts || []).filter((c) => c.level && !c.familyOf && !c.deceased && !isLifetime(c, A.levels) && c.renews && (c.renews >= today ? c.renews <= until : include_past !== false && c.status !== "lapsed"));
   return { today, members: list.sort((a, b) => String(a.renews).localeCompare(b.renews)).map((c) => ({ id: c.id, name: fullName(c), level: c.level, renews: c.renews, status: c.status, daysPast: c.renews < today ? daysPast(c.renews, today) : 0, dues: duesForContact(c, A.levels), email: c.email || "", hasAddress: !!c.addr1 })) };
 }
 
