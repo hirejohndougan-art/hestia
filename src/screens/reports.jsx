@@ -1157,14 +1157,24 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       const sh = inRange.filter((s) => !s.refunded);
       const taxedSales = sh.filter((s) => s.taxed && (s.tax || 0) > 0);
       const taxTotal = sh.reduce((a, s) => a + (s.tax || 0), 0);
-      const taxableTotal = sh.reduce((a, s) => a + (s.taxed ? (s.subtotal || 0) - (s.discountAmt || 0) : 0), 0);
-      const exemptTotal = sh.reduce((a, s) => a + (!s.taxed ? (s.subtotal || 0) - (s.discountAmt || 0) : 0), 0);
+      // Worked out as the register did: dues and gifts aren't sales, tax-exempt items aren't taxable
+      // even in a taxed sale, and a discount is spread over the shop items. (Was: the whole subtotal.)
+      const parts = sh.map((s) => {
+        const ls = s.lines || []; const sum = (f) => ls.filter(f).reduce((a, l) => a + num(l.ext), 0);
+        const other = sum((l) => l.kind === "nonsale"); const shop = ls.length ? sum((l) => l.kind !== "nonsale") : num(s.subtotal);
+        const net = Math.max(0, shop - num(s.discountAmt));
+        const taxable = s.taxed && shop > 0 ? net * (shop - sum((l) => l.kind !== "nonsale" && l.taxExempt)) / shop : 0;
+        return { other, taxable, exempt: net - taxable };
+      });
+      const total = (k) => parts.reduce((a, x) => a + x[k], 0);
+      const taxableTotal = total("taxable"), exemptTotal = total("exempt"), otherTotal = total("other");
       const grossTotal = sh.reduce((a, s) => a + (s.total || 0), 0);
       return `
       <h1>Sales tax collected</h1><div class="sub">${sh.length} sale${sh.length === 1 ? "" : "s"}, ${(filterFrom || filterTo) ? `${filterFrom ? fmtAnyDate(filterFrom) : "the beginning"} – ${filterTo ? fmtAnyDate(filterTo) : "today"}` : "all time — set a date range above for a filing period"}${refundedN ? ` · ${refundedN} refunded sale${refundedN === 1 ? "" : "s"} excluded` : ""}</div>
       <div class="row"><span class="k">Taxable sales (net of discounts)</span><span>${money(taxableTotal)}</span></div>
       <div class="row"><span class="k">Tax-exempt / untaxed sales</span><span>${money(exemptTotal)}</span></div>
-      <div class="row"><span class="k">Gross sales (incl. tax)</span><span>${money(grossTotal)}</span></div>
+      ${otherTotal ? `<div class="row"><span class="k">Dues and donations taken at the register (not sales)</span><span>${money(otherTotal)}</span></div>` : ""}
+      <div class="row"><span class="k">${otherTotal ? "Register total (incl. tax, dues and donations)" : "Gross sales (incl. tax)"}</span><span>${money(grossTotal)}</span></div>
       <div class="row tot"><span>Sales tax collected</span><span>${money(taxTotal)}</span></div>
       <p style="font-size:12px;color:#64748b;margin-top:14px">${taxedSales.length} taxed sale${taxedSales.length === 1 ? "" : "s"}. Remit collected tax to your taxing authority per your filing schedule. Verify against your own records before filing.</p>`; } },
     { id: "drawer", cat: "financial", icon: "💵", title: "Cash drawer history", desc: "Opening tills, closing counts, and over/short by day.", build: () => {

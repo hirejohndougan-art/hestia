@@ -47,6 +47,8 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await tx.p.locator('input[type=date]').nth(0).fill('2026-09-01'); await tx.p.locator('input[type=date]').nth(1).fill('2026-09-30'); await tx.p.waitForTimeout(400);
   const tax = async (label) => ((await tx.body()).split(label)[1] || '').trim().split('\n')[0].trim();
   ok(/1 sale,/.test(await tx.body()), 'September sales tax leaves out the sale rung up on the evening of Aug 31');
+  ok(await tax('Taxable sales (net of discounts)') === '$90.00', 'taxable sales: the taxed item less its share of the discount, not the book or the dues (' + await tax('Taxable sales (net of discounts)') + ')');
+  ok(await tax('Tax-exempt / untaxed sales') === '$45.00' && await tax('Dues and donations taken at the register (not sales)') === '$35.00', 'the exempt book and the dues are on their own lines');
   ok(tx.errs.length === 0, 'no errors ' + JSON.stringify(tx.errs));
   await tx.close(); done();
 })().catch(crash);
