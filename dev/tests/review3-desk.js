@@ -27,4 +27,7 @@ suite('review3-desk', [
     await nav('Calendar'); await btn(/^\+ Event$/).click(); await wait(200); await p.locator('input[placeholder="Event title"]').fill('Board retreat'); await p.locator('.modal-card input[type=date]').first().fill(''); await btn(/^Save$/).last().click(); await wait(300);
     ok(/Choose a date/i.test(await body()), 'Hestia asks for the date'); ok(!((await saved()).calEvents || []).length, 'nothing invisible is saved');
   }],
+  ['a yearly task from February 29 comes back on February 28', null, async ({ ok, libs }) => {
+    const { calendar } = libs(); const n = calendar.nextOccurrence('2028-02-29', { type: 'yearly' }); ok(n === '2029-02-28', 'next: ' + n); ok(calendar.nextOccurrence('2026-05-10', { type: 'yearly' }) === '2027-05-10', 'other dates unchanged');
+  }],
 ]);
