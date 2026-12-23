@@ -993,7 +993,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     });
     // Activity log entries mentioning this contact
     (activityLog || []).filter((a) => a.who === name).forEach((a) => {
-      list.push({ date: (a.ts || "").slice(0, 10), icon: "📋", label: activityLabel(a.kind), detail: a.desc, id: "al" + a.id });
+      list.push({ date: a.ts ? todayISO(new Date(a.ts)) : "", icon: "📋", label: activityLabel(a.kind), detail: a.desc, id: "al" + a.id });
     });
     // Soft credits: gifts where this person is recognized (the money is the donor's)
     (donations || []).filter((d) => d && d.softCreditId === c.id).forEach((d) => {

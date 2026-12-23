@@ -12,5 +12,11 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   ok(/\$20\.00 total/.test(t) && !/\$37\.00/.test(t), "the dues history of one John Smith doesn't include the other's payment");
   ok(/Shop sale\s*\$12\.00 by Check/.test(t), 'a shop sale on the timeline is called a shop sale, not a dues payment');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
+
+  // ── something done at 9 PM Central is dated that evening, not the next day ──
+  a = await app({ ...BASE, contacts: [P('sr', 'Zed', 'Smith')], activityLog: [{ id: 'x1', ts: '2026-09-02T02:00:00.000Z', kind: 'status_change', who: 'Zed Smith', desc: 'Marked due' }] }, { timezoneId: 'America/Chicago' });
+  await a.openContact('Zed');
+  ok(/Marked due\s*Sep 1, 2026/.test(await a.body()), 'timeline: an evening change shows that day (Sep 1), not the next');
+  await a.close();
   done();
 })().catch(crash);
