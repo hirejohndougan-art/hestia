@@ -876,7 +876,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
   const nameOf = (id) => { const x = id && contacts.find((y) => y.id === id); return x ? fullName(x) : ""; };
   // links and custom fields flattened into readable columns ("custom: Label")
   const extra = (c) => ({ spouse: nameOf(c.spouseId), coveredBy: nameOf(c.familyOf), familyMembers: contacts.filter((x) => x.familyOf === c.id).map(fullName).join("; "),
-    organizations: (c.orgLinks || []).map((l) => [nameOf(l.contactId), l.role].filter(Boolean).join(" \u2014 ")).filter(Boolean).join("; "),
+    organizations: (c.orgLinks || []).map((l) => [nameOf(l.contactId), l.title || l.role].filter(Boolean).join(" \u2014 ")).filter(Boolean).join("; "),
     ...Object.fromEntries(cfs.map((f) => ["custom: " + f.label, customFieldValue(c, f)])) });
   const LINK_COLS = ["memberNo", "addressee", "salutation", "noSolicit", "spouse", "coveredBy", "familyMembers", "organizations"];
   const flat = (c) => ({ ...c, ...extra(c), plannedStatus: c.planned && c.planned.status || "", plannedType: c.planned && c.planned.type || "", legacySociety: c.planned && c.planned.legacySociety ? "yes" : "", giftMembershipFrom: c.giftedBy && c.giftedBy.name || "", bgCheckDate: c.vol && c.vol.bgCheckDate || "", bgCheckExpires: c.vol && c.vol.bgCheckExpires || "" });
