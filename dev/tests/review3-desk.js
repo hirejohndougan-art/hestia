@@ -54,4 +54,9 @@ suite('review3-desk', [
     await p.locator('button').filter({ hasText: /Back$/ }).first().click(); await wait(200); await p.locator('.hrow', { hasText: 'Moody' }).first().click(); await wait(200); await btn(/^Customize$/).click(); await wait(200);
     await typeIn('"Closed/declined" stages'); ok(JSON.stringify((await saved()).grants[0].structure.closedStages) === '["Under review","Site visit"]', 'and for one grant: ' + JSON.stringify(((await saved()).grants[0].structure || {}).closedStages));
   }],
+  ['the grant wizard shows the Budget checklist once and the budget table once', { data: { grants: [{ id: 'g1', funder: 'Moody Foundation', program: '', stage: 'Researching', amount: 100, deadlines: {}, checklist: { Budget: [{ label: 'Build line-item budget', done: false }] } }] } }, async ({ p, ok, nav, btn, wait, body }) => {
+    await nav('Grants'); await p.locator('.hrow', { hasText: 'Moody' }).first().click(); await wait(200); await btn(/Wizard/).click(); await wait(200); const b = btn(/^Budget( ›)?$/); const seen = [];
+    for (let i = 0; i < await b.count(); i++) { await b.nth(i).click(); await wait(200); const t = await body(); seen.push([/Build line-item budget/.test(t), /Budget line items/.test(t)]); }
+    ok(JSON.stringify(seen) === '[[true,false],[false,true]]', 'checklist step, then the table step: ' + JSON.stringify(seen));
+  }],
 ]);

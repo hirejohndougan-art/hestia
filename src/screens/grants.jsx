@@ -450,6 +450,7 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
   const steps = ["Basics", ...sectionSteps, "Budget", "Review"];
   const [step, setStep] = useState(0);
   const label = steps[step];
+  const isSection = step >= 1 && step <= sectionSteps.length; // by position: the checklist has its own "Budget" section, and it was never shown
   const last = step === steps.length - 1;
   const set = (k, v) => update({ [k]: v });
   const narForSection = (sec) => NAR.find((n) => n.label.toLowerCase().includes(sec.toLowerCase().split(" ")[0]) || sec.toLowerCase().includes(n.label.toLowerCase().split(" ")[0]));
@@ -469,7 +470,17 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
   };
   const cstats = grantChecklistStats(g);
   let body;
-  if (label === "Basics") body = (
+  if (isSection) {
+    const n = narForSection(label);
+    body = (
+      <>
+        {n && narBox(n)}
+        {/eval/i.test(label) && <Panel T={T} title="Success metrics"><textarea value={g.metrics || ""} onChange={(e) => set("metrics", e.target.value)} rows={4} placeholder="What numbers/outcomes will you track and report?" style={{ width: "100%", minHeight: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} /></Panel>}
+        {/attach/i.test(label) && <Panel T={T} title="Documents"><p style={{ fontSize: 13, color: T.textMuted, margin: 0, lineHeight: 1.6 }}>Attach supporting documents (501(c)(3) letter, board list, financials) to the relevant contact under Contacts → Attachments, or keep them with your application files. Check off the items below as you gather them.</p></Panel>}
+        <GrantChecklist T={T} g={g} update={update} onlySection={label} />
+      </>
+    );
+  } else if (label === "Basics") body = (
     <Panel T={T} title="Basics">
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <Field T={T} label="Funder / foundation" value={g.funder} onChange={(v) => set("funder", v)} w={2} />
@@ -497,17 +508,6 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
       <p style={tiny(T)}>Everything's saved as you go. Finish to return to the full editor.</p>
     </Panel>
   );
-  else {
-    const n = narForSection(label);
-    body = (
-      <>
-        {n && narBox(n)}
-        {/eval/i.test(label) && <Panel T={T} title="Success metrics"><textarea value={g.metrics || ""} onChange={(e) => set("metrics", e.target.value)} rows={4} placeholder="What numbers/outcomes will you track and report?" style={{ width: "100%", minHeight: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} /></Panel>}
-        {/attach/i.test(label) && <Panel T={T} title="Documents"><p style={{ fontSize: 13, color: T.textMuted, margin: 0, lineHeight: 1.6 }}>Attach supporting documents (501(c)(3) letter, board list, financials) to the relevant contact under Contacts → Attachments, or keep them with your application files. Check off the items below as you gather them.</p></Panel>}
-        <GrantChecklist T={T} g={g} update={update} onlySection={label} />
-      </>
-    );
-  }
   return (
     <Page T={T} title={`Wizard: ${g.funder || "New grant"}`} sub={`Step ${step + 1} of ${steps.length} — ${label}`} back={onExit}
       action={<button onClick={onExit} style={btn(T, "secondary")}>Exit wizard</button>}>
@@ -515,7 +515,7 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
         <div style={{ height: 7, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden", marginBottom: 12 }}><div style={{ width: `${Math.round(((step + 1) / steps.length) * 100)}%`, height: "100%", background: T.accent }} /></div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {steps.map((s, i) => (
-            <button key={s} onClick={() => setStep(i)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 12, fontWeight: i === step ? 800 : 600, color: i === step ? T.accent : i < step ? T.green : T.textDim }}>{s}{i < steps.length - 1 ? " ›" : ""}</button>
+            <button key={i} onClick={() => setStep(i)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 12, fontWeight: i === step ? 800 : 600, color: i === step ? T.accent : i < step ? T.green : T.textDim }}>{s}{i < steps.length - 1 ? " ›" : ""}</button>
           ))}
         </div>
       </Panel>
