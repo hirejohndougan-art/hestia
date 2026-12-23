@@ -55,7 +55,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
     const rec = {};
     Object.entries(mapping).forEach(([idx, field]) => {
       if (!field || field === "ignore") return;
-      const v = String(cells[idx] || "").trim();
+      const v = String(cells[idx] || "").trim().replace(/^'(?=[=+\-@])/, ""); // the ' Hestia's own export puts before a leading = + - @
       if (v || !rec[field]) rec[field] = v; // two columns on one field (Phone and Home Phone): a blank one never wipes the other
     });
     return rec;
@@ -865,6 +865,9 @@ function DonationImport({ T, contacts, done }) {
     </Panel>
   );
 }
+// Marked as UTF-8 (the first character), as Hestia's report exports are: without it Excel shows "José" as
+// "JosÃ©", and saving that file and importing it again would store the damaged names.
+const downloadCSV = (name, text) => downloadText(name, "\uFEFF" + text);
 function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, inventory, contactTags, setContactTags }) {
   const [importer, setImporter] = useState(null); // 'members' | 'contacts' | 'catalog'
   const [kindId, setKindId] = useState("contacts");
@@ -880,11 +883,11 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
     ...Object.fromEntries(cfs.map((f) => ["custom: " + f.label, customFieldValue(c, f)])) });
   const LINK_COLS = ["memberNo", "addressee", "salutation", "noSolicit", "spouse", "coveredBy", "familyMembers", "organizations"];
   const flat = (c) => ({ ...c, ...extra(c), plannedStatus: c.planned && c.planned.status || "", plannedType: c.planned && c.planned.type || "", legacySociety: c.planned && c.planned.legacySociety ? "yes" : "", giftMembershipFrom: c.giftedBy && c.giftedBy.name || "", bgCheckDate: c.vol && c.vol.bgCheckDate || "", bgCheckExpires: c.vol && c.vol.bgCheckExpires || "" });
-  const exportContacts = () => downloadText("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
-  const exportMembers = () => downloadText("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
-  const exportDonations = () => downloadText("hestia-donations.csv", toCSV((ioctx.donations || []).map((d) => ({ ...d, memberNo: ((contacts.find((c) => c.id === d.contactId) || {}).memberNo) || "", inkind: d.inkind ? "yes" : "", ack: d.ack ? "yes" : "", anonymous: d.anonymous ? "yes" : "" })), ["date", "contact", "memberNo", "amount", "fund", "method", "checkNumber", "note", "receiptNo", "appealId", "anonymous", "inkind", "desc", "tribute", "honoree", "softCredit", "ack", "ackDate"]));
-  const exportCatalog = () => downloadText("hestia-catalog.csv", toCSV(stock, ["code", "name", "cat", "price", "stock"]));
-  const exportInventory = () => downloadText("hestia-inventory.csv", toCSV(inventory || [], ["name", "cat", "location", "qty", "value", "acquired", "source", "vendor", "receipt", "notes"]));
+  const exportContacts = () => downloadCSV("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
+  const exportMembers = () => downloadCSV("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
+  const exportDonations = () => downloadCSV("hestia-donations.csv", toCSV((ioctx.donations || []).map((d) => ({ ...d, memberNo: ((contacts.find((c) => c.id === d.contactId) || {}).memberNo) || "", inkind: d.inkind ? "yes" : "", ack: d.ack ? "yes" : "", anonymous: d.anonymous ? "yes" : "" })), ["date", "contact", "memberNo", "amount", "fund", "method", "checkNumber", "note", "receiptNo", "appealId", "anonymous", "inkind", "desc", "tribute", "honoree", "softCredit", "ack", "ackDate"]));
+  const exportCatalog = () => downloadCSV("hestia-catalog.csv", toCSV(stock, ["code", "name", "cat", "price", "stock"]));
+  const exportInventory = () => downloadCSV("hestia-inventory.csv", toCSV(inventory || [], ["name", "cat", "location", "qty", "value", "acquired", "source", "vendor", "receipt", "notes"]));
 
   if (importer === "donations") return <DonationImport T={T} contacts={contacts} done={() => setImporter(null)} />;
   if (importer === "catalog") return <CatalogImport T={T} stock={stock} setStock={setStock} done={() => setImporter(null)} />;
