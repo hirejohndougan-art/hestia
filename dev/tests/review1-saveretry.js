@@ -21,7 +21,7 @@ const flaky = () => { let disk = true; window.__disk = (on) => { disk = on; }; c
   // closed before the retry
   p = await open(b, { seed: SEED, extra: flaky });
   await p.evaluate(() => window.__disk(false)); await edit(p, '22-2222222');
-  await p.evaluate(() => window.__disk(true)); await p.reload(); await p.waitForTimeout(1300);
+  await p.evaluate(() => window.__disk(true)); await p.evaluate(() => window.dispatchEvent(new Event('beforeunload'))); // what closing the window sends
   t.ok((await p.data(0)).orgInfo.ein === '22-2222222', 'closing Hestia before the retry saves it too');
   t.ok(p.errs.length === 0, 'no page errors ' + JSON.stringify(p.errs));
   await b.close(); t.end();
