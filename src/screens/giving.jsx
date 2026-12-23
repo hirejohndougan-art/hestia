@@ -142,7 +142,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
               // Proration is offered, never applied silently: if the renewal date
               // is set short of a full term (a mid-cycle join on a shared renewal
               // date), show the pro-rated figure and let the person take it.
-              const pr = proratedDues && rdNewRenews ? proratedDues(rc.level, rdNewRenews, levelDues) : null;
+              const pr = proratedDues && rdNewRenews ? proratedDues(rc.level, rdNewRenews, levelDues, contFromOld ? rc.renews : undefined) : null; // continuing from the old date is a full term, not a short one
               if (!pr || pr.amount === amt) return null;
               return (
                 <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: T.textMuted }}>

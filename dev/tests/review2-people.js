@@ -41,6 +41,12 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   ok(/Thank you for giving Ann Alpha an Individual membership/.test(letter) && !/for renewing/i.test(letter), "the giver's letter thanks them for the gift, not for renewing");
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
 
+  // ── paid late, continuing from the old renewal date ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { status: 'due', renews: iso(-25) })] });
+  await a.openContact('Ann'); await a.p.locator('button', { hasText: /^Mark dues paid$/ }).click(); await a.p.waitForTimeout(300);
+  await a.p.locator('button', { hasText: /^Continue from the old renewal date/ }).click(); await a.p.waitForTimeout(200);
+  ok(/Continuing from their old renewal date/.test(await a.body()) && !/pro-rated/i.test(await a.body()), "continuing from the old renewal date doesn't offer a lower, pro-rated amount"); await a.close();
+
   // ── contact search finds a landline ──
   a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { landline: '(409) 555-0142' }), P('k2', 'Bea', 'Beta')] });
   await a.nav('Contacts'); await a.p.locator('input[placeholder^="Search name, nickname"]').fill('555-0142'); await a.p.waitForTimeout(300);
