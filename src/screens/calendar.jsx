@@ -5,7 +5,7 @@ import { Page, Panel, Badge } from "../ui/primitives.jsx";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { btn, useViewport, lblS } from "../ui/style.jsx";
 import { downloadText } from "../lib/print.js";
-import { fmtTime12, parseYMD, sameDayD, ymd } from "../lib/format.js";
+import { addMonthsClamped, fmtTime12, parseYMD, sameDayD, ymd } from "../lib/format.js";
 import { useMemo, useState } from "react";
 import { fullName } from "../lib/contacts.js";
 
@@ -56,7 +56,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     setShowExport(false);
   };
 
-  const move = (n) => { const d = new Date(cursor); if (view === "month") d.setMonth(d.getMonth() + n); else if (view === "week") d.setDate(d.getDate() + 7 * n); else if (view === "day") d.setDate(d.getDate() + n); setCursor(d); };
+  const move = (n) => { if (view === "month") { setCursor(addMonthsClamped(cursor, n)); return; } /* Jan 31 → Feb 28, not Mar 3 */ const d = new Date(cursor); if (view === "week") d.setDate(d.getDate() + 7 * n); else if (view === "day") d.setDate(d.getDate() + n); setCursor(d); };
   const title = view === "month" ? cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : view === "week" ? `Week of ${cursor.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
     : view === "day" ? cursor.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })

@@ -12,4 +12,8 @@ suite('review3-desk', [
     ok(/DTSTART:20261222T183000/.test(ics) && /DTSTART;VALUE=DATE:20261222/.test(ics) && !/T630 PM/.test(ics), 'calendar file has a valid start time: ' + (ics.match(/DTSTART.*/) || [''])[0]);
     await btn(/^Day$/).click(); await wait(300); const top = await p.evaluate(() => { const el = [...document.querySelectorAll('[title="Storm Lecture"]')].pop(); return el ? el.parentElement.parentElement.firstChild.innerText : ''; }); ok(top === '6pm', 'day view puts it at 6pm, not 6am: ' + top);
   }],
+  ['calendar Next/Prev never skips a month', { at: '2027-01-31T12:00:00-06:00', data: {} }, async ({ ok, nav, btn, body, wait }) => {
+    await nav('Calendar'); await btn(/Next/).click(); await wait(200); ok(/February 2027/.test(await body()), 'January 31, Next goes to February');
+    await btn(/Next/).click(); await wait(200); ok(/March 2027/.test(await body()), 'then March'); await btn(/Prev/).click(); await wait(200); ok(/February 2027/.test(await body()), 'and Prev goes back to February');
+  }],
 ]);
