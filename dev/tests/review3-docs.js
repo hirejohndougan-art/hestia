@@ -36,4 +36,11 @@ suite('review3-docs', [
     fs.writeFileSync(path.join(dir, 'scan.pdf'), 'x'); const ahead = new Date(Date.now() + 3 * 3600e3); fs.utimesSync(path.join(dir, 'scan.pdf'), ahead, ahead); it.scan(); ok(it.scan().length === 1, 'file dated three hours ahead comes in once it stops changing');
     fs.writeFileSync(path.join(dir, 'fresh.pdf'), 'x'); it.scan(); ok(it.scan().length === 0, 'a file written this second still waits');
   }],
+  ['words in Word and OpenDocument files don\'t run together', null, async ({ ok, root }) => {
+    const { xmlText, extractFile } = require(path.join(root, 'electron/docindex/extract.js')); const Zip = require(path.join(root, 'node_modules/adm-zip')); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r3o-'));
+    ok(xmlText('<w:p><w:t>Page one</w:t><w:br w:type="page"/><w:t>Deed</w:t><w:tab w:val="x"/><w:t>1912</w:t></w:p>', 'w:p') === 'Page one\nDeed\t1912', 'page breaks in Word');
+    const odf = async (ext, xml) => { const z = new Zip(); z.addFile('content.xml', Buffer.from(xml)); const f = path.join(dir, 'a.' + ext); z.writeZip(f); return (await extractFile(f, ext)).text; };
+    const odt = await odf('odt', '<office:text><text:h>Minutes</text:h><text:p>Railroad</text:p></office:text>'); ok(odt === 'Minutes\nRailroad', 'a heading and the text under it: ' + JSON.stringify(odt));
+    const ods = await odf('ods', '<table:table-row><table:table-cell><text:p>Smith</text:p></table:table-cell><table:table-cell><text:p>1912</text:p></table:table-cell></table:table-row>'); ok(/^Smith\s+1912$/.test(ods), 'spreadsheet cells: ' + JSON.stringify(ods));
+  }],
 ]);

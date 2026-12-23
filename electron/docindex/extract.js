@@ -160,8 +160,8 @@ async function extractTiff(buf, onProgress) {
 function xmlText(xml, paraTag) {
   return xml
     .replace(new RegExp(`</${paraTag}>`, "g"), "\n")
-    .replace(/<w:tab\/>|<text:tab\/>/g, "\t")
-    .replace(/<w:br\/>|<text:line-break\/>/g, "\n")
+    .replace(/<w:tab(?:\s[^>]*)?\/>|<text:tab(?:\s[^>]*)?\/>|<\/table:table-cell>/g, "\t")
+    .replace(/<w:br(?:\s[^>]*)?\/>|<text:line-break\/>|<\/text:h>/g, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&amp;/g, "&")
     .replace(/\n{3,}/g, "\n\n").trim();
