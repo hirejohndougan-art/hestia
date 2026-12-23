@@ -186,7 +186,12 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     if (!resolved.giftedBy && other.giftedBy) resolved.giftedBy = other.giftedBy;
     // membership history: keep both records' terms
     { const seen = new Set(); resolved.terms = [...(master.terms || []), ...(other.terms || [])].filter((t) => t && !seen.has(t.id) && seen.add(t.id)).sort((a, b) => String(a.start || "").localeCompare(String(b.start || ""))); if (!resolved.terms.length) delete resolved.terms; }
+    // never their own spouse or covered by themselves (the two records were linked to each other)
+    if (resolved.spouseId === other.id || resolved.spouseId === master.id) delete resolved.spouseId;
     if (!resolved.spouseId && other.spouseId && other.spouseId !== master.id) resolved.spouseId = other.spouseId;
+    if (resolved.familyOf === other.id || resolved.familyOf === master.id) delete resolved.familyOf;
+    // the membership came from the duplicate, who is covered by someone's family membership: so is the kept record
+    if (!resolved.familyOf && !master.level && other.familyOf && other.familyOf !== master.id && resolved.level && resolved.level === other.level) resolved.familyOf = other.familyOf;
     // the person's own organization links: union, never drop the duplicate's
     { const seen = new Set(); resolved.orgLinks = [...(master.orgLinks || []), ...(other.orgLinks || [])].filter((l) => l && l.contactId && l.contactId !== master.id && l.contactId !== other.id && !seen.has(l.contactId) && seen.add(l.contactId)); if (!resolved.orgLinks.length) delete resolved.orgLinks; }
     // Preserve per-contact histories/links from BOTH records (master wins on conflicts)
@@ -528,7 +533,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     setContacts((prev) => prev.map((c) => c.id === keepId ? resolved : c).filter((c) => c.id !== dropId)
       .map((c) => c.giftedBy && c.giftedBy.contactId === dropId ? { ...c, giftedBy: { ...c.giftedBy, contactId: keepId } } : c)
       // Re-point any org affiliations that referenced the dropped record
-      .map((c) => c.spouseId === dropId ? { ...c, spouseId: keepId } : c)
+      // (their spouse follows; when the kept record already has another spouse, the old link is dropped
+      // rather than left pointing one way)
+      .map((c) => { if (c.spouseId !== dropId) return c; if (!resolved.spouseId || resolved.spouseId === c.id) return { ...c, spouseId: keepId }; const y = { ...c }; delete y.spouseId; return y; })
       .map((c) => {
         const hasOld = c.orgLink && c.orgLink.contactId === dropId;
         const hasNew = (c.orgLinks || []).some((l) => l.contactId === dropId);

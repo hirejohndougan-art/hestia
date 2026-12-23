@@ -35,5 +35,13 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
     ok(pls.length === 2 && paid('General') === 25 && paid('Building') === 50, 'merge keeps both records\' old-style pledges, each with its own gifts (' + JSON.stringify(pls.map((x) => [x.fund, paid(x.fund)])) + ')'); }
   { const { kept } = await merge({ pledge: { amount: 25, frequency: 'monthly', total: 300, start: '2026-01-01', fund: 'General' } }, { pledges: [{ id: 'pl9', amount: 10, frequency: 'monthly', start: '2026-01-01', status: 'open', fund: 'Building' }] });
     ok(L.pledges.pledgesOf(kept).length === 2, "merge doesn't hide the kept record's old-style pledge behind the duplicate's"); }
+  { const { kept } = await merge({ spouseId: 'd1', level: 'Family', family: ['d1'] }, { spouseId: 'k1', familyOf: 'k1', level: 'Family', status: 'active', renews: iso(200) });
+    ok(!kept.spouseId && !kept.familyOf && !(kept.family || []).length, 'merging two records linked as spouses/family: nobody ends up as their own spouse'); }
+  { const { kept } = await merge({ familyOf: 'd1', level: 'Family' }, { level: 'Family', status: 'active', renews: iso(200), family: ['k1'] });
+    ok(!kept.familyOf && kept.level === 'Family', "merging a covered member with the family's primary: they pay their own dues, not covered by themselves"); }
+  { const { kept } = await merge({ level: '', status: '', renews: '' }, { level: 'Family', status: 'active', renews: iso(200), familyOf: 'pp' }, { contacts: [P('pp', 'Pat', 'Primary', { level: 'Family', family: ['d1'] })] });
+    ok(kept.level === 'Family' && kept.familyOf === 'pp', "a covered family member's coverage carries over (they don't start owing dues)"); }
+  { const { out, kept } = await merge({ spouseId: 'yy' }, { spouseId: 'xx' }, { contacts: [P('xx', 'Xavier', 'X', { spouseId: 'd1' }), P('yy', 'Yves', 'Y', { spouseId: 'k1' })] });
+    ok(kept.spouseId === 'yy' && !out.contacts.find((c) => c.id === 'xx').spouseId, "the duplicate's other spouse isn't left linked one way"); }
   done();
 })().catch(crash);
