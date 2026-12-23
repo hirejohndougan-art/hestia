@@ -55,6 +55,16 @@ function nextDeadline(opp, todayIso) {
   }
   return iso;
 }
+// The letter-of-inquiry date that goes with nextDeadline: a yearly one moves by the same number of
+// years as its application deadline (LOI November 1, application February 1 stays that way).
+function nextLoi(opp, todayIso) {
+  const iso = toISODate(opp && opp.loiDeadline) || "";
+  if (!iso || opp.cycle !== "yearly") return iso;
+  const due = toISODate(opp.deadline) || "", next = nextDeadline(opp, todayIso);
+  if (!due || !next) return nextDeadline({ ...opp, deadline: iso }, todayIso);
+  const [y0, m, d] = iso.split("-").map(Number); const y = y0 + Number(next.slice(0, 4)) - Number(due.slice(0, 4));
+  return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(d, new Date(y, m, 0).getDate())).padStart(2, "0")}`;
+}
 function daysUntil(iso, todayIso) {
   const a = dayStart(iso), b = dayStart(todayIso || todayISO());
   return a && b ? Math.round((a - b) / 864e5) : null;
@@ -73,7 +83,7 @@ function oppToGrant(opp, cfg, funderId) {
   const due = nextDeadline(opp);
   const deadlines = { ...(g.deadlines || {}) };
   if ("fullApp" in deadlines && due) deadlines.fullApp = due;
-  if ("loi" in deadlines && opp.loiDeadline) deadlines.loi = toISODate(opp.loiDeadline) || "";
+  if ("loi" in deadlines && opp.loiDeadline) deadlines.loi = nextLoi(opp);
   return { ...g, funder: opp.funder || "", funderId: funderId || opp.funderId || "", program: opp.program || "", funderType: opp.funderType || g.funderType,
     website: opp.website || "", appLink: opp.appLink || "", contact: [opp.contactName, opp.contactEmail].filter(Boolean).join(" · "),
     amount: Number(opp.amountMax) || Number(opp.amountMin) || 0, deadlines, oppId: opp.id,
@@ -228,4 +238,4 @@ function oppToRow(o) {
   });
 }
 
-export { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, OPP_COLUMNS, newId, blankOpp, nextDeadline, daysUntil, amountText, oppToGrant, funderIndex, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport, oppToRow };
+export { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, OPP_COLUMNS, newId, blankOpp, nextDeadline, nextLoi, daysUntil, amountText, oppToGrant, funderIndex, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport, oppToRow };

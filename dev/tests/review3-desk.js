@@ -59,4 +59,10 @@ suite('review3-desk', [
     for (let i = 0; i < await b.count(); i++) { await b.nth(i).click(); await wait(200); const t = await body(); seen.push([/Build line-item budget/.test(t), /Budget line items/.test(t)]); }
     ok(JSON.stringify(seen) === '[[true,false],[false,true]]', 'checklist step, then the table step: ' + JSON.stringify(seen));
   }],
+  ['a yearly grant\'s letter-of-inquiry date rolls forward with its deadline', null, async ({ ok, libs }) => {
+    const { grantlib, format } = libs(); const y = Number(format.todayISO().slice(0, 4)); const cfg = { stages: [{ name: 'New' }], deadlines: [{ key: 'loi', label: 'LOI' }, { key: 'fullApp', label: 'App' }] };
+    const g = grantlib.oppToGrant({ id: 'o1', funder: 'F', cycle: 'yearly', deadline: `${y - 2}-02-01`, loiDeadline: `${y - 3}-11-01` }, cfg); const due = Number(g.deadlines.fullApp.slice(0, 4));
+    ok(due >= y && g.deadlines.loi === `${due - 1}-11-01`, `application due ${g.deadlines.fullApp}, letter ${g.deadlines.loi}`);
+    const once = grantlib.oppToGrant({ id: 'o2', funder: 'F', cycle: 'once', deadline: `${y - 2}-02-01`, loiDeadline: `${y - 3}-11-01` }, cfg); ok(once.deadlines.loi === `${y - 3}-11-01`, 'one-time dates stay as entered');
+  }],
 ]);

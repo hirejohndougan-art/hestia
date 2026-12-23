@@ -6,7 +6,7 @@ import { btn, linkBtn, muted2, statRow, tiny, KV, two } from "../ui/style.jsx";
 import { money, fmtDate, todayISO } from "../lib/format.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
-import { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, newId, blankOpp, nextDeadline, daysUntil, amountText, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport } from "../lib/grantlib.js";
+import { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, newId, blankOpp, nextDeadline, nextLoi, daysUntil, amountText, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport } from "../lib/grantlib.js";
 import { grantBudgetSpent } from "../lib/grants.js";
 import { toggleTaskIn } from "./tasks.jsx";
 import { exportLibraryXLSX, downloadLibraryTemplate, readSheetFile } from "../lib/xlsx.js";
@@ -221,7 +221,7 @@ function OppDetail({ T, opp: o, grants, onEdit, onBack, onStart, onDelete, onOpe
         </Panel>
         <Panel T={T} title="Dates and links">
           <KV T={T} k="Next deadline" v={o.cycle === "rolling" ? "Rolling — any time" : next ? `${fmtDate(next)} (${dueText(next)})` : "—"} />
-          {o.loiDeadline && <KV T={T} k="LOI deadline" v={fmtDate(o.loiDeadline)} />}
+          {o.loiDeadline && <KV T={T} k="LOI deadline" v={fmtDate(nextLoi(o))} />}
           <KV T={T} k="Cycle" v={cycleLabel(o.cycle)} />
           <KV T={T} k="Website" v={link(o.website)} /><KV T={T} k="Application link" v={link(o.appLink)} />
           <KV T={T} k="Contact" v={[o.contactName, o.contactEmail].filter(Boolean).join(" · ") || "—"} />
