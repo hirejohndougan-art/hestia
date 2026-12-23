@@ -55,4 +55,12 @@ suite('review3-mail', [
     await toGroup(false); await p.locator('button').filter({ hasText: /^Envelopes$/ }).last().click(); await wait(500);
     await btn(/^Print envelopes \(1\)$/).click(); ok(/John and Mary Smith/.test(await printed()), 'one household letter gets one envelope addressed to both');
   }],
+  ['one letter per household goes to the partner who can get mail', { data: { contacts: [C('c1', 'Al', 'Smith', { addr1: '', spouseId: 'c2', tags: ['Donor'] }), C('c2', 'Mary', 'Smith', { addr1: '1 A St', spouseId: 'c1', tags: ['Donor'] }), C('c3', 'Dan', 'West', { addr1: '5 B St', deceased: true, spouseId: 'c4', tags: ['Donor'] }), C('c4', 'Eve', 'West', { addr1: '5 B St', spouseId: 'c3', tags: ['Donor'] })], letterTemplates: [{ id: 't1', name: 'Note', kind: 'letter', body: 'Dear {first_name}' }] } }, async ({ p, ok, nav, btn, choose, wait, printed, saved }) => {
+    await nav('Letters'); await btn(/^Generate$/).first().click(); await wait(300); await btn(/^A group$/).click(); await choose('donors');
+    await p.getByText('Skip contacts with no street address').click(); await wait(300);
+    const n = await btn(/^Print 2 letters$/).count(); ok(n === 1, 'Mary and Eve each get their household\'s letter: ' + (await btn(/^Print \d/).first().innerText()));
+    await btn(/^Print \d/).first().click(); const doc = await printed(); ok(/Dear Mary/.test(doc) && /Dear Eve/.test(doc), 'addressed to the partner with an address');
+    await btn(/^Print…$/).click(); await wait(300); await btn(/^Mark as sent$/).click();
+    const log = ((await saved()).mailLog || [])[0] || {}; ok(log.ids && !log.ids.includes('c3') && log.ids.includes('c4'), 'the mailing history leaves out a partner who has died: ' + JSON.stringify(log.ids));
+  }],
 ]);

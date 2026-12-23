@@ -562,7 +562,10 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   const noContactExcluded = scope === "group" ? cs.filter(selectedGroup.filter).filter((c) => c.commPref === "No contact").length : 0;
   // for a group, optionally drop anyone without a street address (single-contact prints are never filtered)
   const addrFiltered = scope === "group" && excludeNoAddr ? groupMatches.filter(hasAddr) : groupMatches;
-  const recipients = scope === "group" && onePerHousehold ? dedupeHouseholds(addrFiltered) : addrFiltered;
+  // When only one partner can get mail (the other has no address, a bad one, or has died), that
+  // partner keeps the household's letter; it used to go to whoever came first, and then to nobody.
+  const mailableFirst = [...addrFiltered.filter(hasAddr), ...addrFiltered.filter((c) => !hasAddr(c))];
+  const recipients = scope === "group" && onePerHousehold ? dedupeHouseholds(mailableFirst) : addrFiltered;
   const excludedCount = scope === "group" && excludeNoAddr ? groupMatches.length - addrFiltered.length : 0;
   const householdMerged = scope === "group" && onePerHousehold ? addrFiltered.length - recipients.length : 0;
   // Of those excluded for lack of a mailing address, who can still be reached by email —
@@ -605,7 +608,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
     // for the mailing history: everyone this run reached, including a spouse who shared the
     // household's single letter
     const printed = new Set(list.map((c) => c.id));
-    const ids = [...printed, ...addrFiltered.filter((c) => !printed.has(c.id) && c.spouseId && printed.has(c.spouseId)).map((c) => c.id)];
+    const ids = [...printed, ...addrFiltered.filter((c) => !c.deceased && !printed.has(c.id) && c.spouseId && printed.has(c.spouseId)).map((c) => c.id)];
     const when = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
     printHTML(template.name, list.map(docFor).join(""), undefined, { kind: "letter", name: `${template.name} \u2014 ${scope === "group" ? selectedGroup.label + ", " : ""}${when}`, template: template.name, templateId: template.id, ids });
   };
