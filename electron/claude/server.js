@@ -71,12 +71,13 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     const callId = crypto.randomUUID();
     const stored = tool === "add_document" ? args._stored : null;
     const result = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => { pending.delete(callId); reject(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window.")); }, callTimeoutMs);
+      const t = setTimeout(() => { pending.delete(callId); reject(Object.assign(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window."), { late: true })); }, callTimeoutMs);
       pending.set(callId, { resolve: (r) => { clearTimeout(t); resolve(r); }, reject: (e) => { clearTimeout(t); reject(e); } });
       win.webContents.send("hestia:claude-call", { callId, tool, args });
     }).catch((err) => {
       // the window refused it (locked, read-only…): don't leave the copied file behind (0.9.114)
-      if (stored && stored.storedName && removeStored) { try { removeStored(stored.storedName); } catch {} }
+      // (no answer in time isn't a refusal: the window may still add the document, and needs its file)
+      if (stored && stored.storedName && removeStored && !err.late) { try { removeStored(stored.storedName); } catch {} }
       throw err;
     });
     return result;
