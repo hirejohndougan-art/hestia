@@ -47,6 +47,11 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   await a.p.locator('button', { hasText: /^Continue from the old renewal date/ }).click(); await a.p.waitForTimeout(200);
   ok(/Continuing from their old renewal date/.test(await a.body()) && !/pro-rated/i.test(await a.body()), "continuing from the old renewal date doesn't offer a lower, pro-rated amount"); await a.close();
 
+  // ── a ZIP code stored as a number ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { zip: 77539 })] });
+  await a.openContact('Ann'); await a.p.locator('button', { hasText: /^Edit$/ }).first().click(); await a.p.waitForTimeout(300);
+  ok(a.errs.length === 0 && /Edit Ann Alpha/.test(await a.body()), 'editing a contact whose ZIP is stored as a number works ' + JSON.stringify(a.errs)); await a.close();
+
   // ── contact search finds a landline ──
   a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { landline: '(409) 555-0142' }), P('k2', 'Bea', 'Beta')] });
   await a.nav('Contacts'); await a.p.locator('input[placeholder^="Search name, nickname"]').fill('555-0142'); await a.p.waitForTimeout(300);

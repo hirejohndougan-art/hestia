@@ -628,7 +628,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     return (
       <ErrorBoundary>
       <>
-      <Page T={T} title={displayName(c)} sub={`${c.type}${(() => { const links = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean); return links.length ? ", " + links.join("; ") : ""; })()}, member since ${fmtDate(c.joined)}`} back={() => setSel(null)}
+      <Page T={T} title={displayName(c)} sub={`${c.type || "Individual"}${(() => { const links = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean); return links.length ? ", " + links.join("; ") : ""; })()}, member since ${fmtDate(c.joined)}`} back={() => setSel(null)}
         action={<>{/* one main action, a few common ones, the rest (and Delete) in More (build list 57) */}<button onClick={() => setEditing(c)} style={btn(T)}>Edit</button><button onClick={() => (goLetter ? goLetter(c) : setLetterFor(c))} style={btn(T, "secondary")}>Letter</button>{c.email && <button onClick={() => { window.location.href = `mailto:${c.email}`; }} style={btn(T, "secondary")}>Email</button>}<MoreMenu T={T} items={[
           c.addr1 && { label: "Mailing label", onClick: () => sendToLabels && sendToLabels(c) },
           c.level && !c.deceased && { label: "Membership card", onClick: () => printMembershipCard(c) },
@@ -1470,7 +1470,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
   const nameMissing = c.type === "Organization" ? !(c.org || "").trim() : !((c.first || "").trim() || (c.last || "").trim() || (c.org || "").trim());
   const emailBad = !!(c.email || "").trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((c.email || "").trim());
   const altEmailBad = !!(c.altEmail || "").trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((c.altEmail || "").trim());
-  const zipBad = !!(c.zip || "").trim() && !/^\d{5}(-\d{4})?$/.test((c.zip || "").trim());
+  const zipBad = !!String(c.zip || "").trim() && !/^\d{5}(-\d{4})?$/.test(String(c.zip || "").trim()); // a ZIP stored as a number crashed the page
   const doSave = async () => {
     if (nameMissing) { appAlert(c.type === "Organization" ? "Give the organization a name before saving." : "Enter a first name, last name, or organization before saving."); return; }
     // Duplicate guard on NEW contacts only: catch the obvious repeat before it
