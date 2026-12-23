@@ -22,6 +22,9 @@ const mailList = (recipients, contacts, perHousehold) => {
   const list = dedupeHouseholds(base);
   return { list, nameFor: (c) => householdName(c, contacts) || fullName(c), merged: base.length - list.length };
 };
+// Letters run with "one per household" off (or a batch picked by hand) printed a letter for each
+// partner; the labels and envelopes that go with them must then be one each too.
+const hasBothPartners = (list) => { const ids = new Set(list.map((c) => c.id)); return list.some((c) => c.spouseId && ids.has(c.spouseId)); };
 // "Active members" for a mailing: current members and lifetime members. (Lifetime members have the
 // status "lifetime", so a test for "active" alone left them out of labels, envelopes and postcards.)
 const isActiveMember = (c) => !!c.level && (c.status === "active" || isLifetime(c));
@@ -63,7 +66,8 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
   const [isAsk, setIsAsk] = useState(false);
   const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
   const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const [perHousehold, setPerHousehold] = useState(true);
+  const [perHouseholdPick, setPerHousehold] = useState(null); // null until the person ticks or unticks the box
+  const perHousehold = perHouseholdPick !== null ? perHouseholdPick : !(seg === "fromLetters" && hasBothPartners(recipients));
   const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
 
   const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
@@ -455,7 +459,8 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
   const [isAsk, setIsAsk] = useState(false);
   const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
   const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const [perHousehold, setPerHousehold] = useState(true);
+  const [perHouseholdPick, setPerHousehold] = useState(null); // null until the person ticks or unticks the box
+  const perHousehold = perHouseholdPick !== null ? perHouseholdPick : !(seg === "fromLetters" && hasBothPartners(recipients));
   const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
   const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
 

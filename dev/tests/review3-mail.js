@@ -47,4 +47,12 @@ suite('review3-mail', [
     await btn(/More/).first().click(); await wait(200); await btn(/Mailing label/).first().click(); await wait(500);
     await btn(/^Print labels/).first().click(); ok(/Mrs\. John Smith/.test(await printed()), 'one label from the contact page uses the addressee');
   }],
+  ['labels sent from Letters match the letters that were printed', { data: { contacts: [C('c1', 'John', 'Smith', { addr1: '1 A St', spouseId: 'c2', tags: ['Donor'] }), C('c2', 'Mary', 'Smith', { addr1: '1 A St', spouseId: 'c1', tags: ['Donor'] })], letterTemplates: [{ id: 't1', name: 'Note', kind: 'letter', body: 'Dear {first_name}' }] } }, async ({ p, ok, nav, btn, choose, wait, printed }) => {
+    const toGroup = async (oneEach) => { await nav('Letters'); await btn(/^Generate$/).first().click(); await wait(300); await btn(/^A group$/).click(); await choose('donors'); if (oneEach) { await p.getByText('One letter per household (couples get a single copy)').click(); await wait(200); } };
+    await toGroup(true); ok(await btn(/^Print 2 letters$/).count() === 1, 'two letters, one each');
+    await p.locator('button').filter({ hasText: /^Labels$/ }).last().click(); await wait(500);
+    ok(await btn(/^Print labels \(2\)$/).count() === 1, 'two letters to a couple get two labels');
+    await toGroup(false); await p.locator('button').filter({ hasText: /^Envelopes$/ }).last().click(); await wait(500);
+    await btn(/^Print envelopes \(1\)$/).click(); ok(/John and Mary Smith/.test(await printed()), 'one household letter gets one envelope addressed to both');
+  }],
 ]);
