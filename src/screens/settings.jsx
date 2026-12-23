@@ -125,6 +125,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "new").length;
   const hasName = records.some((r) => recName(r));
+  // dates Hestia can't read ("12/31/26", no century): imported as written, they'd give no reminders and
+  // no renewal, so say so before importing rather than guess
+  const badDates = records.flatMap((r) => ["joined", "renews"].filter((k) => r[k] && !toISODate(r[k])).map((k) => ({ who: recName(r) || "(no name)", what: FIELD_LABEL[k], v: r[k] })));
 
   return (
     <Page T={T} title={isContacts ? "Import contacts from CSV" : "Import memberships from CSV"} sub="Choose your CSV, match the columns, review matches, then import. Hestia flags possible duplicates and never merges automatically." back={done}>
@@ -203,6 +206,12 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
             </label>
             <p style={tiny(T)}>These two are exclusive, choosing one clears the other. Leave both unchecked to import as active.</p>
           </Panel>
+        {badDates.length > 0 && (
+          <Panel T={T} title="Dates Hestia can’t read" head={<Badge T={T} tone={T.orange}>{badDates.length}</Badge>}>
+            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>These are imported exactly as written, and Hestia treats them as if there were no date: no renewal reminders. Best to fix them in the spreadsheet first (12/31/2026 or 2026-12-31, with the full year), then choose the file again.</p>
+            <p style={{ fontSize: 13, margin: 0 }}>{badDates.slice(0, 6).map((x) => `${x.who}: ${x.what} “${x.v}”`).join("; ")}{badDates.length > 6 ? `; and ${badDates.length - 6} more` : ""}</p>
+          </Panel>
+        )}
         {dups.length > 0 && (
           <Panel T={T} title="Possible duplicates" head={<Badge T={T} tone={T.orange}>Needs your decision</Badge>}>
             <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 12px" }}>These rows match a contact you already have. Nothing is merged automatically. Choose what to do with each.</p>
