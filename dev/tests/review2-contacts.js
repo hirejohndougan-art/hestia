@@ -43,5 +43,10 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
     ok(kept.level === 'Family' && kept.familyOf === 'pp', "a covered family member's coverage carries over (they don't start owing dues)"); }
   { const { out, kept } = await merge({ spouseId: 'yy' }, { spouseId: 'xx' }, { contacts: [P('xx', 'Xavier', 'X', { spouseId: 'd1' }), P('yy', 'Yves', 'Y', { spouseId: 'k1' })] });
     ok(kept.spouseId === 'yy' && !out.contacts.find((c) => c.id === 'xx').spouseId, "the duplicate's other spouse isn't left linked one way"); }
+  { const { kept } = await merge({ vol: { status: 'Active', roles: ['Events'], emergencyName: '' }, customData: { f1: '', f2: 'mine' } },
+      { vol: { status: 'Prospective', emergencyName: 'Pat', bgCheck: true, bgCheckExpires: '2027-01-01' }, connection: { trade: 'Electrician', company: 'Ace', rating: 4 }, customData: { f1: 'theirs', f2: 'no' } });
+    ok(kept.vol.status === 'Active' && kept.vol.emergencyName === 'Pat' && kept.vol.bgCheckExpires === '2027-01-01', "merge fills in the duplicate's volunteer details (emergency contact, background check)");
+    ok(kept.connection && kept.connection.trade === 'Electrician' && kept.connection.rating === 4, 'merge keeps the Connections details');
+    ok(kept.customData.f1 === 'theirs' && kept.customData.f2 === 'mine', 'merge: a blank custom field takes the duplicate\'s value'); }
   done();
 })().catch(crash);

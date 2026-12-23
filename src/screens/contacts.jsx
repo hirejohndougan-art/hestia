@@ -179,7 +179,14 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     // the duplicate's when the master has none.
     ["deceased", "addressBad", "emailOptOut", "noSolicit"].forEach((k) => { resolved[k] = !!(master[k] || other[k]); });
     ["prefix", "preferred", "suffix", "addressee", "salutation"].forEach((k) => { if (!(resolved[k] || "").trim() && (other[k] || "").trim()) resolved[k] = other[k]; });
-    if (!resolved.vol && other.vol) resolved.vol = other.vol;
+    // details kept in a group (volunteer details, Connections, custom fields): the duplicate fills in
+    // whatever the kept record leaves blank. Before, its Connections details were dropped, and its
+    // volunteer details too whenever the kept record had any.
+    const isBlank = (v) => v === undefined || v === null || v === false || v === "" || v === 0 || (Array.isArray(v) && !v.length);
+    const fillFrom = (mine, theirs) => { const out = { ...(mine || {}) }; Object.entries(theirs || {}).forEach(([k, v]) => { if (isBlank(out[k]) && !isBlank(v)) out[k] = v; }); return out; };
+    if (master.vol || other.vol) resolved.vol = fillFrom(master.vol, other.vol);
+    if (isConnection(master) || isConnection(other)) resolved.connection = fillFrom(master.connection, other.connection);
+    if (!resolved.lapseReason && other.lapseReason) resolved.lapseReason = other.lapseReason;
     // 0.9.89 fields: keep whichever record has them (master wins when both do)
     if (!hasDuesOverride(resolved) && hasDuesOverride(other)) resolved.duesOverride = other.duesOverride;
     if (!(resolved.planned && resolved.planned.status) && other.planned && other.planned.status) resolved.planned = other.planned;
@@ -197,7 +204,7 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     // Preserve per-contact histories/links from BOTH records (master wins on conflicts)
     if (master.commLog || other.commLog) resolved.commLog = [...(master.commLog || []), ...(other.commLog || [])];
     if (!resolved.orgLink && other.orgLink) resolved.orgLink = other.orgLink;
-    if (master.customData || other.customData) resolved.customData = { ...(other.customData || {}), ...(master.customData || {}) };
+    if (master.customData || other.customData) resolved.customData = fillFrom(master.customData, other.customData);
     resolved.id = master.id;
     onCommit(resolved, master.id, other.id);
   };
