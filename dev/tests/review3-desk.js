@@ -91,6 +91,6 @@ suite('review3-desk', [
     await nav('Events'); await p.locator('.hrow', { hasText: 'Gala' }).click(); await wait(300); ok(await btn(/^Add to the waitlist$/).count() === 1 && await btn(/^Register & charge/).count() === 0 && !/is recorded as a payment automatically/.test(await body()), 'button matches what happens');
   }],
   ['an event without a date doesn\'t show today\'s date', { at: '2026-12-22T12:00:00-06:00', data: { events: [{ id: 'e1', name: 'Someday Tour', date: '', regs: [] }] } }, async ({ p, ok, nav, body }) => {
-    await nav('Events'); const t = await p.locator('.hrow', { hasText: 'Someday Tour' }).innerText(); ok(!/Dec\s+22/i.test(t) && /no date/i.test(t), JSON.stringify(t));
+    await nav('Events'); const t = await p.locator('.hrow', { hasText: 'Someday Tour' }).innerText(); ok(!/Dec\s+22/i.test(t) && /no\s+date/i.test(t), JSON.stringify(t));
   }],
 ]);

@@ -347,8 +347,8 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
   const row = (e) => (
     <div key={e.id} onClick={() => setSel(e.id)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 8, cursor: "pointer", background: T.surface }}>
       <div style={{ textAlign: "center", minWidth: 46 }}>
-        <div style={{ fontSize: 11, color: T.textMuted, textTransform: "uppercase", fontWeight: 700 }}>{(dayStart(e.date) || new Date()).toLocaleDateString("en-US", { month: "short" })}</div>
-        <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800 }}>{(dayStart(e.date) || new Date()).getDate()}</div>
+        <div style={{ fontSize: 11, color: T.textMuted, textTransform: "uppercase", fontWeight: 700 }}>{dayStart(e.date) ? dayStart(e.date).toLocaleDateString("en-US", { month: "short" }) : "No"}</div>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: dayStart(e.date) ? 20 : 13, fontWeight: 800 }}>{dayStart(e.date) ? dayStart(e.date).getDate() : "date"}</div>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 700 }}>{e.name}</div><div style={muted2(T)}>{e.time ? e.time + " · " : ""}{e.location || "No location"}{e.ticket > 0 ? " · " + money(e.ticket) : " · Free"}</div></div>
       <div style={{ textAlign: "right" }}><div style={{ fontSize: 13, fontWeight: 700 }}>{(e.regs || []).length}{e.capacity > 0 ? `/${e.capacity}` : ""}</div><div style={muted2(T)}>registered</div></div>
