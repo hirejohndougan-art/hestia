@@ -81,4 +81,10 @@ suite('review3-mail', [
     ok(/Dear Ann/.test(doc) && !/Dear Anonymous/.test(doc), 'anonymous gifts don\'t get a "Dear Anonymous" statement');
     ok(/2 anonymous gifts were left out/.test(await body()), 'and Hestia says they were left out');
   }],
+  ['year-end statements say when something was received in return', { data: { contacts: [C('c1', 'Ann', 'Hale', {}), C('c2', 'Bo', 'Reed', {})], donations: [{ id: 'd1', contact: 'Ann Hale', contactId: 'c1', amount: 200, inkind: true, method: 'In-kind', desc: 'Piano', quidDesc: 'two gala tickets', date: '2025-03-01' }, { id: 'd2', contact: 'Bo Reed', contactId: 'c2', amount: 100, method: 'Check', quidDesc: 'a dinner', quidValue: 30, date: '2025-04-01' }] } }, async ({ ok, nav, btn, choose, printed, wait }) => {
+    await nav('Letters'); await btn(/^Year-end statements$/).click(); await wait(200); await choose('2025'); await btn(/^Generate statements$/).click(); const doc = await printed();
+    const [ann, bo] = [doc.split('Dear Ann')[1] || '', doc.split('Dear Bo')[1] || ''];
+    ok(/two gala tickets/.test(ann.split('Giving Statement')[0]) && !/No goods or services were provided in exchange/.test(ann.split('Giving Statement')[0]), 'item gift with a benefit but no dollar value isn\'t called "no goods or services"');
+    ok(/a dinner valued at \$30\.00/.test(bo) && !/No goods or services were provided in exchange/.test(bo), 'a cash gift with a benefit says so too');
+  }],
 ]);

@@ -112,9 +112,11 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       const itemTable = items.length ? `<h2 style="font-size:15px;margin:18px 0 6px">Donated items (non-cash)</h2>
         <table><thead><tr><th>Date</th><th>Description</th><th>Receipt</th><th style="text-align:right">Your estimate</th></tr></thead><tbody>${items.map((g) => `<tr><td>${fmtAnyDate(g.date)}</td><td>${escHtml(g.desc || "Donated items")}</td><td style="font-family:monospace;color:#64748b">${rcpt(g)}</td><td style="text-align:right">${Number(g.amount) > 0 ? money(g.amount) : "not stated"}</td></tr>`).join("")}</tbody></table>
         <p style="font-size:12.5px;line-height:1.6;color:#475569">${org || "The organization"} does not place a value on donated items. Any value shown is your own estimate; determining the deductible value is your responsibility.</p>` : "";
-      const quid = items.filter((g) => Number(g.quidValue) > 0);
+      // anything received in return, cash gifts too, and with or without a dollar value (the statement
+      // said "No goods or services" for those, which the gift's own receipt contradicts)
+      const quid = byDate.filter((g) => String(g.quidDesc || "").trim() || Number(g.quidValue) > 0);
       const quidText = quid.length
-        ? `In exchange for ${quid.length === 1 ? "one of these contributions" : "some of these contributions"} you received ${quid.map((g) => `${escHtml(g.quidDesc || "goods or services")} valued at ${money(g.quidValue)}`).join("; ")}. No other goods or services were provided.`
+        ? `In exchange for ${quid.length === 1 ? "one of these contributions" : "some of these contributions"} you received ${quid.map((g) => `${escHtml(g.quidDesc || "goods or services")}${Number(g.quidValue) > 0 ? ` valued at ${money(g.quidValue)}` : ""}`).join("; ")}. No other goods or services were provided.`
         : "No goods or services were provided in exchange for these contributions.";
       return `<div style="page-break-after:always">
         ${renderLetterhead(defaultHead, orgInfo, logo)}
