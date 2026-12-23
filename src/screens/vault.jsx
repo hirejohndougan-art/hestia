@@ -314,7 +314,7 @@ function VaultEntryModal({ T, initial, hasApi, onSaved, onClose }) {
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 28, width: 420, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 18 }}>{isNew ? "Add login" : "Edit login"}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
-          <div>{lbl("Name")}<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. SiteGround Hosting" style={fs} autoFocus /></div>
+          <div>{lbl("Name")}<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Web hosting" style={fs} autoFocus /></div>
           <div>{lbl("Username / email")}<input value={username} onChange={(e) => setUsername(e.target.value)} style={fs} /></div>
           <div>
             {lbl(isNew ? "Password" : "Password (leave blank to keep the current one)")}
