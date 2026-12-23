@@ -445,18 +445,18 @@ const WRITES = {
     const c = contactId ? contactRef(A, contactId) : null;
     if (!c && !name) throw new Error("Give contactId or name.");
     const who = c ? fullName(c) : name;
-    // as the Events page does it: a full event goes to the waitlist and no money is taken; a paid
-    // ticket is recorded as a payment, and "paid" on the registration is the amount (true was
-    // counted as $1 of ticket income, with no payment anywhere)
-    if (Number(ev.capacity) > 0 && (ev.regs || []).length >= Number(ev.capacity)) {
-      A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, waitlist: [...(e.waitlist || []), { id: newId("w"), name: who, contactId: c ? c.id : "", added: todayISO() }] } : e)));
-      return { event: ev.name, waitlisted: who, note: `${ev.name} is full (${ev.capacity}), so ${who} was added to the waitlist. No payment was recorded.` };
-    }
-    const price = paid ? Number(ev.ticket) || 0 : 0; const tender = method || "Cash";
-    const reg = { id: newId("reg"), contactId: c ? c.id : undefined, name: who, count: Number(count) || 1, attended: false, paid: price, ...(price ? { method: tender, ...(checkNumber ? { checkNumber: String(checkNumber) } : {}) } : {}), added: new Date().toISOString() };
-    if (price) A.addPayment({ who, contact: c ? c.id : undefined, regId: reg.id, checkNumber: checkNumber ? String(checkNumber) : undefined, what: `Event: ${ev.name}`, amt: price, type: tender, ref: "", date: todayISO(), src: "event" });
-    A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, regs: [...(e.regs || []), reg] } : e)));
-    return { event: ev.name, registered: reg.name, count: reg.count, ...(price ? { paid: money(price), method: tender } : {}) };
+    // A party is one entry per person (John, 2026-12-22), so places, tickets and attendance come out right.
+    // As the Events page does it: a paid ticket is recorded as a payment, "paid" on the entry is the amount,
+    // and anyone past the event's capacity goes on the waitlist with no money taken.
+    const size = Math.max(1, Math.min(50, Math.round(Number(count) || 1)));
+    const names = Array.from({ length: size }, (_, i) => (i === 0 ? who : i === 1 ? `Guest of ${who}` : `Guest ${i} of ${who}`));
+    const free = Number(ev.capacity) > 0 ? Math.max(0, Number(ev.capacity) - (ev.regs || []).length) : size;
+    const price = paid ? Number(ev.ticket) || 0 : 0; const tender = method || "Cash"; const check = checkNumber ? String(checkNumber) : undefined;
+    const regs = names.slice(0, free).map((n, i) => ({ id: newId("reg"), contactId: c && i === 0 ? c.id : "", name: n, attended: false, paid: price, ...(price ? { method: tender, ...(check ? { checkNumber: check } : {}) } : {}), added: new Date().toISOString() }));
+    const waiting = names.slice(free).map((n) => ({ id: newId("w"), name: n, contactId: c && n === who ? c.id : "", added: todayISO() }));
+    if (price) for (const r of regs) A.addPayment({ who, contact: c ? c.id : undefined, regId: r.id, checkNumber: check, what: `Event: ${ev.name}`, amt: price, type: tender, ref: "", date: todayISO(), src: "event" });
+    A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, regs: [...(e.regs || []), ...regs], ...(waiting.length ? { waitlist: [...(e.waitlist || []), ...waiting] } : {}) } : e)));
+    return { event: ev.name, registered: regs.map((r) => r.name), count: regs.length, ...(price && regs.length ? { paid: money(price * regs.length), method: tender } : {}), ...(waiting.length ? { waitlisted: waiting.map((w) => w.name), note: `${ev.name} is full (${ev.capacity}); ${waiting.length} on the waitlist, no payment recorded for them.` } : {}) };
   },
   log_volunteer_hours(A, { contactId, hours, date, task, note }) {
     const c = contactRef(A, contactId);

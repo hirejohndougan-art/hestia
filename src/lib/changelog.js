@@ -71,7 +71,7 @@ function makeOutsideEntry({ label, by, key, id, name, kind, revert }) {
 // the oldest changes stay listed with what they were, without the before and after, so they can't be undone.
 const MAX_LOG_CHARS = 20e6;
 const sizes = new WeakMap(); // entry -> its size, so each is measured once
-const sizeOf = (e) => { let n = sizes.get(e); if (n === undefined) { n = JSON.stringify(e).length; sizes.set(e, n); } return n; };
+const sizeOf = (e) => { if (!e || typeof e !== "object") return 0; let n = sizes.get(e); if (n === undefined) { n = JSON.stringify(e).length; sizes.set(e, n); } return n; };
 const slim = (e) => (!e || !Array.isArray(e.changes) || e.changes.every((c) => c.big || c.outside) ? e : { ...e, changes: e.changes.map((c) => { if (c.big || c.outside) return c; const { before, after, ...rest } = c; return { ...rest, big: true, old: true, kind: c.whole ? "changed" : before == null ? "added" : after == null ? "deleted" : "edited" }; }) });
 function limitLog(log) {
   let total = 0, over = false;

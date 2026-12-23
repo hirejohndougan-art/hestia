@@ -95,7 +95,7 @@ const mock = (seed) => {
   await call('register_for_event', { eventId: 'e1', contactId: 'c2', count: 2 });
   await call('log_volunteer_hours', { contactId: 'c2', hours: 3, task: 'Archive' });
   d = await data();
-  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs[0].count === 2 && d.volHours[0].hours === 3, 'event registration and volunteer hours');
+  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs.length === 2 /* one entry per person: John, 2026-12-22 */ && d.volHours[0].hours === 3, 'event registration and volunteer hours');
   r = await call('delete_record', { collection: 'contacts', id: 'c2' });
   d = await data();
   const binC = d.deletedBin.find((e) => e.kind === 'contact');
