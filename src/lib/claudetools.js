@@ -15,6 +15,7 @@ import { todayISO, toISODate, money, fmtPhone } from "./format.js";
 import { renewDateFor, duesForContact, isLifetime } from "./dues.js";
 import { addTerm } from "./terms.js";
 import { mergeLetter } from "./letters.js";
+import { extractFloatingImgs, letterBodyPlainText } from "./print.js";
 import { buildCalItems } from "./calendar.js";
 import { daysPast } from "./renewals.js";
 import { canUndo, keyName, fieldChanges } from "./changelog.js";
@@ -286,7 +287,8 @@ function fillLetter(A, { template, contactId }) {
   const tp = list.find((x) => x.id === template) || list.find((x) => low(x.name) === low(template)) || list.find((x) => low(x.name).includes(low(template)));
   if (!tp) throw new Error(`No letter template "${template}". Templates: ${list.map((x) => x.name).join(", ")}.`);
   const c = contactRef(A, contactId);
-  return { template: tp.name, contact: fullName(c), text: mergeLetter(String(tp.body || "").replace(/<img[^>]*>/gi, ""), c, { orgInfo: { name: (A.orgInfo || {}).name }, levels: A.levels, contacts: A.contacts }).replace(/<[^>]+>/g, "") };
+  // as an emailed letter reads: each line on its own, every field filled, no picture data
+  return { template: tp.name, contact: fullName(c), text: letterBodyPlainText(mergeLetter(extractFloatingImgs(tp.body || "").html, c, { orgInfo: A.orgInfo || {}, levels: A.levels, contacts: A.contacts, customFields: A.customFields || [], donations: A.donations || [] })) };
 }
 
 // ── write tools ──
