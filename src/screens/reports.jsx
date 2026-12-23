@@ -1760,7 +1760,8 @@ function ComparePeriodsReport({ T, contacts, donations, payments }) {
     const dues = ps.filter((p) => p.src === "dues" && !p.noncash && inR(p.date, r));
     const end = r.to && r.to < todayISO() ? r.to : todayISO();
     return {
-      members: hasTerms ? membersOn(end) : null, newm: hasTerms ? act.new.length : cs.filter((c) => c.level && inR(c.joined, r)).length, // without history: by join date, as Year over year counts renew: act.renewal.length + act.upgrade.length + act.downgrade.length, rejoin: act.rejoin.length, lapsed: act.lapsed.length,
+      members: hasTerms ? membersOn(end) : null, newm: hasTerms ? act.new.length : cs.filter((c) => c.level && inR(c.joined, r)).length, // without history: by join date, as Year over year counts
+      renew: act.renewal.length + act.upgrade.length + act.downgrade.length, rejoin: act.rejoin.length, lapsed: act.lapsed.length,
       dues: dues.reduce((x, p) => x + num(p.amt), 0), duesN: dues.length,
       gifts: gifts.reduce((x, d) => x + num(d.amount), 0), giftsN: gifts.length,
       donors: new Set(gifts.filter((d) => !isAnon(d)).map(donorKey)).size + (gifts.some(isAnon) ? 1 : 0),
