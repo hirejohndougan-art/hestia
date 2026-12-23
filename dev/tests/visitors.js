@@ -54,8 +54,8 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await btnT(/^Add this line$/).click(); await p.waitForTimeout(1500); // autosave
   d = await data();
   ok(d.contacts.length === before && d.visitorLog.some((x) => x.memberId === 'ann' && x.adults === 1 && /Member visit/.test(x.notes)), 'a member # finds the member and records a member visit');
-  // an existing contact by email: matched, not duplicated
-  await field('Name').fill('Robert Board'); await field('Email').fill('BO@x.org'); await p.getByLabel('Email newsletter').check();
+  // an existing contact by email: matched, not duplicated (a different name with that email is a new contact: review3-desk.js)
+  await field('Name').fill('Bo Board'); await field('Email').fill('BO@x.org'); await p.getByLabel('Email newsletter').check();
   await btnT(/^Add this line$/).click(); await p.waitForTimeout(1500); // autosave
   d = await data();
   ok(d.contacts.length === before && d.contacts.find((c) => c.id === 'bo').tags.includes('Newsletter'), 'an existing contact is matched by email (no duplicate) and gets the new list');

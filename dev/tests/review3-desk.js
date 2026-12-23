@@ -99,4 +99,14 @@ suite('review3-desk', [
   ['an item with no category or location doesn\'t say "undefined"', { data: { inventory: [{ id: 'i1', name: 'Podium', qty: 1, value: 5 }, { id: 'i2', name: 'Easel', cat: 'Equipment', location: '', qty: 1, value: 5 }] } }, async ({ p, ok, nav, wait, body }) => {
     await nav('Supplies and Equipment'); const a = await body(); await p.locator('button.tile', { hasText: 'Podium' }).click(); await wait(300); const t = await body(); ok(!/undefined/.test(a + t) && !/Equipment · *\n/.test(a), (a + t).match(/.*undefined.*/) ? 'shows: ' + (a + t).match(/.*undefined.*/)[0] : 'clean');
   }],
+  ['a visitor using someone else\'s email gets their own contact', { data: { contacts: [{ id: 'c1', first: 'John', preferred: 'Jack', last: 'Hale', email: 'hales@x.org', tags: [], family: [], notes: '' }, { id: 'o1', org: 'Acme', first: 'Al', last: 'Poe', email: 'al@x.org', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, saved, body }) => {
+    await nav('Visitor Log'); const add = async (name, email) => { await p.getByLabel('Name', { exact: true }).fill(name); await p.getByLabel('Email', { exact: true }).fill(email); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); return (await saved()).contacts; };
+    let d = await add('Mary Hale', 'Hales@x.org'); const m = d.find((c) => c.first === 'Mary') || {};
+    ok(d.length === 3 && m.last === 'Hale' && m.email === 'Hales@x.org' && (m.tags || []).includes('Volunteer') && !d.find((c) => c.id === 'c1').tags.length, 'Mary has her own contact and John\'s record is untouched: ' + JSON.stringify(d.map((c) => [c.first, c.tags])));
+    ok(/Mary Hale — new contact \(John Hale has the same email\)/.test(await body()), 'the page says whose email it also is');
+    d = await add('', 'hales@x.org'); ok(d.length === 3 && d.find((c) => c.id === 'c1').tags.includes('Volunteer'), 'an email with no name still finds the person');
+    for (const n of ['john hale', 'Jack Hale', 'John', 'John Q. Hale', 'John Hale']) { d = await add(n, 'hales@x.org'); ok(d.length === 3, `“${n}” is still John`); }
+    d = await add('Al Poe', 'al@x.org'); ok(d.length === 3, 'the contact person of an organization is matched to it');
+    d = await add('John Hale Jr.', 'hales@x.org'); ok(d.length === 4, 'a son with the same name is not put on his father\'s record');
+  }],
 ]);
