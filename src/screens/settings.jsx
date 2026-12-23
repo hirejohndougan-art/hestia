@@ -14,7 +14,7 @@ import { termMonths, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { appAlert, appConfirm, GET_SNAPSHOT } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
 import { customFieldValue } from "../lib/letters.js";
-import { guessField, parseCSV } from "../lib/csvimport.js";
+import { guessField, parseCSV, readCSVText } from "../lib/csvimport.js";
 import { fundNames } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -37,10 +37,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
     const f = e.target.files?.[0];
     if (!f) return;
     setFileName(f.name); setError("");
-    const reader = new FileReader();
-    reader.onload = () => {
+    readCSVText(f).then((text) => {
       try {
-        const rows = parseCSV(String(reader.result));
+        const rows = parseCSV(text);
         if (rows.length < 2) { setError("That file has no data rows. A header row plus at least one record is needed."); return; }
         const hdr = rows[0].map((h) => h.trim());
         const body = rows.slice(1);
@@ -48,9 +47,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
         hdr.forEach((h, i) => { initMap[i] = guessField(h); });
         setHeaders(hdr); setRawRows(body); setMapping(initMap); setStep(2);
       } catch (err) { setError("Could not read that file as CSV. " + String(err)); }
-    };
-    reader.onerror = () => setError("Could not read the file.");
-    reader.readAsText(f);
+    }, () => setError("Could not read the file."));
   };
 
   // build record objects from rows using the current mapping
@@ -810,7 +807,7 @@ function DonationImport({ T, contacts, done }) {
   const [thanked, setThanked] = useState(true);
   const FIELDS = [["name", "Donor name"], ["email", "Email"], ["amount", "Amount"], ["date", "Date"], ["fund", "Fund"], ["method", "Payment method"], ["check", "Check / reference"], ["note", "Note"]];
   const guess = (h) => { const x = h.toLowerCase().replace(/[^a-z]/g, ""); return /email/.test(x) ? "email" : /amount|gift|total|value/.test(x) ? "amount" : /date|received/.test(x) ? "date" : /fund|designation|campaign/.test(x) ? "fund" : /method|type|tender|payment/.test(x) ? "method" : /check|ref|transaction/.test(x) ? "check" : /note|memo|comment/.test(x) ? "note" : /name|donor|contact|from/.test(x) ? "name" : ""; };
-  const onFile = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { const all = parseCSV(String(rd.result || "")); if (!all.length) return; const h = all[0]; setHead(h); const m = {}; h.forEach((col, i) => { const g = guess(col); if (g && m[g] === undefined) m[g] = i; }); setMap(m); setRows(all.slice(1)); }; rd.readAsText(f); };
+  const onFile = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; readCSVText(f).then((text) => { const all = parseCSV(text); if (!all.length) return; const h = all[0]; setHead(h); const m = {}; h.forEach((col, i) => { const g = guess(col); if (g && m[g] === undefined) m[g] = i; }); setMap(m); setRows(all.slice(1)); }).catch(() => appAlert("Could not read that file.")); };
   const cell = (r, k) => map[k] === undefined || map[k] === "" ? "" : String(r[map[k]] || "").trim();
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const parsed = (rows || []).map((r, i) => {

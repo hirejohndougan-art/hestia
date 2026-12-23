@@ -4,7 +4,7 @@
 // imports, so it costs nothing at start-up. Reading also accepts .csv (Excel's "CSV UTF-8").
 // Everything happens on this computer; no file leaves it except where you save it.
 import { OPP_COLUMNS, oppToRow } from "./grantlib.js";
-import { parseCSV } from "./csvimport.js";
+import { parseCSV, readCSVText } from "./csvimport.js";
 
 async function loadExcel() { const m = await import("exceljs"); return m.default || m; }
 
@@ -62,7 +62,7 @@ function cellValue(v) {
 // A chosen file's first sheet (or a CSV) as rows of cells: [[header…], [cell…], …]
 async function readSheetFile(file) {
   const name = String((file && file.name) || "").toLowerCase();
-  if (name.endsWith(".csv") || name.endsWith(".txt")) return parseCSV(await file.text());
+  if (name.endsWith(".csv") || name.endsWith(".txt")) return parseCSV(await readCSVText(file));
   if (!name.endsWith(".xlsx")) throw new Error("Choose an Excel workbook (.xlsx) or a CSV file. Older .xls files: open them in Excel and Save As .xlsx first.");
   const ExcelJS = await loadExcel();
   const wb = new ExcelJS.Workbook();
