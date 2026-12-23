@@ -1,10 +1,10 @@
 import { Badge, Page, Panel, Td, Th, Tip, MemberSearch, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, lblS, tiny } from "../ui/style.jsx";
-import { PRIORITIES, fmtReminder, nextOccurrence, priTone } from "../lib/calendar.js";
+import { PRIORITIES, fmtReminder, nextMeetingDate, nextOccurrence, priTone, repeatFor } from "../lib/calendar.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { committeeName, fullName, teamMemberName } from "../lib/contacts.js";
-import { fmtDate, todayISO, escHtml, dayStart, addMonthsClamped } from "../lib/format.js";
+import { fmtDate, todayISO, escHtml, dayStart } from "../lib/format.js";
 import { printHTML } from "../lib/receipts.js";
 import React, { useState } from "react";
 import { renderLetterhead } from "../lib/print.js";
@@ -21,10 +21,12 @@ const toggleTaskIn = (prev, id) => {
   if (nowDone && cur.recurrence && cur.recurrence.type !== "none") {
     const nd = nextOccurrence(cur.due, cur.recurrence);
     const series = cur.seriesId || cur.id;
-    if (nd && !prev.some((x) => (x.seriesId || x.id) === series && x.due === nd)) next = [{ ...cur, id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), seriesId: series, due: nd, done: false, completionNotes: "" }, ...next];
+    if (nd && !prev.some((x) => (x.seriesId || x.id) === series && x.due === nd)) next = [{ ...cur, id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), seriesId: series, due: nd, recurrence: repeatFor(cur.due, cur.recurrence, nd), done: false, completionNotes: "" }, ...next];
   }
   return next;
 };
+// A new due date set by hand starts the repeat from that day (forgets the 31st it was remembering).
+const withDue = (t, due) => { if (!t.recurrence || !t.recurrence.day) return { ...t, due }; const { day: _old, ...recurrence } = t.recurrence; return { ...t, due, recurrence }; };
 // Assignee is a contact id. Older committee tasks stored the person's NAME; resolve either.
 const assigneeId = (contacts, v) => { if (!v) return ""; if ((contacts || []).some((c) => c.id === v)) return v; const c = (contacts || []).find((x) => fullName(x) === v); return c ? c.id : v; };
 const assigneeName = (contacts, v) => teamMemberName(contacts, assigneeId(contacts, v)) || v || "";
@@ -73,7 +75,8 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
   const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
 
   if (editing) {
-    const t = editing; const set = (k, v) => setEditing({ ...t, [k]: v });
+    // a task Claude or an older version made may have no repeat setting (this page then went blank)
+    const t = { ...editing, recurrence: editing.recurrence || { type: "none" } }; const set = (k, v) => setEditing(k === "due" ? withDue(t, v) : { ...t, [k]: v });
     const setRec = (k, v) => setEditing({ ...t, recurrence: { ...t.recurrence, [k]: v } });
     return (
       <Page T={T} title={tasks.some((x) => x.id === t.id) ? "Edit task" : "New task"} back={() => setEditing(null)}
@@ -227,14 +230,8 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     const reminders = (committee.reminders || []).map((rem) => {
       if (!rem.enabled || !rem.nextDate || rem.nextDate >= today) return rem;
       if (rem.frequency === "once") return { ...rem, enabled: false }; // one-shot, disable
-      // Advance: step forward by the interval until nextDate is today or future.
-      let d = new Date(rem.nextDate + "T12:00:00");
-      if (isNaN(d)) return rem; // malformed saved date — leave it alone rather than crash on toISOString
-      const stepDays = rem.frequency === "weekly" ? 7 : rem.frequency === "biweekly" ? 14 : 0;
-      const todayD = new Date(today + "T12:00:00");
-      if (stepDays) { while (d < todayD) d = new Date(d.getTime() + stepDays * 864e5); }
-      else { /* monthly, keeping the day of the month (the 31st stays the 31st, or the month's last day) */ const day = d.getDate(); while (d < todayD) { d = addMonthsClamped(d, 1, day); d.setHours(12); } }
-      return { ...rem, nextDate: todayISO(d) };
+      const next = nextMeetingDate(rem, today);
+      return next ? { ...rem, nextDate: next } : rem; // malformed saved date — leave it alone
     });
     return { ...committee, reminders };
   };
@@ -265,8 +262,24 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
       });
     }
   };
+  // A meeting still to come whose date, time or title was edited: change the calendar entry it already
+  // has. (It used to keep the old time, and a new date added a second meeting beside the old one.)
+  const moveCalendarReminders = (before, after) => {
+    if (!setCalEvents || !before) return;
+    for (const rem of (after.reminders || [])) {
+      const was = (before.reminders || []).find((r) => r.id === rem.id);
+      if (!was || !was.nextDate || was.nextDate < todayISO() || !rem.enabled || !rem.nextDate) continue;
+      if (was.nextDate === rem.nextDate && (was.time || "") === (rem.time || "") && was.title === rem.title) continue;
+      const oldKey = `comrem:${rem.id}:${was.nextDate}`, newKey = `comrem:${rem.id}:${rem.nextDate}`;
+      setCalEvents((prev) => {
+        if (oldKey !== newKey && (prev || []).some((e) => e._remKey === newKey)) return prev;
+        return (prev || []).map((e) => e._remKey === oldKey ? { ...e, _remKey: newKey, date: rem.nextDate, allDay: !rem.time, start: rem.time || "", ...(e.start !== (rem.time || "") ? { end: "" } : {}), ...(was.title !== rem.title ? { title: rem.title || "Committee meeting" } : {}) } : e);
+      });
+    }
+  };
   const save = (c) => {
     const advanced = advanceReminders(c);
+    moveCalendarReminders((committees || []).find((x) => x.id === c.id), advanced);
     setCommittees((prev) => prev.some((x) => x.id === advanced.id) ? prev.map((x) => x.id === advanced.id ? advanced : x) : [...prev, advanced]);
     syncCalendarReminders(advanced);
     setEditing(null);
@@ -553,7 +566,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
                   </div>
                   <div style={{ fontSize: 12, color: T.textMuted }}>
                     {freqLabel}{rem.frequency !== "once" && (rem.nextDate || rem.dayOfWeek) ? ` (${dayNames[dayStart(rem.nextDate) ? dayStart(rem.nextDate).getDay() : Number(rem.dayOfWeek)] || ""})` : ""} · {rem.time || "—"} · 📅 Calendar
-                    {rem.nextDate ? ` · Next: ${fmtDate(rem.nextDate)}` : ""}
+                    {rem.nextDate ? ` · Next: ${fmtDate(nextMeetingDate(rem) || rem.nextDate)}` : ""}
                   </div>
                 </div>
               );
@@ -646,7 +659,7 @@ function CommitteeTaskModal({ T, task, contacts, memberIds, onSave, onCancel, in
   const members = (memberIds || []).map((id) => byId.get(id)).filter(Boolean);
   const others = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !(memberIds || []).includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
   const [t, setT] = React.useState(task);
-  const set = (k, v) => setT({ ...t, [k]: v });
+  const set = (k, v) => setT(k === "due" ? withDue(t, v) : { ...t, [k]: v });
   const canSave = t.title && t.title.trim();
   return (
     <div onClick={onCancel} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 100, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
@@ -740,4 +753,4 @@ function CalendarAddChooser({ T, task, onDueDateOnly, onCreateEvent, onClose, in
 }
 
 // ── exports ──
-export { Tasks, Committees, CommitteeTaskModal, CalendarAddChooser };
+export { toggleTaskIn, Tasks, Committees, CommitteeTaskModal, CalendarAddChooser };

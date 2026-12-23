@@ -52,7 +52,8 @@ function findDates(text, now = new Date()) {
   // 3/4/1921 · 03-04-21 (month first, as written in the US)
   for (const m of s.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/g)) {
     if (/\d{4}-\d{1,2}-\d{1,2}/.test(s.slice(Math.max(0, m.index - 5), m.index + m[0].length))) continue;
-    add(validDate(year2(m[3]), +m[1], +m[2], maxYear), m.index, m[0]);
+    let y = year2(m[3]); if (m[3].length === 2 && y > maxYear) y -= 100; // 12/25/48 can only be 1948 so far
+    add(validDate(y, +m[1], +m[2], maxYear), m.index, m[0]);
   }
   found.sort((a, b) => a.index - b.index);
   const seen = new Set();

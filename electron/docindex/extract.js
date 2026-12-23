@@ -160,8 +160,8 @@ async function extractTiff(buf, onProgress) {
 function xmlText(xml, paraTag) {
   return xml
     .replace(new RegExp(`</${paraTag}>`, "g"), "\n")
-    .replace(/<w:tab\/>|<text:tab\/>/g, "\t")
-    .replace(/<w:br\/>|<text:line-break\/>/g, "\n")
+    .replace(/<w:tab(?:\s[^>]*)?\/>|<text:tab(?:\s[^>]*)?\/>|<\/table:table-cell>/g, "\t")
+    .replace(/<w:br(?:\s[^>]*)?\/>|<text:line-break\/>|<\/text:h>/g, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&amp;/g, "&")
     .replace(/\n{3,}/g, "\n\n").trim();
@@ -175,16 +175,20 @@ function extractZipXml(buf, ext) {
     return names.map((n) => xmlText(read(n), "w:p")).filter(Boolean).join("\n\n");
   }
   if (ext === "xlsx") {
-    const shared = [...read("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => xmlText(m[1], "r"));
+    // A blank cell or row that only has formatting is written <c … /> with no closing tag. Reading on to
+    // the next closing tag swallowed the cell after it and gave its internal number instead of its words.
+    // Text in several styles is split into runs; they're joined with nothing between, as Excel shows them.
+    const plain = (x) => xmlText(x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""), "x-none");
+    const shared = [...read("xl/sharedStrings.xml").matchAll(/<si\s*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => plain(m[1] || ""));
     const sheets = zip.getEntries().map((e) => e.entryName).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
     const out = [];
     for (const n of sheets) {
-      for (const row of read(n).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+      for (const row of read(n).matchAll(/<row\b(?:[^>]*[^/>])?>([\s\S]*?)<\/row>/g)) {
         const cells = [];
-        for (const c of row[1].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+        for (const c of row[1].matchAll(/<c((?:\s[^>]*[^/>])?)>([\s\S]*?)<\/c>/g)) {
           const shared_ = /t="s"/.test(c[1]); const inline = /t="inlineStr"/.test(c[1]);
           const v = (c[2].match(/<v>([\s\S]*?)<\/v>/) || [])[1];
-          if (inline) cells.push(xmlText(c[2], "r")); else if (v != null) cells.push(shared_ ? (shared[+v] || "") : v);
+          if (inline) cells.push(plain(c[2])); else if (v != null) cells.push(shared_ ? (shared[+v] || "") : v);
         }
         if (cells.length) out.push(cells.join("\t"));
       }
@@ -201,21 +205,25 @@ function extractZipXml(buf, ext) {
 
 // RTF: drop the font/colour/style tables and pictures, keep the words.
 const RTF_SKIP = new Set(["fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer", "listtable", "listoverridetable", "themedata", "colorschememapping", "latentstyles", "datastore", "xmlnstbl", "rsidtbl", "generator"]);
+const CP1252 = new TextDecoder("windows-1252");
 function rtfText(s) {
   let out = ""; let i = 0; const stack = []; let skip = 0;
+  let uc = 1; let drop = 0; // \uN is followed by uc stand-in characters for old programs, which are left out
   while (i < s.length) {
     const ch = s[i];
-    if (ch === "{") { stack.push(skip); i++; const m = /^\\(\*\\)?([a-z]+)/i.exec(s.slice(i, i + 40)); if (m && (m[1] || RTF_SKIP.has(m[2]))) skip++; continue; }
-    if (ch === "}") { skip = stack.length ? stack.pop() : 0; i++; continue; }
+    if (ch === "{") { stack.push([skip, uc]); drop = 0; i++; const m = /^\\(\*\\)?([a-z]+)/i.exec(s.slice(i, i + 40)); if (m && (m[1] || RTF_SKIP.has(m[2]))) skip++; continue; }
+    if (ch === "}") { [skip, uc] = stack.length ? stack.pop() : [0, 1]; drop = 0; i++; continue; }
     if (ch === "\\") {
       const hex = /^\\'([0-9a-f]{2})/i.exec(s.slice(i, i + 4));
-      if (hex) { if (!skip) out += String.fromCharCode(parseInt(hex[1], 16)); i += 4; continue; }
+      if (hex) { if (drop) drop--; else if (!skip) out += CP1252.decode(Buffer.from(hex[1], "hex")); i += 4; continue; } // Windows characters: \'92 is a curly apostrophe
       const w = /^\\([a-z]+)(-?\d+)? ?/i.exec(s.slice(i, i + 40));
+      if (w && w[1] === "uc") { uc = Number(w[2]) || 0; i += w[0].length; continue; }
+      if (w && w[1] === "u" && w[2]) { if (!skip) out += String.fromCharCode((Number(w[2]) + 65536) % 65536); drop = uc; i += w[0].length; continue; }
       if (w) { if (!skip && (w[1] === "par" || w[1] === "line")) out += "\n"; else if (!skip && w[1] === "tab") out += "\t"; i += w[0].length; continue; }
       if (!skip && /[\\{}]/.test(s[i + 1] || "")) out += s[i + 1];
       i += 2; continue;
     }
-    if (!skip && ch !== "\r" && ch !== "\n") out += ch;
+    if (ch !== "\r" && ch !== "\n") { if (drop) drop--; else if (!skip) out += ch; }
     i++;
   }
   return out.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();

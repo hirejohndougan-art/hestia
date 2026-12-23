@@ -77,7 +77,10 @@ function useThumbs(docs) {
       const r = await bridge().thumbGet(list.map((d) => d.storedName)).catch(() => null);
       const have = (r && r.ok && r.thumbs) || {};
       if (!live) return; setThumbs((t) => ({ ...t, ...have }));
-      if (busy.current) return; busy.current = true;
+      // the list changed while pictures were being made: that run stops after the one in hand; wait for
+      // it, then carry on with this list (this used to give up, leaving the rest without pictures)
+      while (busy.current) { await new Promise((r) => setTimeout(r, 60)); if (!live) return; }
+      busy.current = true;
       try {
         for (const d of list) {
           if (!live) break;
@@ -85,7 +88,7 @@ function useThumbs(docs) {
           try {
             const url = await makeThumb(d);
             await bridge().thumbSave(d.storedName, url);
-            if (live) setThumbs((t) => ({ ...t, [d.storedName]: url }));
+            setThumbs((t) => ({ ...t, [d.storedName]: url }));
           } catch { failed.current.add(d.storedName); }
         }
       } finally { busy.current = false; }

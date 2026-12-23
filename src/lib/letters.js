@@ -83,10 +83,14 @@ function customFieldValue(contact, f) {
 }
 function mergeLetter(body, contact, opts) {
   if (!body) return "";
+  // A value with more than one line ({full_address}) needs real line breaks in a template saved from
+  // the letter editor (HTML), where a plain newline prints as a space: "1 Main St Dickinson, TX".
+  const isHtml = /<[a-z][\s\S]*>/i.test(body);
+  const val = (v) => { const t = escHtml(v); return isHtml ? t.replace(/\r?\n/g, "<br>") : t; };
   return stripFieldSpans(body).replace(/\{([a-z0-9_]+)\}/g, (whole, key) => {
-    if (key.startsWith("custom_")) { const cf = ((opts && opts.customFields) || []).find((x) => customKey(x.label) === key); return cf ? escHtml(customFieldValue(contact || {}, cf)) : whole; }
+    if (key.startsWith("custom_")) { const cf = ((opts && opts.customFields) || []).find((x) => customKey(x.label) === key); return cf ? val(customFieldValue(contact || {}, cf)) : whole; }
     const f = LETTER_FIELDS.find((x) => x.key === key);
-    return f ? escHtml(f.get(contact || {}, opts || {})) : whole;
+    return f ? val(f.get(contact || {}, opts || {})) : whole;
   });
 }
 function letterDocHTML(rawBody, contact, mergeOpts, lh) {

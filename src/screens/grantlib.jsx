@@ -6,8 +6,9 @@ import { btn, linkBtn, muted2, statRow, tiny, KV, two } from "../ui/style.jsx";
 import { money, fmtDate, todayISO } from "../lib/format.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
-import { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, newId, blankOpp, nextDeadline, daysUntil, amountText, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport } from "../lib/grantlib.js";
+import { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, newId, blankOpp, nextDeadline, nextLoi, daysUntil, amountText, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport } from "../lib/grantlib.js";
 import { grantBudgetSpent } from "../lib/grants.js";
+import { toggleTaskIn } from "./tasks.jsx";
 import { exportLibraryXLSX, downloadLibraryTemplate, readSheetFile } from "../lib/xlsx.js";
 
 // ════ Grant library, funders, reporting & compliance, grant tasks (0.9.106) ════
@@ -220,7 +221,7 @@ function OppDetail({ T, opp: o, grants, onEdit, onBack, onStart, onDelete, onOpe
         </Panel>
         <Panel T={T} title="Dates and links">
           <KV T={T} k="Next deadline" v={o.cycle === "rolling" ? "Rolling — any time" : next ? `${fmtDate(next)} (${dueText(next)})` : "—"} />
-          {o.loiDeadline && <KV T={T} k="LOI deadline" v={fmtDate(o.loiDeadline)} />}
+          {o.loiDeadline && <KV T={T} k="LOI deadline" v={fmtDate(nextLoi(o))} />}
           <KV T={T} k="Cycle" v={cycleLabel(o.cycle)} />
           <KV T={T} k="Website" v={link(o.website)} /><KV T={T} k="Application link" v={link(o.appLink)} />
           <KV T={T} k="Contact" v={[o.contactName, o.contactEmail].filter(Boolean).join(" · ") || "—"} />
@@ -405,7 +406,8 @@ function GrantTasks({ T, g }) {
     ctx.setTasks((prev) => [{ id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), title: t.title.trim(), description: `For the ${g.funder}${g.program ? " — " + g.program : ""} grant.`, contact: "", priority: "Medium", due: t.due || "", reminder: "", done: false, file: "", assignedTo: t.assignedTo || "", assignedToCommittee: "", recurrence: { type: "none" }, completionNotes: "", grantId: g.id }, ...(prev || [])]);
     setT({ title: "", due: "", assignedTo: "" });
   };
-  const toggle = (id, done) => ctx.setTasks && ctx.setTasks((prev) => prev.map((x) => x.id === id ? { ...x, done, ...(done ? { completedOn: todayISO() } : {}) } : x));
+  // same as on the Tasks page: finishing a repeating task makes the next one
+  const toggle = (id, done) => ctx.setTasks && ctx.setTasks((prev) => toggleTaskIn(prev, id).map((x) => x.id === id && done ? { ...x, completedOn: todayISO() } : x));
   const who = (id) => { const c = (ctx.contacts || []).find((x) => x.id === id); return c ? fullName(c) : id || ""; };
   return (
     <Panel T={T} title={`Tasks for this grant (${tasks.filter((x) => !x.done).length} open)`}>

@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import { btn, linkBtn, tiny, two } from "../ui/style.jsx";
 import { byLastName, fullName, hasMailingAddress, addrCity, addrLine1, addrLine2, addrState, addrZip, dedupeHouseholds, householdName } from "../lib/contacts.js";
 import { escHtml } from "../lib/format.js";
+import { isLifetime } from "../lib/dues.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { LABEL_TEMPLATES, labelAlignFor, DEFAULT_ENV_SETTINGS, ENVELOPE_SIZES, orgAddressLine } from "../lib/print.js";
 import { printHTML } from "../lib/receipts.js";
@@ -16,10 +17,17 @@ const cityLine = (c) => [[addrCity(c), addrState(c)].filter(Boolean).join(", "),
 // default (same as Letters): linked spouses get one piece addressed to both.
 const mailList = (recipients, contacts, perHousehold) => {
   const base = recipients.filter(hasMailingAddress).slice().sort(byLastName);
-  if (!perHousehold) return { list: base, nameFor: fullName, merged: 0 };
+  // each person on their own piece: their "Addressee on mail" if there is one, otherwise their name
+  if (!perHousehold) return { list: base, nameFor: (c) => String(c.addressee || "").trim() || fullName(c), merged: 0 };
   const list = dedupeHouseholds(base);
   return { list, nameFor: (c) => householdName(c, contacts) || fullName(c), merged: base.length - list.length };
 };
+// Letters run with "one per household" off (or a batch picked by hand) printed a letter for each
+// partner; the labels and envelopes that go with them must then be one each too.
+const hasBothPartners = (list) => { const ids = new Set(list.map((c) => c.id)); return list.some((c) => c.spouseId && ids.has(c.spouseId)); };
+// "Active members" for a mailing: current members and lifetime members. (Lifetime members have the
+// status "lifetime", so a test for "active" alone left them out of labels, envelopes and postcards.)
+const isActiveMember = (c) => !!c.level && (c.status === "active" || isLifetime(c));
 const SolicitToggle = ({ T, on, set, left }) => (
   <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
     <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
@@ -44,7 +52,7 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
 
   const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
   const baseSegs = [
-    { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
+    { id: "active", label: "Active members", filter: isActiveMember },
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
@@ -58,7 +66,8 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
   const [isAsk, setIsAsk] = useState(false);
   const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
   const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const [perHousehold, setPerHousehold] = useState(true);
+  const [perHouseholdPick, setPerHousehold] = useState(null); // null until the person ticks or unticks the box
+  const perHousehold = perHouseholdPick !== null ? perHouseholdPick : !(seg === "fromLetters" && hasBothPartners(recipients));
   const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
 
   const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
@@ -181,6 +190,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
     // sits at its true die-cut position plus this column's saved dx/dy offset, so
     // a single column can be nudged independently and disabled columns are skipped
     // entirely (their positions are never filled).
+    // data-noterm: names and addresses print as they are, whatever "member" is called (lib/wording.js)
     const sheets = [];
     for (let p = 0; p * cellsPerPage < Math.max(allCells.length, 1); p++) {
       const pageCells = allCells.slice(p * cellsPerPage, (p + 1) * cellsPerPage);
@@ -223,7 +233,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
       }
       @media print { .lbl { outline: none; } .sheet { box-shadow: none; margin: 0; } }
     </style>
-    <div class="label-sheet">${sheets.join("")}</div>`;
+    <div class="label-sheet" data-noterm>${sheets.join("")}</div>`;
 
     printHTML(`${tpl.brand} ${tpl.name} labels`, body, undefined, mailing || null);
   };
@@ -381,7 +391,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
 
       {/* visual sheet preview */}
       <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 7 }}>How the first sheet will print ({activeCols.length} of {tpl.cols} column{tpl.cols === 1 ? "" : "s"} × {tpl.rows} = {perPage} per page){skipN > 0 ? ` — first ${skipN} skipped` : ""}. Click a cell to start there:</div>
-      <div style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
+      <div data-noterm style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
         <div style={{ width: 8.5 * scale, background: "#fff", boxShadow: T.shadow, paddingTop: ((tpl.mT ?? 0.5) + (Number(nudgeY) || 0)) * scale, paddingBottom: (tpl.mB ?? tpl.mT ?? 0.5) * scale, paddingLeft: ((tpl.mL ?? 0.21975) + (Number(nudgeX) || 0)) * scale, paddingRight: (tpl.mR ?? tpl.mL ?? 0.21975) * scale, borderRadius: 2 }}>
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${tpl.cols}, ${tpl.w * scale}px)`, columnGap: (tpl.gx || 0) * scale, rowGap: (tpl.gy || 0) * scale }}>
             {(() => {
@@ -410,7 +420,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
                   style={{ width: tpl.w * scale, height: tpl.h * scale, border: `1px dashed ${T.borderMid}`, borderRadius: 2, padding: "3px 5px", overflow: "hidden", fontSize: Math.max(5, tpl.h * scale * 0.16), lineHeight: 1.15, color: "#0f172a", display: "flex", flexDirection: "column", justifyContent: "center", cursor: cell.off ? "default" : "pointer", transform: (!cell.off && (cell.co.dx || cell.co.dy)) ? `translate(${(Number(cell.co.dx) || 0) * scale}px, ${(Number(cell.co.dy) || 0) * scale}px)` : "none", background: cell.off ? "repeating-linear-gradient(45deg,#f8fafc,#f8fafc 4px,#eef2f7 4px,#eef2f7 8px)" : cell.used ? "repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 4px,#e2e8f0 4px,#e2e8f0 8px)" : "transparent", position: "relative" }}>
                   {cell.off ? <span style={{ color: "#cbd5e1", fontWeight: 600, alignSelf: "center", fontSize: Math.max(6, tpl.h * scale * 0.14) }}>off</span>
                     : cell.used ? <span style={{ color: "#94a3b8", fontWeight: 600, alignSelf: "center" }}>used</span>
-                    : cell.c ? (<><div style={{ fontWeight: 700 }}>{nameFor(cell.c)}</div><div>{addrLine1(cell.c)}</div><div>{cityLine(cell.c)}</div></>)
+                    : cell.c ? (<><div style={{ fontWeight: 700 }}>{nameFor(cell.c)}</div><div>{addrLine1(cell.c)}</div>{addrLine2(cell.c) && <div>{addrLine2(cell.c)}</div>}<div>{cityLine(cell.c)}</div></>)
                     : <span style={{ color: "#cbd5e1" }}>—</span>}
                 </div>
               ));
@@ -437,7 +447,7 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
 
   const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
   const baseSegs = [
-    { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
+    { id: "active", label: "Active members", filter: isActiveMember },
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
@@ -450,7 +460,8 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
   const [isAsk, setIsAsk] = useState(false);
   const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
   const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const [perHousehold, setPerHousehold] = useState(true);
+  const [perHouseholdPick, setPerHousehold] = useState(null); // null until the person ticks or unticks the box
+  const perHousehold = perHouseholdPick !== null ? perHouseholdPick : !(seg === "fromLetters" && hasBothPartners(recipients));
   const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
   const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
 
@@ -549,7 +560,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       const ret = showReturn && (remit || returnLines.length) ? `<div class="ret">${retBlock(c)}</div>` : "";
       return `<div class="env">${ret}<div class="to">${recipBlock(c)}</div></div>`;
     }).join("");
-    const body = `<style>${pageCSS(pageW, pageH)}${envCSS(pageW, pageH)}</style><div class="label-sheet">${pages}</div>`;
+    const body = `<style>${pageCSS(pageW, pageH)}${envCSS(pageW, pageH)}</style><div class="label-sheet" data-noterm>${pages}</div>`;
     printHTML(`${remit ? "Remittance envelopes" : "Envelopes"} — ${size.name}`, body, undefined, mailing || null);
   };
 
@@ -647,14 +658,14 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       </label>
 
       <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 7 }}>Preview ({size.name}, {pvW}" × {pvH}"). One envelope per page:</div>
-      <div style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
+      <div data-noterm style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
         <div style={{ position: "relative", width: pvW * scale, height: pvH * scale, background: "#fff", boxShadow: T.shadow, borderRadius: 3, flexShrink: 0 }}>
           {showReturn && (remit ? !!sample : returnLines.length > 0) && (
             <div style={{ position: "absolute", top: retTop * scale, left: retLeft * scale, fontSize: 8.5, lineHeight: 1.3, color: "#0f172a", display: "flex", alignItems: "flex-start", gap: 4 }}>
               {!remit && logoOn && <img src={logo} alt="" style={{ maxHeight: 0.45 * scale, maxWidth: 0.9 * scale, objectFit: "contain" }} />}
               <div>
                 {remit
-                  ? <><div>{nameFor(sample)}</div><div>{addrLine1(sample)}</div><div>{cityLine(sample)}</div></>
+                  ? <><div>{nameFor(sample)}</div><div>{addrLine1(sample)}</div>{addrLine2(sample) && <div>{addrLine2(sample)}</div>}<div>{cityLine(sample)}</div></>
                   : returnLines.map((l, i) => <div key={i}>{l}</div>)}
               </div>
             </div>
@@ -663,7 +674,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
             {remit ? (
               <><div style={{ fontWeight: 700 }}>{o.name || "Your organization"}</div><div>{orgAddressLine(o)}</div></>
             ) : sample ? (
-              <><div style={{ fontWeight: 700 }}>{nameFor(sample)}</div><div>{addrLine1(sample)}</div><div>{cityLine(sample)}</div></>
+              <><div style={{ fontWeight: 700 }}>{nameFor(sample)}</div><div>{addrLine1(sample)}</div>{addrLine2(sample) && <div>{addrLine2(sample)}</div>}<div>{cityLine(sample)}</div></>
             ) : <span style={{ color: "#cbd5e1" }}>No addressed contacts in this group</span>}
           </div>
         </div>
@@ -690,4 +701,4 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
 }
 
 // ── exports ──
-export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, HouseholdToggle, SolicitToggle };
+export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, cityLine, isActiveMember, HouseholdToggle, SolicitToggle };
