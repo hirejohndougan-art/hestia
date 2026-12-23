@@ -1,4 +1,4 @@
-Status: PARTIAL
+Status: DONE
 
 # Lane 1: saving, lock, backups, imports, undo, vault, Claude connector, app shell
 
@@ -71,21 +71,26 @@ Branch `fix/review-1`, from f93ba1d (0.9.118). Every bug below was reproduced wi
 | Search everything left out events, grants and documents when 40 contacts matched. | ui/shell.jsx | Low | 64a9f7c |
 | The shared-folder panel still said to set documents up separately. | settings.jsx | Low | 96a322b |
 
-## Decided by John, 2026-12-22 evening (being built on this branch; the status goes back to DONE when finished)
+## Decided by John, 2026-12-22 evening
 
-1. Two-digit years in imports: read 12/31/26 as 2026; more than 10 years ahead is 19xx.
-2. Each save waits until the data is on the disk.
-3. The idle lock keeps a half-typed form.
-4. Change history is limited to about 20 MB; past it, the oldest changes stay listed but can't be undone.
-5. An imported row with a person and a company is a person, linked to the company (added if missing).
-6. The import accepts member number, addressee, greeting, no-solicitations and custom fields; a clashing member number is left blank and listed.
-7. A party registered by Claude is one entry per person.
-8. Search everything opens the exact event, document or shop item.
+He answered all eight questions, so nothing in this lane still needs him. Built on this branch:
+
+| His choice | Commit |
+|---|---|
+| Imports read two-digit years: 12/31/26 is 2026; more than 10 years ahead is 19xx. Imports only; `toISODate` is unchanged. | 158c50c |
+| Each save waits until the data is on the disk. | 6de31be |
+| The idle lock keeps a half-typed form (the vault page is still closed). | 56e87a2 |
+| Change history is limited to about 20 MB; past it, the oldest changes stay listed but can't be undone. | 4379e4c |
+| An imported row with a person and a company is a person, linked to the company, which is added if missing. | 0aad476 |
+| The import accepts member number, addressee, greeting, no solicitations and custom fields. A member number already in use is left blank and listed. | 1c0d458 |
+| A party registered by Claude is one entry per person, each with a ticket. Three old checks in `claude.js` were changed to match. Deleting the person leaves the guest's entry. | 9120745 |
+| Search everything opens the exact event, document or shop item. **Half done here:** the page side is in the patch below. | caaa245 |
 
 ## For the combining chat
 
+- **Apply `docs/review/search-open.patch`** (events.jsx, documents.jsx, pos.jsx: other lanes' files) after merging the three lanes: `git apply docs/review/search-open.patch`. It applies cleanly to fix/review-2 and fix/review-3 as of 9:45 PM. Then move `docs/review/search-open.test.js` to `dev/tests/review1-searchopen.js`, add it to run-all, and delete the patch. With the patch, that test passes, and so do events, pos and doccenter. Without it, search opens only the page, as before.
 - **`src/screens/pos.jsx` (lane 2), `CatalogImport`, about line 1006:** the shop catalog import has the same Excel-accents bug. Import `readCSVText` from `../lib/csvimport.js` and replace the `FileReader` / `reader.onload` / `readAsText` with `readCSVText(f).then((text) => { … parseCSV(text) … }, () => setError("Could not read the file."))`, exactly as `CSVImport` in settings.jsx does now. To prove it: import a Windows-1252 file with `name,price\r\nCaf\xe9 mug,9` and check the item is "Café mug" (see `review1-import.js` for writing such a file with `latin1`).
-- **`dev/run-all.sh`:** add the 16 tests listed below. `review1-harness.js` and `review1-browser.js` are helpers, not tests.
+- **`dev/run-all.sh`:** add the 18 tests listed below. `review1-harness.js` and `review1-browser.js` are helpers, not tests.
 - **`dev/tests/units.snapshot.json`:** changed `claudetools.js:COLLECTIONS`, added `csvimport.js:readCSVText#0–23`. After merging the lanes, `TZ=UTC node dev/tests/units.mjs --update` adds missing new keys without changing existing ones.
 - **`BUILD_STAMP`** in electron/main.js still says 0.9.117 although package.json is 0.9.118.
 - **The Claude extension changed** (`electron/claude/tools.js`, and its built copy hestia.mcpb). With a new version number, Settings › Claude shows "Needs updating"; John has to click "Update in Claude desktop" once.
@@ -93,13 +98,13 @@ Branch `fix/review-1`, from f93ba1d (0.9.118). Every bug below was reproduced wi
 
 ## New test files
 
-`review1-switch`, `review1-inflight`, `review1-sleep`, `review1-saveretry`, `review1-vaultundo`, `review1-vaultpage`, `review1-restore`, `review1-wrongfile`, `review1-files`, `review1-alerts`, `review1-claude`, `review1-claudeserver`, `review1-import`, `review1-shell`, `review1-closelog`, `review1-small` (all `.js`, in dev/tests), with helpers `review1-harness.js` and `review1-browser.js`.
+`review1-switch`, `review1-inflight`, `review1-sleep`, `review1-saveretry`, `review1-vaultundo`, `review1-vaultpage`, `review1-restore`, `review1-wrongfile`, `review1-files`, `review1-alerts`, `review1-claude`, `review1-claudeserver`, `review1-import`, `review1-shell`, `review1-closelog`, `review1-small`, `review1-choices`, `review1-import2` (all `.js`, in dev/tests), with helpers `review1-harness.js` and `review1-browser.js`.
 
 ## Test results
 
-- Full `dev/run-all.sh` near the end of the work (before the last one-line menu fix): everything passed except one check in `security.js` ("the merged letter preview is shown"). That check also fails now and then on the untouched f93ba1d: 2 runs in 8 there, 2 in 8 here.
+- Full `dev/run-all.sh` with everything in, John's choices included: all passed except two checks in `claude.js`, which counted event entries and didn't expect the guest's own entry. They now look for the contact's own entry; `claude.js` passes.
 - **Real Electron:** the smoke test ran on the built app (Linux, Electron 45): 13 of 13. To get the program: `node node_modules/electron/install.js`.
-- After the last fix: all 16 new tests pass (121 checks), and so do menus, undo, claude, desktop, mainproc and settings.
+- All 18 new tests pass.
 - **Known now-and-then failures, same on f93ba1d:** "after a restart" in `drawer.js` and `claude.js` (the test browser sometimes comes back with empty storage after a reload), and the `security.js` check above.
 - Baseline: `menus.js` failed 2 checks before any change; the top-menu fix (bf932b8) cured it.
 - Not tested on Windows, on a real network share, or with the real Claude desktop app. Sleep, locks and other computers were simulated.
