@@ -12,5 +12,8 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
     ok(L.giving.duesAwaitingThanks([{ ...refund, ack: false }]).length === 0, 'a refund is never waiting for a thank-you (also ones saved before this fix)');
     ok(L.giving.duesAwaitingThanks([paid, refund]).length === 0, 'the refunded payment is not waiting for a thank-you either');
     ok(L.giving.duesAwaitingThanks([paid, { ...refund, contact: 'c2' }]).length === 1, "someone else's refund leaves it on the list"); }
+  // a renewal paid "In-kind" before the flag existed
+  { const old = { id: 'p1', src: 'dues', amt: 60, type: 'In-kind' };
+    ok(L.giving.isCashDues && !L.giving.isCashDues(old) && L.giving.isCashDues({ src: 'dues', amt: 35, type: 'Cash' }), 'an in-kind renewal is not cash dues, even without the non-cash flag'); }
   done();
 })().catch(crash);

@@ -8,7 +8,7 @@ import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
 import { useRemembered } from "../ui/remember.js";
 import { barChart, hbarChart, pieChart, compareChart, monthBuckets } from "../lib/charts.js";
-import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode, duesAwaitingThanks } from "../lib/giving.js";
+import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode, duesAwaitingThanks, isNoncashPay, isCashDues } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
 import { appConfirm, LEVELS, ORG_NAME, appAlert, OPEN_RECORD } from "../lib/runtime.js";
@@ -91,7 +91,7 @@ function moneyInChart({ donations, payments, startISO, months, title, sub }) {
   const ms = monthBuckets({ startISO, months });
   return barChart({ title, sub, isMoney: true, series: [{ name: "Dues" }, { name: "Cash gifts" }],
     data: ms.map((m) => ({ label: m.label, values: [
-      (payments || []).filter((p) => p.src === "dues" && ymKey(p.date) === m.key).reduce((a, p) => a + num(p.amt), 0),
+      (payments || []).filter((p) => isCashDues(p) && ymKey(p.date) === m.key).reduce((a, p) => a + num(p.amt), 0),
       (donations || []).filter((d) => !isInkind(d) && ymKey(d.date) === m.key).reduce((a, d) => a + num(d.amount), 0)] })) });
 }
 function membersByLevelChart(members, levels, title) {
@@ -110,7 +110,7 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
   const mo = todayISO().slice(0, 7); // local month (toISOString is UTC: the last evening of a month read as next month)
   const inMo = (raw) => (toISODate(raw) || "").startsWith(mo); // older records store "Aug 12, 2026"-style dates
   const monthDonations = (donations || []).filter((d) => inMo(d.date) && !isInkind(d)).reduce((a, d) => a + num(d.amount), 0);
-  const monthDues = (payments || []).filter((p) => p.src === "dues" && inMo(p.date)).reduce((a, p) => a + num(p.amt), 0);
+  const monthDues = (payments || []).filter((p) => isCashDues(p) && inMo(p.date)).reduce((a, p) => a + num(p.amt), 0);
   const activeGrants = (grants || []).filter((g) => g.stage && !(grantStructure(g, DEFAULT_GRANT_CONFIG).closedStages || ["Declined", "Closed"]).includes(g.stage)).sort((a, b) => byText(a.funder, b.funder) || byText(a.program, b.program));
   const printIt = () => {
     const row = (k, v) => '<div class="row"><span class="k">' + k + '</span><span>' + v + '</span></div>';
@@ -156,7 +156,7 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   const groupVisits = (ctx.visitorLog || []).filter((v) => inYear(v.date) && v.groupName).length;
   const researchAnswered = (ctx.researchRequests || []).filter((r) => inYear(r.answeredOn) || (r.status === "Answered" && inYear(r.received))).length;
   const donorCount = new Set((donations || []).filter((d) => inYear(d.date) && !isAnon(d)).map(donorKey)).size + ((donations || []).some((d) => inYear(d.date) && isAnon(d)) ? 1 : 0); // anonymous gifts count as one donor at most
-  const totalDues = (payments || []).filter((p) => p.src === "dues" && inYear(p.date)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
+  const totalDues = (payments || []).filter((p) => isCashDues(p) && inYear(p.date)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
   const volTotal = (volHours || []).filter((h) => inYear(h.date)).reduce((a, h) => a + (Number(h.hours) || 0), 0);
   const volCount = new Set((volHours || []).filter((h) => inYear(h.date)).map((h) => h.volId || h.volunteerId)).size; // hours are keyed volId (was reading a field that doesn't exist)
   const eventCount = (events || []).filter((e) => inYear(e.date)).length;
@@ -927,10 +927,10 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       // the same level/status filters as the rest of this report, not just dates.
       const filteredMemIds = new Set(rows.map((c) => c.id));
       const filteredMemNames = new Set(rows.map((c) => fullName(c)));
-      const paidDuesRows = filteredDues.filter((p) => (p.contact && filteredMemIds.has(p.contact)) || filteredMemNames.has(p.who));
+      const paidDuesRows = filteredDues.filter((p) => isCashDues(p) && ((p.contact && filteredMemIds.has(p.contact)) || filteredMemNames.has(p.who)));
       const paidMemberKeys = new Set(paidDuesRows.map((p) => p.contact || p.who));
       const paidCount = paidMemberKeys.size;
-      const paidTotal = paidDuesRows.reduce((a, p) => a + (p.amt || 0), 0);
+      const paidTotal = paidDuesRows.reduce((a, p) => a + num(p.amt), 0);
       const dateNote = (filterFrom || filterTo) ? ` from ${filterFrom || "the start"} to ${filterTo || "now"}` : " (all time — set a date range above to scope to a year)";
       return `
       <h1>Member counts by level</h1><div class="sub">As of ${new Date().toLocaleDateString()}${filterNote}</div>
@@ -1106,23 +1106,25 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       return `
       <h1>Dues payments received</h1><div class="sub">${rows.length} payment${rows.length === 1 ? "" : "s"}${rangeNote}</div>
       ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No dues payments in this period.</p>` : `
-      ${(() => { const ms = chartMonths(); const lv = Array.from(new Set(rows.map(levelOfPayment)));
-        const byLv = lv.map((n) => ({ label: n, value: rows.filter((p) => levelOfPayment(p) === n).reduce((a, p) => a + (Number(p.amt) || 0), 0), note: `(${rows.filter((p) => levelOfPayment(p) === n).length})` })).sort((a, b) => b.value - a.value);
-        return barChart({ title: "Dues collected by month", sub: filterFrom ? "" : "Last 12 months \u2014 set dates above for another period", isMoney: true, data: ms.map((m) => ({ label: m.label, values: [rows.filter((p) => ymOf(p.date) === m.key).reduce((a, p) => a + (Number(p.amt) || 0), 0)] })), series: [{ name: "Dues" }] })
+      ${(() => { const ms = chartMonths(); const cash = rows.filter(isCashDues); const lv = Array.from(new Set(cash.map(levelOfPayment)));
+        const byLv = lv.map((n) => ({ label: n, value: cash.filter((p) => levelOfPayment(p) === n).reduce((a, p) => a + (Number(p.amt) || 0), 0), note: `(${cash.filter((p) => levelOfPayment(p) === n).length})` })).sort((a, b) => b.value - a.value);
+        return barChart({ title: "Dues collected by month", sub: filterFrom ? "" : "Last 12 months \u2014 set dates above for another period", isMoney: true, data: ms.map((m) => ({ label: m.label, values: [cash.filter((p) => ymOf(p.date) === m.key).reduce((a, p) => a + (Number(p.amt) || 0), 0)] })), series: [{ name: "Dues" }] })
           + hbarChart({ title: "Dues collected by level", sub: "Number of payments in brackets", isMoney: true, data: byLv }); })()}
       <table><thead><tr><th>Member</th><th>Amount</th><th>Date</th><th>Method</th><th>Notes</th></tr></thead><tbody>
-      ${rows.map(p => `<tr><td>${E(p.who || "—")}</td><td>${money(p.amt)}</td><td>${fmtAnyDate(p.date) || "—"}</td><td>${E(p.type || "—")}</td><td>${E(p.checkNumber || p.ref || p.note || "")}</td></tr>`).join("")}
+      ${rows.map(p => `<tr><td>${E(p.who || "—")}</td><td>${money(p.amt)}</td><td>${fmtAnyDate(p.date) || "—"}</td><td>${E(p.type || "—")}${isNoncashPay(p) ? " (non-cash)" : ""}</td><td>${E(p.checkNumber || p.ref || p.note || "")}</td></tr>`).join("")}
       </tbody></table>
-      <div class="row tot"><span>Total dues collected</span><span>${money(rows.reduce((a,p)=>a+(Number(p.amt)||0),0))}</span></div>`}`;
+      <div class="row tot"><span>Total dues collected</span><span>${money(rows.filter(isCashDues).reduce((a,p)=>a+(Number(p.amt)||0),0))}</span></div>
+      ${rows.some(isNoncashPay) ? `<div class="row"><span class="k">Dues met in-kind (donor-estimated, not cash)</span><span>${money(rows.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0))}</span></div>` : ""}`}`;
     } },
     { id: "donsdues", cat: "financial", icon: "💳", title: "Donations & dues combined", desc: "All income — donations and dues together — in one report. Good for board treasurer review.", build: () => {
       const rangeNote = (filterFrom || filterTo) ? ` (${filterFrom || "start"} – ${filterTo || "today"})` : "";
-      const donRows = filteredDs.map((d) => ({ date: toISODate(d.date) || d.date || "", who: isAnon(d) ? "Anonymous" : d.contact, desc: isInkind(d) ? `Donated items — ${d.desc || ""} (donor-estimated, not cash)` : `Donation — ${d.fund || "General"}`, method: d.method || "—", amt: num(d.amount), kind: isInkind(d) ? "inkind" : "donation" }));
-      const duesRows = filteredDues.map((p) => ({ date: toISODate(p.date) || p.date || "", who: p.who || "—", desc: `Dues — ${p.what || "membership"}`, method: p.type || "—", amt: Number(p.amt) || 0, kind: "dues" }));
+      // dues met in-kind are a payment and a matching gift record: listed once, and never as income
+      const donRows = filteredDs.filter((d) => !d.duesInkind).map((d) => ({ date: toISODate(d.date) || d.date || "", who: isAnon(d) ? "Anonymous" : d.contact, desc: isInkind(d) ? `Donated items — ${d.desc || ""} (donor-estimated, not cash)` : `Donation — ${d.fund || "General"}`, method: d.method || "—", amt: num(d.amount), kind: isInkind(d) ? "inkind" : "donation" }));
+      const duesRows = filteredDues.map((p) => ({ date: toISODate(p.date) || p.date || "", who: p.who || "—", desc: `Dues — ${p.what || "membership"}${isNoncashPay(p) ? " (not cash)" : ""}`, method: p.type || "—", amt: Number(p.amt) || 0, kind: isNoncashPay(p) ? "inkind" : "dues" }));
       const all = [...donRows, ...duesRows].sort((a,b) => (b.date || "").localeCompare(a.date || ""));
       const totDon = donRows.filter((r) => r.kind === "donation").reduce((a,r)=>a+r.amt,0);
-      const totInkind = donRows.filter((r) => r.kind === "inkind").reduce((a,r)=>a+r.amt,0);
-      const totDues = duesRows.reduce((a,r)=>a+r.amt,0);
+      const totInkind = all.filter((r) => r.kind === "inkind").reduce((a,r)=>a+r.amt,0);
+      const totDues = duesRows.filter((r) => r.kind === "dues").reduce((a,r)=>a+r.amt,0);
       return `
       <h1>Dues and donations</h1><div class="sub">${all.length} transaction${all.length===1?"":"s"}${rangeNote}</div>
       ${all.length === 0 ? `<p style="font-size:14px;color:#64748b">No transactions in this period.</p>` : `
@@ -1251,39 +1253,39 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <div class="row"><span class="k">Contacts on no list</span><span>${untagged}</span></div>`; } },
     { id: "ledger", cat: "financial", icon: "📒", title: "Payments ledger", desc: "Every payment line by line: dues, donations, and shop sales, with date, who, type, and amount.", build: () => {
       const ps = (payments || []).filter((p) => inDateRange(p.date)); // date range (0.9.102)
-      const cashReceived = ps.filter((p) => !p.noncash).reduce((a, p) => a + p.amt, 0);
-      const inkind = ps.filter((p) => p.noncash).reduce((a, p) => a + p.amt, 0);
+      const cashReceived = ps.filter((p) => !isNoncashPay(p)).reduce((a, p) => a + num(p.amt), 0);
+      const inkind = ps.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0);
       return `
       <h1>Every payment</h1><div class="sub">${ps.length} payment${ps.length === 1 ? "" : "s"}${(filterFrom || filterTo) ? `, ${filterFrom ? fmtAnyDate(filterFrom) : "the start"} to ${filterTo ? fmtAnyDate(filterTo) : "today"}` : `, as of ${new Date().toLocaleDateString()}`}</div>
       ${ps.length === 0 ? `<p style="font-size:14px;color:#64748b">No payments recorded yet.</p>` : `
       <table><thead><tr><th>Date</th><th>From</th><th>For</th><th>Type</th><th>Reference</th><th>Amount</th></tr></thead><tbody>
-      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${p.noncash ? " (non-cash)" : ""}</td><td>${E(p.checkNumber || p.ref || "—")}</td><td>${money(p.amt)}</td></tr>`).join("")}
+      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${isNoncashPay(p) ? " (non-cash)" : ""}</td><td>${E(p.checkNumber || p.ref || "—")}</td><td>${money(p.amt)}</td></tr>`).join("")}
       </tbody></table>
       <div class="row tot"><span>Cash received total</span><span>${money(cashReceived)}</span></div>
       ${inkind > 0 ? `<div class="row"><span class="k">In-kind value (non-cash)</span><span>${money(inkind)}</span></div>` : ""}`}`; } },
     { id: "peopleledger", cat: "financial", icon: "👥", title: "People payments", desc: "Dues and donations from members and donors, line by line (shop sales excluded).", build: () => {
       const ps = (payments || []).filter((p) => p.src === "dues" || p.src === "donation" || (!p.src && p.who !== "Walk-in" && !(p.what || "").startsWith("Shop sale")));
-      const cashReceived = ps.filter((p) => !p.noncash).reduce((a, p) => a + p.amt, 0);
-      const inkind = ps.filter((p) => p.noncash).reduce((a, p) => a + p.amt, 0);
+      const cashReceived = ps.filter((p) => !isNoncashPay(p)).reduce((a, p) => a + num(p.amt), 0);
+      const inkind = ps.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0);
       return `
       <h1>People payments</h1><div class="sub">Dues and donations · ${ps.length} payment${ps.length === 1 ? "" : "s"}</div>
       ${ps.length === 0 ? `<p style="font-size:14px;color:#64748b">No dues or donations recorded yet.</p>` : `
       <table><thead><tr><th>Date</th><th>From</th><th>For</th><th>Type</th><th>Amount</th></tr></thead><tbody>
-      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${p.noncash ? " (non-cash)" : ""}</td><td>${money(p.amt)}</td></tr>`).join("")}
+      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${isNoncashPay(p) ? " (non-cash)" : ""}</td><td>${money(p.amt)}</td></tr>`).join("")}
       </tbody></table>
       <div class="row tot"><span>Cash received total</span><span>${money(cashReceived)}</span></div>
       ${inkind > 0 ? `<div class="row"><span class="k">In-kind value (non-cash)</span><span>${money(inkind)}</span></div>` : ""}`}`; } },
     { id: "payments", cat: "financial", icon: "💳", title: "Payments by type", desc: "How money came in: cash, credit card, check, and in-kind value.", build: () => {
       const ps = (payments || []).filter((p) => inDateRange(p.date)); // date range (0.9.102)
-      const byType = (t) => ps.filter((p) => p.type === t).reduce((a, p) => a + p.amt, 0);
-      const cashReceived = ps.filter((p) => !p.noncash).reduce((a, p) => a + p.amt, 0);
-      const inkind = ps.filter((p) => p.noncash).reduce((a, p) => a + p.amt, 0);
+      const byType = (t) => ps.filter((p) => p.type === t).reduce((a, p) => a + num(p.amt), 0);
+      const cashReceived = ps.filter((p) => !isNoncashPay(p)).reduce((a, p) => a + num(p.amt), 0);
+      const inkind = ps.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0);
       return `
       <h1>Money in, by payment type</h1><div class="sub">${ps.length} payment${ps.length === 1 ? "" : "s"}${(filterFrom || filterTo) ? `, ${filterFrom ? fmtAnyDate(filterFrom) : "the start"} to ${filterTo ? fmtAnyDate(filterTo) : "today"}` : ""}</div>
       <div class="row"><span class="k">Cash</span><span>${money(byType("Cash"))}</span></div>
       <div class="row"><span class="k">Credit card</span><span>${money(byType("Credit card"))}</span></div>
       <div class="row"><span class="k">Check</span><span>${money(byType("Check"))}</span></div>
-      ${(() => { const other = ps.filter((p) => !p.noncash && !["Cash", "Credit card", "Check"].includes(p.type)).reduce((a, p) => a + num(p.amt), 0); return other ? `<div class="row"><span class="k">Other payment types</span><span>${money(other)}</span></div>` : ""; })()}
+      ${(() => { const other = ps.filter((p) => !isNoncashPay(p) && !["Cash", "Credit card", "Check"].includes(p.type)).reduce((a, p) => a + num(p.amt), 0); return other ? `<div class="row"><span class="k">Other payment types</span><span>${money(other)}</span></div>` : ""; })()}
       <div class="row tot"><span>Cash received total</span><span>${money(cashReceived)}</span></div>
       ${inkind > 0 ? `<div class="row"><span class="k">In-kind value (non-cash, not deposited)</span><span>${money(inkind)}</span></div>` : ""}`; } },
     { id: "treasurer", cat: "financial", icon: "📋", title: "Treasurer's report (income by category)", desc: "Income for the period grouped by dues, donations, event tickets, shop sales, and grants — for board meetings. Uses the date filters (try the fiscal-year buttons).", build: () => {
@@ -1757,7 +1759,7 @@ function ComparePeriodsReport({ T, contacts, donations, payments }) {
   const measure = (r) => {
     const act = membershipActivity(cs, r.from, r.to, { orgInfo: ctx.orgInfo });
     const gifts = ds.filter((d) => !isInkind(d) && inR(d.date, r));
-    const dues = ps.filter((p) => p.src === "dues" && !p.noncash && inR(p.date, r));
+    const dues = ps.filter((p) => isCashDues(p) && inR(p.date, r));
     const end = r.to && r.to < todayISO() ? r.to : todayISO();
     return {
       members: hasTerms ? membersOn(end) : null, newm: hasTerms ? act.new.length : cs.filter((c) => c.level && inR(c.joined, r)).length, // without history: by join date, as Year over year counts

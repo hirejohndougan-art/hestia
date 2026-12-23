@@ -4,7 +4,7 @@ import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/co
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import { packAck, unpackAck } from "../lib/ackcopy.js";
 import React, { useState } from "react";
-import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, levelLabel, fundNames, fundCode } from "../lib/giving.js";
+import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, isCashDues, levelLabel, fundNames, fundCode } from "../lib/giving.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th, Tabs } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
@@ -94,7 +94,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
     if (setPayments) setPayments((prev) => [withDuesReceipt({
       id: payId,
       who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
-      amt, type: rdMethod, date: rdDate, src: "dues", checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
+      amt, type: rdMethod, date: rdDate, src: "dues", ...(rdMethod === "In-kind" ? { noncash: true } : {}), checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
     }, prev), ...prev]);
     if (addActivity) addActivity({ kind: "renewal", who: fullName(rc), desc: `Renewed ${rc.level} membership. Dues ${money(amt)} paid by ${rdMethod} on ${rdDate}. Renews: ${rdNewRenews || "—"}.` });
     setSaved({ payId, renews: end }); // stay open to offer the thank-you and the card (0.9.115)
@@ -178,7 +178,7 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
       // Reports read checkNumber || ref || note. The Note box above edits `note`
       // but may have been showing a legacy `ref`; clear ref on save so the
       // edited text is what shows, not the stale original.
-      if (setPayments) setPayments((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft, ref: undefined } : x));
+      if (setPayments) setPayments((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft, ref: undefined, ...(draft.type !== rec.type ? { noncash: draft.type === "In-kind" ? true : undefined } : {}) } : x));
       if (addActivity) addActivity({ kind: "dues_edited", who: draft.who || "", desc: `Edited dues payment — ${money(Number(draft.amt))} on ${draft.date} via ${draft.type || "—"}` });
     }
     onClose();
@@ -1380,7 +1380,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   // "Dues revenue (year)" really is this year's: before 0.9.91 it summed every dues payment ever.
   const fy = fiscalYearRange(0);
   const yr = fy.label;
-  const duesPayments = (payments || []).filter((p) => { const iso = toISODate(p.date); return p.src === "dues" && iso && iso >= fy.from && iso <= fy.to; });
+  const duesPayments = (payments || []).filter((p) => { const iso = toISODate(p.date); return isCashDues(p) && iso && iso >= fy.from && iso <= fy.to; });
   const ytdDues = duesPayments.reduce((s, p) => s + (Number(p.amt) || 0), 0);
 
   const outstanding = members

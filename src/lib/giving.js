@@ -17,8 +17,12 @@ function nextReceiptNo(isoDate, list) {
 // New cash dues payments also start unthanked (ack: false); payments recorded before
 // this version have no ack field and are never listed as waiting.
 const nextDuesReceiptNo = (isoDate, payments) => "M-" + nextReceiptNo(isoDate, (payments || []).filter((p) => /^M-/.test(p.receiptNo || "")));
+// Donated goods or services recorded as a payment. Renewals marked "In-kind" before 2026-12 have the type but not the flag.
+const isNoncashPay = (p) => !!p && (!!p.noncash || p.type === "In-kind");
+// dues received as money (refunds are negative and included, so totals come out net)
+const isCashDues = (p) => !!p && p.src === "dues" && !isNoncashPay(p);
 // A refund is a dues payment with a negative amount: it gets no receipt number and no thank-you.
-const isDuesPayment = (p) => !!p && p.src === "dues" && !p.noncash && !p.refund && !(Number(p.amt) < 0);
+const isDuesPayment = (p) => isCashDues(p) && !p.refund && !(Number(p.amt) < 0);
 const withDuesReceipt = (p, payments) => !isDuesPayment(p) || p.receiptNo ? p : { ...p, receiptNo: nextDuesReceiptNo(p.date, payments), ack: p.ack === undefined ? false : p.ack };
 const duesAwaitingThanks = (payments) => {
   const refunded = new Set((payments || []).filter((p) => p && p.refund && p.src === "dues" && p.saleId).map((p) => p.saleId + "|" + (p.contact || "")));
@@ -98,7 +102,7 @@ function incomeRows(payments, donations) {
     const what = p.what || "";
     const cat = p.src === "dues" ? "dues" : (p.src === "event" || /^Event:/.test(what)) ? "event" : (p.src === "grant" || /^Grant:/.test(what)) ? "grant"
       : (p.src === "sale" || p.who === "Walk-in" || /^Shop sale|^Refund/.test(what)) ? "sale" : p.src === "donation" ? "donation" : "other";
-    rows.push({ kind: "payment", id: p.id, date: toISODate(p.date) || p.date || "", cat, who: p.who || "", desc: what, method: p.type || "", ref: p.checkNumber || p.ref || "", amount: Number(p.amt) || 0, noncash: !!p.noncash || p.type === "In-kind", fund: "", contactId: p.contact || "" });
+    rows.push({ kind: "payment", id: p.id, date: toISODate(p.date) || p.date || "", cat, who: p.who || "", desc: what, method: p.type || "", ref: p.checkNumber || p.ref || "", amount: Number(p.amt) || 0, noncash: isNoncashPay(p), fund: "", contactId: p.contact || "" });
   });
   (donations || []).forEach((d) => {
     if (d.method === "Register") return;
@@ -117,4 +121,4 @@ const PLANNED_TYPES = ["Bequest (will)", "Beneficiary designation", "Charitable 
 const visitorTotal = (v) => (Number(v.adults) || 0) + (Number(v.children) || 0) + (Number(v.seniors) || 0) + (Number(v.groupSize) || 0);
 
 // ── exports ──
-export { fundNames, fundCode, nextReceiptNo, withReceipt, nextDuesReceiptNo, isDuesPayment, withDuesReceipt, duesAwaitingThanks, backfillReceiptNumbers, seedGivingTiers, tierFor, seedLevels, levelLabel, hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, isInkind, incomeRows, INCOME_CATS, INKIND_CONDITIONS, TENDER_TYPES, DENOMS, isCashOrCheck, PLANNED_STATUSES, PLANNED_TYPES, INV_CATS, visitorTotal };
+export { isNoncashPay, isCashDues, fundNames, fundCode, nextReceiptNo, withReceipt, nextDuesReceiptNo, isDuesPayment, withDuesReceipt, duesAwaitingThanks, backfillReceiptNumbers, seedGivingTiers, tierFor, seedLevels, levelLabel, hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, isInkind, incomeRows, INCOME_CATS, INKIND_CONDITIONS, TENDER_TYPES, DENOMS, isCashOrCheck, PLANNED_STATUSES, PLANNED_TYPES, INV_CATS, visitorTotal };

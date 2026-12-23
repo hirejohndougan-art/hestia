@@ -5,7 +5,7 @@ import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { KV, statRow, two } from "../ui/style.jsx";
 import { bgCheckState, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
-import { incomeRows, isCashOrCheck, duesAwaitingThanks } from "../lib/giving.js";
+import { incomeRows, isCashOrCheck, duesAwaitingThanks, isCashDues } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 import { graceDays, welcomeList } from "../lib/terms.js";
@@ -21,7 +21,7 @@ function GivingTrends({ T, donations, payments }) {
       const key = d.toISOString().slice(0, 7);
       const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
       const gifts = (donations || []).filter((g) => (g.date || "").startsWith(key)).reduce((a, g) => a + (Number(g.amount) || 0), 0);
-      const dues = (payments || []).filter((p) => p.src === "dues" && (p.date || "").startsWith(key)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
+      const dues = (payments || []).filter((p) => isCashDues(p) && (p.date || "").startsWith(key)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
       out.push({ label, gifts, dues, total: gifts + dues });
     }
     return out;
@@ -185,7 +185,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
         <Panel T={T} title="Society at a glance">
           {/* 0.9.116 (build list 63): only what the cards above don't already show */}
           <KV T={T} k="Members on file (all statuses)" v={members.length} />
-          <KV T={T} k={`Dues collected in ${new Date().getFullYear()}`} v={money((payments || []).filter((p) => p.src === "dues" && !p.noncash && String(toISODate(p.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, p) => a + (Number(p.amt) || 0), 0))} />
+          <KV T={T} k={`Dues collected in ${new Date().getFullYear()}`} v={money((payments || []).filter((p) => isCashDues(p) && String(toISODate(p.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, p) => a + (Number(p.amt) || 0), 0))} />
           <KV T={T} k="Total giving (all time)" v={money(ds.reduce((a, d) => a + (Number(d.amount) || 0), 0))} />
           <KV T={T} k={`Volunteer hours in ${new Date().getFullYear()}`} v={(((ctx && ctx.volHours) || []).filter((h) => String(toISODate(h.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, h) => a + (Number(h.hours) || 0), 0)).toFixed(1)} />
           <KV T={T} k="Shop items" v={st.length} />
