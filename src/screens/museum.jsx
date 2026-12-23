@@ -124,7 +124,7 @@ function VisitorLog({ T }) {
       isNew = true; id = "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       const parts = name.split(/\s+/); const last = parts.length > 1 ? parts.pop() : ""; const first = parts.join(" ");
       ctx.setContacts((prev) => [...prev, { id, first: first || name, last, org: "", type: "Individual", email, altEmail: "", cell: row.phone.trim(), work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "", zip: row.zip.trim(),
-        tags, level: "", status: "active", joined: "", renews: "", commPref: email ? "Email" : "Mail", emailOptOut: false, notes: note, ...(row.volunteer ? { vol: { status: "Prospective" } } : {}) }]);
+        tags, level: "", status: "", joined: "", renews: "", commPref: email ? "Email" : "Mail", emailOptOut: false, notes: note, ...(row.volunteer ? { vol: { status: "Prospective" } } : {}) }]);
     }
     if (ctx.setContactTags) ctx.setContactTags((prev) => Array.from(new Set([...(prev || []), ...tags])));
     const isMember = !!(who && who.level);

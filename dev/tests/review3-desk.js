@@ -69,4 +69,8 @@ suite('review3-desk', [
     const s = libs().grantlib.rowsToOpps([['Funder', 'Status'], ['a', 'Not applying'], ['b', "Won't apply"], ['c', 'Applying soon'], ['d', 'Applied'], ['e', 'Declined to apply'], ['f', 'Submitted']]).items.map((x) => x.opp.status);
     ok(JSON.stringify(s) === '["Not a fit","Not a fit","Planning to apply","Applied","Not a fit","Applied"]', JSON.stringify(s));
   }],
+  ['someone added from the sign-in sheet isn\'t marked an active member', { data: { levels: [{ name: 'Individual', dues: 37.5, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }] } }, async ({ p, ok, nav, btn, saved, printed }) => {
+    await nav('Visitor Log'); await p.getByLabel('Name', { exact: true }).fill('Rosa Vela'); await btn(/^Add this line$/).click(); const c = (await saved()).contacts[0] || {};
+    ok(c.first === 'Rosa' && c.level === '' && c.status === '', 'no level, so no membership status: ' + JSON.stringify([c.level, c.status]));
+  }],
 ]);
