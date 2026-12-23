@@ -1,0 +1,35 @@
+// dev/tests/claudeupdate.js — Hestia updates its installed Claude desktop extension by itself (0.9.121), in plain Node.
+const fs = require('fs'); const os = require('os'); const path = require('path');
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hx-')); const local = path.join(root, 'Local'); const roaming = path.join(root, 'Roaming');
+Object.defineProperty(process, 'platform', { value: 'win32' }); process.env.LOCALAPPDATA = local; process.env.APPDATA = roaming;
+const { createClaudeServer } = require('../../electron/claude/server.js');
+const src = (n) => fs.readFileSync(path.join(__dirname, '../../electron/claude', n), 'utf8');
+const data = path.join(root, 'hestia'); const other = path.join(root, 'other');
+const store = path.join(local, 'Packages', 'Claude_pzs8sxrjxfjjc', 'LocalCache', 'Roaming', 'Claude'); const exts = path.join(store, 'Claude Extensions');
+const put = (name, version, dir, folder) => { const f = path.join(exts, folder); fs.mkdirSync(path.join(f, 'server'), { recursive: true }); fs.writeFileSync(path.join(f, 'manifest.json'), JSON.stringify({ name, version, server: { mcp_config: { env: { HESTIA_DATA_DIR: dir } } } })); fs.writeFileSync(path.join(f, 'server', 'hestia-mcp.js'), 'old'); return f; };
+const ver = (f) => JSON.parse(fs.readFileSync(path.join(f, 'manifest.json'), 'utf8')).version;
+(async () => {
+  const log = []; let openErr = "Windows doesn't know";
+  const make = (dataDir) => createClaudeServer({ dataDir, getWindow: () => null, launch: { exe: 'x', args: [] }, version: '2.0.0', openFile: async () => { log.push('open'); return openErr; }, revealFile: () => log.push('reveal') });
+  fs.mkdirSync(exts, { recursive: true }); fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'claude-connector.json'), JSON.stringify({ enabled: true, token: 't' }));
+  const s = make(data);
+  await s.init();
+  ok(fs.readdirSync(exts).length === 0, 'opening Hestia never adds it to Claude desktop by itself');
+  let r = await s.connectDesktop(); ok(!r.ok && log.join() === 'open,reveal', "first time and Claude can't be started: says so and shows the file");
+  const f = put('hestia', '1.0.0', data, 'ant.hestia'); const g = put('someone-else', '1.0.0', data, 'other-ext');
+  ok(s.status().desktop.current === false, 'an older copy reads as needing an update');
+  s.stop(); await s.init();
+  ok(ver(f) === '2.0.0' && fs.readFileSync(path.join(f, 'server', 'hestia-mcp.js'), 'utf8') === src('hestia-mcp.js') && fs.readFileSync(path.join(f, 'server', 'tools.js'), 'utf8') === src('tools.js'), 'opening Hestia updates its installed copy (Store version folder)');
+  ok(ver(g) === '1.0.0' && fs.readFileSync(path.join(g, 'server', 'hestia-mcp.js'), 'utf8') === 'old', "other extensions aren't touched");
+  const d = s.status().desktop; ok(d.current && d.refreshed, 'reads as connected, with the note to restart Claude desktop');
+  ok(!fs.readdirSync(path.join(f, 'server')).some((n) => /tmp/.test(n)), 'nothing left over');
+  put('hestia', '1.0.0', data, 'ant.hestia'); log.length = 0; r = await s.connectDesktop();
+  ok(r.ok && r.updated && ver(f) === '2.0.0' && !log.length, 'the Update button does it too, without Windows');
+  put('hestia', '1.0.0', other, 'ant.hestia'); s.stop(); await s.init(); ok(ver(f) === '1.0.0', "a copy that belongs to another data folder is left alone at start");
+  s.stop(); fs.writeFileSync(path.join(data, 'claude-connector.json'), JSON.stringify({ enabled: false, token: 't' })); put('hestia', '1.0.0', data, 'ant.hestia'); await s.init(); ok(ver(f) === '1.0.0', 'connector off: nothing is changed');
+  fs.rmSync(path.join(f, 'server'), { recursive: true }); fs.writeFileSync(path.join(f, 'server'), 'in the way'); log.length = 0; r = await s.connectDesktop();
+  ok(!r.ok && log.join() === 'open,reveal' && ver(f) === '1.0.0', "files can't be written: still reads as old, and the file is shown");
+  s.stop(); fs.rmSync(root, { recursive: true, force: true });
+  console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('CRASH', e.stack.slice(0, 500)); process.exit(1); });

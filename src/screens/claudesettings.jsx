@@ -10,6 +10,7 @@ const TOOL_WORDS = {
   read_document_text: "read a document", list_vault_logins: "listed vault login names", list_changes: "read the change history", create_record: "added a record", update_record: "changed a record",
   delete_record: "deleted a record", restore_deleted: "restored a record", update_setting: "changed a setting", record_membership_payment: "recorded membership dues", register_for_event: "registered someone for an event",
   log_volunteer_hours: "logged volunteer hours", add_document: "added a document", undo_change: "undid a change", backup_now: "made a backup", show_in_hestia: "opened a page",
+  update_many: "changed several records", create_many: "added several records", merge_contacts: "merged two contacts", change_list: "changed a list or fund",
 };
 
 function ClaudeSettings({ T, goHistory }) {
@@ -44,9 +45,10 @@ function ClaudeSettings({ T, goHistory }) {
   };
   const connect = async () => {
     setBusy(true); const r = await window.hestia.claudeConnectDesktop(); setBusy(false); refresh();
+    if (r && r.updated) { setMsg(null); return; } // Hestia updated its own files there; the note below says to restart Claude (0.9.121)
     if (r && r.ok) setWatchUntil(Date.now() + 180000); // notice the install by itself (0.9.117)
     if (r && r.ok) setMsg({ text: "Claude desktop should now show a window to install Hestia. Click Install (you may need to switch to Claude desktop to see it). Then Hestia appears in Claude desktop under Settings › Extensions, and in a chat under “Search and tools” (the slider icon). Start a new chat to use it." });
-    else setMsg({ bad: true, text: `Hestia made the extension but couldn't open it (${(r && r.error) || "unknown error"}). Use “Show the extension file” under Advanced and double-click hestia.mcpb, or drag it onto Claude desktop's Settings › Extensions page.` });
+    else setMsg({ bad: true, text: `Hestia made the extension but couldn't open it (${(r && r.error) || "unknown error"}). Its folder is open now: drag hestia.mcpb onto Claude desktop's Settings › Extensions page and click Install. You only do this once; Hestia keeps it up to date after that.` });
   };
   const disconnect = async () => {
     if (!await appConfirm("Remove Hestia from Claude desktop? Claude won't be able to use Hestia until you connect it again.")) return;
@@ -79,13 +81,14 @@ function ClaudeSettings({ T, goHistory }) {
         </div>
         <div style={row}>
           <strong style={{ fontSize: 13.5 }}>2.</strong>
-          <span style={{ fontSize: 13.5, flex: 1 }}>Claude desktop: {connected ? <strong style={{ color: T.green }}>Connected</strong> : outdated ? <strong style={{ color: T.orange }}>Needs updating (Hestia was updated since; installing again keeps Claude's tool list current)</strong> : desk.found ? "Not connected yet" : "Not found on this computer (install Claude desktop, open it once, then come back)"}</span>
+          <span style={{ fontSize: 13.5, flex: 1 }}>Claude desktop: {connected ? <strong style={{ color: T.green }}>Connected</strong> : outdated ? <strong style={{ color: T.orange }}>Needs updating</strong> : desk.found ? "Not connected yet" : "Not found on this computer (install Claude desktop, open it once, then come back)"}</span>
           {connected ? <button onClick={disconnect} disabled={busy} style={btn(T, "secondary")}>Disconnect</button> : <button onClick={connect} disabled={busy} style={btn(T)}>{outdated ? "Update in Claude desktop" : "Connect to Claude desktop"}</button>}
         </div>
+        {connected && desk.refreshed && <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.5 }}>Hestia updated its part of Claude desktop. If Claude desktop was open, quit it and open it again to get the new tools.</p>}
         {msg && <p style={{ fontSize: 13, color: msg.bad ? T.red : T.green, lineHeight: 1.5 }}>{msg.text}</p>}
         <details style={{ marginTop: 10 }}>
           <summary style={{ fontSize: 12.5, color: T.textMuted, cursor: "pointer" }}>Advanced</summary>
-          <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>Connecting makes a Claude desktop extension, hestia.mcpb, in Hestia's folder on this computer and opens it so Claude desktop can install it. If Claude desktop doesn't offer to install it, double-click the file or drag it onto Claude desktop's Settings › Extensions page.</p>
+          <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>Connecting makes a Claude desktop extension, hestia.mcpb, in Hestia's folder on this computer and opens it so Claude desktop can install it. If Claude desktop doesn't offer to install it, drag the file onto Claude desktop's Settings › Extensions page.</p>
           <button onClick={showFile} disabled={busy} style={btn(T, "secondary", "sm")}>Show the extension file</button>
           <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>Or, instead of the extension, put this under "mcpServers" in Claude desktop's claude_desktop_config.json (Claude desktop › Settings › Developer › Edit Config). Use one or the other, not both.{(desk.legacy || []).length ? " Connecting removes the entry an earlier Hestia added there." : ""}</p>
           <pre style={{ fontSize: 11.5, background: T.surfaceAlt, padding: 10, borderRadius: T.radiusSm, overflow: "auto", userSelect: "text" }}>{JSON.stringify({ hestia: desk.entry }, null, 2)}</pre>

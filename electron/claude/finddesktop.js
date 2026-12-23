@@ -4,7 +4,7 @@
 // isn't registered (seen after a Windows reinstall), Windows asked "How do you want to open this
 // file?" instead. Now Hestia starts Claude desktop itself with the file, exactly as Windows does
 // for a registered file type ("claude.exe" "<file>"). Windows is only asked when Claude desktop
-// can't be found this way (the Microsoft Store version) and a program is registered for .mcpb.
+// can't be found this way (the Microsoft Store version) and .mcpb files have a chosen program.
 
 "use strict";
 const fs = require("fs");
@@ -50,13 +50,16 @@ function startWith(exe, file) {
     } catch (err) { resolve(String((err && err.message) || err)); }
   });
 }
+const USER_CHOICE = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.mcpb\\UserChoice";
+const exeOrStore = (text) => /ProgId\s+REG_SZ\s+\S/i.test(String(text || ""));
 // Open the extension in Claude desktop. "" when opened, else what went wrong.
 async function openInClaude(file, { openPath, platform = process.platform, find = findClaudeExe, start = startWith, reg = regQuery } = {}) {
   if (platform !== "win32") return openPath(file);
   const exe = await find();
   if (exe && !(await start(exe, file))) return "";
-  // never hand Windows a file type it doesn't know: it would only ask which program to use
-  if (!(await reg(["HKCR\\.mcpb"]))) return "Claude desktop wasn't found on this computer";
+  // Without a program chosen for .mcpb, Windows only asks which one to use, even when it lists
+  // Claude several times and none of them opens it (0.9.121).
+  if (!exeOrStore(await reg([USER_CHOICE, "/v", "ProgId"]))) return "Windows doesn't know which program opens it";
   return openPath(file);
 }
 

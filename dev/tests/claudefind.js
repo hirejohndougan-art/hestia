@@ -15,10 +15,10 @@ const find = (files, reg, dirs) => findClaudeExe({ env: { LOCALAPPDATA: L }, exi
   const vs = ['app-1.9.0', 'app-1.10.2', 'packages']; ok(await find(vs.map((v) => `${base}\\${v}\\claude.exe`), '', vs) === base + '\\app-1.10.2\\claude.exe', 'only version folders: the newest one (1.10 after 1.9)');
   const store = 'C:\\Program Files\\WindowsApps\\Claude_1\\claude.exe'; ok(await find([store], cmd(`"${store}" "%1"`)) === null, 'the Microsoft Store version is left to Windows');
   ok(await find([]) === null, 'not installed: null');
-  const run = async (o) => { const log = []; const r = await openInClaude(F, { platform: o.platform || 'win32', openPath: async (p) => { log.push('windows ' + p); return ''; }, find: async () => o.exe || null, start: async (e, f) => { log.push(`start ${e} ${f}`); return o.startErr || ''; }, reg: async () => (o.assoc ? 'x' : '') }); return { r, log: log.join('|') }; };
+  const run = async (o) => { const log = []; const r = await openInClaude(F, { platform: o.platform || 'win32', openPath: async (p) => { log.push('windows ' + p); return ''; }, find: async () => o.exe || null, start: async (e, f) => { log.push(`start ${e} ${f}`); return o.startErr || ''; }, reg: async (a) => (/UserChoice/.test(a[0]) ? (o.assoc ? '    ProgId    REG_SZ    AppXclaude\r\n' : '') : 'listed') }); return { r, log: log.join('|') }; };
   let x = await run({ exe: 'c.exe' }); ok(x.r === '' && x.log === 'start c.exe ' + F, 'found: Claude is started with the file and Windows is not asked');
-  x = await run({}); ok(/wasn't found/.test(x.r) && x.log === '', 'not found and .mcpb unknown: an explanation, never the "choose an app" window');
-  x = await run({ assoc: true }); ok(x.r === '' && x.log === 'windows ' + F, 'not found but .mcpb is registered (Store version): Windows opens it');
+  x = await run({}); ok(/doesn't know/.test(x.r) && x.log === '', 'not found and no program chosen for .mcpb (even if some are listed): an explanation, never the "choose an app" window');
+  x = await run({ assoc: true }); ok(x.r === '' && x.log === 'windows ' + F, 'not found but .mcpb has a chosen program (Store version): Windows opens it');
   x = await run({ exe: 'c.exe', startErr: 'EACCES', assoc: true }); ok(x.r === '' && /windows/.test(x.log), "couldn't start it: Windows opens it");
   x = await run({ platform: 'linux' }); ok(x.log === 'windows ' + F, 'other systems open the file as before');
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);

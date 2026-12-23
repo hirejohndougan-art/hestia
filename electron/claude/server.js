@@ -148,7 +148,10 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
   }
   function newKey() { const was = !!server; stop(); write({ ...read(), token: crypto.randomBytes(32).toString("hex") }); return was ? start().then(status) : status(); }
   function status() { const c = read(); return { enabled: !!c.enabled, running: !!server, port, recent: recent.slice(0, 20), desktop: desktopStatus() }; }
-  async function init() { if (cfg().enabled) await start(); else write({ ...read(), launch, version, dataDir }); }
+  async function init() {
+    if (cfg().enabled) { updateInstalled({ own: true }); await start(); } // keep Claude desktop's copy current by itself (0.9.121)
+    else write({ ...read(), launch, version, dataDir });
+  }
 
   // ── Claude desktop ──
   // 0.9.113: Hestia is installed as a Claude desktop extension. Connect builds hestia.mcpb
@@ -191,13 +194,16 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
       compatibility: { platforms: ["win32", "darwin", "linux"], runtimes: { node: ">=16.0.0" } },
     };
   }
+  // what the extension holds; the manifest is last, so an update cut short still reads as old
+  function extensionFiles() {
+    // read from beside this file (inside app.asar works for reads)
+    const src = (n) => fs.readFileSync(path.join(__dirname, n));
+    return [["server/tools.js", src("tools.js")], ["server/hestia-mcp.js", src("hestia-mcp.js")], ["manifest.json", Buffer.from(JSON.stringify(manifest(), null, 2))]];
+  }
   function buildExtension() {
     const AdmZip = require("adm-zip");
     const zip = new AdmZip();
-    zip.addFile("manifest.json", Buffer.from(JSON.stringify(manifest(), null, 2)));
-    // read from beside this file (inside app.asar works for reads)
-    zip.addFile("server/hestia-mcp.js", fs.readFileSync(path.join(__dirname, "hestia-mcp.js")));
-    zip.addFile("server/tools.js", fs.readFileSync(path.join(__dirname, "tools.js")));
+    for (const [name, bytes] of extensionFiles().reverse()) zip.addFile(name, bytes);
     fs.mkdirSync(dataDir, { recursive: true });
     const out = path.join(dataDir, "hestia.mcpb");
     zip.writeZip(out + ".tmp"); fs.renameSync(out + ".tmp", out);
@@ -205,18 +211,40 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
   }
   // Is the extension installed? Claude desktop unpacks extensions into "Claude Extensions"
   // beside its settings; look for one whose manifest is ours rather than guess its folder name.
-  function installedExtension() {
+  function installedExtensions() {
+    const found = [];
     for (const d of claudeDirs()) {
       const root = path.join(d, "Claude Extensions");
       let names = []; try { names = fs.readdirSync(root); } catch { continue; }
       for (const n of names) {
         try {
           const m = JSON.parse(fs.readFileSync(path.join(root, n, "manifest.json"), "utf8"));
-          if (m && m.name === "hestia") return { folder: path.join(root, n), version: m.version, current: m.version === version };
+          if (m && m.name === "hestia") found.push({ folder: path.join(root, n), version: m.version, current: m.version === version, dataDir: (((m.server || {}).mcp_config || {}).env || {}).HESTIA_DATA_DIR });
         } catch {}
       }
     }
-    return null;
+    return found;
+  }
+  function installedExtension() { const all = installedExtensions(); return all.find((x) => !x.current) || all[0] || null; }
+  // Hestia is already an extension in Claude desktop, from an earlier version: put this version's
+  // files in its folder (0.9.121). Before, every update went through Windows and Claude desktop's
+  // install window again, and with the Microsoft Store version Windows only asked which app to use.
+  // It never adds Hestia to Claude desktop by itself: that is still the user's click on Install.
+  // own: only a copy that belongs to this data folder (a test copy of Hestia leaves the real one alone).
+  let refreshed = false;
+  function updateInstalled({ own = false } = {}) {
+    let updated = 0; const failed = [];
+    for (const x of installedExtensions()) {
+      if (x.current || (own && x.dataDir !== dataDir)) continue;
+      try {
+        for (const [name, bytes] of extensionFiles()) {
+          const to = path.join(x.folder, name); fs.mkdirSync(path.dirname(to), { recursive: true });
+          fs.writeFileSync(to + ".tmp", bytes); fs.renameSync(to + ".tmp", to);
+        }
+        updated++; refreshed = true;
+      } catch (err) { failed.push(String((err && err.message) || err)); }
+    }
+    return { updated, failed };
   }
   function desktopStatus() {
     const legacy = [];
@@ -227,7 +255,7 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     const ext = installedExtension();
     return {
       found: claudeDirs().some((d) => fs.existsSync(d)),
-      installed: !!ext, current: !!ext && ext.current, installedVersion: ext ? ext.version : null,
+      installed: !!ext, current: !!ext && ext.current, installedVersion: ext ? ext.version : null, refreshed,
       legacy, entry: serverEntry(),
     };
   }
@@ -252,7 +280,12 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     if (!cfg().enabled) await setEnabled(true); // connecting is asking for it to work (0.9.117)
     const file = buildExtension();
     const legacy = removeLegacyEntries();
+    if (installedExtension()) {
+      const u = updateInstalled();
+      if (!u.failed.length) return { ok: true, file, updated: true, ...legacy };
+    }
     const err = openFile ? await openFile(file) : "Hestia can't open files here.";
+    if (err && revealFile) try { revealFile(file); } catch {}
     return { ok: !err, file, opened: !err, error: err || undefined, ...legacy };
   }
   function disconnectDesktop() {
