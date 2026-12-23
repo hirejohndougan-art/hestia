@@ -23,6 +23,11 @@ const BASE = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await a.report('financial', 'deposits');
   const giftRow = await p.locator('tr', { hasText: 'Donation' }).first().innerText();
   ok(d.donations[0].checkNumber === '4321' && /4321/.test(giftRow) && !/missing/.test(giftRow), "a gift paid by check at the register keeps its check number, so the deposit slip doesn't say \"missing\"");
+  // refund the check sale
+  await a.report('pos'); await p.locator('tr.hrow').filter({ hasText: d.salesHistory[0].id }).first().click(); await p.waitForTimeout(300);
+  await p.getByText('Refund / void').click(); await p.waitForTimeout(200); await p.locator('button', { hasText: /^Refund \$/ }).click(); d = await a.data();
+  const back = d.payments.find((x) => x.refund && x.src === 'dues');
+  ok(back.who === 'Cal Check' && back.amt === -35 && back.contact === d.contacts.find((c) => c.first === 'Cal').id && !back.receiptNo, 'refunded dues are listed under the person who paid, not "Walk-in" (' + back.who + ')');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);

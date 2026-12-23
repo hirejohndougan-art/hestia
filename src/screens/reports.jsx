@@ -41,7 +41,9 @@ function reverseSale(s, reason, { setSalesHistory, addPayment, setStock, onCashR
   let other = 0;
   if (addPayment) kinded.forEach((l) => {
     const amt = Number(l.ext) || 0; other += amt;
-    if (l.lineKind === "dues") addPayment({ ...base, who: s.member || "Walk-in", contact: l.contactId || undefined, what: `Refund — ${l.name} (sale ${s.id})${why}`, amt: -amt, src: "dues" });
+    // refunded to whoever paid them (it said "Walk-in" unless a member was attached to the sale)
+    const paid = l.lineKind === "dues" && ((ctx && ctx.payments) || []).find((p) => p.saleId === s.id && p.src === "dues" && !p.refund && (!l.contactId || (p.forContact || p.contact) === l.contactId));
+    if (l.lineKind === "dues") addPayment({ ...base, who: (paid && paid.who) || s.member || "Walk-in", contact: (paid && paid.contact) || l.contactId || undefined, ...(paid && paid.forContact ? { forContact: paid.forContact } : {}), what: `Refund — ${l.name} (sale ${s.id})${why}`, amt: -amt, src: "dues" });
   });
   const gifts = kinded.filter((l) => l.lineKind === "donation");
   if (gifts.length && ctx && ctx.setDonations) {

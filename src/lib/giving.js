@@ -25,7 +25,7 @@ const isCashDues = (p) => !!p && p.src === "dues" && !isNoncashPay(p);
 const isDuesPayment = (p) => isCashDues(p) && !p.refund && !(Number(p.amt) < 0);
 const withDuesReceipt = (p, payments) => !isDuesPayment(p) || p.receiptNo ? p : { ...p, receiptNo: nextDuesReceiptNo(p.date, payments), ack: p.ack === undefined ? false : p.ack };
 const duesAwaitingThanks = (payments) => {
-  const refunded = new Set((payments || []).filter((p) => p && p.refund && p.src === "dues" && p.saleId).map((p) => p.saleId + "|" + (p.contact || "")));
+  const refunded = new Set((payments || []).filter((p) => p && p.refund && p.src === "dues" && p.saleId).map((p) => p.saleId + "|" + (p.forContact || p.contact || "")));
   return (payments || []).filter((p) => isDuesPayment(p) && p.ack === false && !(p.saleId && refunded.has(p.saleId + "|" + (p.forContact || p.contact || ""))));
 };
 // Stamp a receipt number on a donation being added, unless it already has one.
