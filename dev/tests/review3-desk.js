@@ -16,4 +16,7 @@ suite('review3-desk', [
     await nav('Calendar'); await btn(/Next/).click(); await wait(200); ok(/February 2027/.test(await body()), 'January 31, Next goes to February');
     await btn(/Next/).click(); await wait(200); ok(/March 2027/.test(await body()), 'then March'); await btn(/Prev/).click(); await wait(200); ok(/February 2027/.test(await body()), 'and Prev goes back to February');
   }],
+  ['entries on the 1st still show when today is the 31st', { at: '2027-03-31T12:00:00-05:00', data: { tasks: [task('t1', 'First of March job', { due: '2027-03-01' }), task('t2', 'Late March job', { due: '2027-03-30' })] } }, async ({ ok, nav, body }) => {
+    await nav('Calendar'); const t = await body(); ok(/Late March job/.test(t) && /First of March job/.test(t), 'March 1 task is on the March page on March 31');
+  }],
 ]);

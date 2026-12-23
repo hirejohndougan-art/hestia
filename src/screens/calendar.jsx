@@ -20,8 +20,10 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
   const [showExport, setShowExport] = useState(false);
 
   // wide window covering any current view
-  const winFrom = useMemo(() => { const d = new Date(cursor); d.setMonth(d.getMonth() - 1); d.setDate(1); return d; }, [cursor]);
-  const winTo = useMemo(() => { const d = new Date(cursor); d.setMonth(d.getMonth() + 2); d.setDate(0); return d; }, [cursor]);
+  // (whole days, first of last month to the end of next month; on the 29th–31st this used to start
+  // partway through the 1st of the month being shown, and that day's entries disappeared)
+  const winFrom = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1), [cursor]);
+  const winTo = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth() + 2, 0), [cursor]);
   const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks, grantOpps }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks, grantOpps]);
   const itemsOn = (d) => items.filter((i) => i.date === ymd(d));
   const today = new Date();
