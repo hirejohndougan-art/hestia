@@ -42,6 +42,16 @@ const BASE = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close();
 
+  // ── typing a price with cents in the item editor ──
+  a = await app({ ...BASE, contacts: [] }); p = a.p;
+  await a.nav('Shop Catalog'); await p.locator('tr', { hasText: 'History mug' }).locator('button', { hasText: /^Edit$/ }).click(); await p.waitForTimeout(200);
+  const price = p.locator('input[type=number]').first(); const got = [];
+  for (const v of ['12.05', '10.00', '0.50']) { await price.click(); await p.keyboard.press('Control+A'); await p.keyboard.type(v); got.push(+(await price.inputValue())); }
+  ok(got.join() === '12.05,10,0.5', 'typing 12.05, 10.00 and 0.50 as a price gives those prices, not 125 or 100 (' + got.join(', ') + ')');
+  await price.click(); await p.keyboard.press('Control+A'); await p.keyboard.type('12.05'); await p.locator('button', { hasText: /^Save item$/ }).click(); d = await a.data();
+  ok(d.catalog.find((x) => x.id === 'p1').price === 12.05, 'and saves $12.05');
+  await a.close();
+
   // ── Sales records: a refunded sale isn't in the totals ──
   const sale = (n, total, x) => ({ id: 'S00' + n, iso: '2026-09-0' + (n - 50) + 'T15:00:00.000Z', dateStr: '9/' + (n - 50) + '/2026', time: '10:00', lines: [{ id: 'p2', name: 'Postcard set', qty: 1, price: total, ext: total }], subtotal: total, tax: 0, total, tender: 'Cash', tenderId: 'cash', taxed: false, ...x });
   a = await app({ ...BASE, contacts: [], salesHistory: [sale(51, 5), sale(52, 100, { refunded: true })] }); p = a.p;

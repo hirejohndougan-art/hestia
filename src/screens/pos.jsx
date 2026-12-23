@@ -798,7 +798,8 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
             <Select T={T} label="Category" value={p.cat || "Misc"} onChange={(v) => set("cat", v)} options={Array.from(new Set(["Books", "Cards", "Merch", "Prints", "Apparel", "Misc", ...(p.cat ? [p.cat] : [])]))} />
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
-            <Field T={T} label="Price" value={String(p.price)} onChange={(v) => set("price", Math.max(0, Number(v) || 0))} type="number" />
+            {/* the number itself, not String(): as text, "12.0" snapped back to "12" while typing, so 12.05 became 125 and 10.00 became 100 */}
+            <Field T={T} label="Price" value={Number(p.price) || 0} onChange={(v) => set("price", Math.max(0, Number(v) || 0))} type="number" />
             <Field T={T} label="In stock" value={String(p.stock)} onChange={(v) => set("stock", parseInt(v, 10) || 0)} type="number" />
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 14, cursor: "pointer" }}>
