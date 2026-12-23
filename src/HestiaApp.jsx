@@ -953,6 +953,8 @@ export default function HestiaApp() {
       <ConfirmModal T={T} req={confirmReq} />
       <AlertModal T={T} req={alertReq} />
       <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
+        {/* a page that hits an error shows it here; the menu, the other pages and saving go on (before, the whole window went blank) */}
+        <ErrorBoundary key={page.startsWith("reports") ? "reports" : page}>
         {page === "dash" && <Dashboard T={T} payments={payments} go={goWith} contacts={contacts} donations={donations} stock={stock} grants={grants} tasks={tasks} documents={documents} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} startNoAddressEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
         {page === "calendar" && <Calendar T={T} calEvents={calEvents} setCalEvents={setCalEvents} events={events} grants={grants} grantOpps={grantOpps} contacts={contacts} grantConfig={grantConfig} tasks={tasks} setTasks={setTasks} committees={committees} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "contacts" && returnTo && (
@@ -990,6 +992,7 @@ export default function HestiaApp() {
         {page === "history" && <Page T={T} title="Change history" sub="Every change to Hestia's data, by you or by Claude. Open one to see what it changed, or undo it on its own."><ChangeHistory T={T} /></Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
+        </ErrorBoundary>
       </main>
       {topNav && <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 57, width: 170, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 6, boxShadow: T.shadowMd }}><UndoButtons T={T} u={undo} /></div>}
       <UndoNote T={T} u={undo} />
