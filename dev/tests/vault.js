@@ -10,7 +10,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
     vaultHasMasterPassword: async () => mode === 'error' ? { ok: false, error: 'disk busy' } : { ok: true, data: true },
     vaultVerifyMasterPassword: async ({ password }) => ({ ok: true, data: password === 'pw1234' }),
     vaultSetMasterPassword: async () => ({ ok: true }), vaultResetMasterPassword: async () => ({ ok: false, error: 'locked file' }),
-    vaultList: async () => ({ ok: true, data: [{ id: 'v1', title: 'Bank', username: 'dhs' }] }), vaultReveal: async () => ({ ok: true, data: 's3cret!' }) }; };
+    vaultList: async () => ({ ok: true, data: [{ id: 'v1', title: 'Bank', username: 'frontdesk' }] }), vaultReveal: async () => ({ ok: true, data: 's3cret!' }) }; };
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });

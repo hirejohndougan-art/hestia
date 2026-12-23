@@ -32,7 +32,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(await p.locator('[data-tag-chip]').count() === 3, 'typing a tag and pressing Enter adds it');
   await p.locator('[data-tag-chip="Recommended"] button').click();
   ok(await p.locator('[data-tag-chip]').count() === 2, 'a tag can be removed with its ×');
-  await field('Cell').fill('4095550199'); await field('Email').fill('ed@gce.com');
+  await field('Cell').fill('4095550199'); await field('Email').fill('ed@example.com');
   await p.locator('[data-conn-notes]').fill('Licensed; does after-hours calls. Ask for Ed.');
   await p.locator('button[aria-label="5 of 5"]').click();
   await p.locator('[data-save-connection]').click(); await p.waitForTimeout(1500);
@@ -42,7 +42,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(['Electrician', 'Galveston County'].every((t) => d.contactTags.includes(t)) && !d.contactTags.includes('Recommended'), 'new tags join the shared tag list (a removed one does not)');
   t = await body();
   ok(/Ed Sparks/.test(t) && /Gulf Coast Electric/.test(t) && /Rewired the depot/.test(t) && /★★★★★/.test(t), 'the saved connection opens with its details');
-  ok(await p.locator('a[href="tel:4095550199"]').count() === 1 && await p.locator('a[href="mailto:ed@gce.com"]').count() === 1, 'phone and email are clickable');
+  ok(await p.locator('a[href="tel:4095550199"]').count() === 1 && await p.locator('a[href="mailto:ed@example.com"]').count() === 1, 'phone and email are clickable');
   await btnT(/Back$/).first().click(); await p.waitForTimeout(300);
   // a business, reusing a tag typed in different case
   await p.locator('[data-add-connection]').click(); await p.waitForTimeout(300);

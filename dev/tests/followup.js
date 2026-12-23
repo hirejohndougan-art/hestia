@@ -33,8 +33,8 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const L = require(out);
   const f = (k) => L.LETTER_FIELDS.find((x) => x.key === k);
   ok(!!f('member_no') && f('member_no').get({ memberNo: '1042' }) === '1042', '75 {member_no} gives the member number');
-  ok(!!f('renew_url') && f('renew_url').get({}, { orgInfo: { renewUrl: 'dhs.org/join', website: 'dhs.org' } }) === 'dhs.org/join', '75 {renew_url} gives the join/renew page');
-  ok(f('renew_url').get({}, { orgInfo: { website: 'dhs.org' } }) === 'dhs.org', '75 {renew_url} falls back to the website');
+  ok(!!f('renew_url') && f('renew_url').get({}, { orgInfo: { renewUrl: 'example.org/join', website: 'example.org' } }) === 'example.org/join', '75 {renew_url} gives the join/renew page');
+  ok(f('renew_url').get({}, { orgInfo: { website: 'example.org' } }) === 'example.org', '75 {renew_url} falls back to the website');
 
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1450, height: 1000 } }); await ctx.addInitScript(mock, { seed: SEED });

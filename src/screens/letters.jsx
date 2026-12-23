@@ -340,7 +340,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
 
   return (
     <Page T={T} title="Batch Email" help={HELP.email} sub="Compose a message once, then open it in your email program for a batch of recipients at a time." back={onBack}>
-      {/* the message box is plain text: escaped so "<jo@dhs.org>" isn't taken for formatting and dropped */}
+      {/* the message box is plain text: escaped so "<jo@example.org>" isn't taken for formatting and dropped */}
       {step && <EmailStepper T={T} recipients={recipients} contacts={contacts} template={{ name: subject || "Message", body: escHtml(body) }} orgInfo={orgInfo} step={step} setStep={setStep} onClose={() => setStep(null)} />}
       <div className="two-col" style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ flex: "1 1 400px", minWidth: 0 }}>

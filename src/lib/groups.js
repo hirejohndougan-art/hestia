@@ -41,7 +41,7 @@ function selectionFilter(sel, donations, today) {
     if (!c) return false;
     if (s.who === "members" && !c.level) return false;
     if (s.who === "nonmembers" && c.level) return false;
-    // "lifetime" is anyone on a lifetime level, whatever their status says (DHS's is "Student & Senior", with
+    // "lifetime" is anyone on a lifetime level, whatever their status says (it can be called "Student & Senior", with
     // status active); a lifetime member is never picked up by "due" or "lapsed"
     if ((s.statuses || []).length) { const life = !!c.level && isLifetime(c); if (!((life && s.statuses.includes("lifetime")) || (s.statuses.includes(c.status) && !(life && (c.status === "due" || c.status === "lapsed"))))) return false; }
     if ((s.levels || []).length && !s.levels.includes(c.level)) return false;

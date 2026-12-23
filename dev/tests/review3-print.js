@@ -16,9 +16,9 @@ suite('review3-print', [
     ok(pages[1].top > 40, 'page 2 has a top margin: ' + Math.round(pages[1].top) + 'pt');
   }],
   ['email addresses with a dot in the name stay as written', null, async ({ ok, libs }) => {
-    const t = libs().print.letterBodyPlainText('<p>Write to john.smith@example.org, info@dhs.org or a.b.c@mail.example.org. See www.dhs.org/join and dhs.org.</p>');
-    ok(/to john\.smith@example\.org, info@dhs\.org or a\.b\.c@mail\.example\.org\./.test(t), 'emailed letter: ' + t);
-    ok(/https:\/\/www\.dhs\.org\/join and https:\/\/dhs\.org\./.test(t), 'web addresses still become links');
+    const t = libs().print.letterBodyPlainText('<p>Write to john.smith@example.org, info@example.org or a.b.c@mail.example.org. See www.example.org/join and example.org.</p>');
+    ok(/to john\.smith@example\.org, info@example\.org or a\.b\.c@mail\.example\.org\./.test(t), 'emailed letter: ' + t);
+    ok(/https:\/\/www\.example\.org\/join and https:\/\/example\.org\./.test(t), 'web addresses still become links');
   }],
   ['a list in a letter keeps its lines when emailed', null, async ({ ok, libs }) => {
     const t = libs().print.letterBodyPlainText('<h2>Coming up</h2><p>Three things:</p><ul><li>Tour</li><li>Lecture</li></ul><p>Thanks</p>');

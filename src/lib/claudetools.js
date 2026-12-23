@@ -450,7 +450,7 @@ const WRITES = {
     const c = contactId ? contactRef(A, contactId) : null;
     if (!c && !name) throw new Error("Give contactId or name.");
     const who = c ? fullName(c) : name;
-    // A party is one entry per person (John, 2026-12-22), so places, tickets and attendance come out right.
+    // A party is one entry per person, so places, tickets and attendance come out right.
     // As the Events page does it: a paid ticket is recorded as a payment, "paid" on the entry is the amount,
     // and anyone past the event's capacity goes on the waitlist with no money taken.
     const size = Math.max(1, Math.min(50, Math.round(Number(count) || 1)));

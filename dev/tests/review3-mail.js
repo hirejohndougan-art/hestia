@@ -10,7 +10,7 @@ suite('review3-mail', [
     ok(/12 Oak St/.test(doc) && /Apt 4B/.test(doc), 'postcard address includes the second address line');
     ok(!/<div>, TX 77539/.test(doc) && /<div>TX 77539<\/div>/.test(doc), 'postcard with no city has no stray comma');
   }],
-  ['emailed letters fill in the same fields as printed ones', { data: { levels: LEVELS, customFields: [{ id: 'cf1', label: 'Table', type: 'text' }], orgInfo: { name: 'DHS', website: 'dhs.org', renewUrl: 'https://dhs.org/renew' },
+  ['emailed letters fill in the same fields as printed ones', { data: { levels: LEVELS, customFields: [{ id: 'cf1', label: 'Table', type: 'text' }], orgInfo: { name: 'Test Society', website: 'example.org', renewUrl: 'https://example.org/renew' },
     contacts: [C('c1', 'Ann', 'Hale', { email: 'ann@x.org', customData: { cf1: 'Seven' }, pledges: [{ id: 'p1', amount: 100, total: 300, frequency: 'monthly', start: '2026-01-01', status: 'open' }] })],
     donations: [{ id: 'd1', contact: 'Ann Hale', contactId: 'c1', amount: 100, date: '2026-01-05', fund: 'General', method: 'Check', pledgeId: 'p1' }],
     letterTemplates: [{ id: 't1', name: 'Pledge note', kind: 'letter', body: 'Balance {pledge_balance}. Table {custom_table}. Renew at {renew_url}' }] } }, async ({ p, ok, nav, btn, pick, wait }) => {
@@ -18,7 +18,7 @@ suite('review3-mail', [
     await btn(/^Email in batches/).click(); await wait(300); await btn(/^Open this batch/).click(); await wait(600);
     const m = (await p.evaluate(() => window.__mail))[0] || {};
     ok(/Balance \$200\.00/.test(m.body || ''), 'emailed letter has the real pledge balance: ' + m.body);
-    ok(/Table Seven/.test(m.body || '') && /https:\/\/dhs\.org\/renew/.test(m.body || ''), 'emailed letter has the custom field and the renewal page');
+    ok(/Table Seven/.test(m.body || '') && /https:\/\/example\.org\/renew/.test(m.body || ''), 'emailed letter has the custom field and the renewal page');
   }],
   ['"Active members" includes lifetime members', { data: { levels: LEVELS, contacts: [C('c1', 'Ann', 'Hale', { addr1: '1 A St', level: 'Individual', status: 'active' }), C('c2', 'Lou', 'Senior', { addr1: '2 B St', level: 'Student & Senior', status: 'lifetime' }), C('c3', 'Old', 'Lapsed', { addr1: '3 C St', level: 'Individual', status: 'lapsed' })] } }, async ({ ok, nav, btn, choose }) => {
     await nav('Labels'); ok(await btn(/^Print labels \(2\)$/).count() === 1, 'labels for Active members: the paid member and the lifetime member');
@@ -99,12 +99,12 @@ suite('review3-mail', [
     ok(/^Print 1 /.test(await btn(/^Print \d/).first().innerText()), 'lapsing within 30 days leaves out the lifetime member: ' + await btn(/^Print \d/).first().innerText());
     await choose('members_due'); ok(/^Print 0 /.test(await btn(/^Print \d/).first().innerText()), 'dues due leaves out the lifetime member');
   }],
-  ['batch email keeps text typed in angle brackets', { data: { orgInfo: { name: 'DHS' }, contacts: [C('c1', 'Ann', 'Hale', { email: 'a@x.org' })] } }, async ({ p, ok, nav, btn, wait }) => {
-    await nav('Batch email'); await p.locator('input').last().fill('Hello').catch(() => {}); await p.getByLabel('Subject').fill('Hello'); await p.locator('textarea').first().fill('Dear {first_name},\nReply to Jo <jo@dhs.org> & bring a friend.');
+  ['batch email keeps text typed in angle brackets', { data: { orgInfo: { name: 'Test Society' }, contacts: [C('c1', 'Ann', 'Hale', { email: 'a@x.org' })] } }, async ({ p, ok, nav, btn, wait }) => {
+    await nav('Batch email'); await p.locator('input').last().fill('Hello').catch(() => {}); await p.getByLabel('Subject').fill('Hello'); await p.locator('textarea').first().fill('Dear {first_name},\nReply to Jo <jo@example.org> & bring a friend.');
     await btn(/^Start — 1 recipient$/).click(); await wait(300); await btn(/^Open this batch/).click(); await wait(600);
-    const m = (await p.evaluate(() => window.__mail))[0] || {}; ok(m.body === 'Dear Ann,\nReply to Jo <jo@dhs.org> & bring a friend.', 'message arrives as typed: ' + JSON.stringify(m.body));
+    const m = (await p.evaluate(() => window.__mail))[0] || {}; ok(m.body === 'Dear Ann,\nReply to Jo <jo@example.org> & bring a friend.', 'message arrives as typed: ' + JSON.stringify(m.body));
   }],
-  ['"Supporter" wording never changes a name or your own postcard words', { data: { orgInfo: { name: 'DHS', memberWord: 'supporter' }, contacts: [C('c1', '', '', { org: 'Members Choice Credit Union', type: 'Organization', addr1: '1 A St' })] } }, async ({ p, ok, nav, btn, printed, wait, body }) => {
+  ['"Supporter" wording never changes a name or your own postcard words', { data: { orgInfo: { name: 'Test Society', memberWord: 'supporter' }, contacts: [C('c1', '', '', { org: 'Members Choice Credit Union', type: 'Organization', addr1: '1 A St' })] } }, async ({ p, ok, nav, btn, printed, wait, body }) => {
     await nav('Labels'); await btn(/All contacts/).first().click(); await wait(300); await btn(/^Print labels \(1\)$/).click(); ok(/Members Choice Credit Union/.test(await printed()), 'label'); await p.keyboard.press('Escape'); await wait(200);
     await nav('Envelopes'); await btn(/All contacts/).first().click(); await wait(300); await btn(/^Print envelopes \(1\)$/).click(); ok(/Members Choice Credit Union/.test(await printed()), 'envelope'); await p.keyboard.press('Escape'); await wait(200);
     await nav('Postcards'); await p.locator('textarea').first().fill('A night for members'); await btn(/^Print 1 postcard$/).click(); const d = await printed(); ok(/Members Choice Credit Union/.test(d) && /A night for members/.test(d), 'postcard address and message');

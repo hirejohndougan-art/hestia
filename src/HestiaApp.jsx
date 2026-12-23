@@ -799,7 +799,7 @@ export default function HestiaApp() {
   if (locationProblem) return <><DataLocationProblem T={T} dir={locationProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (appLocked === null) return <div style={{ minHeight: "100vh", background: T.bg }} />;
   // Locked at start: nothing else is drawn. Locked later (30 minutes idle, the tray, the Lock button): the
-  // page stays underneath, not shown, so a half-typed form is still there after unlocking (John, 2026-12-22).
+  // page stays underneath, not shown, so a half-typed form is still there after unlocking.
   const lockScreen = appLocked ? <LockScreen T={T} orgName={orgInfo && orgInfo.name} onUnlock={() => { setAppLocked(false); setTimeout(() => { if (mainRef.current) mainRef.current.scrollTop = lockScroll.current; }, 0); }} /> : null;
   if (appLocked && !openedOnce.current) return lockScreen;
   openedOnce.current = true;

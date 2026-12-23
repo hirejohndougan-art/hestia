@@ -23,7 +23,7 @@ const fiscalYearOf = (iso) => { const d = dayStart(iso); if (!d) return null; co
 // Term length in months; null = never renews. ("2 years" used to renew after one year.)
 const termMonths = (term) => { const t = String(term || "1 year").toLowerCase(); if (/lifetime/.test(t)) return null; if (/month/.test(t)) return Math.max(1, parseInt(t, 10) || 1); return Math.max(1, parseInt(t, 10) || 1) * 12; };
 // Lifetime comes from the level's term (0.9.115), not from a level named "Life":
-// DHS's lifetime level is "Student & Senior". A "lifetime" status still counts.
+// A lifetime level can have any name ("Student & Senior"). A "lifetime" status still counts.
 const isLifetime = (c, levels) => {
   if (!c) return false;
   if (c.status === "lifetime") return true;

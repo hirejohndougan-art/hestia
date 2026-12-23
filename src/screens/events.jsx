@@ -175,7 +175,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
 function Events({ T, events, setEvents, contacts, setContacts, contactTags, setContactTags, committees, addPayment, openId, onOpened }) {
   const ctx = useContext(HestiaCtx) || {};
   const [sel, setSel] = useState(null);
-  // picked in Search everything (or on the calendar): open that one (John, 2026-12-22)
+  // picked in Search everything (or on the calendar): open that one
   useEffect(() => { if (!openId) return; if ((events || []).some((e) => e.id === openId)) { setEditing(null); setCheckInId(null); setSel(openId); } if (onOpened) onOpened(); }, [openId]);
   const [editing, setEditing] = useState(null);
   const [checkInId, setCheckInId] = useState(null);

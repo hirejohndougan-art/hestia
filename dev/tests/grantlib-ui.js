@@ -121,10 +121,10 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(/100%/.test(t), 'win rate counts the awarded application');
   await field('Name').nth(0).fill('Moody Foundation'); // unchanged name
   await p.locator('label').filter({ hasText: /^Title$/ }).locator('xpath=following-sibling::input').fill('Program officer');
-  await p.locator('label').filter({ hasText: /^Email$/ }).locator('xpath=following-sibling::input').fill('po@moody.org');
+  await p.locator('label').filter({ hasText: /^Email$/ }).locator('xpath=following-sibling::input').fill('po@example.org');
   await btnT(/^Save as funder$/).click(); await p.waitForTimeout(1500);
   d = await data(); const fr = (d.funders || []).find((f) => f.name === 'Moody Foundation');
-  ok(fr && fr.contactEmail === 'po@moody.org' && fr.contactTitle === 'Program officer', 'Save as funder keeps the record with its contact person');
+  ok(fr && fr.contactEmail === 'po@example.org' && fr.contactTitle === 'Program officer', 'Save as funder keeps the record with its contact person');
   ok(d.grants.find((g) => g.id === 'g1').funderId === fr.id && d.grantOpps.find((o) => o.id === 'op2').funderId === fr.id, 'the funder\'s application and library entries are linked to the record');
 
   // ── 4. reporting & compliance

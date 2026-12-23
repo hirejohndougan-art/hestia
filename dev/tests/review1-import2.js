@@ -1,4 +1,4 @@
-// dev/tests/review1-import2.js — John's import choices of 2026-12-22: two-digit years, a person with a
+// dev/tests/review1-import2.js — import choices made on 2026-12-22: two-digit years, a person with a
 // company, and the fields Hestia exports (member number, addressee, greeting, no solicitations, custom).
 const fs = require('fs'), path = require('path'), os = require('os'); const { chromium, open } = require('./review1-browser'); const { reporter } = require('./review1-harness');
 const t = reporter(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r1j-')); const file = (n, x) => { const f = path.join(dir, n); fs.writeFileSync(f, x); return f; };

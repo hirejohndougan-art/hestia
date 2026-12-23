@@ -8,7 +8,7 @@ Module._load = function (req, ...rest) {
   return origLoad.call(this, req, ...rest);
 };
 const v = require(path.resolve(__dirname, '../../electron/vault/storage.js'));
-const a = v.addEntry({ title: 'Bank', username: 'dhs', password: 'hunter2', url: 'https://bank' });
+const a = v.addEntry({ title: 'Bank', username: 'frontdesk', password: 'hunter2', url: 'https://bank' });
 ok(a.changeId && !('secret' in a), 'add returns a change id, never the secret');
 const e = v.updateEntry(a.id, { title: 'Bank portal', password: 'newpass' });
 ok(v.revealPassword(a.id) === 'newpass' && e.changeId, 'edit recorded');

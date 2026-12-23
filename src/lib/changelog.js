@@ -67,7 +67,7 @@ function makeEntry(prev, next, { label, by, note, reverts } = {}) {
 function makeOutsideEntry({ label, by, key, id, name, kind, revert }) {
   return { id: newId(), at: new Date().toISOString(), by: by || "you", label, changes: [{ key, id, name, kind, outside: true, ...(revert ? { revert } : {}) }] };
 }
-// The whole log is kept to about 20 MB (John, 2026-12-22): it is saved with the data every time. Past that,
+// The whole log is kept to about 20 MB: it is saved with the data every time. Past that,
 // the oldest changes stay listed with what they were, without the before and after, so they can't be undone.
 const MAX_LOG_CHARS = 20e6;
 const sizes = new WeakMap(); // entry -> its size, so each is measured once

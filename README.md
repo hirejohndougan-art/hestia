@@ -1,14 +1,13 @@
 # Hestia
 
-> **Picking this up in a new session?** Read **CONTINUE_HERE.md** first — it has the
-> full project state, architecture, platform gotchas, known issues (esp. email),
-> and the build/verify pipeline.
+> **Working on the code?** Read **CONTINUE_HERE.md** first: how it's laid out, the rules
+> to keep, and how to run the tests.
 
 A standalone CRM for a small historical society: contacts, memberships, donors,
 payments, point of sale, inventory, and mailings.
 
 Hestia is fully independent. It owns its own data and has no connection to any
-other app (including Polybius); none is planned.
+other app; none is planned.
 
 ## What you need first (one time)
 

@@ -1,4 +1,4 @@
-// dev/tests/review1-choices.js — John's choices of 2026-12-22: saves wait for the disk, the idle lock
+// dev/tests/review1-choices.js — choices made on 2026-12-22: saves wait for the disk, the idle lock
 // keeps a half-typed form, Change history has a size limit, a party is one entry per person.
 const fs = require('fs'); const { chromium, open } = require('./review1-browser'); const { restart } = require('./pw'); const { start, wait, wrap, firstId, reporter } = require('./review1-harness');
 const t = reporter();

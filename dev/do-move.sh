@@ -11,5 +11,4 @@ TZ=UTC node dev/tests/units.mjs --update | tail -1
 n=$(grep -o "OK: [0-9]* lines" /tmp/vm.txt | grep -o "[0-9]*")
 git add -A && git commit -qm "$title ($n lines, verbatim)
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01HsbVDAYLpykifrULpUCvqC" && git log --oneline | head -1
+Co-Authored-By: Claude <noreply@anthropic.com>" && git log --oneline | head -1

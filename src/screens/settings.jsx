@@ -19,7 +19,7 @@ import { fundNames } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // A date from a spreadsheet. Excel often writes a two-digit year: 12/31/26 is 2026, and one more than 10
-// years ahead is in the last century (5/1/98 is 1998). John, 2026-12-22. Only for imports.
+// years ahead is in the last century (5/1/98 is 1998). Only for imports.
 function importDate(v) {
   const iso = toISODate(v); if (iso) return iso;
   const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2})$/.exec(String(v || "").trim()); if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return null;
@@ -54,7 +54,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
         const body = rows.slice(1);
         const initMap = {};
         hdr.forEach((h, i) => { initMap[i] = guessField(h); });
-        // the columns Hestia's own export has beside those (John, 2026-12-22). "Salutation" is the greeting
+        // the columns Hestia's own export has beside those. "Salutation" is the greeting
         // only when there's a title column too, as in that export; elsewhere it means Mr. or Dr.
         const hasTitle = hdr.some((h) => /^(prefix|title|courtesy ?title)$/i.test(h));
         hdr.forEach((h, i) => {
@@ -79,7 +79,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
     return rec;
   };
   const records = rawRows.map(toRecord);
-  // A row with a person and a company is the person, linked to the company (John, 2026-12-22), unless its
+  // A row with a person and a company is the person, linked to the company, unless its
   // Type column says Organization (Hestia's own export of an organization with a contact name).
   const personAt = (r) => !!r.org && !!`${r.first || ""}${r.last || ""}`.trim() && !/^organi[sz]ation$/i.test(r.type || "");
   const recName = (r) => (r.org && !personAt(r) ? r.org : `${r.first || ""} ${r.last || ""}`.trim());

@@ -49,7 +49,7 @@ const toISODate = (s) => {
   return null; // includes yearless "Aug 12" — undecidable
 };
 const fmtAnyDate = (s) => { const iso = toISODate(s); return iso ? fmtDate(iso) : (s || ""); };
-// normalize a US phone number to "(318) 344-0931". Leaves non-standard input untouched so we never mangle extensions or intl numbers.
+// normalize a US phone number to "(409) 555-0142". Leaves non-standard input untouched so we never mangle extensions or intl numbers.
 const fmtPhone = (raw) => {
   if (!raw) return "";
   const digits = String(raw).replace(/\D/g, "");

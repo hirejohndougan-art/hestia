@@ -10,7 +10,7 @@
 // - A trailing "Total …" row stays at the bottom. Tables with merged cells (colspan) or rows that
 //   don't match the header are left alone, as are tables without a header row (receipts).
 // - Default order: alphabetical by the first name-type column (Member, Donor, Name, …), dated
-//   ledgers included (John, 2026-10-26: "all reports in alphabetical order"; date order is one
+//   ledgers included (date order is one
 //   pick away in the menu). A table with no name column sorts A–Z by its first label column
 //   (List, Appeal, Task, Funder, Fund, …). Tables of levels, categories or months keep their order.
 // - Names are looked up in NAME_KEYS (built from the contacts) so a person files under their real

@@ -200,7 +200,7 @@ function writeData(data) {
   if (writeInFlight) { pendingWrite = { seq, data }; return true; }
   return startWrite(seq, data);
 }
-// Write a file and wait until it is really on the disk (John, 2026-12-22). Swapping the new file in before
+// Write a file and wait until it is really on the disk. Swapping the new file in before
 // that could leave an empty or half-written data file if the power goes out right then.
 function writeAndSync(file, text, cb) {
   fs.open(file, "w", (err, fd) => {

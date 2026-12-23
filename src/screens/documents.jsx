@@ -23,7 +23,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const [sel, setSel] = useState(() => new Set());
   const [root, setRoot] = useState(null);
   const [editDoc, setEditDoc] = useState(null);    // doc open in the details editor
-  // picked in Search everything: open its details (John, 2026-12-22)
+  // picked in Search everything: open its details
   React.useEffect(() => { if (!openId) return; const d = (documents || []).find((x) => x.id === openId); if (d) setEditDoc(d); if (onOpened) onOpened(); }, [openId]);
   const [versionsFor, setVersionsFor] = useState(null);
   const [newFolderFor, setNewFolderFor] = useState(undefined); // undefined=closed, null=top-level, id=subfolder

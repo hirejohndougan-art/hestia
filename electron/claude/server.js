@@ -55,7 +55,7 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     if (!win || win.isDestroyed()) throw new Error("Hestia's window isn't open.");
     if (tool === "add_document") {
       const p = String(args.path || "");
-      if (!p || !path.isAbsolute(p)) throw new Error("Give the file's full path, e.g. C:\\Users\\dicki\\Downloads\\deed.pdf.");
+      if (!p || !path.isAbsolute(p)) throw new Error("Give the file's full path, e.g. C:\\Users\\you\\Downloads\\deed.pdf.");
       let st; try { st = fs.statSync(p); } catch { throw new Error(`There's no file at ${p}.`); }
       if (!st.isFile()) throw new Error(`${p} is a folder, not a file.`);
       const ext = path.extname(p).toLowerCase().replace(/^\./, "");

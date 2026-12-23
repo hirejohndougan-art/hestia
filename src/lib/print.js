@@ -259,7 +259,7 @@ function printNow(title, bodyHTML, headerHTML) {
   // fragment begins with <style>, the HTML parser can hoist it into <head>,
   // and the sanitizer (body-only) then drops it — the print loses ALL its
   // positioning CSS and absolutely-placed content collapses into a stacked
-  // flow across many pages (John hit this on the label alignment test). The
+  // flow across many pages (seen on the label alignment test). The
   // stylesheets are app-generated, so they belong in <head> with the base CSS,
   // outside the sanitizer, where no parser quirk can eat them.
   let hoisted = "";

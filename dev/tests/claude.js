@@ -33,7 +33,7 @@ const mock = (seed) => {
     autoBackupNow: async () => { window.__calls.backup = true; return { ok: true, path: 'C:/backups/x.zip' }; },
     deleteDocument: async () => ({ ok: true }), getDocumentsRoot: async () => ({ ok: true, dir: 'C:/docs', isDefault: true }),
   };
-  window.api = { openInClient: async () => ({}), vaultList: async () => ({ ok: true, data: [{ id: 'v1', title: 'Bank portal', username: 'dhs', url: 'https://bank', category: 'Money', notes: 'PIN 1234' }] }) };
+  window.api = { openInClient: async () => ({}), vaultList: async () => ({ ok: true, data: [{ id: 'v1', title: 'Bank portal', username: 'frontdesk', url: 'https://bank', category: 'Money', notes: 'PIN 1234' }] }) };
 };
 (async () => {
   const b = await chromium.launch();
@@ -95,7 +95,7 @@ const mock = (seed) => {
   await call('register_for_event', { eventId: 'e1', contactId: 'c2', count: 2 });
   await call('log_volunteer_hours', { contactId: 'c2', hours: 3, task: 'Archive' });
   d = await data();
-  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs.length === 2 /* one entry per person: John, 2026-12-22 */ && d.volHours[0].hours === 3, 'event registration and volunteer hours');
+  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs.length === 2 /* one entry per person */ && d.volHours[0].hours === 3, 'event registration and volunteer hours');
   r = await call('delete_record', { collection: 'contacts', id: 'c2' });
   d = await data();
   const binC = d.deletedBin.find((e) => e.kind === 'contact');
@@ -178,7 +178,7 @@ const mock = (seed) => {
   r = await call('create_record', { collection: 'gifts', record: { contactId: 'c2', amount: '$1,200.50', date: '2026-11-01', appealId: 'ap1' } }); await p.waitForTimeout(1300);
   const g = JSON.parse(await p.evaluate(() => localStorage.getItem('hx'))).data.donations.find((d) => d.id === (r.result && r.result.id));
   ok(g && g.amount === 1200.5, '"$1,200.50" is stored as the number 1200.5');
-  r = await call('update_setting', { name: 'organization', value: 'DHS' });
+  r = await call('update_setting', { name: 'organization', value: 'Test Society' });
   ok(/must be an object/.test(r.error || ''), 'organization given as text is refused: ' + r.error);
   r = await call('update_setting', { name: 'contact_lists', value: 'Members only' });
   ok(/must be a list/.test(r.error || ''), 'contact lists given as text are refused: ' + r.error);

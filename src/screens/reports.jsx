@@ -1335,7 +1335,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "planned", cat: "contact", icon: "🕯️", title: "Planned giving", desc: "Bequests and other estate gifts people have told you about.", special: "planned" },
     { id: "bgchecks", cat: "contact", icon: "🛡️", title: "Volunteer background checks", desc: "Missing, expiring, and expired checks.", special: "bgchecks" },
   ];
-  // Plain names that say what you get, and groups for the list on the left (0.9.102, John:
+  // Plain names that say what you get, and groups for the list on the left (0.9.102:
   // "too many in one dropdown", "names don't say what I get"). People payments is left out:
   // "Dues and donations" lists the same lines and also takes a date range.
   const REPORT_NAMES = {
@@ -1432,7 +1432,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <nav aria-label="Reports" style={{ flex: "0 0 230px", maxWidth: "100%", position: "sticky", top: 8 }}>
         {groups.map(([label, rs]) => (
           <div key={label} style={{ marginBottom: 14 }}>
-            {/* dark bar so each group stands out (0.9.103, John) — the theme's text colour as the
+            {/* dark bar so each group stands out (0.9.103) — the theme's text colour as the
                 background and its page colour for the words, so it reads in light and dark themes */}
             <div data-report-group={label} style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: T.bg, background: T.text, borderRadius: T.radiusSm, padding: "6px 10px", marginBottom: 4 }}>{label}</div>
             {rs.map((r) => { const on = current && current.id === r.id; return (

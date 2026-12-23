@@ -185,7 +185,7 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
   {
     const vs = require(path.join(root, 'electron/vault/storage.js'));
     try { fs.unlinkSync(path.join(vs.dataFolder(), 'master.json')); } catch {}
-    fs.writeFileSync(vs.entriesFile(), '[]'); vs.addEntry({ title: 'Bank', username: 'dhs', password: 'hunter2' });
+    fs.writeFileSync(vs.entriesFile(), '[]'); vs.addEntry({ title: 'Bank', username: 'frontdesk', password: 'hunter2' });
     const id = vs.listEntries()[0].id;
     ok((await call('vault:reveal', { id })).data === 'hunter2', 'with no vault password set, the vault opens as before');
     ok((await call('vault:setMasterPassword', { newPassword: 'open sesame' })).ok, 'setting a vault password works');
@@ -205,7 +205,7 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
     const vdir = vs.dataFolder();
     for (const f of fs.readdirSync(vdir)) fs.unlinkSync(path.join(vdir, f));
     machine = 'A';
-    vs.addEntry({ title: 'Bank', username: 'dhs', password: 'hunter2' });
+    vs.addEntry({ title: 'Bank', username: 'frontdesk', password: 'hunter2' });
     ok(!fs.existsSync(vs.portableFile()), 'with no vault password there is no portable copy (nothing to lock it with)');
     await call('vault:setMasterPassword', { newPassword: 'open sesame' });
     await call('vault:add', { title: 'Grants portal', username: 'jd', password: 'tr0ub4dor' });

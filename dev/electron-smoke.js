@@ -39,7 +39,7 @@ const EXE = process.env.HESTIA_ELECTRON || require(path.join(root, 'node_modules
   ok(visited >= 28, `opened ${visited} of 31 pages`);
   // the vault, through the real preload and main process
   const vdir = path.join(versions.ud, 'Vault'); fs.mkdirSync(vdir, { recursive: true });
-  fs.writeFileSync(path.join(vdir, 'entries.json'), JSON.stringify([{ id: 'v-smoke', title: 'Bank', username: 'dhs', secret: '' }]));
+  fs.writeFileSync(path.join(vdir, 'entries.json'), JSON.stringify([{ id: 'v-smoke', title: 'Bank', username: 'frontdesk', secret: '' }]));
   const v = await p.evaluate(async () => {
     const a = window.api; const out = {};
     await a.vaultSetMasterPassword({ newPassword: 'open sesame' });

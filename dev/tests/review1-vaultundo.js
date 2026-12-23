@@ -6,7 +6,7 @@ const t = reporter();
   // the desktop side
   const h = start(); const v = async (ch, p) => h.call('vault:' + ch, p);
   await v('setMasterPassword', { newPassword: 'orchid' });
-  const a = (await v('add', { title: 'Bank', username: 'dhs', password: 'hunter2' })).data;
+  const a = (await v('add', { title: 'Bank', username: 'frontdesk', password: 'hunter2' })).data;
   const del = (await v('remove', { id: a.id })).data; await v('lock');
   let r = await v('revert', { changeId: del.changeId });
   t.ok(!r.ok && /locked/i.test(r.error), 'locked: no undo without the vault password');
