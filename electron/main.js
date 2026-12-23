@@ -899,15 +899,27 @@ ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
     const oldDir = docsRoot();
     fs.mkdirSync(newDir, { recursive: true });
     // Move existing stored files into the new location.
-    let moved = 0;
-    if (fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(newDir)) {
+    // Copy everything first. If one file can't be copied (open in another program, no room), stay with
+    // the old folder and say so: before, the folder was switched anyway and that document could no
+    // longer be opened, with nothing said. The originals go only after the switch.
+    let moved = 0; const copied = [];
+    const moving = fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(newDir);
+    if (moving) {
+      const failed = [];
       for (const f of fs.readdirSync(oldDir)) {
         const from = path.join(oldDir, f), to = path.join(newDir, f);
-        try { if (!fs.statSync(from).isFile()) continue; fs.copyFileSync(from, to); fs.unlinkSync(from); moved++; } catch {}
+        try { if (!fs.statSync(from).isFile()) continue; const had = fs.existsSync(to); fs.copyFileSync(from, to); copied.push({ from, to, had }); } catch (err) { failed.push(`${f} (${(err && err.code) || err})`); }
       }
-      try { docIndex.moveTo(oldDir, newDir); } catch {}
+      if (failed.length) {
+        for (const c of copied) if (!c.had) { try { fs.unlinkSync(c.to); } catch {} }
+        return { ok: false, error: `The documents were not moved: ${failed.length} file${failed.length === 1 ? "" : "s"} couldn't be copied (${failed.slice(0, 3).join(", ")}${failed.length > 3 ? "\u2026" : ""}). They stay in ${oldDir}. Close any document that's open and try again.` };
+      }
     }
     fs.writeFileSync(docsRootFile, JSON.stringify({ dir: newDir }, null, 2), "utf8");
+    if (moving) {
+      for (const c of copied) { try { fs.unlinkSync(c.from); } catch {} moved++; } // a leftover original does no harm
+      try { docIndex.moveTo(oldDir, newDir); } catch {}
+    }
     return { ok: true, dir: newDir, moved };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
