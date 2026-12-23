@@ -361,6 +361,9 @@ function MoreMenu({ T, items, label }) {
     </span>
   );
 }
+// Is this payment this person's? By the contact link when there is one (theirs, or a gift membership
+// for them), else by the name. Going by name as well showed a father's dues on the son's record.
+const paymentIsFor = (p, c) => (p.contact || p.forContact) ? p.contact === c.id || p.forContact === c.id : !!p.who && p.who === fullName(c);
 function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
   const ctx = React.useContext(HestiaCtx);
   const [q, setQ] = useState(""); const [tag, setTag] = useState("All");
@@ -588,7 +591,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               // registrations are linked by id and would be silently orphaned,
               // so those are listed and cleaned up rather than left dangling.
               const nm = fullName(c);
-              const myPays = (payments || []).filter((p) => p.contact === c.id || p.who === nm).length;
+              const myPays = (payments || []).filter((p) => paymentIsFor(p, c)).length;
               const myGifts = (donations || []).filter((d) => donationBelongsTo(d, c)).length;
               const myHours = (volHours || []).filter((h) => h.volId === c.id);
               const hourTotal = myHours.reduce((a, h) => a + (Number(h.hours) || 0), 0);
@@ -719,7 +722,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               );
             })()}
             {c.level && (() => {
-              const dues = (payments || []).filter((p) => p.src === "dues" && (p.who === fullName(c) || p.contact === c.id || p.forContact === c.id));
+              const dues = (payments || []).filter((p) => p.src === "dues" && paymentIsFor(p, c));
               const delDues = (p) => {
                 appConfirm(`Delete this ${money(p.amt)} dues payment from ${fmtAnyDate(p.date)}?\n\nIt will be removed from financial reports. You can restore it from Settings → Recently deleted.`).then((ok) => {
                   if (!ok) return;
@@ -968,7 +971,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
   const items = useMemo(() => {
     const list = [];
     // Dues payments
-    (payments || []).filter((p) => p.who === name || p.contact === c.id).forEach((p) => {
+    (payments || []).filter((p) => paymentIsFor(p, c)).forEach((p) => {
       list.push({ date: p.date, icon: "🎫", label: "Dues payment", detail: `${money(p.amt)} by ${p.type || "unknown"}`, id: "p" + p.id });
     });
     // Donations
