@@ -74,10 +74,10 @@ function buildDemoData() {
   ];
 
   const shifts = [
-    { id: "sh-demo-1", date: shift(3), role: "Front desk", start: "10:00", end: "14:00", need: 2, signups: ["c-demo-3"] },
-    { id: "sh-demo-2", date: shift(3), role: "Tours / docent", start: "13:00", end: "16:00", need: 1, signups: ["c-demo-2"] },
-    { id: "sh-demo-3", date: shift(10), role: "Events", start: "17:00", end: "20:00", need: 4, signups: ["c-demo-9", "c-demo-7"] },
-    { id: "sh-demo-4", date: shift(17), role: "Gift shop", start: "11:00", end: "15:00", need: 1, signups: [] },
+    { id: "sh-demo-1", date: shift(3), role: "Front desk", start: "10:00", end: "14:00", slots: 2, signups: ["c-demo-3"] },
+    { id: "sh-demo-2", date: shift(3), role: "Tours / docent", start: "13:00", end: "16:00", slots: 1, signups: ["c-demo-2"] },
+    { id: "sh-demo-3", date: shift(10), role: "Events", start: "17:00", end: "20:00", slots: 4, signups: ["c-demo-9", "c-demo-7"] },
+    { id: "sh-demo-4", date: shift(17), role: "Gift shop", start: "11:00", end: "15:00", slots: 1, signups: [] },
   ];
 
   const events = [
