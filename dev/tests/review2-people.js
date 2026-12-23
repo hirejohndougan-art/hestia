@@ -33,8 +33,12 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   await a.nav('Membership'); await a.p.locator('button', { hasText: /Record membership$/ }).click(); await a.p.waitForTimeout(300);
   await a.p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await a.p.waitForTimeout(250); await a.p.locator('button', { hasText: 'Ann Alpha' }).first().click();
   await a.p.locator('label', { hasText: 'Gift membership' }).locator('input').check(); await a.p.waitForTimeout(150);
-  const rec = a.p.locator('button', { hasText: /^Record \$35\.00$/ });
-  ok(await rec.isDisabled(), 'a gift membership can\'t be recorded until the giver is picked (it was saved as paid by the member)');
+  const recBtn = a.p.locator('button', { hasText: /^Record \$35\.00$/ });
+  ok(await recBtn.isDisabled(), 'a gift membership can\'t be recorded until the giver is picked (it was saved as paid by the member)');
+  await a.p.locator('input[placeholder="Type a name or email…"]').last().fill('Gil'); await a.p.waitForTimeout(250); await a.p.locator('button', { hasText: 'Gil Giver' }).last().click();
+  await recBtn.click(); await a.p.waitForTimeout(300); await a.p.locator('button', { hasText: /^Print thank-you/ }).click(); await a.p.waitForTimeout(600);
+  let letter = await a.body(); for (const f of a.p.frames()) letter += await f.locator('body').innerText().catch(() => '');
+  ok(/Thank you for giving Ann Alpha an Individual membership/.test(letter) && !/for renewing/i.test(letter), "the giver's letter thanks them for the gift, not for renewing");
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);

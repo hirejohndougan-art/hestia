@@ -483,7 +483,9 @@ function duesAckTemplate(c) {
 }
 function ackDues(p, contact, ctx) {
   const c = ctx || {};
-  const tpl = duesAckTemplate(c);
+  // the saved letters are written to the member ("thank you for renewing your membership"): someone who
+  // paid for another person's membership gets the built-in letter, which thanks them for the gift
+  const tpl = p.forContact && !(contact && contact.id === p.forContact) ? null : duesAckTemplate(c);
   printDuesAck(p, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] },
     onSent: (entry) => c.setPayments && c.setPayments((prev) => prev.map((x) => x.id === p.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "" } : x)) });
 }

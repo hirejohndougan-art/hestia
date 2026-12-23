@@ -15,5 +15,13 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
   // a renewal paid "In-kind" before the flag existed
   { const old = { id: 'p1', src: 'dues', amt: 60, type: 'In-kind' };
     ok(L.giving.isCashDues && !L.giving.isCashDues(old) && L.giving.isCashDues({ src: 'dues', amt: 35, type: 'Cash' }), 'an in-kind renewal is not cash dues, even without the non-cash flag'); }
+  // thank-you letters for dues
+  { const giver = { id: 'g1', first: 'Gil', last: 'Giver', level: 'Patron', renews: '2027-03-01', memberNo: '1007' };
+    const text = (p, c) => L.receipts.duesAckHTML(p, c).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const gift = text({ id: 'p1', src: 'dues', amt: 60, type: 'Check', date: '2026-06-01', contact: 'g1', forContact: 'c2', what: 'Family gift membership for Jane Doe', receiptNo: 'M-2026-0003' }, giver);
+    ok(/giving Jane Doe a Family membership/.test(gift) && /\$60\.00/.test(gift) && /M-2026-0003/.test(gift) && !/Patron|1007|Mar 1, 2027/.test(gift), "a gift membership's thank-you is about the gift, not the giver's own membership");
+    ok(/giving Jane Doe a Family membership/.test(text({ amt: 60, date: '2026-06-01', contact: 'g1', forContact: 'c2', what: 'Family membership dues (gift for Jane Doe)' }, giver)), 'the same for one rung up at the register');
+    const own = text({ id: 'p2', src: 'dues', amt: 35, type: 'Cash', date: '2026-01-01', contact: 'g1', what: 'Individual membership dues' }, giver);
+    ok(/your Individual membership dues of \$35\.00/.test(own) && /1007/.test(own), 'an earlier payment is thanked for the level it paid for, not the level they have now'); }
   done();
 })().catch(crash);
