@@ -417,13 +417,23 @@ const WRITES = {
     A.S.payments((prev) => [withDuesReceipt({ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, prev || []), ...(prev || [])]);
     return { renewed: fullName(c), level: lvl, paid: money(amt), method: tender, date: paid, renewsNow: end, memberCard: "A new member card is marked to print." };
   },
-  register_for_event(A, { eventId, contactId, name, count, paid }) {
+  register_for_event(A, { eventId, contactId, name, count, paid, method, checkNumber }) {
     const col = resolveCollection("events"); const ev = findIn(A, col, eventId);
     const c = contactId ? contactRef(A, contactId) : null;
     if (!c && !name) throw new Error("Give contactId or name.");
-    const reg = { id: newId("reg"), contactId: c ? c.id : undefined, name: c ? fullName(c) : name, count: Number(count) || 1, ...(paid != null ? { paid: !!paid } : {}), added: new Date().toISOString() };
+    const who = c ? fullName(c) : name;
+    // as the Events page does it: a full event goes to the waitlist and no money is taken; a paid
+    // ticket is recorded as a payment, and "paid" on the registration is the amount (true was
+    // counted as $1 of ticket income, with no payment anywhere)
+    if (Number(ev.capacity) > 0 && (ev.regs || []).length >= Number(ev.capacity)) {
+      A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, waitlist: [...(e.waitlist || []), { id: newId("w"), name: who, contactId: c ? c.id : "", added: todayISO() }] } : e)));
+      return { event: ev.name, waitlisted: who, note: `${ev.name} is full (${ev.capacity}), so ${who} was added to the waitlist. No payment was recorded.` };
+    }
+    const price = paid ? Number(ev.ticket) || 0 : 0; const tender = method || "Cash";
+    const reg = { id: newId("reg"), contactId: c ? c.id : undefined, name: who, count: Number(count) || 1, attended: false, paid: price, ...(price ? { method: tender, ...(checkNumber ? { checkNumber: String(checkNumber) } : {}) } : {}), added: new Date().toISOString() };
+    if (price) A.addPayment({ who, contact: c ? c.id : undefined, regId: reg.id, checkNumber: checkNumber ? String(checkNumber) : undefined, what: `Event: ${ev.name}`, amt: price, type: tender, ref: "", date: todayISO(), src: "event" });
     A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, regs: [...(e.regs || []), reg] } : e)));
-    return { event: ev.name, registered: reg.name, count: reg.count };
+    return { event: ev.name, registered: reg.name, count: reg.count, ...(price ? { paid: money(price), method: tender } : {}) };
   },
   log_volunteer_hours(A, { contactId, hours, date, task, note }) {
     const c = contactRef(A, contactId);
