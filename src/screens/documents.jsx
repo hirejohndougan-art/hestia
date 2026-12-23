@@ -245,7 +245,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   };
   const removeDup = async (dupId) => { const d = docs.find((x) => x.id === dupId); if (d) { if (hasBridge) await window.hestia.deleteDocument([d.storedName]).catch(() => {}); setDocuments((prev) => prev.filter((x) => x.id !== dupId)); } setDups((ds) => ds.filter((x) => x.id !== dupId)); };
   const currentView = () => ({ q, folder: activeFolder, tag: tagFilter, sortBy, from: fFrom, type: fType, dateA: fDateA, dateB: fDateB, text: fText });
-  const applyView = (v) => { const f = v.filters || {}; setQ(f.q || ""); setActiveFolder(f.folder || "all"); setTagFilter(f.tag || ""); setSortBy(f.sortBy || "added"); setFFrom(f.from || ""); setFType(f.type || ""); setFDateA(f.dateA || ""); setFDateB(f.dateB || ""); setFText(f.text || ""); if (f.from || f.type || f.dateA || f.dateB || f.text) setMore(true); };
+  const applyView = (v) => { const f = v.filters || {}; setQ(f.q || ""); setActiveFolder(["unfiled", "inbox"].includes(f.folder) || folderIds.has(f.folder) ? f.folder : "all"); setTagFilter(f.tag || ""); setSortBy(f.sortBy || "added"); setFFrom(f.from || ""); setFType(f.type || ""); setFDateA(f.dateA || ""); setFDateB(f.dateB || ""); setFText(f.text || ""); if (f.from || f.type || f.dateA || f.dateB || f.text) setMore(true); };
   const saveView = (name) => { const n = String(name || "").trim(); if (!n || !setViews) return; setViews([...VIEWS.filter((v) => v.name !== n), { id: "v" + Date.now(), name: n, filters: currentView() }]); };
   const bulkRemove = async () => {
     const chosen = docs.filter((d) => sel.has(d.id));

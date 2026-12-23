@@ -21,4 +21,7 @@ suite('review3-docs', [
     await nav('Document Center'); await p.locator('input[placeholder^="Search name"]').fill('c.gif'); await wait(100); await p.locator('input[placeholder^="Search name"]').fill(''); await wait(3500);
     const t = [...new Set(await p.evaluate(() => window.__thumbs || []))].sort(); ok(t.join() === 'a.gif,b.gif,c.gif,d.gif', 'every document gets its picture: ' + t.join());
   }],
+  ['a saved view whose folder was deleted shows all documents', { bridge: BRIDGE, data: { documents: [doc('d1', 'Audit.pdf')], docFolders: [{ id: 'f1', name: 'Deeds', parent: null }], docViews: [{ id: 'v1', name: 'Old deeds', filters: { q: '', folder: 'gone' } }] } }, async ({ p, ok, nav, wait, body }) => {
+    await nav('Document Center'); await p.getByText(/🔖 Old deeds/).click(); await wait(300); ok(/Audit\.pdf/.test(await body()) && !/in null/.test(await body()), 'no empty "in null" list');
+  }],
 ]);
