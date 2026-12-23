@@ -410,7 +410,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
                   style={{ width: tpl.w * scale, height: tpl.h * scale, border: `1px dashed ${T.borderMid}`, borderRadius: 2, padding: "3px 5px", overflow: "hidden", fontSize: Math.max(5, tpl.h * scale * 0.16), lineHeight: 1.15, color: "#0f172a", display: "flex", flexDirection: "column", justifyContent: "center", cursor: cell.off ? "default" : "pointer", transform: (!cell.off && (cell.co.dx || cell.co.dy)) ? `translate(${(Number(cell.co.dx) || 0) * scale}px, ${(Number(cell.co.dy) || 0) * scale}px)` : "none", background: cell.off ? "repeating-linear-gradient(45deg,#f8fafc,#f8fafc 4px,#eef2f7 4px,#eef2f7 8px)" : cell.used ? "repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 4px,#e2e8f0 4px,#e2e8f0 8px)" : "transparent", position: "relative" }}>
                   {cell.off ? <span style={{ color: "#cbd5e1", fontWeight: 600, alignSelf: "center", fontSize: Math.max(6, tpl.h * scale * 0.14) }}>off</span>
                     : cell.used ? <span style={{ color: "#94a3b8", fontWeight: 600, alignSelf: "center" }}>used</span>
-                    : cell.c ? (<><div style={{ fontWeight: 700 }}>{nameFor(cell.c)}</div><div>{addrLine1(cell.c)}</div><div>{cityLine(cell.c)}</div></>)
+                    : cell.c ? (<><div style={{ fontWeight: 700 }}>{nameFor(cell.c)}</div><div>{addrLine1(cell.c)}</div>{addrLine2(cell.c) && <div>{addrLine2(cell.c)}</div>}<div>{cityLine(cell.c)}</div></>)
                     : <span style={{ color: "#cbd5e1" }}>—</span>}
                 </div>
               ));
@@ -654,7 +654,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
               {!remit && logoOn && <img src={logo} alt="" style={{ maxHeight: 0.45 * scale, maxWidth: 0.9 * scale, objectFit: "contain" }} />}
               <div>
                 {remit
-                  ? <><div>{nameFor(sample)}</div><div>{addrLine1(sample)}</div><div>{cityLine(sample)}</div></>
+                  ? <><div>{nameFor(sample)}</div><div>{addrLine1(sample)}</div>{addrLine2(sample) && <div>{addrLine2(sample)}</div>}<div>{cityLine(sample)}</div></>
                   : returnLines.map((l, i) => <div key={i}>{l}</div>)}
               </div>
             </div>
@@ -663,7 +663,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
             {remit ? (
               <><div style={{ fontWeight: 700 }}>{o.name || "Your organization"}</div><div>{orgAddressLine(o)}</div></>
             ) : sample ? (
-              <><div style={{ fontWeight: 700 }}>{nameFor(sample)}</div><div>{addrLine1(sample)}</div><div>{cityLine(sample)}</div></>
+              <><div style={{ fontWeight: 700 }}>{nameFor(sample)}</div><div>{addrLine1(sample)}</div>{addrLine2(sample) && <div>{addrLine2(sample)}</div>}<div>{cityLine(sample)}</div></>
             ) : <span style={{ color: "#cbd5e1" }}>No addressed contacts in this group</span>}
           </div>
         </div>
@@ -690,4 +690,4 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
 }
 
 // ── exports ──
-export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, HouseholdToggle, SolicitToggle };
+export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, cityLine, HouseholdToggle, SolicitToggle };

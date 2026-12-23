@@ -3,10 +3,10 @@ import { HELP } from "../lib/help.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, linkBtn, muted2, statRow, tiny, two, lblS } from "../ui/style.jsx";
 import { dayStart, escHtml, fmtDate, money, todayISO, fmtAnyDate } from "../lib/format.js";
-import { fullName, addrCity, addrLine1, addrState, addrZip, byLastName, hasMailingAddress } from "../lib/contacts.js";
+import { fullName, addrLine1, addrLine2, byLastName, hasMailingAddress } from "../lib/contacts.js";
 import { printHTML, printTicketReceipt } from "../lib/receipts.js";
 import { useState, useContext } from "react";
-import { mailList, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
+import { mailList, cityLine, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
 import { extraGroups, solicitOk } from "../lib/groups.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -131,7 +131,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
     const h = size === "4x6" ? "4in" : "5in";
     const cards = mailable.map((c) => {
       const front = '<div class="pc-front"><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
-      const back = '<div class="pc-back"><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c) || "") + '</div><div>' + escHtml(addrCity(c) || "") + (addrState(c) ? ", " + escHtml(addrState(c)) : "") + " " + escHtml(addrZip(c) || "") + '</div></div></div>';
+      const back = '<div class="pc-back"><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c)) + (addrLine2(c) ? '<br>' + escHtml(addrLine2(c)) : '') + '</div><div>' + escHtml(cityLine(c)) + '</div></div></div>';
       return front + back;
     });
     const css = '<style>' +
