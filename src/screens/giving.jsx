@@ -314,7 +314,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
       if (registerMode && dues > 0) {
         // Ring it up on the register: do the member bookkeeping (done above) but
         // don't record a separate payment — add a line and let the sale collect it.
-        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues, meta: { kind: "dues", contactId: whoId, who, level, payerId: giver ? giver.id : undefined, payerName: giver ? fullName(giver) : undefined, apply: () => deferred.forEach((c) => saveContact(c)) } });
+        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues, meta: { kind: "dues", contactId: whoId, who, level, payerId: giver ? giver.id : undefined, payerName: giver ? fullName(giver) : undefined, apply: (fix) => deferred.forEach((c) => saveContact(fix ? fix(c) : c)) } });
         onClose();
         return;
       } else if (isCash && dues > 0) {

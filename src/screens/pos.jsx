@@ -9,7 +9,7 @@ import { appAlert, ORG_NAME, appConfirm } from "../lib/runtime.js";
 import { printHTML } from "../lib/receipts.js";
 import { DENOMS, TENDER_TYPES } from "../lib/giving.js";
 import { RecordDonation, RecordMembership } from "./giving.jsx";
-import { fullName, byLastName, findByMemberNo } from "../lib/contacts.js";
+import { fullName, byLastName, findByMemberNo, nextMemberNo } from "../lib/contacts.js";
 import { listName } from "../lib/tablesort.js";
 import { barcodeSVG } from "../lib/print.js";
 import { parseCSV } from "../lib/csvimport.js";
@@ -209,10 +209,18 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
     // dues and gifts showed as shop sales and dues never reached Membership's dues revenue).
     const shopAmt = Math.round((total - otherSub) * 100) / 100;
     if (addPayment && shopAmt !== 0) addPayment({ who: member ? fullName(member) : "Walk-in", what: `Shop sale ${sale.id}`, amt: shopAmt, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "sale", saleId: sale.id });
+    // Two new members in one sale were each given the next free member number when their line was
+    // added, so both got the same one (and one card scanned as the other person).
+    const known = (contacts || []).slice();
+    const ownNumber = (c) => {
+      const clash = c.memberNo && known.some((x) => x.id !== c.id && String(x.memberNo || "").trim() === String(c.memberNo).trim());
+      const next = clash ? { ...c, memberNo: nextMemberNo(known) } : c;
+      known.push(next); return next;
+    };
     lines.filter((l) => l.kind === "nonsale").forEach((l) => {
       const m = l.meta || {};
       if (m.kind === "dues") {
-        if (m.apply) m.apply();
+        if (m.apply) m.apply(ownNumber);
         if (addPayment) addPayment({ who: m.payerName || m.who || (member ? fullName(member) : "Walk-in"), contact: m.payerId || m.contactId || undefined, forContact: m.payerId ? m.contactId : undefined, what: `${m.level || ""} membership dues${m.payerId ? " (gift for " + (m.who || "") + ")" : ""}`.trim(), amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "dues", saleId: sale.id });
       } else if (m.kind === "donation" && m.donation) {
         if (addDonation) addDonation({ ...m.donation, amount: l.ext, method: tt.label, date: todayISO(), saleId: sale.id });
