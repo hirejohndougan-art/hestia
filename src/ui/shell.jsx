@@ -38,7 +38,9 @@ function GlobalSearch({ T, search, onJump, setPage, width, full, focusReq }) {
     for (const d of (search.documents || [])) if (`${d.name || ""} ${(d.tags || []).join(" ")}`.toLowerCase().includes(ql)) push("Document", "📄", d.name || "(file)", (d.tags || []).join(", "), "documents", d.id);
     for (const e of (search.events || [])) if (`${e.name || e.title || ""}`.toLowerCase().includes(ql)) push("Event", "📅", e.name || e.title || "(event)", e.date || "", "events", e.id);
     for (const s of (search.stock || [])) if (`${s.name || ""} ${s.code || s.sku || ""}`.toLowerCase().includes(ql)) push("Shop item", "🏷️", s.name || "(item)", s.sku || "", "catalog", s.id);
-    return out.slice(0, 40);
+    // many matching contacts leave room for the rest (an event used to be missing when 40 people matched)
+    const people = out.filter((r) => r.type === "Contact"), others = out.filter((r) => r.type !== "Contact").slice(0, 40);
+    return [...people.slice(0, 40 - Math.min(others.length, 15)), ...others].slice(0, 40);
   }, [gq, search]);
   const jump = (r) => { setGq(""); if (onJump) onJump(r.page, r.id); else setPage(r.page); };
   React.useEffect(() => { setHi(0); }, [gq]);
