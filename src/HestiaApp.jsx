@@ -589,9 +589,10 @@ export default function HestiaApp() {
         setShifts(mig.shifts);
         setVolunteers([]);
       } else {
-        if (d.volunteers) setVolunteers(d.volunteers);
-        if (d.shifts) setShifts(d.shifts);
-        if (d.volHours) setVolHours(d.volHours);
+        // replaced like the lists above: a backup without them means none
+        setVolunteers(list(d.volunteers));
+        setShifts(list(d.shifts));
+        setVolHours(list(d.volHours));
       }
     }
     setSalesHistory(list(d.salesHistory));
