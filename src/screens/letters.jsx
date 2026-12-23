@@ -576,7 +576,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // Everyone in the current group/queue/one selection who has an email — a
   // street address isn't relevant here, so this is computed from groupMatches
   // (before the mailing address filter), same population BatchEmail would use.
-  const emailRecipients = onePerEmail(groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact"));
+  const emailRecipients = onePerEmail(groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && !(scope === "group" && c.commPref === "Print only"))); // "Print only": a group email leaves them out, as Batch email does
   // One-at-a-time email stepper: opens each message in the OS default mail app
   // (Outlook, Mail, Thunderbird, etc.) via mailto:, instead of sending through
   // Hestia's own SMTP config. Session-only progress — not persisted, so leaving
