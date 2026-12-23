@@ -130,8 +130,8 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
     const w = size === "4x6" ? "6in" : "7in";
     const h = size === "4x6" ? "4in" : "5in";
     const cards = mailable.map((c) => {
-      const front = '<div class="pc-front"><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
-      const back = '<div class="pc-back"><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c)) + (addrLine2(c) ? '<br>' + escHtml(addrLine2(c)) : '') + '</div><div>' + escHtml(cityLine(c)) + '</div></div></div>';
+      const front = '<div class="pc-front" data-noterm><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
+      const back = '<div class="pc-back" data-noterm><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c)) + (addrLine2(c) ? '<br>' + escHtml(addrLine2(c)) : '') + '</div><div>' + escHtml(cityLine(c)) + '</div></div></div>';
       return front + back;
     });
     const css = '<style>' +

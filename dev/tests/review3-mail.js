@@ -104,4 +104,9 @@ suite('review3-mail', [
     await btn(/^Start — 1 recipient$/).click(); await wait(300); await btn(/^Open this batch/).click(); await wait(600);
     const m = (await p.evaluate(() => window.__mail))[0] || {}; ok(m.body === 'Dear Ann,\nReply to Jo <jo@dhs.org> & bring a friend.', 'message arrives as typed: ' + JSON.stringify(m.body));
   }],
+  ['"Supporter" wording never changes a name or your own postcard words', { data: { orgInfo: { name: 'DHS', memberWord: 'supporter' }, contacts: [C('c1', '', '', { org: 'Members Choice Credit Union', type: 'Organization', addr1: '1 A St' })] } }, async ({ p, ok, nav, btn, printed, wait, body }) => {
+    await nav('Labels'); await btn(/All contacts/).first().click(); await wait(300); await btn(/^Print labels \(1\)$/).click(); ok(/Members Choice Credit Union/.test(await printed()), 'label'); await p.keyboard.press('Escape'); await wait(200);
+    await nav('Envelopes'); await btn(/All contacts/).first().click(); await wait(300); await btn(/^Print envelopes \(1\)$/).click(); ok(/Members Choice Credit Union/.test(await printed()), 'envelope'); await p.keyboard.press('Escape'); await wait(200);
+    await nav('Postcards'); await p.locator('textarea').first().fill('A night for members'); await btn(/^Print 1 postcard$/).click(); const d = await printed(); ok(/Members Choice Credit Union/.test(d) && /A night for members/.test(d), 'postcard address and message');
+  }],
 ]);

@@ -190,6 +190,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
     // sits at its true die-cut position plus this column's saved dx/dy offset, so
     // a single column can be nudged independently and disabled columns are skipped
     // entirely (their positions are never filled).
+    // data-noterm: names and addresses print as they are, whatever "member" is called (lib/wording.js)
     const sheets = [];
     for (let p = 0; p * cellsPerPage < Math.max(allCells.length, 1); p++) {
       const pageCells = allCells.slice(p * cellsPerPage, (p + 1) * cellsPerPage);
@@ -232,7 +233,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
       }
       @media print { .lbl { outline: none; } .sheet { box-shadow: none; margin: 0; } }
     </style>
-    <div class="label-sheet">${sheets.join("")}</div>`;
+    <div class="label-sheet" data-noterm>${sheets.join("")}</div>`;
 
     printHTML(`${tpl.brand} ${tpl.name} labels`, body, undefined, mailing || null);
   };
@@ -390,7 +391,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
 
       {/* visual sheet preview */}
       <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 7 }}>How the first sheet will print ({activeCols.length} of {tpl.cols} column{tpl.cols === 1 ? "" : "s"} × {tpl.rows} = {perPage} per page){skipN > 0 ? ` — first ${skipN} skipped` : ""}. Click a cell to start there:</div>
-      <div style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
+      <div data-noterm style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
         <div style={{ width: 8.5 * scale, background: "#fff", boxShadow: T.shadow, paddingTop: ((tpl.mT ?? 0.5) + (Number(nudgeY) || 0)) * scale, paddingBottom: (tpl.mB ?? tpl.mT ?? 0.5) * scale, paddingLeft: ((tpl.mL ?? 0.21975) + (Number(nudgeX) || 0)) * scale, paddingRight: (tpl.mR ?? tpl.mL ?? 0.21975) * scale, borderRadius: 2 }}>
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${tpl.cols}, ${tpl.w * scale}px)`, columnGap: (tpl.gx || 0) * scale, rowGap: (tpl.gy || 0) * scale }}>
             {(() => {
@@ -559,7 +560,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       const ret = showReturn && (remit || returnLines.length) ? `<div class="ret">${retBlock(c)}</div>` : "";
       return `<div class="env">${ret}<div class="to">${recipBlock(c)}</div></div>`;
     }).join("");
-    const body = `<style>${pageCSS(pageW, pageH)}${envCSS(pageW, pageH)}</style><div class="label-sheet">${pages}</div>`;
+    const body = `<style>${pageCSS(pageW, pageH)}${envCSS(pageW, pageH)}</style><div class="label-sheet" data-noterm>${pages}</div>`;
     printHTML(`${remit ? "Remittance envelopes" : "Envelopes"} — ${size.name}`, body, undefined, mailing || null);
   };
 
@@ -657,7 +658,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       </label>
 
       <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 7 }}>Preview ({size.name}, {pvW}" × {pvH}"). One envelope per page:</div>
-      <div style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
+      <div data-noterm style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
         <div style={{ position: "relative", width: pvW * scale, height: pvH * scale, background: "#fff", boxShadow: T.shadow, borderRadius: 3, flexShrink: 0 }}>
           {showReturn && (remit ? !!sample : returnLines.length > 0) && (
             <div style={{ position: "absolute", top: retTop * scale, left: retLeft * scale, fontSize: 8.5, lineHeight: 1.3, color: "#0f172a", display: "flex", alignItems: "flex-start", gap: 4 }}>
