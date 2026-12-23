@@ -412,7 +412,7 @@ function EventEdit({ T, init, onSave, onCancel }) {
         <div style={{ marginTop: 12 }}><Field T={T} label="Location" value={e.location} onChange={(v) => set("location", v)} placeholder="e.g. Dickinson Library, Room A" /></div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
           <Field T={T} label="Capacity (0 = unlimited)" value={String(e.capacity)} onChange={(v) => set("capacity", parseInt(v, 10) || 0)} type="number" />
-          <Field T={T} label="Ticket price ($, 0 = free)" value={String(e.ticket)} onChange={(v) => set("ticket", Number(v) || 0)} type="number" />
+          <Field T={T} label="Ticket price ($, 0 = free)" value={Number(e.ticket) || 0} onChange={(v) => set("ticket", Number(v) || 0)} type="number" />
         </div>
         {Number(e.ticket) > 0 && (
           <div style={{ marginTop: 12, padding: "12px 14px", background: T.surfaceAlt, border: `1px solid ${Number(e.ticket) > 75 && (e.fmvPerTicket === undefined || e.fmvPerTicket === "") ? T.orange : T.border}`, borderRadius: T.radiusMd }}>

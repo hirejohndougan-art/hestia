@@ -489,7 +489,7 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
         <Select T={T} label="Funder type" value={g.funderType} onChange={(v) => set("funderType", v)} options={withCurrent(C.funderTypes || [], g.funderType, "not in the list")} />
         <Select T={T} label="Stage" value={g.stage} onChange={(v) => set("stage", v)} options={withCurrent(STAGES, g.stage, "not in this grant’s stages")} />
-        <Field T={T} label="Amount requested ($)" value={String(g.amount)} onChange={(v) => set("amount", Number(v) || 0)} type="number" />
+        <Field T={T} label="Amount requested ($)" value={Number(g.amount) || 0} onChange={(v) => set("amount", Number(v) || 0)} type="number" />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginTop: 12 }}>
         {DL.map((d) => <Field key={d.key} T={T} label={d.label} value={(g.deadlines || {})[d.key] || ""} onChange={(v) => update({ deadlines: { ...(g.deadlines || {}), [d.key]: v } })} type="date" />)}
@@ -543,8 +543,8 @@ function GrantEdit({ T, init, cfg, onSave, onCancel }) {
           <Select T={T} label="Stage" value={g.stage} onChange={(v) => set("stage", v)} options={withCurrent((C.stages || []).map((s) => s.name), g.stage, "not in this grant’s stages")} />
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
-          <Field T={T} label="Amount requested ($)" value={String(g.amount)} onChange={(v) => set("amount", Number(v) || 0)} type="number" />
-          <Field T={T} label="Amount awarded ($)" value={String(g.amountAwarded || 0)} onChange={(v) => set("amountAwarded", Number(v) || 0)} type="number" />
+          <Field T={T} label="Amount requested ($)" value={Number(g.amount) || 0} onChange={(v) => set("amount", Number(v) || 0)} type="number" />
+          <Field T={T} label="Amount awarded ($)" value={Number(g.amountAwarded) || 0} onChange={(v) => set("amountAwarded", Number(v) || 0)} type="number" />
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
           <Field T={T} label="Funder website" value={g.website} onChange={(v) => set("website", v)} placeholder="https://" w={2} />

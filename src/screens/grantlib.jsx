@@ -145,6 +145,14 @@ function ImportPreview({ T, plan, onApply, onCancel }) {
 }
 
 // ── one library entry ──
+// An amount typed as text ("2,500.50"). The box keeps what was typed: showing the saved number instead dropped
+// the decimal point as it was typed, so 2500.50 became 250050.
+function AmountField({ T, label, value, onChange }) {
+  const num = (s) => Number(String(s).replace(/[^0-9.]/g, "")) || 0;
+  const plain = Number(value) ? String(value) : "";
+  const [text, setText] = useState(plain);
+  return <Field T={T} label={label} value={num(text) === (Number(value) || 0) ? text : plain} onChange={(v) => { setText(v); onChange(num(v)); }} />;
+}
 function OppEdit({ T, init, funderNames, funderTypes, onSave, onCancel }) {
   const [o, setO] = useState(init);
   const set = (k, v) => setO((p) => ({ ...p, [k]: v }));
@@ -166,8 +174,8 @@ function OppEdit({ T, init, funderNames, funderTypes, onSave, onCancel }) {
       </Panel>
       <Panel T={T} title="Money and dates">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 130px" }}><Field T={T} label="Amount min ($)" value={String(o.amountMin || "")} onChange={(v) => set("amountMin", Number(v.replace(/[^0-9.]/g, "")) || 0)} /></div>
-          <div style={{ flex: "1 1 130px" }}><Field T={T} label="Amount max ($)" value={String(o.amountMax || "")} onChange={(v) => set("amountMax", Number(v.replace(/[^0-9.]/g, "")) || 0)} /></div>
+          <div style={{ flex: "1 1 130px" }}><AmountField T={T} label="Amount min ($)" value={o.amountMin} onChange={(v) => set("amountMin", v)} /></div>
+          <div style={{ flex: "1 1 130px" }}><AmountField T={T} label="Amount max ($)" value={o.amountMax} onChange={(v) => set("amountMax", v)} /></div>
           <div style={{ flex: "1 1 150px" }}><Field T={T} label="Deadline" type="date" value={o.deadline} onChange={(v) => set("deadline", v)} /></div>
           <div style={{ flex: "1 1 150px" }}><Field T={T} label="LOI deadline" type="date" value={o.loiDeadline} onChange={(v) => set("loiDeadline", v)} /></div>
           <div style={{ flex: "1 1 160px" }}><Select T={T} label="Cycle" value={o.cycle} onChange={(v) => set("cycle", v)} options={OPP_CYCLES} /></div>
