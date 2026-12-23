@@ -54,7 +54,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const toRecord = (cells) => {
     const rec = {};
     Object.entries(mapping).forEach(([idx, field]) => {
-      if (field && field !== "ignore") rec[field] = (cells[idx] || "").trim();
+      if (!field || field === "ignore") return;
+      const v = String(cells[idx] || "").trim();
+      if (v || !rec[field]) rec[field] = v; // two columns on one field (Phone and Home Phone): a blank one never wipes the other
     });
     return rec;
   };
