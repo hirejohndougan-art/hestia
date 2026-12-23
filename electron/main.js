@@ -41,7 +41,7 @@ function writeNotifState(s) {
 
 // Build stamp — bump with each packaged release. Logged at startup so a stale
 // install is obvious (the version here won't match what you just built).
-const BUILD_STAMP = "0.9.114 (Review fixes: letter templates and letterheads can't run code, the vault password is checked on the desktop side, a save on close is never replaced by an older autosave, an open cash drawer survives a restart, month-end dates, contact merges move every link, full restores replace every list, Claude's writes are type-checked. 2026-11-25. 0.9.113: Claude desktop connects through an extension, hestia.mcpb, that Claude desktop installs itself. 0.9.112: Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
+const BUILD_STAMP = "0.9.119 (Code review fixes: saves on a shared folder never replace another computer's work and are retried, editing or merging keeps every detail, sales tax and dues totals are right, letters longer than a page print to the end, imports keep accents and two-digit years. 2026-12-23. 0.9.118: takes over its own lock after a crash, new menu icons. 0.9.117: Connect to Claude desktop finds and opens Claude by itself, and turns the connector on. 2026-12-21. 0.9.115–0.9.116: membership follow-up, charts, new menus. 0.9.114: Review fixes: letter templates and letterheads can't run code, the vault password is checked on the desktop side, a save on close is never replaced by an older autosave, an open cash drawer survives a restart, month-end dates, contact merges move every link, full restores replace every list, Claude's writes are type-checked. 2026-11-25. 0.9.113: Claude desktop connects through an extension, hestia.mcpb, that Claude desktop installs itself. 0.9.112: Claude connector: Claude desktop on this computer can use Hestia (Settings › Claude), changes marked Claude, undoable. Change history: every change kept with before/after, any single change can be undone, lasts after restart; Password Vault changes undoable too. 2026-11-15)";
 console.log("[Hestia] starting build", BUILD_STAMP);
 
 const isDev = process.env.HESTIA_DEV === "1";
@@ -97,38 +97,69 @@ function dataLocationProblem() {
 // Only one running copy of Hestia may write a given data file. The owner
 // refreshes hestia.lock every 30 s; a lock older than 2 minutes is stale (the
 // other copy crashed or the PC slept) and can be taken over.
+// Today's date on this computer, YYYY-MM-DD (toISOString() is UTC: after 6 PM in Texas it says tomorrow)
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const LOCK_STALE_MS = 2 * 60 * 1000;
 const myLockId = { host: os.hostname(), user: (() => { try { return os.userInfo().username; } catch { return ""; } })(), pid: process.pid };
 let readOnly = false;
+// Set when the data file changes under the window's feet: it now points at another folder's file, or
+// another computer had it and may have changed it. The window still holds the old data until it loads
+// again, and its save on close (sent as it reloads) used to write that old data over the file.
+// While this is set nothing is saved; hestia:load clears it.
+let mustReload = false;
 let lockInfo = null;
 let lockTimer = null;
 function lockPath() { return path.join(path.dirname(dataFile), "hestia.lock"); }
 function readLock() { try { return JSON.parse(fs.readFileSync(lockPath(), "utf8")); } catch { return null; } }
 function isMine(l) { return !!l && l.host === myLockId.host && l.pid === myLockId.pid; }
+// A lock left by this same computer and Windows user with another process number is
+// our own leftover from a crash or sudden restart (0.9.118, build list 85): Hestia allows
+// only one copy per user (requestSingleInstanceLock), so it can't be a live copy.
+function isOwnLeftover(l) { return !!l && l.host === myLockId.host && String(l.user || "") === String(myLockId.user || "") && l.pid !== myLockId.pid; }
+const heldByOther = (l) => !!l && !isMine(l) && !isOwnLeftover(l) && Date.now() - (Number(l.beat) || 0) < LOCK_STALE_MS;
 function writeLock() {
   try { fs.mkdirSync(path.dirname(lockPath()), { recursive: true }); fs.writeFileSync(lockPath(), JSON.stringify({ ...myLockId, since: (lockInfo && lockInfo.since) || new Date().toISOString(), beat: Date.now() })); return true; }
   catch (err) { console.error("Could not write lock:", err); return false; }
 }
 function acquireLock() {
   const l = readLock();
-  if (l && !isMine(l) && Date.now() - (Number(l.beat) || 0) < LOCK_STALE_MS) {
+  if (heldByOther(l)) {
     readOnly = true; lockInfo = l; return false;
   }
   readOnly = false; lockInfo = { since: new Date().toISOString() };
   writeLock();
   if (lockTimer) clearInterval(lockTimer);
   lockTimer = setInterval(() => {
-    const cur = readLock();
-    if (cur && !isMine(cur) && Date.now() - (Number(cur.beat) || 0) < LOCK_STALE_MS) {
-      // someone else took over (our heartbeat lapsed while asleep) \u2014 stop writing
-      readOnly = true; lockInfo = cur; clearInterval(lockTimer); lockTimer = null;
-      if (mainWindow) try { mainWindow.webContents.send("hestia:lockLost", cur); } catch {}
-      return;
-    }
-    writeLock();
+    // someone else took over (our heartbeat lapsed while asleep): stop writing
+    if (stillOurs()) writeLock();
   }, 30 * 1000);
   return true;
 }
+// The data file as this copy last read or wrote it (size and time), to notice when someone else changed it.
+let seenFile = null;
+function noteDataFile() { try { const s = fs.statSync(dataFile); seenFile = { size: s.size, at: s.mtimeMs }; } catch { seenFile = null; } }
+function changedElsewhere() {
+  try { const s = fs.statSync(dataFile); return !seenFile || s.size !== seenFile.size || Math.abs(s.mtimeMs - seenFile.at) > 2000; }
+  catch { return false; } // no file, or the folder can't be reached: the save itself reports that
+}
+// Is the file still this copy's to write? Asked before every save, not only every 30 seconds: after
+// the computer sleeps or loses the network for a while, another computer may have opened the shared
+// data, changed it, and even closed again (so there's no lock left). The first save after waking used
+// to put this copy's old data over that work.
+function stillOurs() {
+  if (quitting) return true; // the lock was just let go of; this is the save on close
+  const cur = readLock();
+  if (isMine(cur)) return true;
+  if (heldByOther(cur) || changedElsewhere()) {
+    readOnly = true; lockInfo = heldByOther(cur) ? cur : { host: (cur && cur.host) || "another computer" };
+    if (lockTimer) { clearInterval(lockTimer); lockTimer = null; }
+    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("hestia:lockLost", lockInfo); } catch {}
+    return false;
+  }
+  writeLock(); // nobody else has touched the data: carry on
+  return true;
+}
+let quitting = false;
 function releaseLock() {
   try { if (lockTimer) clearInterval(lockTimer); lockTimer = null; const l = readLock(); if (isMine(l)) fs.unlinkSync(lockPath()); } catch {}
 }
@@ -162,31 +193,40 @@ let saveSeq = 0;          // the number given to the latest save
 let committedSeq = 0;     // the number of the save now in the data file
 let inFlight = null;      // { seq, data } of the autosave being written
 function writeData(data) {
-  if (readOnly) return false; // another computer owns the data file right now
+  if (readOnly || mustReload || !stillOurs()) return false; // another computer owns the data file right now, or the window holds other data
   const seq = ++saveSeq;
   // Coalesce: if a write is already running, remember only the latest data and
   // write it once the current one finishes. Avoids piling up disk writes.
   if (writeInFlight) { pendingWrite = { seq, data }; return true; }
   return startWrite(seq, data);
 }
+// Write a file and wait until it is really on the disk (John, 2026-12-22). Swapping the new file in before
+// that could leave an empty or half-written data file if the power goes out right then.
+function writeAndSync(file, text, cb) {
+  fs.open(file, "w", (err, fd) => {
+    if (err) { cb(err); return; }
+    fs.writeFile(fd, text, "utf8", (e1) => (e1 ? fs.close(fd, () => cb(e1)) : fs.fsync(fd, (e2) => fs.close(fd, (e3) => cb(e2 || e3 || null)))));
+  });
+}
 function startWrite(seq, data) {
   writeInFlight = true; inFlight = { seq, data };
   const done = (err) => { writeInFlight = false; inFlight = null; reportSave(err || null); flushPending(); };
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    const tmp = dataFile + ".tmp";
+    const target = dataFile; // where this save belongs, even if the data folder is switched while it's being written
+    const tmp = target + ".tmp";
     // Compact JSON (no pretty-print) — the autosave file can be large with
     // attachments/logos; indentation roughly doubles size + serialize time for
     // no benefit here. Write async so the main process never blocks on disk
     // (which, combined with antivirus scanning a multi-MB write, caused UI jank).
     const json = JSON.stringify(data);
-    fs.writeFile(tmp, json, "utf8", (err) => {
+    writeAndSync(tmp, json, (err) => {
       if (err) { console.error("Could not write data file:", err); done(err); return; }
       // a newer save reached the file while this one was being written: keep the newer one
       if (committedSeq > seq) { fs.unlink(tmp, () => done(null)); return; }
-      fs.rename(tmp, dataFile, (err2) => {
+      fs.rename(tmp, target, (err2) => {
         if (err2) console.error("Could not finalize data file:", err2);
-        else committedSeq = Math.max(committedSeq, seq);
+        else { committedSeq = Math.max(committedSeq, seq); if (target === dataFile) noteDataFile(); }
         done(err2);
       });
     });
@@ -329,7 +369,11 @@ async function runAutoBackupNow(_keep, offsiteDir) {
     if (offsiteDir) {
       try {
         if (!fs.existsSync(offsiteDir)) throw new Error("folder not found (drive unplugged or network offline?)");
-        await fs.promises.copyFile(dest, path.join(offsiteDir, path.basename(dest)));
+        // under a ".part" name first, like the backup itself: a copy cut off half-way (drive full or
+        // pulled out) never looks like a finished backup
+        const copy = path.join(offsiteDir, path.basename(dest)), part = copy + ".part";
+        try { await fs.promises.copyFile(dest, part); await fs.promises.rename(part, copy); }
+        catch (err) { try { fs.unlinkSync(part); } catch {} throw err; }
         const k2 = retention.applyRetention(offsiteDir, path.basename(dest));
         offsite = { ok: true, dir: offsiteDir, time, milestone: k2.milestone };
         clearSystemNotice("offsiteFail");
@@ -464,10 +508,11 @@ ipcMain.handle("hestia:load", () => {
     readOnly = true;
     return { readError: { file: dataFile, error: String(err && err.message || err), copy: keepUnreadableCopy() } };
   }
+  mustReload = false; noteDataFile(); // the window now gets what's in the file
   const meta = { readOnly, lockedBy: readOnly ? lockInfo : null, dataFile, shared: !!sharedDir };
   return d ? { ...d, _meta: meta } : (readOnly ? { _meta: meta } : null);
 });
-ipcMain.handle("hestia:retryLock", () => { acquireLock(); return { readOnly, lockedBy: readOnly ? lockInfo : null }; });
+ipcMain.handle("hestia:retryLock", () => { const was = readOnly; acquireLock(); if (was && !readOnly) mustReload = true; return { readOnly, lockedBy: readOnly ? lockInfo : null }; });
 ipcMain.handle("hestia:getDataLocation", () => ({ dir: path.dirname(dataFile), shared: !!sharedDir, localDir: dataDir, readOnly, lockedBy: readOnly ? lockInfo : null }));
 // Look at a folder before switching to it: does it already hold Hestia data?
 ipcMain.handle("hestia:chooseDataFolder", async () => {
@@ -500,6 +545,7 @@ function copyTree(from, to) {
 // the data already there. The old file is never deleted.
 ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
   try {
+    finishSavesNow(); // the last autosave belongs to the folder being left (and is copied from there)
     const target = dir ? path.join(dir, "hestia-data.json") : path.join(dataDir, "hestia-data.json");
     let docsCopied = 0, attachmentsCopied = 0;
     if (dir && mode === "copy") {
@@ -518,7 +564,7 @@ ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
     else { try { fs.unlinkSync(dataLocFile); } catch {} }
     sharedDir = dir || null;
     dataFile = target;
-    readOnly = false; lockInfo = null;
+    readOnly = false; lockInfo = null; mustReload = true; pendingWrite = null;
     return { ok: true, docsCopied, attachmentsCopied };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -583,14 +629,15 @@ ipcMain.handle("hestia:getIconDataURL", () => {
 // written is thrown away when it finishes instead of replacing this (0.9.114). Its own temp file,
 // so it never writes into the file an autosave is still writing.
 function writeDataSync(data, seq) {
-  if (readOnly) return false;
+  if (readOnly || mustReload || !stillOurs()) return false;
   const mySeq = seq || ++saveSeq;
   if (pendingWrite && pendingWrite.seq <= mySeq) pendingWrite = null;
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".sync.tmp";
-    fs.writeFileSync(tmp, JSON.stringify(data), "utf8");
-    fs.renameSync(tmp, dataFile);
+    const fd = fs.openSync(tmp, "w");
+    try { fs.writeFileSync(fd, JSON.stringify(data), "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } // on the disk first (see writeAndSync)
+    fs.renameSync(tmp, dataFile); noteDataFile();
     committedSeq = Math.max(committedSeq, mySeq);
     return true;
   } catch (err) { console.error("Could not write data file (sync):", err); return false; }
@@ -610,7 +657,7 @@ ipcMain.on("hestia:saveSyncNow", (evt, data) => { evt.returnValue = writeDataSyn
 ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
   const { canceled, filePath } = await dialog.showSaveDialog({
     title: "Save Hestia backup",
-    defaultPath: `hestia-backup-${new Date().toISOString().slice(0, 10)}.zip`,
+    defaultPath: `hestia-backup-${localDay()}.zip`, // local date (0.9.118, build list 83: UTC gave an evening backup tomorrow's date)
     filters: [{ name: "Hestia backup (zip)", extensions: ["zip"] }],
   });
   if (canceled || !filePath) return { ok: false };
@@ -645,6 +692,10 @@ ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
 // is made. Holding it in memory also means the safety backup's pruning can't
 // delete the very backup being restored.
 const pendingRestores = new Map(); // token -> zip buffer
+// Every Hestia backup has a contacts list. A file without one (some other .json picked by mistake)
+// used to open as a backup of nothing, and restoring it emptied every list.
+const NOT_A_BACKUP = { ok: false, error: "That file isn't a Hestia backup (there is no contacts list in it). Nothing was changed." };
+function looksLikeBackup(x) { const d = x && typeof x === "object" ? x.data || x : null; return !!d && Array.isArray(d.contacts); }
 function readBackupFile(p) {
   if (p.toLowerCase().endsWith(".zip")) {
     const AdmZip = require("adm-zip");
@@ -653,13 +704,15 @@ function readBackupFile(p) {
     const dataEntry = zip.getEntry("hestia-data.json");
     if (!dataEntry) return { ok: false, error: "That zip isn't a Hestia backup (no data file inside)." };
     const data = JSON.parse(zip.readAsText(dataEntry));
+    if (!looksLikeBackup(data)) return NOT_A_BACKUP;
     const docs = zip.getEntries().filter((e) => e.entryName.startsWith("documents/") && !e.isDirectory).length;
     const hasVault = !!zip.getEntry("vault/entries.json");
     const token = "r" + Date.now() + Math.random().toString(36).slice(2, 8);
     pendingRestores.clear(); pendingRestores.set(token, buf);
     return { ok: true, data, token, docs, hasVault };
   }
-  return { ok: true, data: JSON.parse(fs.readFileSync(p, "utf8")) }; // legacy plain-JSON backup: data only
+  const data = JSON.parse(fs.readFileSync(p, "utf8"));
+  return looksLikeBackup(data) ? { ok: true, data } : NOT_A_BACKUP; // legacy plain-JSON backup: data only
 }
 ipcMain.handle("hestia:restore", async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({
@@ -673,6 +726,7 @@ ipcMain.handle("hestia:restore", async () => {
 });
 // Write a read backup's document files and password vault (after confirm).
 ipcMain.handle("hestia:restoreFiles", (_evt, token) => {
+  if (readOnly) return { ok: false, error: "Hestia is read-only on this computer right now." }; // the data itself wouldn't be saved either
   const buf = pendingRestores.get(token);
   if (!buf) return { ok: false, error: "That backup is no longer open — choose it again." };
   pendingRestores.delete(token);
@@ -722,8 +776,11 @@ ipcMain.handle("hestia:replaceDataFromBackup", (_evt, name) => {
     if (!fs.existsSync(p)) return { ok: false, error: "That backup isn't there any more." };
     const r = readBackupFile(p); pendingRestores.clear();
     if (!r.ok) return r;
+    // not while another computer has the file open: it may only be half-copied here, and that
+    // computer's work would be replaced
+    if (!acquireLock()) return { ok: false, error: `Hestia is open on ${(lockInfo && lockInfo.host) || "another computer"}, which is using this data. Close it there, then try again.` };
     if (fs.existsSync(dataFile)) keepUnreadableCopy();
-    readOnly = false; // this window holds the lock; hestia:load re-checks it on reload
+    readOnly = false; mustReload = false; // this window holds the lock; hestia:load re-checks it on reload
     if (!writeDataSync(r.data)) return { ok: false, error: "Couldn't write the data file." };
     try { if (p.toLowerCase().endsWith(".zip")) { const AdmZip = require("adm-zip"); restoreAttachmentsFromZip(new AdmZip(p)); } } catch {}
     return { ok: true };
@@ -854,15 +911,27 @@ ipcMain.handle("hestia:chooseDocumentsRoot", async () => {
     const oldDir = docsRoot();
     fs.mkdirSync(newDir, { recursive: true });
     // Move existing stored files into the new location.
-    let moved = 0;
-    if (fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(newDir)) {
+    // Copy everything first. If one file can't be copied (open in another program, no room), stay with
+    // the old folder and say so: before, the folder was switched anyway and that document could no
+    // longer be opened, with nothing said. The originals go only after the switch.
+    let moved = 0; const copied = [];
+    const moving = fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(newDir);
+    if (moving) {
+      const failed = [];
       for (const f of fs.readdirSync(oldDir)) {
         const from = path.join(oldDir, f), to = path.join(newDir, f);
-        try { if (!fs.statSync(from).isFile()) continue; fs.copyFileSync(from, to); fs.unlinkSync(from); moved++; } catch {}
+        try { if (!fs.statSync(from).isFile()) continue; const had = fs.existsSync(to); fs.copyFileSync(from, to); copied.push({ from, to, had }); } catch (err) { failed.push(`${f} (${(err && err.code) || err})`); }
       }
-      try { docIndex.moveTo(oldDir, newDir); } catch {}
+      if (failed.length) {
+        for (const c of copied) if (!c.had) { try { fs.unlinkSync(c.to); } catch {} }
+        return { ok: false, error: `The documents were not moved: ${failed.length} file${failed.length === 1 ? "" : "s"} couldn't be copied (${failed.slice(0, 3).join(", ")}${failed.length > 3 ? "\u2026" : ""}). They stay in ${oldDir}. Close any document that's open and try again.` };
+      }
     }
     fs.writeFileSync(docsRootFile, JSON.stringify({ dir: newDir }, null, 2), "utf8");
+    if (moving) {
+      for (const c of copied) { try { fs.unlinkSync(c.from); } catch {} moved++; } // a leftover original does no harm
+      try { docIndex.moveTo(oldDir, newDir); } catch {}
+    }
     return { ok: true, dir: newDir, moved };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -954,7 +1023,7 @@ ipcMain.handle("hestia:openDocumentsFolder", () => {
 // filing suggestions, and the scan folder. See electron/docindex/. Everything runs
 // on this computer; nothing is sent anywhere.
 const { createIndex } = require("./docindex");
-const { createIntake } = require("./docindex/intake");
+const { createIntake, storedCopyOf } = require("./docindex/intake");
 function sendToWindow(ch, payload) { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, payload); } catch {} }
 // OCR languages (English always; others chosen in the Document Center): <userData>/doc-text-settings.json
 const docTextSettingsFile = path.join(dataDir, "doc-text-settings.json");
@@ -966,7 +1035,7 @@ const docPages = require("./docindex/pages");
 const pagesRun = require("./docindex/pagesrun").run;
 const docIntake = createIntake({
   dataDir, docsRoot, humanSize,
-  duplicateOf: (file) => { const sha = docPages.checksum(file); const all = docPages.checksums(docsRoot()); return Object.keys(all).find((sn) => all[sn] === sha) || null; },
+  duplicateOf: (file) => storedCopyOf(docPages.checksum(file), docPages.checksums(docsRoot()), () => ((readDataQuiet() || {}).data || {}).deletedBin), // not counting Recently deleted
   canRun: () => !readOnly, // a second computer viewing shared data read-only leaves the scan folder alone
   onNew: (docs) => { docIndex.enqueue(docs); sendToWindow("hestia:intakeReady", { count: docs.length }); },
 });
@@ -1044,7 +1113,7 @@ ipcMain.handle("hestia:docRuleTest", docArgs(({ rule, within }) => ({ ok: true, 
 ipcMain.handle("hestia:docExport", docAsync(async ({ files, csv, texts }) => {
   const { canceled, filePaths } = await dialog.showOpenDialog({ title: "Choose where to put the export", properties: ["openDirectory", "createDirectory"] });
   if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = localDay(); // local date, like the backup name (0.9.118)
   let out = path.join(filePaths[0], `Hestia documents ${stamp}`); let n = 1;
   while (fs.existsSync(out)) { n++; out = path.join(filePaths[0], `Hestia documents ${stamp} (${n})`); }
   fs.mkdirSync(out, { recursive: true });
@@ -1102,7 +1171,13 @@ ipcMain.handle("vault:list", gated(async () => vaultStorage.listEntries()));
 ipcMain.handle("vault:add", gated(async (entry) => vaultStorage.addEntry(entry)));
 ipcMain.handle("vault:update", gated(async ({ id, patch }) => vaultStorage.updateEntry(id, patch)));
 ipcMain.handle("vault:remove", gated(async ({ id }) => vaultStorage.removeEntry(id)));
-ipcMain.handle("vault:revert", gated(async ({ changeId }) => vaultStorage.revertChange(changeId)));
+// Undo from Change history: leaving the vault page locks the vault, so there it is always locked and
+// this always refused. The vault password can come with the request instead; the vault stays locked.
+ipcMain.handle("vault:revert", ipcSafe(async ({ changeId, password }) => {
+  if (vaultUnlocked || !password) { vaultGate(); return vaultStorage.revertChange(changeId); }
+  if (!vaultStorage.verifyMasterPassword(password)) throw new Error("The vault password isn't right.");
+  try { vaultStorage.openPortable(password); return vaultStorage.revertChange(changeId); } finally { vaultStorage.closePortable(); }
+}));
 ipcMain.handle("vault:reveal", gated(async ({ id }) => vaultStorage.revealPassword(id)));
 ipcMain.handle("vault:generatePassword", ipcSafe(async ({ length } = {}) => vaultStorage.generatePassword(length || 20)));
 ipcMain.handle("vault:hasMasterPassword", ipcSafe(async () => vaultStorage.hasMasterPassword()));
@@ -1235,6 +1310,19 @@ function saveSettings(next) {
 }
 // A stable per-item key so we don't re-alert the same thing every check.
 function itemKey(kind, refId, extra) { return `${kind}:${refId}${extra ? ":" + extra : ""}`; }
+// When a committee's repeating meeting next falls (same rule as nextMeetingDate in src/lib/calendar.js).
+function nextMeetingDate(rem) {
+  const d = new Date(rem.nextDate + "T12:00:00"); if (isNaN(d)) return "";
+  const iso = () => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const now = new Date(); now.setHours(0, 0, 0, 0); if (d >= now) return rem.nextDate;
+  if (rem.frequency === "once") return "";
+  const day = d.getDate(); const step = rem.frequency === "weekly" ? 7 : rem.frequency === "biweekly" ? 14 : 0;
+  while (d < now) {
+    if (step) d.setDate(d.getDate() + step);
+    else { d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  }
+  return iso();
+}
 function dayStartLocal(iso) {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
@@ -1249,16 +1337,18 @@ function computeCandidates(snap, settings) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const days = (iso) => { const d = dayStartLocal(iso); return d ? Math.round((d - now) / 864e5) : null; };
   const out = [];
-  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf); // covered family members: the primary gets the reminder
+  const leadDays = (v, fallback) => (v === "" || v == null || isNaN(Number(v)) ? fallback : Number(v)); // 0 = only on the day (it used to mean the default 14 or 30)
+  const nameOf = (c) => c.org || `${c.first || ""} ${c.last || ""}`.trim(); // as everywhere in Hestia: an organization goes by its name
+  const members = (snap.contacts || []).filter((c) => c.level && !c.deceased && !c.familyOf && !c.lifetime); // lifetime members don't renew; covered family members: the primary gets the reminder
   if (settings.renewalsSoon && settings.renewalsSoon.on) {
-    const lead = Number(settings.renewalsSoon.days) || 30;
-    for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${(c.first || "") + " " + (c.last || "")} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }
+    const lead = leadDays(settings.renewalsSoon.days, 30);
+    for (const c of members) { const dd = days(c.renews); if (dd != null && dd >= 0 && dd <= lead) out.push({ key: itemKey("renewSoon", c.id, c.renews), kind: "renewSoon", title: "Membership renewal coming up", body: `${nameOf(c)} — renews in ${dd} day${dd === 1 ? "" : "s"}`, page: "membership", refId: c.id, when: c.renews }); }
   }
   if (settings.renewalsOverdue && settings.renewalsOverdue.on) {
-    for (const c of members) { const dd = days(c.renews); if (dd != null && dd < 0) out.push({ key: itemKey("renewOver", c.id, c.renews), kind: "renewOver", title: "Membership overdue", body: `${(c.first || "") + " " + (c.last || "")} — ${-dd} day${dd === -1 ? "" : "s"} past renewal`, page: "membership", refId: c.id, when: c.renews }); }
+    for (const c of members) { const dd = days(c.renews); if (dd != null && dd < 0) out.push({ key: itemKey("renewOver", c.id, c.renews), kind: "renewOver", title: "Membership overdue", body: `${nameOf(c)} — ${-dd} day${dd === -1 ? "" : "s"} past renewal`, page: "membership", refId: c.id, when: c.renews }); }
   }
   if (settings.grantDeadlines && settings.grantDeadlines.on) {
-    const lead = Number(settings.grantDeadlines.days) || 14;
+    const lead = leadDays(settings.grantDeadlines.days, 14);
     for (const g of (snap.grants || [])) {
       if (g.reportDue) { const dd = days(g.reportDue); if (dd != null && dd <= lead) out.push({ key: itemKey("grantReport", g.id, g.reportDue), kind: "grant", title: dd < 0 ? "Grant report overdue" : "Grant report due soon", body: `${g.funder || "grant"} — report due ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: g.reportDue }); }
       for (const arr of Object.values(g.checklist || {})) for (const it of (arr || [])) if (!it.done && it.due) { const dd = days(it.due); if (dd != null && dd <= lead) out.push({ key: itemKey("grantCheck", g.id, it.due + ":" + (it.label || "")), kind: "grant", title: dd < 0 ? "Grant task overdue" : "Grant task due", body: `${g.funder || "grant"}: ${it.label || "task"} — ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "grants", refId: g.id, when: it.due }); }
@@ -1269,18 +1359,18 @@ function computeCandidates(snap, settings) {
   }
   // 0.9.106: grant library opportunities you're watching or planning to apply for (upcoming only)
   if (settings.grantDeadlines && settings.grantDeadlines.on) {
-    const lead = Number(settings.grantDeadlines.days) || 14;
+    const lead = leadDays(settings.grantDeadlines.days, 14);
     for (const o of (snap.grantOpps || [])) for (const [what, due] of [["Application", o.due], ["Letter of inquiry", o.loi]]) {
       const dd = days(due); if (dd == null || dd < 0 || dd > lead) continue;
       out.push({ key: itemKey("grantOpp", o.id, what + ":" + due), kind: "grant", title: `${what} deadline coming up`, body: `${o.funder || "grant"}${o.program ? " \u2014 " + o.program : ""} (library: ${o.status}) \u2014 ${dd === 0 ? "today" : "in " + dd + " days"}`, page: "grants", refId: o.id, when: due });
     }
   }
   if (settings.documentsExpiring && settings.documentsExpiring.on) {
-    const lead = Number(settings.documentsExpiring.days) || 14;
+    const lead = leadDays(settings.documentsExpiring.days, 14);
     for (const d of (snap.documents || [])) if (d.expiry) { const dd = days(d.expiry); if (dd != null && dd <= lead) out.push({ key: itemKey("docExp", d.id, d.expiry), kind: "document", title: dd < 0 ? "Document past review date" : "Document expiring", body: `${d.name || "file"} — ${dd < 0 ? -dd + " days ago" : "in " + dd + " days"}`, page: "documents", refId: d.id, when: d.expiry }); }
   }
   if (settings.tasksDue && settings.tasksDue.on) {
-    const lead = Number(settings.tasksDue.days) || 3;
+    const lead = leadDays(settings.tasksDue.days, 3);
     for (const t of (snap.tasks || [])) if (!t.done && t.due) {
       const dd = days(t.due);
       if (dd != null && dd <= lead) out.push({ key: itemKey("task", t.id, t.due), kind: "task", title: dd < 0 ? "Task overdue" : "Task due", body: `${t.title || t.label || "task"} \u2014 ${dd < 0 ? (dd === -1 ? "yesterday" : -dd + " days ago") : dd === 0 ? "today" : dd === 1 ? "tomorrow" : "in " + dd + " days"}`, page: "tasks", refId: t.id, when: t.due });
@@ -1288,19 +1378,20 @@ function computeCandidates(snap, settings) {
   }
   if (settings.donationsAckNeeded && settings.donationsAckNeeded.on) {
     const ack = (snap.donations || []).filter((d) => !d.ack).length;
-    if (ack > 0) out.push({ key: itemKey("acks", "ack", String(new Date().toISOString().slice(0, 10))), kind: "donations", title: "Thank-you letters needed", body: `${ack} donation${ack === 1 ? "" : "s"} awaiting acknowledgement`, page: "contacts", refId: null, when: null });
+    if (ack > 0) out.push({ key: itemKey("acks", "ack", localDay()), kind: "donations", title: "Thank-you letters needed", body: `${ack} donation${ack === 1 ? "" : "s"} awaiting acknowledgement`, page: "giving", refId: null, when: null });
   }
   // Committee meeting reminders — email + calendar + desktop notification
   if (settings.committeeReminders && settings.committeeReminders.on) {
     for (const c of (snap.committees || [])) {
       for (const rem of (c.reminders || [])) {
         if (!rem.enabled || !rem.nextDate) continue;
-        const meetingDays = days(rem.nextDate);
+        const nextDate = nextMeetingDate(rem); if (!nextDate) continue;
+        const meetingDays = days(nextDate);
         if (meetingDays == null) continue;
         // Bell/toast item: fires once the meeting is within 3 days.
         const calDue = meetingDays >= 0 && meetingDays <= 3;
         if (calDue) {
-          out.push({ key: itemKey("committeeRem", rem.id, rem.nextDate), kind: "committeeReminder", title: rem.title || "Committee meeting", body: `${c.name || "Committee"} — ${meetingDays === 0 ? "today" : meetingDays === 1 ? "tomorrow" : "in " + meetingDays + " days"}${rem.time ? " at " + rem.time : ""}`, page: "committees", refId: c.id, when: rem.nextDate });
+          out.push({ key: itemKey("committeeRem", rem.id, nextDate), kind: "committeeReminder", title: rem.title || "Committee meeting", body: `${c.name || "Committee"} — ${meetingDays === 0 ? "today" : meetingDays === 1 ? "tomorrow" : "in " + meetingDays + " days"}${rem.time ? " at " + rem.time : ""}`, page: "committees", refId: c.id, when: nextDate });
         }
       }
     }
@@ -1398,7 +1489,7 @@ function addSystemNotice(kind, body) {
   try {
     const meta = NOTICE_TEXT[kind]; if (!meta) return;
     const state = normalizeNotifState(readNotifState());
-    const key = `sys:${kind}:${new Date().toISOString().slice(0, 10)}`;
+    const key = `sys:${kind}:${localDay()}`;
     const existing = state.items.find((i) => i.key === key);
     state.items = state.items.filter((i) => !(i.system && i.notice === kind && i.key !== key));
     if (existing) { existing.body = body; existing.lastAt = Date.now(); }
@@ -1511,6 +1602,7 @@ ipcMain.handle("notif:runNow", () => runNotificationCheck(true));
 // ── Claude connector (0.9.112): Claude desktop on this computer can use Hestia ──
 // electron/claude/server.js; the tools run in the window (src/lib/claudetools.js).
 const { createClaudeServer } = require("./claude/server");
+const { openInClaude } = require("./claude/finddesktop");
 const claude = createClaudeServer({
   dataDir,
   getWindow: () => mainWindow,
@@ -1519,13 +1611,13 @@ const claude = createClaudeServer({
   launch: { exe: process.execPath, args: app.isPackaged || typeof app.getAppPath !== "function" ? [] : [app.getAppPath()] },
   version: app.getVersion(),
   onActivity: (a) => sendToWindow("hestia:claudeActivity", a),
-  openFile: (p) => shell.openPath(p), // "" when it opened; hestia.mcpb opens Claude desktop's install window
+  openFile: (p) => openInClaude(p, { openPath: (f) => shell.openPath(f) }), // "" when it opened; Claude desktop shows its install window
   revealFile: (p) => shell.showItemInFolder(p),
 });
 ipcMain.handle("hestia:claudeStatus", async () => ({ ok: true, ...claude.status() }));
 ipcMain.handle("hestia:claudeSetEnabled", async (_e, on) => { try { return { ok: true, ...(await claude.setEnabled(!!on)) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.handle("hestia:claudeNewKey", async () => { try { return { ok: true, ...(await claude.newKey()) }; } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
-ipcMain.handle("hestia:claudeConnectDesktop", async () => { try { return claude.connectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
+ipcMain.handle("hestia:claudeConnectDesktop", async () => { try { return await claude.connectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.handle("hestia:claudeDisconnectDesktop", async () => { try { return claude.disconnectDesktop(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.handle("hestia:claudeShowExtension", async () => { try { return claude.showExtensionFile(); } catch (err) { return { ok: false, error: String(err && err.message || err) }; } });
 ipcMain.on("hestia:claudeReply", (_e, { callId, result, error }) => { claude.reply(callId, error ? { error } : { result }); });
@@ -1555,7 +1647,7 @@ if (!gotLock) {
     });
   });
 
-  app.on("before-quit", () => { isQuitting = true; finishSavesNow(); releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
+  app.on("before-quit", () => { isQuitting = true; finishSavesNow(); if (!readOnly) stillOurs(); quitting = true; releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
 
   app.on("window-all-closed", () => {
     // With close-to-tray in effect, `close` on the main window is prevented, so

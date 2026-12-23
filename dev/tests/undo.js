@@ -69,6 +69,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(ned.renews === nextJan && np && Math.abs(np.amt - pro) < 0.001, `renews on the shared date (${ned.renews}) and paid the prorated amount (${np && np.amt})`);
   // 5. renewal of an existing member defaults to the next shared date after their current one (early renewal keeps their time)
   await btnT(/^Done$/).first().click(); await p.waitForTimeout(300);
+  await p.locator('[role=tab]').filter({ hasText: /^Members/ }).first().click(); await p.waitForTimeout(300); // Membership has tabs since (after 0.9.116) (79)
   await p.locator('tr').filter({ hasText: 'Ann Alpha' }).locator('button', { hasText: 'Open' }).first().click(); await p.waitForTimeout(500);
   await btnT(/^(Renew now|Mark dues paid)$/).first().click(); await p.waitForTimeout(300);
   const rv = await p.locator('input[type=date]').evaluateAll((els) => els.map((e) => e.value));

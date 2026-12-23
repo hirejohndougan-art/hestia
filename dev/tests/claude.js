@@ -1,6 +1,6 @@
 // dev/tests/claude.js — the Claude connector's tools (run in the window, as Claude desktop's
 // calls arrive) and the Change history (every change kept, undoable one by one). Desktop mocked.
-const { chromium } = require('./pw');
+const { chromium, restart } = require('./pw');
 const path = require('path');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
 const SEED = { app: 'Hestia', version: 1, data: {
@@ -95,14 +95,14 @@ const mock = (seed) => {
   await call('register_for_event', { eventId: 'e1', contactId: 'c2', count: 2 });
   await call('log_volunteer_hours', { contactId: 'c2', hours: 3, task: 'Archive' });
   d = await data();
-  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs[0].count === 2 && d.volHours[0].hours === 3, 'event registration and volunteer hours');
+  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs.length === 2 /* one entry per person: John, 2026-12-22 */ && d.volHours[0].hours === 3, 'event registration and volunteer hours');
   r = await call('delete_record', { collection: 'contacts', id: 'c2' });
   d = await data();
   const binC = d.deletedBin.find((e) => e.kind === 'contact');
-  ok(!d.contacts.some((c) => c.id === 'c2') && binC && !d.contacts.find((c) => c.id === 'c3').spouseId && d.events[0].regs.length === 0 && d.volHours.length === 0, 'delete a contact the Contacts-page way: to Recently deleted, links/regs/hours cleared');
+  ok(!d.contacts.some((c) => c.id === 'c2') && binC && !d.contacts.find((c) => c.id === 'c3').spouseId && !d.events[0].regs.some((x) => x.contactId === 'c2') && d.events[0].regs.length === 1 /* their guest's own entry stays */ && d.volHours.length === 0, 'delete a contact the Contacts-page way: to Recently deleted, links/regs/hours cleared');
   r = await call('restore_deleted', { id: binC.id });
   d = await data();
-  ok(d.contacts.some((c) => c.id === 'c2') && d.contacts.find((c) => c.id === 'c3').spouseId === 'c2' && d.events[0].regs.length === 1 && d.volHours.length === 1, 'restore puts the contact and their links back');
+  ok(d.contacts.some((c) => c.id === 'c2') && d.contacts.find((c) => c.id === 'c3').spouseId === 'c2' && d.events[0].regs.filter((x) => x.contactId === 'c2').length === 1 && d.events[0].regs.length === 2 && d.volHours.length === 1, 'restore puts the contact and their links back');
   r = await call('create_record', { collection: 'sales', record: { total: 5 } });
   ok(/read-only/.test(r.error), 'register sales are read-only for Claude');
   r = await call('update_setting', { name: 'organization', changes: { phone: '281-555-0100' } });
@@ -153,8 +153,10 @@ const mock = (seed) => {
   await p.locator('body').click({ position: { x: 700, y: 20 } }); await p.keyboard.press('Control+z'); await p.waitForTimeout(1500);
   d = await data(); ok(d.changeLog.length === before + 1 && /^Undo: /.test(d.changeLog[0].label) && d.donations.length === 1, 'Ctrl+Z undoes and is listed in Change history');
   // it lasts after closing
-  await p.reload(); await p.waitForTimeout(1500);
+  await restart(p); await p.waitForTimeout(1500);
   await btnT(/Change history/).first().click(); await p.waitForTimeout(400);
+  // wait for the list rather than a fixed pause (failed now and then on a busy machine, main included)
+  await p.waitForFunction((n) => document.querySelectorAll('[data-change]').length === n, d.changeLog.length, { timeout: 6000 }).catch(() => {});
   ok((await p.locator('[data-change]').count()) === d.changeLog.length, 'Change history is still there after Hestia restarts');
 
   // ── Settings › Claude ──
@@ -164,7 +166,7 @@ const mock = (seed) => {
   await btnT(/^Turn on$/).click(); await p.waitForTimeout(300);
   await btnT(/^Connect to Claude desktop$/).click(); await p.waitForTimeout(400);
   txt = await body();
-  ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /Click Install/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect (extension install hint), recent activity');
+  ok(/Claude connector: On/.test(txt) && /Connected/.test(txt) && /Connected\. Start a new chat/.test(txt) && /added a record — add Cara/.test(txt), 'turn on, connect (the install is noticed by itself, 0.9.117), recent activity');
   // ── 0.9.114: field types and field names ──
   r = await call('update_record', { collection: 'contacts', id: 'c2', changes: { tags: 'Board' } }); await p.waitForTimeout(1300); // autosave
   let c2 = JSON.parse(await p.evaluate(() => localStorage.getItem('hx'))).data.contacts.find((c) => c.id === 'c2');

@@ -36,7 +36,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/Order chairs/.test(await body()), 'person filter finds the legacy name-assigned task');
   // 3. committee: print shows the name, editor resolves to the id and saves the id
   await nav('People', 'Committees');
-  await p.getByText('Events', { exact: true }).first().click(); await p.waitForTimeout(400);
+  await p.getByText('Events', { exact: true }).last().click(); // last: the side menu also has an Events entry now (build list 54) await p.waitForTimeout(400);
   await btnT(/Print tasks/).click(); await p.waitForTimeout(600);
   const docs = await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('srcdoc') || ''));
   ok((docs.find((h) => /Task list/.test(h)) || '').includes('Vera Vol'), 'committee print names the assignee');

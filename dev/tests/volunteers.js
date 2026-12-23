@@ -45,7 +45,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(msg && d.volHours.length === 2, 'removing a volunteer keeps their past hours');
   ok(d.shifts.find((s) => s.id === 's1').signups.length === 0 && d.shifts.find((s) => s.id === 's0').signups.length === 1, 'upcoming shift sign-up dropped, past one kept');
   // reports still name them
-  await nav('Reports', 'Volunteer hours');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="volunteers"]').click(); await p.waitForTimeout(400);
   ok(/Vera Vol/.test(await body()) && !/Unknown/.test(await body()), 'hours report still names a former volunteer');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();

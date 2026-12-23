@@ -7,7 +7,7 @@ import { fmtDate, todayISO, escHtml } from "../lib/format.js";
 import { fullName, VOL_ROLES } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { useState } from "react";
-import { downloadText } from "../lib/print.js";
+import { csvCell, downloadText } from "../lib/print.js";
 import { compareNames, listName } from "../lib/tablesort.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -154,7 +154,7 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
 function AddVolunteerModal({ T, contacts, existing, onPick, onClose, go }) {
   const [q, setQ] = useState("");
   const have = new Set((existing || []).map((v) => v.id));
-  const pool = (contacts || []).filter((c) => !have.has(c.id));
+  const pool = (contacts || []).filter((c) => !have.has(c.id) && !c.deceased);
   const ql = q.trim().toLowerCase();
   const matches = ql
     ? pool.filter((c) => fullName(c).toLowerCase().includes(ql) || (c.email || "").toLowerCase().includes(ql)).slice(0, 30)
@@ -196,14 +196,15 @@ function VolSchedule({ T, volunteers, shifts, setShifts, nameFor }) {
   const [assignTo, setAssignTo] = useState({}); // shiftId -> volunteerId pending pick
   const addShift = () => { if (s.start && s.end && s.end <= s.start) { appAlert("The shift has to end after it starts."); return; } setShifts((prev) => [...prev, { id: "sh" + Date.now(), ...s, slots: Number(s.slots) || 1, signups: [] }]); setCreating(false); setS({ date: "", start: "09:00", end: "12:00", role: VOL_ROLES[0], slots: 2, notes: "" }); };
   const removeShift = (id) => { appConfirm("Delete this shift?").then((ok) => { if (ok) setShifts((prev) => prev.filter((x) => x.id !== id)); }); };
-  const signUp = (shiftId, volId) => { if (!volId) return; setShifts((prev) => prev.map((x) => x.id === shiftId && !(x.signups || []).includes(volId) && (x.signups || []).length < x.slots ? { ...x, signups: [...(x.signups || []), volId] } : x)); setAssignTo({ ...assignTo, [shiftId]: "" }); };
+  const slotsOf = (x) => Number(x.slots) || Number(x.need) || 1; // a shift Claude or the sample data made may not say; it read "Full" and nobody could be added
+  const signUp = (shiftId, volId) => { if (!volId) return; setShifts((prev) => prev.map((x) => x.id === shiftId && !(x.signups || []).includes(volId) && (x.signups || []).length < slotsOf(x) ? { ...x, signups: [...(x.signups || []), volId] } : x)); setAssignTo({ ...assignTo, [shiftId]: "" }); };
   const dropOut = (shiftId, volId) => setShifts((prev) => prev.map((x) => x.id === shiftId ? { ...x, signups: (x.signups || []).filter((id) => id !== volId) } : x));
   const sorted = [...shifts].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.start || "").localeCompare(b.start || ""));
   const upcoming = sorted.filter((x) => x.date >= todayISO());
   const past = sorted.filter((x) => x.date < todayISO()).reverse();
   const ShiftCard = ({ x }) => {
     const filled = (x.signups || []).length;
-    const open = x.slots - filled;
+    const open = slotsOf(x) - filled;
     return (
       <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "13px 15px", marginBottom: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
@@ -337,10 +338,11 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
     printHTML("Volunteer hours report", head + body);
   };
   const exportCsv = () => {
-    const esc = (s) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
+    // like every other export: a note like "=…" is text, not a formula to run
+    const esc = (s) => { const c = csvCell(s); return c.startsWith('"') ? c : `"${c}"`; };
     const sorted = [...rows].sort(byVolThenDate);
     const lines = [["Date", "Volunteer", "Task", "Role", "Hours", "Notes"].join(",")]
-      .concat(sorted.map((h) => [h.date || "", nameFor(h.volId), h.taskId ? taskTitleFor(h.taskId) : "", h.role || "", Number(h.hours).toFixed(1), h.notes || ""].map(esc).join(",")));
+      .concat(sorted.map((h) => [h.date || "", nameFor(h.volId), h.taskId ? taskTitleFor(h.taskId) : "", h.role || "", Number(h.hours) || 0, h.notes || ""].map(esc).join(",")));
     downloadText("volunteer-hours.csv", lines.join("\n"));
   };
 

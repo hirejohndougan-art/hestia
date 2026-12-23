@@ -1,3 +1,4 @@
+import { NavIcon } from "../ui/icons.jsx";
 import React, { useState } from "react";
 import { Page, Panel } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
@@ -210,7 +211,7 @@ function NotificationBell({ T, onJump, goAll }) {
     <div style={{ position: "relative" }}>
       <button onClick={toggle} title="Notifications" aria-label={`Notifications${n.unread ? `, ${n.unread} new` : ""}`}
         style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1, position: "relative" }}>
-        {"🔔"}
+        <NavIcon id="notifications" emoji={"🔔"} size={15} />
         {n.unread > 0 && (
           <span style={{ position: "absolute", top: -4, right: -4, background: T.red, color: "#fff", borderRadius: 99, minWidth: 16, height: 16, fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n.unread > 99 ? "99+" : n.unread}</span>
         )}

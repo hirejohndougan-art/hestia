@@ -41,7 +41,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const newSale = d.salesHistory[0];
   ok(newSale.id === 'S0044', 'new sale number continues past history: ' + newSale.id);
   // refund one of the duplicate S0043 sales
-  await nav('Reports', 'Sales & register'); await p.waitForTimeout(300);
+  await nav('', 'Reports'); await p.locator('[data-report-cat="pos"]').click(); await p.waitForTimeout(400); await p.waitForTimeout(300);
   const rows = p.locator('tr.hrow:has-text("S0043")');
   ok(await rows.count() === 2, 'both old S0043 sales listed separately');
   await rows.nth(1).click(); await p.waitForTimeout(300);

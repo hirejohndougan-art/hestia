@@ -9,8 +9,8 @@
 // Terms are written only at the moments a person records a membership (Renew, Record
 // membership, the register). Editing a contact's dates by hand never writes one.
 import { LEVELS, ORG_INFO } from "./runtime.js";
-import { dayStart, todayISO, addMonthsClamped } from "./format.js";
-import { levelDues, termMonths } from "./dues.js";
+import { dayStart, todayISO, toISODate, addMonthsClamped } from "./format.js";
+import { levelDues, termMonths, isLifetime } from "./dues.js";
 
 const DAY = 864e5;
 const graceDays = (orgInfo) => { const g = Number(((orgInfo || ORG_INFO || {}).graceDays)); return isNaN(g) || g < 0 ? 30 : Math.round(g); };
@@ -61,7 +61,7 @@ function rebuildTerms(contacts, payments, { levels, orgInfo } = {}) {
     const cutoff = real.length ? real.map((t) => t.recorded || t.start).sort()[0] : "9999-12-31";
     if ((c.terms || []).some((t) => t.reconstructed)) return; // already rebuilt
     const pays = (payments || []).filter((p) => p && p.src === "dues" && (Number(p.amt) || 0) > 0 && ((p.forContact || p.contact) === c.id))
-      .map((p) => { const d = dayStart(p.date); return { p, iso: d ? todayISO(d) : "" }; })
+      .map((p) => { const d = dayStart(toISODate(p.date)); return { p, iso: d ? todayISO(d) : "" }; })
       .filter((x) => x.iso && x.iso < cutoff).sort((a, b) => a.iso.localeCompare(b.iso));
     const terms = []; let prevEnd = null; let prevLevel = "";
     pays.forEach(({ p, iso }, i) => {
@@ -91,7 +91,7 @@ function membershipActivity(contacts, from, to, { orgInfo } = {}) {
   const g = graceDays(orgInfo); const today = todayISO();
   const rows = allTerms(contacts).filter(({ t }) => inRange(t.recorded || t.start, from, to));
   const by = (k) => rows.filter(({ t }) => t.kind === k);
-  const lapsed = (contacts || []).filter((c) => c && c.level && !c.familyOf && c.status !== "lifetime" && !c.deceased).filter((c) => {
+  const lapsed = (contacts || []).filter((c) => c && c.level && !c.familyOf && !isLifetime(c) && !c.deceased).filter((c) => {
     const due = c.renews ? isoAdd(c.renews, g) : ""; return due && due < today && inRange(due, from, to);
   });
   return { new: by("new"), renewal: by("renewal"), rejoin: by("rejoin"), upgrade: by("upgrade"), downgrade: by("downgrade"), unknown: by("unknown"), lapsed };
@@ -108,7 +108,7 @@ function renewalRates(contacts, from, to, { orgInfo } = {}) {
     ts.forEach((t, i) => {
       if (!t.end || !inRange(t.end, from, to) || isoAdd(t.end, g) >= today) return;
       if (isCompTerm(t)) { res.compsLeftOut++; return; }
-      const next = ts.slice(i + 1).find((n) => (n.recorded || n.start) >= isoAdd(t.end, -120));
+      const next = ts.slice(i + 1).find((n) => (n.recorded || n.start) >= isoAdd(t.end, -120) || (n.start || "") >= t.end); // paid more than 120 days early still counts: the new term starts where this one ended
       const renewed = !!next && next.kind !== "rejoin" && next.kind !== "new";
       const firstYear = t.kind === "new"; // a member's very first term
       const bucket = firstYear ? res.first : res.later;
@@ -129,7 +129,7 @@ export { graceDays, classifyTerm, addTerm, rebuildTerms, membershipActivity, ren
 function welcomeList(contacts, donations, { days = 60, today } = {}) {
   const t = today || todayISO(); const since = isoAdd(t, -days);
   const firstGift = new Map();
-  (donations || []).forEach((d) => { if (!d || !d.contactId || d.anonymous) return; const iso = todayISO(dayStart(d.date) || new Date(NaN)); if (!iso) return; const cur = firstGift.get(d.contactId); if (!cur || iso < cur.iso) firstGift.set(d.contactId, { iso, d }); });
+  (donations || []).forEach((d) => { if (!d || !d.contactId || d.anonymous) return; const iso = toISODate(d.date) || ""; if (!iso) return; const cur = firstGift.get(d.contactId); if (!cur || iso < cur.iso) firstGift.set(d.contactId, { iso, d }); });
   const welcomedSince = (c, iso) => (c.commLog || []).some((e) => e && String(e.date || "") >= iso && (e.type === "call" || e.type === "meeting" || /welcome/i.test(e.note || "")));
   const out = [];
   (contacts || []).forEach((c) => {

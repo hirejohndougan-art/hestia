@@ -5,7 +5,7 @@ import { Page, Panel, Badge } from "../ui/primitives.jsx";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { btn, useViewport, lblS } from "../ui/style.jsx";
 import { downloadText } from "../lib/print.js";
-import { fmtTime12, parseYMD, sameDayD, ymd } from "../lib/format.js";
+import { addMonthsClamped, fmtTime12, parseYMD, sameDayD, ymd } from "../lib/format.js";
 import { useMemo, useState } from "react";
 import { fullName } from "../lib/contacts.js";
 
@@ -20,9 +20,11 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
   const [showExport, setShowExport] = useState(false);
 
   // wide window covering any current view
-  const winFrom = useMemo(() => { const d = new Date(cursor); d.setMonth(d.getMonth() - 1); d.setDate(1); return d; }, [cursor]);
-  const winTo = useMemo(() => { const d = new Date(cursor); d.setMonth(d.getMonth() + 2); d.setDate(0); return d; }, [cursor]);
-  const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks, grantOpps }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks, grantOpps]);
+  // (whole days, first of last month to the end of next month; on the 29th–31st this used to start
+  // partway through the 1st of the month being shown, and that day's entries disappeared)
+  const winFrom = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1), [cursor]);
+  const winTo = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth() + 2, 0), [cursor]);
+  const items = useMemo(() => buildCalItems(winFrom, winTo, { calEvents, events, grants, contacts, grantDeadlines: (grantConfig || DEFAULT_GRANT_CONFIG).deadlines, tasks, grantOpps, committees }), [winFrom, winTo, calEvents, events, grants, contacts, grantConfig, tasks, grantOpps, committees]);
   const itemsOn = (d) => items.filter((i) => i.date === ymd(d));
   const today = new Date();
 
@@ -47,7 +49,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     items.forEach((i) => {
       const d = i.date.replace(/-/g, "");
       out.push("BEGIN:VEVENT", `UID:${i.id}-${d}@hestia`, `DTSTAMP:${stamp}`); // per-date UID: one shared UID made calendar apps import a repeating event once
-      if (i.allDay || !i.time) { const next = ymd(new Date(parseYMD(i.date).getTime() + 864e5)).replace(/-/g, ""); out.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`); }
+      if (i.allDay || !i.time) { const nx = parseYMD(i.date); nx.setDate(nx.getDate() + 1); /* not +24 hours: the day the clocks change has 25 */ const next = ymd(nx).replace(/-/g, ""); out.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`); }
       else { const t = i.time.replace(":", "") + "00"; out.push(`DTSTART:${d}T${t}`); if (i.end && i.end > i.time) out.push(`DTEND:${d}T${i.end.replace(":", "")}00`); }
       out.push(`SUMMARY:${esc(i.title)}`, i.notes ? `DESCRIPTION:${esc(i.notes)}` : "DESCRIPTION:", "END:VEVENT");
     });
@@ -56,7 +58,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     setShowExport(false);
   };
 
-  const move = (n) => { const d = new Date(cursor); if (view === "month") d.setMonth(d.getMonth() + n); else if (view === "week") d.setDate(d.getDate() + 7 * n); else if (view === "day") d.setDate(d.getDate() + n); setCursor(d); };
+  const move = (n) => { if (view === "month") { setCursor(addMonthsClamped(cursor, n)); return; } /* Jan 31 → Feb 28, not Mar 3 */ const d = new Date(cursor); if (view === "week") d.setDate(d.getDate() + 7 * n); else if (view === "day") d.setDate(d.getDate() + n); setCursor(d); };
   const title = view === "month" ? cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : view === "week" ? `Week of ${cursor.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
     : view === "day" ? cursor.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
@@ -223,6 +225,7 @@ function CalEventModal({ T, init, onSave, onClose, onDelete }) {
             <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
             <button onClick={() => {
               if (!e.title.trim()) return;
+              if (!e.date) { appAlert("Choose a date for the event. Without one it wouldn\u2019t show anywhere on the calendar."); return; }
               if (!e.allDay && e.start && e.end && e.end < e.start) { appAlert("The end time is before the start time."); return; }
               if (e.repeat !== "none" && e.repeatUntil && e.repeatUntil < e.date) { appAlert("“Repeat until” is before the first date."); return; }
               onSave(e);
@@ -288,8 +291,8 @@ function CalTaskModal({ T, init, contacts, committees, onSave, onClose }) {
   );
 }
 function CalDetail({ T, it, go, onClose, onEdit, onDelete }) {
-  const srcHint = { event: "From Events", grant: "From Grants", report: "From Grants (report)", renewal: "Membership renewal", task: "From Tasks", user: "" }[it.source];
-  const goTo = () => { if (it.source === "event") go("events", it.refId); else if (it.source === "grant" || it.source === "report") go("grants", it.refId); else if (it.source === "renewal") go("contacts", it.refId); else if (it.source === "task") go("tasks"); };
+  const srcHint = { event: "From Events", grant: "From Grants", report: "From Grants (report)", renewal: "Membership renewal", task: "From Tasks", committee: "From Committees", user: "" }[it.source];
+  const goTo = () => { if (it.source === "event") go("events", it.refId); else if (it.source === "grant" || it.source === "report") go("grants", it.refId); else if (it.source === "renewal") go("contacts", it.refId); else if (it.source === "task") go("tasks"); else if (it.source === "committee") go("committees"); };
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 20px" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>

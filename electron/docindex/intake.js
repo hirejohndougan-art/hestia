@@ -64,7 +64,9 @@ function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true
         const sig = `${st.size}:${st.mtimeMs}`;
         const before = seen.get(e.name); seen.set(e.name, sig);
         // Only take a file once it has stopped changing (the scanner may still be writing it).
-        if (before !== sig || now - st.mtimeMs < settleMs || st.size === 0) continue;
+        // A date in the future means the scanner's clock is fast; "hasn't changed since the last look" is enough then.
+        const age = now - st.mtimeMs;
+        if (before !== sig || (age >= 0 && age < settleMs) || st.size === 0) continue;
         const ext = path.extname(e.name);
         // Already in the Document Center (same bytes)? Don't add it twice; the original still moves to Imported.
         let dup = null; try { dup = duplicateOf(src); } catch {}
@@ -112,4 +114,16 @@ function createIntake({ dataDir, docsRoot, humanSize, onNew, canRun = () => true
   return { info, scan, take, start, stop, setConfig, config };
 }
 
-module.exports = { createIntake, IMPORTED };
+/**
+ * The stored file with the same bytes as a scan (its name), or null. Files that belong only to documents in
+ * Recently deleted don't count: scanning that paper again brings it in as new. `deletedBin` is a function
+ * giving the app's list of deleted things, asked for only when there is a match.
+ */
+function storedCopyOf(sha, checksums, deletedBin = () => []) {
+  const same = sha ? Object.keys(checksums).filter((sn) => checksums[sn] === sha) : [];
+  if (!same.length) return null;
+  const gone = new Set((deletedBin() || []).filter((e) => e && e.kind === "document" && e.record).flatMap((e) => [e.record, ...(e.record.history || [])].map((f) => f.storedName)));
+  return same.find((sn) => !gone.has(sn)) || null;
+}
+
+module.exports = { storedCopyOf, createIntake, IMPORTED };

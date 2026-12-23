@@ -21,6 +21,15 @@ function parseCSV(text) {
   if (field !== "" || row.length) { row.push(field); rows.push(row); }
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
+// A chosen CSV file's text (a File or Blob). Excel's ordinary "CSV (Comma delimited)" isn't UTF-8 but the
+// Windows alphabet, and reading it as UTF-8 turned every accented letter into "\uFFFD" ("Jos\uFFFD") without a
+// word. A file that isn't valid UTF-8 is read as Windows text; Excel's "Unicode text" by its mark.
+async function readCSVText(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder("windows-1252").decode(bytes); }
+}
 // guess which Hestia field a CSV header maps to
 function guessField(header) {
   const h = header.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -63,4 +72,4 @@ function guessField(header) {
 }
 
 // ── exports ──
-export { parseCSV, guessField };
+export { parseCSV, guessField, readCSVText };

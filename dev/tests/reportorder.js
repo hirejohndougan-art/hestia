@@ -65,7 +65,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // the old guess filed Van Dyke under D (before Evans) and the store under S (before Taylor)
   const PEOPLE = ['Carter, Bob', 'Evans, Dan', 'Taylor, Sue', 'Van Dyke, Ann', 'Whitaker & Sons Hardware', 'Young, Zed'];
 
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('Membership roster');
   let r = await column('Member'); ok(same(r, PEOPLE), 'roster lists people "Last, First" A–Z, "Van Dyke" under V, the hardware store under W as written: ' + r.join(' · '));
   // "Only members with an address" leaves out Dan Evans and Sue Taylor (no street address), on screen and in print
@@ -88,17 +88,17 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await pick('Volunteer background checks');
   r = await column('Volunteer'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'background checks A–Z (was: expired first): ' + r.join(' · '));
 
-  await nav('Reports', 'Financial');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
   await pick('Payments ledger');
   r = await previewCol('From'); ok(/From \(by last name\)/.test(r.sort) && same(r.rows, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'payments ledger prints A–Z by name (it opened in date order before): ' + (r.rows || []).join(' · '));
   await pick('Donations & dues combined');
   r = await column('Who'); ok(same(r.filter((x, i) => r.indexOf(x) === i), PEOPLE), 'donations & dues combined grouped A–Z on screen: ' + r.join(' · '));
 
-  await nav('Reports', 'Volunteer hours');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="volunteers"]').click(); await p.waitForTimeout(400);
   r = await column('Volunteer'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'volunteer hours by volunteer A–Z (was: most hours first): ' + r.join(' · '));
-  await nav('Reports', 'Tasks');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="tasks"]').click(); await p.waitForTimeout(400);
   r = await column('Task'); ok(same(r, ['Audit the shop', 'Order brochures', 'Zip up the archive boxes']), 'task report A–Z by task (was: by due date): ' + r.join(' · '));
-  await nav('Reports', 'Grants');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="grants"]').click(); await p.waitForTimeout(400);
   r = await column('Funder'); ok(same(r, ['Brown Foundation', 'Humanities Texas', 'Moody Foundation']), 'grants A–Z by funder (was: biggest request first): ' + r.join(' · '));
 
   ok(errs.filter((e) => !/sandboxed/.test(e)).length === 0, 'no errors ' + JSON.stringify(errs.filter((e) => !/sandboxed/.test(e))));

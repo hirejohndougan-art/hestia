@@ -136,7 +136,7 @@ function migrateVolunteers(contacts, volunteers, volHours, shifts) {
     } else {
       const { first, last } = splitName(v.name);
       const id = "c" + Date.now() + "-" + (_seq++) + Math.random().toString(36).slice(2, 6);
-      const nc = { id, first, last, org: "", type: "Individual", email: v.email || "", cell: v.phone || "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Volunteer"], level: "", status: "active", joined: v.startDate || todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "", vol: volData };
+      const nc = { id, first, last, org: "", type: "Individual", email: v.email || "", cell: v.phone || "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: ["Volunteer"], level: "", status: "", joined: v.startDate || todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "", vol: volData };
       cs.push(nc);
       if (nc.email) byEmail.set(nc.email.trim().toLowerCase(), nc);
       byName.set(normName(v.name), nc);
@@ -171,7 +171,7 @@ function findHouseholds(contacts) {
   const groups = new Map();
   for (const c of contacts) {
     const k = key(c);
-    if (!k || k === "||") continue;
+    if (!addrLine1(c).trim()) continue; // same town isn't the same household: everyone with a city but no street used to be one
     let g = groups.get(k);
     if (!g) { g = []; groups.set(k, g); }
     g.push(c);

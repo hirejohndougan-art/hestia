@@ -1,4 +1,4 @@
-import { LEVELS, ORG_NAME } from "./runtime.js";
+import { LEVELS, ORG_NAME, ORG_INFO } from "./runtime.js";
 import { displayName, formalName, greetName, householdName, householdSalutation, spouseOf, donationBelongsTo } from "./contacts.js";
 import { pledgesOf, isOpen, pledgeStatus } from "./pledges.js";
 import { duesForContact } from "./dues.js";
@@ -53,6 +53,8 @@ const LETTER_FIELDS = [
   { key: "status", label: "Membership status", get: (c) => c.status || "" },
   { key: "renews", label: "Renewal date", get: (c) => fmtDate(c.renews) },
   { key: "joined", label: "Member since", get: (c) => fmtDate(c.joined) },
+  { key: "member_no", label: "Member number", get: (c) => String(c.memberNo || "").trim() }, // 0.9.116 (75)
+  { key: "renew_url", label: "Join / renew online page", get: (c, o) => { const oi = (o && o.orgInfo) || ORG_INFO || {}; return String(oi.renewUrl || oi.website || "").trim(); } },
   { key: "dues", label: "Dues for level", get: (c, o) => { const L = (o && o.levels) || LEVELS; const l = L.find((x) => x.name === c.level); return (l || hasDuesOverride(c)) && c.level ? money(duesForContact(c, L)) : ""; } },
   { key: "amount_due", label: "Amount due", get: (c, o) => { const L = (o && o.levels) || LEVELS; const l = L.find((x) => x.name === c.level); return (l && !c.deceased && (c.status === "due" || c.status === "lapsed")) ? money(duesForContact(c, L)) : money(0); } },
   { key: "benefits_value", label: "Benefits value for level", get: (c, o) => { const l = levelOf(c, o); return l && Number(l.benefitValue) > 0 ? money(Number(l.benefitValue)) : ""; } },
@@ -81,10 +83,14 @@ function customFieldValue(contact, f) {
 }
 function mergeLetter(body, contact, opts) {
   if (!body) return "";
+  // A value with more than one line ({full_address}) needs real line breaks in a template saved from
+  // the letter editor (HTML), where a plain newline prints as a space: "1 Main St Dickinson, TX".
+  const isHtml = /<[a-z][\s\S]*>/i.test(body);
+  const val = (v) => { const t = escHtml(v); return isHtml ? t.replace(/\r?\n/g, "<br>") : t; };
   return stripFieldSpans(body).replace(/\{([a-z0-9_]+)\}/g, (whole, key) => {
-    if (key.startsWith("custom_")) { const cf = ((opts && opts.customFields) || []).find((x) => customKey(x.label) === key); return cf ? escHtml(customFieldValue(contact || {}, cf)) : whole; }
+    if (key.startsWith("custom_")) { const cf = ((opts && opts.customFields) || []).find((x) => customKey(x.label) === key); return cf ? val(customFieldValue(contact || {}, cf)) : whole; }
     const f = LETTER_FIELDS.find((x) => x.key === key);
-    return f ? escHtml(f.get(contact || {}, opts || {})) : whole;
+    return f ? val(f.get(contact || {}, opts || {})) : whole;
   });
 }
 function letterDocHTML(rawBody, contact, mergeOpts, lh) {

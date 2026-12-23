@@ -1,3 +1,4 @@
+import { NavIcon } from "./icons.jsx";
 import React from "react";
 import { sameState, describeChange } from "../lib/undo.js";
 
@@ -110,7 +111,7 @@ function UndoButtons({ T, u, compact, onHistory }) {
     <div style={{ display: "flex", gap: 6, width: "100%", flexDirection: compact ? "column" : "row" }}>
       <button onClick={u.undo} disabled={!u.canUndo} title={u.canUndo ? `Undo ${u.undoLabel} (Ctrl+Z)` : "Nothing to undo"} style={b(u.canUndo)}>{compact ? "↶" : "↶ Undo"}</button>
       <button onClick={u.redo} disabled={!u.canRedo} title={u.canRedo ? `Redo ${u.redoLabel} (Ctrl+Y)` : "Nothing to redo"} style={b(u.canRedo)}>{compact ? "↷" : "↷ Redo"}</button>
-      {onHistory && <button onClick={onHistory} title="Change history: every change, undoable one by one" aria-label="Change history" style={{ ...b(true), flex: compact ? 1 : "0 0 auto", padding: compact ? "8px 0" : "6px 9px" }}>🕘</button>}
+      {onHistory && <button onClick={onHistory} title="Change history: every change, undoable one by one" aria-label="Change history" style={{ ...b(true), flex: compact ? 1 : "0 0 auto", padding: compact ? "8px 0" : "6px 9px" }}><span style={{ display: "flex", justifyContent: "center" }}><NavIcon id="history" emoji="🕘" size={15} /></span></button>}
     </div>
   );
 }

@@ -17,6 +17,14 @@ const windowText = (s) => {
   return `${side(s.from)} to ${side(s.to)} the renewal date`;
 };
 
+// A day count that can be typed: saved when you leave the box or press Enter. Saving each keystroke put the
+// old number back as soon as the box was empty or held just "-", so "-45" couldn't be typed over "-60".
+function DayField({ value, onSave, ...rest }) {
+  const [text, setText] = useState(null); // null = show the saved number
+  const commit = () => { if (text !== null && text.trim() !== "" && !isNaN(Number(text)) && Number(text) !== value) onSave(text); setText(null); };
+  return <input type="number" {...rest} value={text === null ? value : text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />;
+}
+
 function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, goLabels, goEnvelopes, goBatchEmail }) {
   const ctx = React.useContext(HestiaCtx) || {};
   const orgInfo = ctx.orgInfo || {};
@@ -70,8 +78,8 @@ function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, 
               <div>
                 <div style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Window (days from the renewal date; minus = before)</div>
                 <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, color: T.text }}>
-                  <input type="number" aria-label={`${s.label} from`} value={s.from} onChange={(e) => saveStage(s.id, { from: e.target.value })} style={numStyle} /> to
-                  <input type="number" aria-label={`${s.label} to`} value={s.to} onChange={(e) => saveStage(s.id, { to: e.target.value })} style={numStyle} />
+                  <DayField aria-label={`${s.label} from`} value={s.from} onSave={(v) => saveStage(s.id, { from: v })} style={numStyle} /> to
+                  <DayField aria-label={`${s.label} to`} value={s.to} onSave={(v) => saveStage(s.id, { to: v })} style={numStyle} />
                 </span>
                 <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>{windowText(s)}{s.repeatDays ? `; again every ${s.repeatDays} days` : "; once per renewal"}</div>
               </div>

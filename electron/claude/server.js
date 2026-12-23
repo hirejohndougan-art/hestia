@@ -31,7 +31,7 @@ function refusedPath(p, dataDir) {
   return "";
 }
 
-function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launch, version, onActivity, openFile, revealFile }) {
+function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launch, version, onActivity, openFile, revealFile, callTimeoutMs = CALL_TIMEOUT_MS, readyDelayMs = 500 }) {
   const file = path.join(dataDir, "claude-connector.json");
   let server = null; let port = 0;
   const pending = new Map();
@@ -60,19 +60,26 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
       if (!st.isFile()) throw new Error(`${p} is a folder, not a file.`);
       const ext = path.extname(p).toLowerCase().replace(/^\./, "");
       if (!DOC_TYPES.has(ext)) throw new Error(`Hestia's Document Center takes PDFs, pictures, Word, Excel and text files, not .${ext || "(no extension)"} files.`);
-      const why = refusedPath(p, dataDir); if (why) throw new Error(why + " Add documents from your own folders, such as Documents or Downloads.");
+      // the file's real place counts too: a link in Documents can point into a hidden folder
+      const real = (x) => { try { return fs.realpathSync.native(x); } catch { return x; } };
+      const why = refusedPath(p, dataDir) || refusedPath(real(p), real(dataDir)); if (why) throw new Error(why + " Add documents from your own folders, such as Documents or Downloads.");
       args._stored = storeFile(p);
     }
     if (tool === "show_in_hestia") { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    // Claude can open Hestia itself; its first call then arrives before the window has loaded, was sent
+    // to nobody, and failed 90 seconds later. Wait for the page (and a moment for it to start listening).
+    const wc = win.webContents;
+    if (typeof wc.isLoadingMainFrame === "function" && wc.isLoadingMainFrame()) await new Promise((res) => { const t = setTimeout(res, 30000); wc.once("did-finish-load", () => { clearTimeout(t); setTimeout(res, readyDelayMs); }); });
     const callId = crypto.randomUUID();
     const stored = tool === "add_document" ? args._stored : null;
     const result = await new Promise((resolve, reject) => {
-      const t = setTimeout(() => { pending.delete(callId); reject(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window.")); }, CALL_TIMEOUT_MS);
+      const t = setTimeout(() => { pending.delete(callId); reject(Object.assign(new Error("Hestia didn't answer in time. It may be busy or showing a message; check the window."), { late: true })); }, callTimeoutMs);
       pending.set(callId, { resolve: (r) => { clearTimeout(t); resolve(r); }, reject: (e) => { clearTimeout(t); reject(e); } });
       win.webContents.send("hestia:claude-call", { callId, tool, args });
     }).catch((err) => {
       // the window refused it (locked, read-only…): don't leave the copied file behind (0.9.114)
-      if (stored && stored.storedName && removeStored) { try { removeStored(stored.storedName); } catch {} }
+      // (no answer in time isn't a refusal: the window may still add the document, and needs its file)
+      if (stored && stored.storedName && removeStored && !err.late) { try { removeStored(stored.storedName); } catch {} }
       throw err;
     });
     return result;
@@ -240,6 +247,7 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     return { removed: done, failed };
   }
   async function connectDesktop() {
+    if (!cfg().enabled) await setEnabled(true); // connecting is asking for it to work (0.9.117)
     const file = buildExtension();
     const legacy = removeLegacyEntries();
     const err = openFile ? await openFile(file) : "Hestia can't open files here.";

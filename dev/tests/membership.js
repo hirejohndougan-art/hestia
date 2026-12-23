@@ -32,6 +32,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const t = await body();
   ok(new RegExp('Dues revenue \\(' + thisYear + '\\)\\s*\\$35\\.00\\s*1 payment\\b').test(t), 'dues revenue counts only this year (' + (t.match(/Dues revenue[^\n]*\n[^\n]*\n[^\n]*/) || [''])[0].replace(/\n/g, ' | ') + ')');
   // 2. member cards: no card for the deceased or the lapsed
+  await p.locator('[role=tab]').filter({ hasText: /^Cards/ }).first().click(); await p.waitForTimeout(300); // Membership has tabs since (after 0.9.116) (79)
   await btnT(/^Print all current/).click(); await p.waitForTimeout(500); // 0.9.99: the cards panel replaced the header button
   let doc = await lastDoc();
   ok(/Ann Alive/.test(doc) && !/Dee Departed/.test(doc) && !/Lou Lapsed/.test(doc), 'cards: living current member only');

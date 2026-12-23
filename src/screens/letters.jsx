@@ -1,6 +1,7 @@
+import { isLifetime } from "../lib/dues.js";
 import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
-import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx } from "../ui/primitives.jsx";
+import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx, Tabs } from "../ui/primitives.jsx";
 import { extraGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
 import { mailEntry } from "../lib/maillog.js";
 import { pledgesDue } from "../lib/pledges.js";
@@ -15,6 +16,7 @@ import { LETTER_FIELDS, mergeLetter, letterDocHTML, customKey } from "../lib/let
 import { byLastName, fullName, displayName, formalName, sortKey, dedupeHouseholds, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
 import { isInkind } from "../lib/giving.js";
 import qrcode from "../vendor/qrcode.mjs";
+qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"]; // the library's default drops everything outside plain English letters ("José", curly quotes)
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // A short readable preview of a template body for lists: no tags, no hidden
@@ -51,7 +53,8 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   const heads = letterheads || [];
   const defaultHead = heads.find((h) => h.isDefault) || heads[0] || null;
   // resolve which letterhead a template should use (its assigned one, else the default)
-  const headFor = (tpl) => heads.find((h) => h.id === (tpl && tpl.headerId)) || defaultHead;
+  // "none" = the person chose "No letterhead"; blank = never chosen, so the default is used
+  const headFor = (tpl) => (tpl && tpl.headerId === "none") ? null : heads.find((h) => h.id === (tpl && tpl.headerId)) || defaultHead;
   // render a template's letterhead to print HTML
   const headerHTMLFor = (tpl) => renderLetterhead(headFor(tpl), orgInfo, logo);
   const onLogoFile = (e) => {
@@ -90,7 +93,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       const iso = toISODate(d.date);
       if (!iso || Number(iso.slice(0, 4)) !== year) return; // undated / yearless legacy dates can't be placed in a year (Settings → Import & Export fix-up reports these)
       const c = d.contactId ? (contacts || []).find((x) => x.id === d.contactId) : null;
-      const nm = (d.contact || "").trim();
+      const nm = /^anonymous$/i.test((d.contact || "").trim()) ? "" : (d.contact || "").trim(); // anonymous gifts are stored with the name "Anonymous"
       const key = c ? "id:" + c.id : nm ? "name:" + nm.toLowerCase() : "";
       if (!key) { anon++; return; }
       (byDonor[key] = byDonor[key] || { c, name: c ? (displayName(c) || fullName(c)) : nm, gifts: [] }).gifts.push(d);
@@ -110,9 +113,11 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       const itemTable = items.length ? `<h2 style="font-size:15px;margin:18px 0 6px">Donated items (non-cash)</h2>
         <table><thead><tr><th>Date</th><th>Description</th><th>Receipt</th><th style="text-align:right">Your estimate</th></tr></thead><tbody>${items.map((g) => `<tr><td>${fmtAnyDate(g.date)}</td><td>${escHtml(g.desc || "Donated items")}</td><td style="font-family:monospace;color:#64748b">${rcpt(g)}</td><td style="text-align:right">${Number(g.amount) > 0 ? money(g.amount) : "not stated"}</td></tr>`).join("")}</tbody></table>
         <p style="font-size:12.5px;line-height:1.6;color:#475569">${org || "The organization"} does not place a value on donated items. Any value shown is your own estimate; determining the deductible value is your responsibility.</p>` : "";
-      const quid = items.filter((g) => Number(g.quidValue) > 0);
+      // anything received in return, cash gifts too, and with or without a dollar value (the statement
+      // said "No goods or services" for those, which the gift's own receipt contradicts)
+      const quid = byDate.filter((g) => String(g.quidDesc || "").trim() || Number(g.quidValue) > 0);
       const quidText = quid.length
-        ? `In exchange for ${quid.length === 1 ? "one of these contributions" : "some of these contributions"} you received ${quid.map((g) => `${escHtml(g.quidDesc || "goods or services")} valued at ${money(g.quidValue)}`).join("; ")}. No other goods or services were provided.`
+        ? `In exchange for ${quid.length === 1 ? "one of these contributions" : "some of these contributions"} you received ${quid.map((g) => `${escHtml(g.quidDesc || "goods or services")}${Number(g.quidValue) > 0 ? ` valued at ${money(g.quidValue)}` : ""}`).join("; ")}. No other goods or services were provided.`
         : "No goods or services were provided in exchange for these contributions.";
       return `<div style="page-break-after:always">
         ${renderLetterhead(defaultHead, orgInfo, logo)}
@@ -164,12 +169,8 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
 
   return (
     <Page T={T} title="Letters" help={HELP.letters} sub="Build mail-merge letters and membership invoices. Click fields to drop in contact information, then generate and print for one person or a whole group."
-      action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button><button onClick={() => setView("selections")} style={btn(T, "secondary")}>Saved selections</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
-      <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        <button onClick={() => setTab("letters")} style={btn(T, tab === "letters" ? "primary" : "secondary")}>Letter templates ({letters.length})</button>
-        <button onClick={() => setTab("invoices")} style={btn(T, tab === "invoices" ? "primary" : "secondary")}>Invoice templates ({invoices.length})</button>
-        <button onClick={() => setTab("headers")} style={btn(T, tab === "headers" ? "primary" : "secondary")}>Headers ({heads.length})</button>
-      </div>
+      action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button><button onClick={() => (lctx.setPage ? lctx.setPage("lists") : setView("selections"))} title="Saved selections now live under People → Lists" style={btn(T, "secondary")}>Saved selections</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
+      <Tabs T={T} label="Letters" value={tab} onChange={setTab} tabs={[{ id: "letters", label: "Letter templates", count: letters.length }, { id: "invoices", label: "Invoice templates", count: invoices.length }, { id: "headers", label: "Headers", count: heads.length }]} />
       {tab === "letters" && (
         <Panel T={T} title="Letter templates">
           {letters.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted, padding: "8px 0" }}>No letter templates yet. Use “+ Letter” above to add one.</div> : letters.map(card)}
@@ -326,20 +327,21 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
   const recipients = useMemo(() => {
     if (group === "custom" && presetIds) {
       const idSet = new Set(presetIds);
-      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && c.commPref !== "Print only").sort(byLastName));
+      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
     }
     let list = contacts.filter((c) => c.email && !c.emailOptOut && !c.deceased);
     if (group === "members") list = list.filter((c) => c.level);
     else if (group === "donors") list = list.filter((c) => (c.tags || []).includes("Donor"));
     else if (group === "volunteers") list = list.filter((c) => (c.tags || []).includes("Volunteer"));
-    else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || c.status === "lifetime"));
+    else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || isLifetime(c)));
     else { const g = lists.find((x) => x.id === group); if (g) list = list.filter(g.filter); }
     return onePerEmail(list.filter((c) => c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
   }, [contacts, group, presetIds, lists.map((g) => g.id).join("|"), isAsk]);
 
   return (
     <Page T={T} title="Batch Email" help={HELP.email} sub="Compose a message once, then open it in your email program for a batch of recipients at a time." back={onBack}>
-      {step && <EmailStepper T={T} recipients={recipients} contacts={contacts} template={{ name: subject || "Message", body }} orgInfo={orgInfo} step={step} setStep={setStep} onClose={() => setStep(null)} />}
+      {/* the message box is plain text: escaped so "<jo@dhs.org>" isn't taken for formatting and dropped */}
+      {step && <EmailStepper T={T} recipients={recipients} contacts={contacts} template={{ name: subject || "Message", body: escHtml(body) }} orgInfo={orgInfo} step={step} setStep={setStep} onClose={() => setStep(null)} />}
       <div className="two-col" style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ flex: "1 1 400px", minWidth: 0 }}>
           <Panel T={T} title="Compose">
@@ -412,6 +414,9 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
   const MAILTO_SAFE = 1800, MAILTO_LIMIT = 2000;
   // Build every message in this batch up front so length warnings show BEFORE
   // opening anything, not discovered one at a time.
+  // Same data as a printed letter: pledge fields need the gifts, {renew_url} the organization's
+  // settings, {custom_…} the custom fields. (They came out blank, wrong or as {code} in emails.)
+  const mergeData = { orgInfo: { ...(mctx.orgInfo || {}), ...orgInfo }, levels: LEVELS, contacts, customFields: mctx.customFields || [], donations: mctx.donations || [] };
   const built = batch.map((c) => {
     // Strip any floating images (QR codes, embedded photos) BEFORE merging —
     // these are stored as a hidden <div data-floating-imgs>[JSON with base64
@@ -420,7 +425,7 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
     // this the raw JSON (including the full base64 image) leaks straight into
     // the email body as unreadable text.
     const { html: bodyNoImages } = extractFloatingImgs(template.body);
-    const mergedRaw = mergeLetter(bodyNoImages, c, { orgInfo: { name: orgInfo.name }, levels: LEVELS, contacts });
+    const mergedRaw = mergeLetter(bodyNoImages, c, mergeData);
     const plainBody = letterBodyPlainText(mergedRaw);
     const mailtoLen = `mailto:${encodeURIComponent(c.email || "")}?subject=${encodeURIComponent(step.subject || "")}&body=${encodeURIComponent(plainBody)}`.length;
     const lenTone = mailtoLen > MAILTO_LIMIT ? "bad" : mailtoLen > MAILTO_SAFE ? "warn" : "ok";
@@ -544,9 +549,9 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // hasMailingAddress(). Fixed to use the same single choke point.
   const hasAddr = hasMailingAddress;
   const groups = [
-    { id: "members_due", label: "Members with dues due", filter: (c) => c.level && !c.deceased && !c.familyOf && (c.status === "due" || c.status === "lapsed") }, // covered family members: the primary gets the letter
+    { id: "members_due", label: "Members with dues due", filter: (c) => c.level && !c.deceased && !c.familyOf && !isLifetime(c, mergeOpts.levels) && (c.status === "due" || c.status === "lapsed") }, // covered family members: the primary gets the letter
     { id: "all_members", label: "All members", filter: (c) => !!c.level },
-    { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
+    { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf || isLifetime(c, mergeOpts.levels)) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
     { id: "donors", label: "All donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "pledges_due", label: "Pledge payments due (next 14 days or overdue)", filter: (c) => pledgesDue([c], mergeOpts.donations, donationBelongsTo).length > 0 },
     { id: "all", label: "All contacts", filter: () => true },
@@ -561,7 +566,10 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   const noContactExcluded = scope === "group" ? cs.filter(selectedGroup.filter).filter((c) => c.commPref === "No contact").length : 0;
   // for a group, optionally drop anyone without a street address (single-contact prints are never filtered)
   const addrFiltered = scope === "group" && excludeNoAddr ? groupMatches.filter(hasAddr) : groupMatches;
-  const recipients = scope === "group" && onePerHousehold ? dedupeHouseholds(addrFiltered) : addrFiltered;
+  // When only one partner can get mail (the other has no address, a bad one, or has died), that
+  // partner keeps the household's letter; it used to go to whoever came first, and then to nobody.
+  const mailableFirst = [...addrFiltered.filter(hasAddr), ...addrFiltered.filter((c) => !hasAddr(c))];
+  const recipients = scope === "group" && onePerHousehold ? dedupeHouseholds(mailableFirst) : addrFiltered;
   const excludedCount = scope === "group" && excludeNoAddr ? groupMatches.length - addrFiltered.length : 0;
   const householdMerged = scope === "group" && onePerHousehold ? addrFiltered.length - recipients.length : 0;
   // Of those excluded for lack of a mailing address, who can still be reached by email —
@@ -572,7 +580,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // Everyone in the current group/queue/one selection who has an email — a
   // street address isn't relevant here, so this is computed from groupMatches
   // (before the mailing address filter), same population BatchEmail would use.
-  const emailRecipients = onePerEmail(groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact"));
+  const emailRecipients = onePerEmail(groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && !(scope === "group" && c.commPref === "Print only"))); // "Print only": a group email leaves them out, as Batch email does
   // One-at-a-time email stepper: opens each message in the OS default mail app
   // (Outlook, Mail, Thunderbird, etc.) via mailto:, instead of sending through
   // Hestia's own SMTP config. Session-only progress — not persisted, so leaving
@@ -584,9 +592,10 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // and why. Uses the same filters the send/print paths use so the numbers match.
   const breakdown = useMemo(() => {
     if (scope !== "group") return null;
-    const mailMergeable = recipients.filter((c) => c.email && !c.emailOptOut);
+    const optsOut = (c) => c.emailOptOut || c.commPref === "Print only";
+    const mailMergeable = recipients.filter((c) => c.email && !optsOut(c));
     const noEmail = recipients.filter((c) => !c.email);
-    const optedOut = recipients.filter((c) => c.email && c.emailOptOut);
+    const optedOut = recipients.filter((c) => c.email && optsOut(c));
     return {
       total: recipients.length,
       groupTotal: groupMatches.length + noContactExcluded, // people the group filter picked, before ANY exclusion
@@ -604,7 +613,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
     // for the mailing history: everyone this run reached, including a spouse who shared the
     // household's single letter
     const printed = new Set(list.map((c) => c.id));
-    const ids = [...printed, ...addrFiltered.filter((c) => !printed.has(c.id) && c.spouseId && printed.has(c.spouseId)).map((c) => c.id)];
+    const ids = [...printed, ...addrFiltered.filter((c) => !c.deceased && !printed.has(c.id) && c.spouseId && printed.has(c.spouseId)).map((c) => c.id)];
     const when = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
     printHTML(template.name, list.map(docFor).join(""), undefined, { kind: "letter", name: `${template.name} \u2014 ${scope === "group" ? selectedGroup.label + ", " : ""}${when}`, template: template.name, templateId: template.id, ids });
   };
@@ -745,7 +754,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
 function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact, headers, headerHTMLFor }) {
   const _mo = mergeOpts || { orgInfo: undefined, levels: LEVELS };
   const [name, setName] = React.useState(initial?.name || "");
-  const [headerId, setHeaderId] = React.useState(initial?.headerId || (headers && headers.find((h) => h.isDefault) || {}).id || "");
+  const [headerId, setHeaderId] = React.useState(initial?.headerId || (headers && (headers.find((h) => h.isDefault) || headers[0]) || {}).id || "");
   const [kind, setKind] = React.useState(initial?.kind || "letter");
   const initialHeaderId = React.useRef(headerId);
   const edRef = React.useRef(null);
@@ -760,8 +769,6 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
   // Floating images: separately positioned on the page canvas, not in the text flow
   const [floatingImgs, setFloatingImgs] = React.useState([]); // [{id,src,x,y,w,h,isQr}]
   const [selFlt, setSelFlt] = React.useState(null); // id of selected floating image
-  const dragRef = React.useRef(null); // {id, startX, startY, origX, origY}
-  const resizeRef = React.useRef(null); // {id, startX, startY, origW, origH}
   const canvasRef = React.useRef(null); // the page canvas div
   // Inline images (in text flow, text wraps) — keep old machinery for inline inserts
   const [selImg, setSelImg] = React.useState(null);
@@ -883,23 +890,20 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
     setSelFlt(id);
     const img = floatingImgs.find((f) => f.id === id);
     if (!img) return;
-    if (mode === "drag") {
-      dragRef.current = { id, startX: e.clientX, startY: e.clientY, origX: img.x, origY: img.y };
-    } else {
-      resizeRef.current = { id, startX: e.clientX, startY: e.clientY, origW: img.w, origH: img.h };
-    }
+    // Kept here, not in a ref the mouse-up clears: React can apply the last moves after the mouse is
+    // released, and reading the cleared ref then crashed the editor (losing unsaved changes).
+    const from = { startX: e.clientX, startY: e.clientY, origX: img.x, origY: img.y, origW: img.w };
     const onMove = (mv) => {
-      const dx = mv.clientX - (dragRef.current || resizeRef.current).startX;
-      const dy = mv.clientY - (dragRef.current || resizeRef.current).startY;
+      const dx = mv.clientX - from.startX;
+      const dy = mv.clientY - from.startY;
       setFloatingImgs((prev) => prev.map((f) => {
         if (f.id !== id) return f;
-        if (dragRef.current) return { ...f, x: Math.max(0, dragRef.current.origX + dx), y: Math.max(0, dragRef.current.origY + dy) };
-        const nw = Math.max(40, resizeRef.current.origW + dx);
-        const nh = Math.max(40, resizeRef.current.origH + dy);
+        if (mode === "drag") return { ...f, x: Math.max(0, from.origX + dx), y: Math.max(0, from.origY + dy) };
+        const nw = Math.max(40, from.origW + dx);
         return { ...f, w: nw, h: nw }; // keep square for QR; free for photos
       }));
     };
-    const onUp = () => { dragRef.current = null; resizeRef.current = null; window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+    const onUp = () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };
@@ -1003,7 +1007,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
           style={{ flex: "1 1 180px", minWidth: 120, height: 30, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, padding: "0 10px", fontSize: 13.5, outline: "none" }} />
         {heads.length > 0 && (
           <select value={headerId} onChange={(e) => setHeaderId(e.target.value)} style={{ ...selStyle, minWidth: 120 }}>
-            <option value="">No letterhead</option>
+            <option value="none">No letterhead</option>
             {heads.map((h) => <option key={h.id} value={h.id}>{h.name}{h.isDefault ? " ✓" : ""}</option>)}
           </select>
         )}

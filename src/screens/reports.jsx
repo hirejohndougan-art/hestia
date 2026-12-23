@@ -7,14 +7,15 @@ import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, s
 import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
 import { useRemembered } from "../ui/remember.js";
-import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode } from "../lib/giving.js";
+import { barChart, hbarChart, pieChart, compareChart, monthBuckets } from "../lib/charts.js";
+import { isInkind, visitorTotal, seedGivingTiers, tierFor, INCOME_CATS, incomeRows, isCashOrCheck, fundCode, duesAwaitingThanks, isNoncashPay, isCashDues } from "../lib/giving.js";
 import { SalesRecords } from "./pos.jsx";
 import { VolHoursReport } from "./volunteers.jsx";
 import { appConfirm, LEVELS, ORG_NAME, appAlert, OPEN_RECORD } from "../lib/runtime.js";
 import { PRIORITIES } from "../lib/calendar.js";
 import { DEFAULT_GRANT_CONFIG, grantPrintHTML, grantStructure } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
-import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
+import { duesForContact, fiscalStartMonth, fiscalYearRange, fiscalYearOf, isLifetime } from "../lib/dues.js";
 import { csvCell, downloadText, safeHTML } from "../lib/print.js";
 import { pledgesOf, isOpen, pledgeStatus } from "../lib/pledges.js";
 import { graceDays as orgGraceDays, LAPSE_REASONS, membershipActivity, renewalRates, rebuildTerms, welcomeList } from "../lib/terms.js";
@@ -40,7 +41,9 @@ function reverseSale(s, reason, { setSalesHistory, addPayment, setStock, onCashR
   let other = 0;
   if (addPayment) kinded.forEach((l) => {
     const amt = Number(l.ext) || 0; other += amt;
-    if (l.lineKind === "dues") addPayment({ ...base, who: s.member || "Walk-in", contact: l.contactId || undefined, what: `Refund — ${l.name} (sale ${s.id})${why}`, amt: -amt, src: "dues" });
+    // refunded to whoever paid them (it said "Walk-in" unless a member was attached to the sale)
+    const paid = l.lineKind === "dues" && ((ctx && ctx.payments) || []).find((p) => p.saleId === s.id && p.src === "dues" && !p.refund && (!l.contactId || (p.forContact || p.contact) === l.contactId));
+    if (l.lineKind === "dues") addPayment({ ...base, who: (paid && paid.who) || s.member || "Walk-in", contact: (paid && paid.contact) || l.contactId || undefined, ...(paid && paid.forContact ? { forContact: paid.forContact } : {}), what: `Refund — ${l.name} (sale ${s.id})${why}`, amt: -amt, src: "dues" });
   });
   const gifts = kinded.filter((l) => l.lineKind === "donation");
   if (gifts.length && ctx && ctx.setDonations) {
@@ -83,17 +86,33 @@ const byText = (a, b) => String(a || "").localeCompare(String(b || ""), undefine
 // reports changed — this only gathers them.
 // ── Annual Report: one-page board-ready summary of a year's activity ──
 // ── Board Packet: meeting-prep printout ──
+// Charts on the Board Packet and the Annual Report (0.9.116, build list 41). Money in
+// by month (dues and cash gifts stacked), active members by level, renewals coming due.
+const ymKey = (d) => (toISODate(d) || "").slice(0, 7);
+function moneyInChart({ donations, payments, startISO, months, title, sub }) {
+  const ms = monthBuckets({ startISO, months });
+  return barChart({ title, sub, isMoney: true, series: [{ name: "Dues" }, { name: "Cash gifts" }],
+    data: ms.map((m) => ({ label: m.label, values: [
+      (payments || []).filter((p) => isCashDues(p) && ymKey(p.date) === m.key).reduce((a, p) => a + num(p.amt), 0),
+      (donations || []).filter((d) => !isInkind(d) && ymKey(d.date) === m.key).reduce((a, d) => a + num(d.amount), 0)] })) });
+}
+function membersByLevelChart(members, levels, title) {
+  const act = members.filter((c) => c.status === "active" || isLifetime(c));
+  const names = Array.from(new Set([...(levels || []).map((l) => l.name), ...act.map((c) => c.level)]));
+  return pieChart({ title: title || "Active members by level", data: names.map((n) => ({ label: n, value: act.filter((c) => c.level === n).length })) });
+}
 function BoardPacket({ T, contacts, donations, payments, volHours, events, grants, tasks, orgName }) {
+  const bctx = React.useContext(HestiaCtx) || {};
   const [meetingDate, setMeetingDate] = useState(todayISO());
   const members = contacts.filter((c) => c.level && !c.deceased);
-  const due = members.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed")).sort(byLastName);
+  const due = members.filter((c) => !c.familyOf && !isLifetime(c) && (c.status === "due" || c.status === "lapsed")).sort(byLastName);
   const now = new Date(); now.setHours(0, 0, 0, 0);
   const upcoming = (events || []).filter((e) => { const d = dayStart(e.date); return d && d >= now; }).sort((a, b) => (dayStart(a.date) || 0) - (dayStart(b.date) || 0)).slice(0, 10);
   const openTasks = (tasks || []).filter((t) => !t.done).sort((a, b) => (a.due || "z").localeCompare(b.due || "z")).slice(0, 15);
   const mo = todayISO().slice(0, 7); // local month (toISOString is UTC: the last evening of a month read as next month)
   const inMo = (raw) => (toISODate(raw) || "").startsWith(mo); // older records store "Aug 12, 2026"-style dates
   const monthDonations = (donations || []).filter((d) => inMo(d.date) && !isInkind(d)).reduce((a, d) => a + num(d.amount), 0);
-  const monthDues = (payments || []).filter((p) => p.src === "dues" && inMo(p.date)).reduce((a, p) => a + num(p.amt), 0);
+  const monthDues = (payments || []).filter((p) => isCashDues(p) && inMo(p.date)).reduce((a, p) => a + num(p.amt), 0);
   const activeGrants = (grants || []).filter((g) => g.stage && !(grantStructure(g, DEFAULT_GRANT_CONFIG).closedStages || ["Declined", "Closed"]).includes(g.stage)).sort((a, b) => byText(a.funder, b.funder) || byText(a.program, b.program));
   const printIt = () => {
     const row = (k, v) => '<div class="row"><span class="k">' + k + '</span><span>' + v + '</span></div>';
@@ -102,7 +121,11 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
       '<h1>' + E(orgName || "Board Meeting") + '</h1>' +
       '<div class="sub">Meeting packet prepared ' + new Date().toLocaleDateString() + ' for ' + meetingDate + '</div>' +
       section("Membership", row("Total members", members.length) + row("Renewals due/lapsed", due.length) + (() => { const fy = fiscalYearRange(0); const a = membershipActivity(contacts, fy.from, fy.to); const rr = renewalRates(contacts, fiscalYearRange(-1).from, fiscalYearRange(-1).to); return (contacts || []).some((c) => (c.terms || []).length) ? row(`New / renewed / rejoined (${fy.label})`, `${a.new.length} / ${a.renewal.length + a.upgrade.length + a.downgrade.length} / ${a.rejoin.length}`) + row(`Lapsed (${fy.label})`, a.lapsed.length) + (rr.overall.due ? row(`Renewal rate (${fiscalYearRange(-1).label})`, `${rr.overallPct}%${rr.firstPct !== null ? ` \u00b7 first-year ${rr.firstPct}%` : ""}`) : "") : ""; })() + (due.length ? '<div style="font-size:12px;margin-top:6px">' + due.slice(0, 10).map((c) => E(listName(c)) + " (" + E(c.status) + ", renews " + (c.renews ? fmtDate(c.renews) : "—") + ")").join("<br>") + (due.length > 10 ? "<br>… and " + (due.length - 10) + " more" : "") + '</div>' : "")) +
-      section("Finances (this month)", row("Dues collected", money(monthDues)) + row("Cash donations received", money(monthDonations))) +
+      (() => { const t0 = dayStart(todayISO()); const ms = monthBuckets({ startISO: todayISO(), months: 6 });
+        const counts = ms.map((m) => ({ label: m.label, values: [members.filter((c) => !c.familyOf && !isLifetime(c) && ymKey(c.renews) === m.key && dayStart(c.renews) >= t0).length] }));
+        return '<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">' + membersByLevelChart(members, bctx.levels) + barChart({ title: "Renewals coming due, next 6 months", data: counts, series: [{ name: "Renewals" }], height: 150 }) + '</div>'; })() +
+      section("Finances (this month)", row("Dues collected", money(monthDues)) + row("Cash donations received", money(monthDonations)) +
+        (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 11); return moneyInChart({ donations, payments, startISO: todayISO(d), months: 12, title: "Money in, last 12 months", sub: "Dues and cash gifts; donated items not included" }); })()) +
       section("Upcoming Events", upcoming.length ? upcoming.map((e) => '<div style="font-size:12px;margin:3px 0">' + (e.date ? fmtDate(e.date) : "") + " — " + E(e.name || e.title || "") + " (" + (e.regs || []).length + " registered)</div>").join("") : '<div style="font-size:12px;color:#64748b">None scheduled.</div>') +
       section("Open Tasks", openTasks.length ? '<table style="width:100%;font-size:12px"><thead><tr><th style="text-align:left">Task</th><th>Due</th><th>Priority</th></tr></thead><tbody>' + openTasks.map((t) => '<tr><td>' + E(t.title || "") + '</td><td>' + (t.due ? fmtDate(t.due) : "—") + '</td><td>' + E(t.priority || "normal") + '</td></tr>').join("") + '</tbody></table>' : '<div style="font-size:12px;color:#64748b">All tasks complete.</div>') +
       (activeGrants.length ? section("Active Grants", activeGrants.map((g) => '<div style="font-size:12px;margin:3px 0">' + E(g.funder || "") + " — " + E(g.stage || "") + (g.amountAwarded ? " (" + money(g.amountAwarded) + ")" : "") + '</div>').join("")) : "")
@@ -125,9 +148,9 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   // normalize first: older records stored "Aug 12, 2026"-style dates
   const inYear = (d) => (toISODate(d) || d || "").startsWith(String(yr));
   const members = contacts.filter((c) => c.level && !c.deceased);
-  const active = members.filter((c) => c.status === "active" || c.status === "lifetime").length;
+  const active = members.filter((c) => c.status === "active" || isLifetime(c)).length;
   const newMembers = members.filter((c) => inYear(c.joined)).length;
-  const lapsed = members.filter((c) => c.status === "lapsed").length;
+  const lapsed = members.filter((c) => c.status === "lapsed" && !isLifetime(c)).length;
   const totalDonations = (donations || []).filter((d) => inYear(d.date) && !isInkind(d)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const inkindTotal = (donations || []).filter((d) => inYear(d.date) && isInkind(d)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const inkindCount = (donations || []).filter((d) => inYear(d.date) && isInkind(d)).length;
@@ -135,7 +158,7 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   const groupVisits = (ctx.visitorLog || []).filter((v) => inYear(v.date) && v.groupName).length;
   const researchAnswered = (ctx.researchRequests || []).filter((r) => inYear(r.answeredOn) || (r.status === "Answered" && inYear(r.received))).length;
   const donorCount = new Set((donations || []).filter((d) => inYear(d.date) && !isAnon(d)).map(donorKey)).size + ((donations || []).some((d) => inYear(d.date) && isAnon(d)) ? 1 : 0); // anonymous gifts count as one donor at most
-  const totalDues = (payments || []).filter((p) => p.src === "dues" && inYear(p.date)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
+  const totalDues = (payments || []).filter((p) => isCashDues(p) && inYear(p.date)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
   const volTotal = (volHours || []).filter((h) => inYear(h.date)).reduce((a, h) => a + (Number(h.hours) || 0), 0);
   const volCount = new Set((volHours || []).filter((h) => inYear(h.date)).map((h) => h.volId || h.volunteerId)).size; // hours are keyed volId (was reading a field that doesn't exist)
   const eventCount = (events || []).filter((e) => inYear(e.date)).length;
@@ -146,8 +169,9 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   const printIt = () => printHTML("Annual Report " + yr, '' +
     '<h1>' + E(orgName || "Annual Report") + '</h1>' +
     '<div class="sub">Year in Review — ' + yr + '</div>' +
-    section("Membership", row("Total members", members.length) + row("Active / lifetime", active) + row("New this year", newMembers) + row("Lapsed", lapsed) + row("Dues collected", money(totalDues))) +
-    section("Fundraising", row("Cash donations received", money(totalDonations)) + row("Unique donors", donorCount) + (inkindCount ? row("In-kind gifts (donor-estimated value)", inkindCount + " · " + money(inkindTotal)) : "") + row("Grants awarded (all time)", money(grantTotal))) +
+    section("Membership", row("Total members", members.length) + row("Active / lifetime", active) + row("New this year", newMembers) + row("Lapsed", lapsed) + row("Dues collected", money(totalDues)) + membersByLevelChart(members, ctx.levels, "Active members by level (today)")) +
+    section("Fundraising", row("Cash donations received", money(totalDonations)) + row("Unique donors", donorCount) + (inkindCount ? row("In-kind gifts (donor-estimated value)", inkindCount + " · " + money(inkindTotal)) : "") + row("Grants awarded (all time)", money(grantTotal)) +
+      moneyInChart({ donations, payments, startISO: yr + "-01-01", months: 12, title: "Money in by month, " + yr, sub: "Dues and cash gifts; donated items not included" })) +
     ((visitors || researchAnswered) ? section("Museum", (visitors ? row("Visitors", visitors) + row("School / tour group visits", groupVisits) : "") + (researchAnswered ? row("Research requests answered", researchAnswered) : "")) : "") +
     section("Volunteers", row("Volunteer hours logged", volTotal.toFixed(1)) + row("Active volunteers", volCount)) +
     section("Events", row("Events held", eventCount) + row("Total attendees", eventAttendees)) +
@@ -195,18 +219,15 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
   const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); if (v) return v.name; const c = (contacts || []).find((x) => x.id === id); return c ? fullName(c) : "Unknown"; };
   const taskTitleFor = (id) => { if (!id) return ""; const t = (tasks || []).find((x) => x.id === id); return t ? t.title : "(deleted task)"; };
 
+  // compact category list (the description shows under the page title once picked)
   const railBtn = (c) => (
-    <button key={c.id} onClick={() => setCat(c.id)} style={{
-      display: "flex", alignItems: "flex-start", gap: 11, width: "100%", textAlign: "left",
-      padding: "11px 13px", marginBottom: 7, borderRadius: T.radiusMd, cursor: "pointer",
-      border: `1px solid ${cat === c.id ? T.accent : T.border}`,
-      background: cat === c.id ? T.accent + "14" : T.surface,
+    <button key={c.id} data-report-cat={c.id} onClick={() => setCat(c.id)} title={c.desc} aria-current={cat === c.id ? "page" : undefined} style={{
+      display: "flex", alignItems: "center", gap: 9, width: "100%", textAlign: "left",
+      padding: "8px 11px", marginBottom: 3, borderRadius: T.radiusSm, cursor: "pointer", border: "none",
+      background: cat === c.id ? T.accentSoft : "transparent", fontFamily: "inherit",
     }}>
-      <span style={{ fontSize: 19, lineHeight: 1 }}>{c.icon}</span>
-      <span style={{ minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
-        <span style={{ display: "block", fontSize: 11.5, color: T.textMuted, marginTop: 2, lineHeight: 1.35 }}>{c.desc}</span>
-      </span>
+      <span style={{ fontSize: 15, lineHeight: 1, width: 18, textAlign: "center" }}>{c.icon}</span>
+      <span style={{ fontSize: 13.5, fontWeight: cat === c.id ? 700 : 500, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
     </button>
   );
 
@@ -214,7 +235,9 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
   return (
     <Page T={T} title={"Reports — " + activeCat.label} help={HELP.recordsreports} sub={activeCat.desc}>
       <div style={{ display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+        {/* Reports is one menu entry since the menu rebuild (build list 54); the categories are this rail */}
+        <nav aria-label="Report categories" data-report-rail style={{ flex: "1 1 190px", maxWidth: 210 }}>{CATS.map(railBtn)}</nav>
+        <div style={{ flex: "999 1 420px", minWidth: 0 }}>
           {cat === "contact" && <Reports T={T} contacts={contacts} saveContact={saveContact} donations={donations} stock={stock} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} orgInfo={orgInfo} startBatchEmail={startBatchEmail} category="contact" tabs={null} embedded />}          {cat === "financial" && <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category="financial" tabs={null} embedded />}
           {cat === "pos" && <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={null} embedded />}
           {cat === "volunteers" && <VolHoursReport T={T} volunteers={volunteers} volHours={volHours} tasks={tasks} nameFor={nameFor} taskTitleFor={taskTitleFor} />}
@@ -460,7 +483,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
   const today0 = dayStart(todayISO());
   const dayDiff = (iso) => { const d = dayStart(iso); return d ? Math.round((d - today0) / 864e5) : null; };
 
-  const suggestions = (contacts || []).filter((c) => c.level && c.status !== "lifetime" && c.level !== "Life" && !c.deceased && !c.familyOf).map((c) => { // covered family members follow their primary
+  const suggestions = (contacts || []).filter((c) => c.level && !isLifetime(c) && !c.deceased && !c.familyOf).map((c) => { // covered family members follow their primary
     const dd = dayDiff(c.renews);
     if (dd == null) return null;
     let should = null;
@@ -490,6 +513,40 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
       setPicked({}); setReasons({});
     });
   };
+
+  // Contacts with a status but no level (0.9.115). Older Hestia gave every new
+  // contact "active", so volunteers and connections counted as members.
+  const noLevel = (contacts || []).filter((c) => !c.level && !c.familyOf && c.status).sort(byLastName);
+  const [clearPick, setClearPick] = useState({});
+  const clearCount = noLevel.filter((c) => clearPick[c.id]).length;
+  const clearSelected = () => {
+    const list = noLevel.filter((c) => clearPick[c.id]);
+    if (!list.length) return;
+    appConfirm(`Clear the status on ${list.length} contact${list.length === 1 ? "" : "s"} with no membership level?\n\nThey stay in Contacts; only the status is removed, so they stop counting as members. To make someone a member instead, open them and pick a level.`).then((ok) => {
+      if (!ok) return;
+      list.forEach((c) => saveContact({ ...c, status: "" }));
+      setClearPick({});
+    });
+  };
+  const noLevelPanel = noLevel.length > 0 && (
+    <div style={{ marginTop: 22, paddingTop: 16, borderTop: `1px solid ${T.border}` }}>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.text, marginBottom: 4 }}>Status but no membership level ({noLevel.length})</div>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>A status only means something with a level. These contacts have one without a level, so some counts treat them as members. Clear the status, or open the contact and pick a level if they really are a member.</p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <span style={{ fontSize: 12.5, color: T.textMuted }}>{clearCount ? `${clearCount} selected` : ""}</span>
+        <button onClick={() => setClearPick(clearCount === noLevel.length ? {} : Object.fromEntries(noLevel.map((c) => [c.id, true])))} style={linkBtn(T)}>{clearCount === noLevel.length ? "Clear selection" : "Select all"}</button>
+      </div>
+      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead><tr>{["", "Contact", "Type", "Status now", "Tags"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+        <tbody>{noLevel.map((c) => (
+          <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+            <Td T={T}><input type="checkbox" aria-label={`Select ${listName(c)}`} checked={!!clearPick[c.id]} onChange={(e) => setClearPick((p) => ({ ...p, [c.id]: e.target.checked }))} style={{ width: 15, height: 15, accentColor: T.accent }} /></Td>
+            <Td T={T} name>{listName(c)}</Td><Td T={T}>{c.type || ""}</Td><Td T={T}>{c.status}</Td><Td T={T}>{(c.tags || []).join(", ")}</Td>
+          </tr>))}</tbody>
+      </SortTable>
+      <div style={{ marginTop: 12 }}><button onClick={clearSelected} disabled={!clearCount} style={{ ...btn(T, "secondary"), opacity: clearCount ? 1 : 0.5 }}>Clear status on {clearCount || ""} selected</button></div>
+    </div>
+  );
 
   return (
     <Panel T={T} title={null}>
@@ -541,6 +598,7 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
           </div>
         </>
       )}
+      {noLevelPanel}
     </Panel>
   );
 }
@@ -608,7 +666,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const hesc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const members = (contacts || []).filter((c) => c.level && c.level !== "None" && !c.deceased && !c.familyOf); // family members covered by someone else's family membership pay through the primary; anyone else with a membership level (individuals and organizations); not the deceased
-  const dues = (payments || []).filter((p) => p.src === "dues" && (p.amt || 0) > 0);
+  const dues = (payments || []).filter((p) => p.src === "dues" && num(p.amt) !== 0);
   const inYear = (p) => {
     const iso = toISODate(p.date);
     if (year === "all") return !!iso;
@@ -617,29 +675,34 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   };
   const yearDues = dues.filter(inYear);
 
-  // latest dues payment per contact within the chosen year (by contact id, else by name)
+  // per contact within the chosen year (by contact id, else by name): everything paid, less refunds,
+  // with the date and method of the latest payment. It used to keep only the latest payment, so two
+  // installments (or "Any time") came up short, and refunded dues still counted as paid.
   const paidMap = new Map();
   yearDues.forEach((p) => {
     // a gift membership is paid by the giver (contact) FOR the member (forContact): credit the member
     const key = p.forContact || p.contact || ("name:" + (p.who || "").trim().toLowerCase());
     const prev = paidMap.get(key);
     const iso = toISODate(p.date) || "";
-    if (!prev || iso > prev.iso) paidMap.set(key, { iso, amt: p.amt, type: p.type, what: p.what, ref: p.checkNumber || p.ref || p.note, id: p.id, who: p.who });
+    const sum = { amt: Math.round((num(p.amt) + (prev ? prev.amt : 0)) * 100) / 100, cash: (isNoncashPay(p) ? 0 : num(p.amt)) + (prev ? prev.cash : 0), n: (num(p.amt) > 0 ? 1 : 0) + (prev ? prev.n : 0) };
+    paidMap.set(key, num(p.amt) > 0 && (!prev || iso > prev.iso) ? { iso, type: p.type, what: p.what, ref: p.checkNumber || p.ref || p.note, id: p.id, who: p.who, ...sum } : { iso: "", ...(prev || {}), ...sum });
   });
+  [...paidMap].forEach(([k, v]) => { if (!(v.amt > 0)) paidMap.delete(k); }); // all of it refunded
+  const amtText = (pay) => money(pay.amt) + (pay.n > 1 ? ` (${pay.n} payments)` : "");
   const paymentFor = (c) => paidMap.get(c.id) || paidMap.get("name:" + fullName(c).trim().toLowerCase()) || null;
 
   const rows = members
     .filter((c) => !level || c.level === level)
     .map((c) => ({ c, pay: paymentFor(c) }))
-    .filter((r) => mode === "all" ? true : mode === "paid" ? !!r.pay : !r.pay && r.c.status !== "lifetime") // lifetime members never owe dues
+    .filter((r) => mode === "all" ? true : mode === "paid" ? !!r.pay : !r.pay && !isLifetime(r.c)) // lifetime members never owe dues
     .sort((a, b) => {
       if (sortBy === "date") return ((b.pay && b.pay.iso) || "").localeCompare((a.pay && a.pay.iso) || "");
       if (sortBy === "amount") return ((b.pay && b.pay.amt) || 0) - ((a.pay && a.pay.amt) || 0);
       return byLastName(a.c, b.c);
     });
-  const totalPaid = rows.reduce((a, r) => a + ((r.pay && r.pay.amt) || 0), 0);
+  const totalPaid = rows.reduce((a, r) => a + ((r.pay && r.pay.cash) || 0), 0); // money; dues met in-kind aren't received
   const paidCount = members.filter((c) => (!level || c.level === level) && paymentFor(c)).length;
-  const unpaidCount = members.filter((c) => (!level || c.level === level) && !paymentFor(c) && c.status !== "lifetime").length;
+  const unpaidCount = members.filter((c) => (!level || c.level === level) && !paymentFor(c) && !isLifetime(c)).length;
 
   const yearOpts = (() => {
     const ys = new Set([String(thisYear)]);
@@ -650,11 +713,11 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
   const yearLabel = year === "all" ? "all years" : year === "custom" ? `${from ? fmtDate(from) : "the start"} to ${to ? fmtDate(to) : "today"}` : year;
   const modeLabel = mode === "paid" ? "Members who have paid" : mode === "unpaid" ? "Members who have NOT paid" : "All members";
   const printReport = () => {
-    const body = rows.map((r) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(r.c))}</td><td style="padding:5px 6px">${hesc(r.c.level || "")}</td><td style="padding:5px 6px">${r.pay ? hesc(fmtDate(r.pay.iso)) : '<span style="color:#b91c1c">— not paid</span>'}</td><td style="padding:5px 6px;text-align:right">${r.pay ? hesc(money(r.pay.amt)) : ""}</td><td style="padding:5px 6px">${r.pay ? hesc(r.pay.type || "") : ""}</td><td style="padding:5px 6px;color:#666">${r.pay && r.pay.ref ? hesc(r.pay.ref) : ""}</td></tr>`).join("");
+    const body = rows.map((r) => `<tr style="border-bottom:1px solid #eee"><td style="padding:5px 6px">${hesc(listName(r.c))}</td><td style="padding:5px 6px">${hesc(r.c.level || "")}</td><td style="padding:5px 6px">${r.pay ? hesc(fmtDate(r.pay.iso)) : '<span style="color:#b91c1c">— not paid</span>'}</td><td style="padding:5px 6px;text-align:right">${r.pay ? hesc(amtText(r.pay)) : ""}</td><td style="padding:5px 6px">${r.pay ? hesc(r.pay.type || "") : ""}</td><td style="padding:5px 6px;color:#666">${r.pay && r.pay.ref ? hesc(r.pay.ref) : ""}</td></tr>`).join("");
     printHTML(`Dues paid — ${yearLabel}`, `<h1 style="margin:0 0 4px">Membership dues — ${hesc(modeLabel)}</h1><p style="color:#666;font-size:13px;margin:0 0 12px">${hesc(orgName || "")}${orgName ? " · " : ""}${hesc(yearLabel)}${level ? " · " + hesc(level) : ""} · ${rows.length} member${rows.length === 1 ? "" : "s"}${mode !== "unpaid" ? " · " + hesc(money(totalPaid)) + " received" : ""} · printed ${hesc(fmtDate(todayISO()))}</p><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th style="padding:5px 6px">Member</th><th style="padding:5px 6px">Level</th><th style="padding:5px 6px">Paid on</th><th style="padding:5px 6px;text-align:right">Amount</th><th style="padding:5px 6px">Method</th><th style="padding:5px 6px">Ref</th></tr></thead><tbody>${body}</tbody></table>`);
   };
   const exportCSV = () => {
-    const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const q = csvCell; // the shared cell writer: a name or reference starting with = + - @ can't run as a formula in Excel
     const lines = [["Member", "Level", "Paid on", "Amount", "Method", "Ref", "Email"].map(q).join(",")];
     rows.forEach((r) => lines.push([fullName(r.c), r.c.level || "", r.pay ? r.pay.iso : "", r.pay ? r.pay.amt : "", r.pay ? r.pay.type || "" : "", r.pay ? r.pay.ref || "" : "", r.c.email || ""].map(q).join(",")));
     const blob = new Blob([lines.join("\n")], { type: "text/csv" });
@@ -691,7 +754,7 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
                   <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(r.c)}</td>
                   <td style={{ padding: "6px 8px" }}>{r.c.level || ""}</td>
                   <td style={{ padding: "6px 8px", color: r.pay ? T.text : T.red }}>{r.pay ? fmtDate(r.pay.iso) : "— not paid"}</td>
-                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{r.pay ? money(r.pay.amt) : ""}</td>
+                  <td style={{ padding: "6px 8px", textAlign: "right" }}>{r.pay ? amtText(r.pay) : ""}</td>
                   <td style={{ padding: "6px 8px" }}>{r.pay ? r.pay.type || "" : ""}</td>
                   <td style={{ padding: "6px 8px", color: T.textMuted }}>{r.pay && r.pay.ref ? r.pay.ref : ""}</td>
                 </tr>
@@ -818,6 +881,21 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const [filterLevel, setFilterLevel] = useRemembered(rkey("level"), "All");
   const [filterStatus, setFilterStatus] = useRemembered(rkey("status"), "All");
   const filtersActive = filterFrom || filterTo || filterLevel !== "All" || filterStatus !== "All";
+  // ── chart helpers (0.9.116, build list 37–40) ──
+  const ymOf = (d) => (toISODate(d) || "").slice(0, 7);
+  // Months to chart: the date filter's span (up to 24 months), else the last 12 months.
+  const chartMonths = () => {
+    const end = filterTo || todayISO();
+    if (filterFrom) { const a = new Date(filterFrom + "T00:00:00"), b = new Date(end + "T00:00:00"); const n = Math.min(24, Math.max(1, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1)); return monthBuckets({ startISO: filterFrom, months: n }); }
+    const s0 = new Date(end + "T00:00:00"); s0.setDate(1); s0.setMonth(s0.getMonth() - 11);
+    return monthBuckets({ startISO: todayISO(s0), months: 12 });
+  };
+  // The level a payment was for: named in the payment ("Patron membership dues"), else the member's level.
+  // (It went by the payer's level today, so an upgrade moved last year's dues to the new level, and a
+  // gift membership counted under the giver's level.)
+  const levelNames = LV.map((l) => l.name).filter(Boolean).sort((a, b) => b.length - a.length);
+  const levelOfPayment = (p) => { const what = String(p.what || "").replace(/^Refund \u2014 /, "").toLowerCase(); const named = levelNames.find((n) => what.startsWith(n.toLowerCase() + " ")); if (named) return named;
+    const c = (p.forContact || p.contact) && cs.find((x) => x.id === (p.forContact || p.contact)); return (c && c.level) || String(p.what || "").replace(/ membership dues$/i, "") || "Other"; };
   const clearFilters = () => { setFilterFrom(""); setFilterTo(""); setFilterLevel("All"); setFilterStatus("All"); };
   // date-range predicate (works on any YYYY-MM-DD string)
   const inDateRange = (raw) => {
@@ -834,7 +912,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   };
   const inList = (c) => listFilter === "All lists" || (c.tags || []).includes(listFilter);
   const mem = cs.filter((c) => c.level && !c.deceased); // the deceased aren't members due, on rosters, or in counts
-  const memActive = mem.filter((c) => c.status === "active" || c.status === "lifetime").length;
+  const memActive = mem.filter((c) => c.status === "active" || isLifetime(c)).length;
   const memLapsed = mem.filter((c) => c.status === "lapsed").length;
   const memSoon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return mem.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
   const countByLevel = (name) => mem.filter((c) => c.level === name).length;
@@ -844,7 +922,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   // Filtered member subset for custom-filter reports
   const filteredMem = mem.filter((c) => {
     if (filterLevel !== "All" && c.level !== filterLevel) return false;
-    if (filterStatus !== "All" && c.status !== filterStatus) return false;
+    if (filterStatus !== "All" && (filterStatus === "lifetime" ? !isLifetime(c) : c.status !== filterStatus || (filterStatus !== "active" && isLifetime(c)))) return false; // lifetime comes from the level, not just the status
     if (filterFrom && c.renews && c.renews < filterFrom) return false;
     if (filterTo   && c.renews && c.renews > filterTo)   return false;
     return true;
@@ -857,23 +935,38 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const reports = [
     { id: "mem", cat: "contact", icon: "🎟️", title: "Membership summary", desc: "Active, lapsed, and lifetime counts by level, plus who's paid and how much has come in. Apply level/status/date filters above to scope.", build: () => {
       const rows = filteredMem; const filterNote = filtersActive ? ` (filtered)` : "";
+      const memberOf = (p) => p.forContact || p.contact; // a gift membership counts for the member, not the giver
       // Dues actually PAID — cross-referenced against filteredMem so this respects
       // the same level/status filters as the rest of this report, not just dates.
       const filteredMemIds = new Set(rows.map((c) => c.id));
       const filteredMemNames = new Set(rows.map((c) => fullName(c)));
-      const paidDuesRows = filteredDues.filter((p) => (p.contact && filteredMemIds.has(p.contact)) || filteredMemNames.has(p.who));
-      const paidMemberKeys = new Set(paidDuesRows.map((p) => p.contact || p.who));
-      const paidCount = paidMemberKeys.size;
-      const paidTotal = paidDuesRows.reduce((a, p) => a + (p.amt || 0), 0);
+      const paidDuesRows = filteredDues.filter((p) => isCashDues(p) && (memberOf(p) ? filteredMemIds.has(memberOf(p)) : filteredMemNames.has(p.who)));
+      const paidBy = new Map(); paidDuesRows.forEach((p) => { const k = memberOf(p) || p.who; paidBy.set(k, (paidBy.get(k) || 0) + num(p.amt)); });
+      const paidCount = [...paidBy.values()].filter((v) => v > 0.004).length; // not someone whose dues were refunded
+      const paidTotal = paidDuesRows.reduce((a, p) => a + num(p.amt), 0);
       const dateNote = (filterFrom || filterTo) ? ` from ${filterFrom || "the start"} to ${filterTo || "now"}` : " (all time — set a date range above to scope to a year)";
       return `
       <h1>Member counts by level</h1><div class="sub">As of ${new Date().toLocaleDateString()}${filterNote}</div>
+      ${(() => { const act = rows.filter((c) => c.status === "active" || isLifetime(c));
+        const byLevel = LV.map((l, i) => ({ label: l.name, value: act.filter((c) => c.level === l.name).length })).concat([{ label: "Level not in Settings", value: act.filter((c) => !LV.some((l) => l.name === c.level)).length }]);
+        const noLevel = cs.filter((c) => !c.level && !c.familyOf && !c.deceased && c.status).length;
+        const t0 = dayStart(todayISO()); const buckets = monthBuckets({ startISO: todayISO(), months: 12 });
+        const renew = buckets.map((b) => ({ label: b.label, values: [rows.filter((c) => !c.familyOf && !isLifetime(c) && ymOf(c.renews) === b.key && dayStart(c.renews) >= t0).length] }));
+        return `<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        ${pieChart({ title: "Active members by level", sub: "Current and lifetime members, covered family members included", data: byLevel })}
+        ${hbarChart({ title: "Where members stand", data: [
+          { label: "Current (paid)", value: rows.filter((c) => c.status === "active" && !isLifetime(c)).length },
+          { label: "Lifetime", value: rows.filter((c) => isLifetime(c)).length },
+          { label: "Renewal due", value: rows.filter((c) => c.status === "due" && !isLifetime(c)).length, color: "#b45309" },
+          { label: "Lapsed", value: rows.filter((c) => c.status === "lapsed" && !isLifetime(c)).length, color: "#be123c" },
+          ...(noLevel ? [{ label: "Status but no level", value: noLevel, color: "#6b7280", note: "(fix in status review)" }] : []) ] })}</div>
+        ${barChart({ title: "Renewals coming due, next 12 months", sub: "Primary members only; covered family members renew with them", data: renew, series: [{ name: "Renewals" }] })}`; })()}
       <table><thead><tr><th>Level</th><th>Members</th><th>Dues</th></tr></thead><tbody>
       ${LV.map(l => `<tr><td>${E(l.name)}</td><td>${rows.filter(c=>c.level===l.name).length}</td><td>${money(l.dues)}</td></tr>`).join("")}
       </tbody></table>
-      <div class="row"><span class="k">Active</span><span>${rows.filter(c=>c.status==="active"||c.status==="lifetime").length}</span></div>
-      <div class="row"><span class="k">Renewal due</span><span>${rows.filter(c=>c.status==="due").length}</span></div>
-      <div class="row"><span class="k">Lapsed</span><span>${rows.filter(c=>c.status==="lapsed").length}</span></div>
+      <div class="row"><span class="k">Active</span><span>${rows.filter(c=>c.status==="active"||isLifetime(c)).length}</span></div>
+      <div class="row"><span class="k">Renewal due</span><span>${rows.filter(c=>c.status==="due"&&!isLifetime(c)).length}</span></div>
+      <div class="row"><span class="k">Lapsed</span><span>${rows.filter(c=>c.status==="lapsed"&&!isLifetime(c)).length}</span></div>
       <div class="row tot"><span>Total matched</span><span>${rows.length}</span></div>
       <h1 style="margin-top:22px">Dues paid</h1><div class="sub">Payments recorded${dateNote}${filterNote}</div>
       <div class="row"><span class="k">Members who have paid</span><span>${paidCount}</span></div>
@@ -884,7 +977,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "duespaid", cat: "contact", icon: "✅", title: "Dues paid", desc: "Who has paid membership dues, when, how much, and who has not — filter by year and level, print or export CSV.", special: "duespaid" },
     { id: "badaddress", cat: "contact", icon: "✉️", title: "Bad addresses", desc: "Contacts flagged with an undeliverable address — excluded from letters, labels, envelopes, and postcards until fixed.", special: "badaddress" },
     { id: "unreachable", cat: "contact", icon: "📭", title: "Unreachable by mail", desc: "Everyone a mailing would skip — no address or a flagged bad one — split by whether email can still reach them.", special: "unreachable" },
-    { id: "statusreview", cat: "contact", icon: "🔁", title: "Membership status review", desc: "Members whose renewal date has passed but whose status doesn't match — review and update them in one pass.", special: "statusreview" },
+    { id: "statusreview", cat: "contact", icon: "🔁", title: "Membership status review", desc: "Members whose renewal date has passed but whose status doesn't match, and contacts with a status but no level — review and fix them in one pass.", special: "statusreview" },
     { id: "givingtiers", cat: "contact", icon: "🏅", title: "Donors by giving level", desc: "Everyone who gave in a year, grouped into recognition tiers — for donor walls, annual reports, and thank-you segmentation.", special: "givingtiers" },
     { id: "due", cat: "contact", icon: "💰", title: "Members due", desc: "Everyone who owes dues — status \"due\" or \"lapsed\" — with the amount owed, contact details, and total outstanding.", build: () => {
       // Matches how every other part of the app treats "owes dues": due AND
@@ -892,7 +985,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       // This report used to check only "due", silently dropping anyone who had
       // since drifted to "lapsed" — including people who were mailed an invoice
       // and never paid it, which made the list look almost empty over time.
-      const rows = filteredMem.filter((c) => !c.familyOf && (c.status === "due" || c.status === "lapsed"));
+      const rows = filteredMem.filter((c) => !c.familyOf && !isLifetime(c) && (c.status === "due" || c.status === "lapsed"));
       const tot = rows.reduce((a,c)=>a+duesForContact(c, LV),0);
       return `
       <h1>Members who owe dues</h1><div class="sub">${rows.length} member${rows.length===1?"":"s"} owe dues (due or lapsed), as of ${new Date().toLocaleDateString()}</div>
@@ -949,7 +1042,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <h1>Member list</h1><div class="sub">${rows.length} member${rows.length===1?"":"s"}${filterNote}, as of ${new Date().toLocaleDateString()}</div>
       ${rows.length===0?`<p style="font-size:14px;color:#64748b">No members match the current filters.</p>`:`
       <table><thead><tr><th>Member</th><th>Level</th><th>Status</th><th>Since</th><th>Renews</th></tr></thead><tbody>
-      ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${E(c.status)}</td><td>${fmtDate(c.joined)}</td><td>${c.level==="Life"||c.status==="lifetime"?"—":(fmtDate(c.renews)||"—")}</td></tr>`).join("")}
+      ${rows.map(c=>`<tr><td>${E(fullName(c))}</td><td>${E(c.level)}</td><td>${E(c.status)}</td><td>${fmtDate(c.joined)}</td><td>${isLifetime(c)?"—":(fmtDate(c.renews)||"—")}</td></tr>`).join("")}
       </tbody></table>`}`; } },
     { id: "acksneeded", cat: "contact", icon: "✉️", title: "Acknowledgments needed", desc: "Every gift that hasn\u2019t been thanked yet, by donor A\u2013Z, with amount, fund, and receipt number \u2014 the week\u2019s thank-you list. Date filters apply.", build: () => {
       const e = escHtml;
@@ -962,7 +1055,12 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <table><thead><tr><th>Date</th><th>Donor</th><th>Amount</th><th>Fund</th><th>Receipt</th><th>Tribute</th></tr></thead><tbody>
       ${rows.map((d)=>`<tr><td>${fmtAnyDate(d.date)}</td><td>${e(d.contact)}</td><td style="text-align:right">${money(d.amount)}</td><td>${e(d.fund)}</td><td style="font-family:monospace">${d.receiptNo ? "#" + e(d.receiptNo) : ""}</td><td>${d.tribute ? e((d.tribute === "memory" ? "In memory of " : "In honor of ") + (d.honoree || "")) : ""}</td></tr>`).join("")}
       </tbody></table>
-      <p style="font-size:12px;color:#64748b;margin-top:12px">Print acknowledgment letters from each donor\u2019s Giving panel or the Giving page; each one is marked acknowledged as it prints. Anonymous gifts are not listed \u2014 there is no one to thank.</p>`}`; } },
+      <p style="font-size:12px;color:#64748b;margin-top:12px">Print acknowledgment letters from each donor\u2019s Giving panel or the Giving page; each one is marked acknowledged as it prints. Anonymous gifts are not listed \u2014 there is no one to thank.</p>`}
+      ${(() => { const dr = duesAwaitingThanks(payments).filter((p) => inDateRange(p.date)).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+        return dr.length ? `<h2 style="margin-top:22px">Dues not yet thanked</h2><div class="sub">${dr.length} payment${dr.length===1?"":"s"} \u00b7 ${money(dr.reduce((a, p) => a + (Number(p.amt) || 0), 0))}</div>
+      <table><thead><tr><th>Date</th><th>Member</th><th>For</th><th>Amount</th><th>Receipt</th></tr></thead><tbody>
+      ${dr.map((p)=>`<tr><td>${fmtAnyDate(p.date)}</td><td>${e(p.who || "")}</td><td>${e(p.what || "")}</td><td style="text-align:right">${money(Number(p.amt) || 0)}</td><td style="font-family:monospace">${p.receiptNo ? "#" + e(p.receiptNo) : ""}</td></tr>`).join("")}
+      </tbody></table><p style="font-size:12px;color:#64748b;margin-top:12px">Print these from Membership \u2192 Dues to thank or the member\u2019s Dues history.</p>` : ""; })()}`; } },
     { id: "tributes", cat: "contact", icon: "🕊️", title: "Tribute gifts", desc: "Gifts made in honor or in memory of someone, grouped by honoree \u2014 for the newsletter, annual report, and notifying families. Date filters apply.", build: () => {
       const e = escHtml;
       const gifts = filteredDs.filter((d) => d.tribute && d.honoree);
@@ -996,6 +1094,20 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       return `
       <h1>Donations</h1><div class="sub">${rows.length} gift${rows.length === 1 ? "" : "s"}${rangeNote}, ${money(rows.filter((d) => !isInkind(d)).reduce((a,d)=>a+num(d.amount),0))} in cash gifts</div>
       ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No donations in this period.</p>` : `
+      ${(() => { const ms = chartMonths(); const sum = (list) => list.reduce((a, d) => a + num(d.amount), 0);
+        const hasInk = rows.some(isInkind);
+        const monthly = barChart({ title: "Gifts by month", sub: filterFrom ? "" : "Last 12 months \u2014 set dates above for another period", isMoney: true,
+          data: ms.map((m) => { const g = rows.filter((d) => ymOf(d.date) === m.key); return { label: m.label, values: hasInk ? [sum(g.filter((d) => !isInkind(d))), sum(g.filter(isInkind))] : [sum(g)] }; }),
+          series: hasInk ? [{ name: "Cash gifts" }, { name: "Donated items (donor-estimated)" }] : [{ name: "Gifts" }] });
+        // per donor, cash only for tiers and the top list; anonymous gifts stay together
+        const per = new Map(); rows.forEach((d) => { const k = isAnon(d) ? "Anonymous" : (d.contact || "Unknown"); const v = per.get(k) || { cash: 0, ink: 0 }; if (isInkind(d)) v.ink += num(d.amount); else v.cash += num(d.amount); per.set(k, v); });
+        const tiers = (givingTiers && givingTiers.length ? givingTiers : seedGivingTiers).slice().sort((a, b) => (Number(b.min) || 0) - (Number(a.min) || 0));
+        const tierRows = tiers.map((t) => { const names = Array.from(per.entries()).filter(([k, v]) => k !== "Anonymous" && v.cash > 0 && (tierFor(v.cash, tiers) || {}).name === t.name); return { label: t.name, value: names.reduce((a, [, v]) => a + v.cash, 0), note: `(${names.length} donor${names.length === 1 ? "" : "s"})` }; }).filter((r) => r.value > 0);
+        const top = Array.from(per.entries()).filter(([k]) => k !== "Anonymous").sort((a, b) => (b[1].cash + b[1].ink) - (a[1].cash + a[1].ink)).slice(0, 10)
+          .map(([k, v]) => ({ label: k, value: v.cash + v.ink, note: v.ink ? `(${money(v.ink).replace(/\.00$/, "")} in donated items)` : "" }));
+        return monthly + `<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">`
+          + (tierRows.length ? hbarChart({ title: "Gifts by giving level", sub: "Cash gifts in this period, by each donor\u2019s total", isMoney: true, data: tierRows }) : "")
+          + hbarChart({ title: "Top donors", sub: hasInk ? "Cash and donated items together; donated items noted" : "", isMoney: true, data: top }) + `</div>`; })()}
       <table><thead><tr><th>Donor</th><th>Amount</th><th>Date</th><th>Fund</th><th>Method</th><th>Ack</th></tr></thead><tbody>
       ${rows.map(d => `<tr><td>${E(isAnon(d) ? "Anonymous" : d.contact)}</td><td>${money(d.amount)}</td><td>${fmtAnyDate(d.date)}</td><td>${E(isInkind(d) ? (d.desc || "Donated items") : (d.fund || "—"))}</td><td>${E(d.method || "—")}</td><td>${d.ack ? "✓" : "—"}</td></tr>`).join("")}
       </tbody></table><div class="row tot"><span>Total cash donations</span><span>${money(rows.filter((d) => !isInkind(d)).reduce((a,d)=>a+num(d.amount),0))}</span></div>
@@ -1007,19 +1119,25 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       return `
       <h1>Dues payments received</h1><div class="sub">${rows.length} payment${rows.length === 1 ? "" : "s"}${rangeNote}</div>
       ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No dues payments in this period.</p>` : `
+      ${(() => { const ms = chartMonths(); const cash = rows.filter(isCashDues); const lv = Array.from(new Set(cash.map(levelOfPayment)));
+        const byLv = lv.map((n) => ({ label: n, value: cash.filter((p) => levelOfPayment(p) === n).reduce((a, p) => a + (Number(p.amt) || 0), 0), note: `(${cash.filter((p) => levelOfPayment(p) === n).length})` })).sort((a, b) => b.value - a.value);
+        return barChart({ title: "Dues collected by month", sub: filterFrom ? "" : "Last 12 months \u2014 set dates above for another period", isMoney: true, data: ms.map((m) => ({ label: m.label, values: [cash.filter((p) => ymOf(p.date) === m.key).reduce((a, p) => a + (Number(p.amt) || 0), 0)] })), series: [{ name: "Dues" }] })
+          + hbarChart({ title: "Dues collected by level", sub: "Number of payments in brackets", isMoney: true, data: byLv }); })()}
       <table><thead><tr><th>Member</th><th>Amount</th><th>Date</th><th>Method</th><th>Notes</th></tr></thead><tbody>
-      ${rows.map(p => `<tr><td>${E(p.who || "—")}</td><td>${money(p.amt)}</td><td>${fmtAnyDate(p.date) || "—"}</td><td>${E(p.type || "—")}</td><td>${E(p.checkNumber || p.ref || p.note || "")}</td></tr>`).join("")}
+      ${rows.map(p => `<tr><td>${E(p.who || "—")}</td><td>${money(p.amt)}</td><td>${fmtAnyDate(p.date) || "—"}</td><td>${E(p.type || "—")}${isNoncashPay(p) ? " (non-cash)" : ""}</td><td>${E(p.checkNumber || p.ref || p.note || "")}</td></tr>`).join("")}
       </tbody></table>
-      <div class="row tot"><span>Total dues collected</span><span>${money(rows.reduce((a,p)=>a+(Number(p.amt)||0),0))}</span></div>`}`;
+      <div class="row tot"><span>Total dues collected</span><span>${money(rows.filter(isCashDues).reduce((a,p)=>a+(Number(p.amt)||0),0))}</span></div>
+      ${rows.some(isNoncashPay) ? `<div class="row"><span class="k">Dues met in-kind (donor-estimated, not cash)</span><span>${money(rows.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0))}</span></div>` : ""}`}`;
     } },
     { id: "donsdues", cat: "financial", icon: "💳", title: "Donations & dues combined", desc: "All income — donations and dues together — in one report. Good for board treasurer review.", build: () => {
       const rangeNote = (filterFrom || filterTo) ? ` (${filterFrom || "start"} – ${filterTo || "today"})` : "";
-      const donRows = filteredDs.map((d) => ({ date: toISODate(d.date) || d.date || "", who: isAnon(d) ? "Anonymous" : d.contact, desc: isInkind(d) ? `Donated items — ${d.desc || ""} (donor-estimated, not cash)` : `Donation — ${d.fund || "General"}`, method: d.method || "—", amt: num(d.amount), kind: isInkind(d) ? "inkind" : "donation" }));
-      const duesRows = filteredDues.map((p) => ({ date: toISODate(p.date) || p.date || "", who: p.who || "—", desc: `Dues — ${p.what || "membership"}`, method: p.type || "—", amt: Number(p.amt) || 0, kind: "dues" }));
+      // dues met in-kind are a payment and a matching gift record: listed once, and never as income
+      const donRows = filteredDs.filter((d) => !d.duesInkind).map((d) => ({ date: toISODate(d.date) || d.date || "", who: isAnon(d) ? "Anonymous" : d.contact, desc: isInkind(d) ? `Donated items — ${d.desc || ""} (donor-estimated, not cash)` : `Donation — ${d.fund || "General"}`, method: d.method || "—", amt: num(d.amount), kind: isInkind(d) ? "inkind" : "donation" }));
+      const duesRows = filteredDues.map((p) => ({ date: toISODate(p.date) || p.date || "", who: p.who || "—", desc: `Dues — ${p.what || "membership"}${isNoncashPay(p) ? " (not cash)" : ""}`, method: p.type || "—", amt: Number(p.amt) || 0, kind: isNoncashPay(p) ? "inkind" : "dues" }));
       const all = [...donRows, ...duesRows].sort((a,b) => (b.date || "").localeCompare(a.date || ""));
       const totDon = donRows.filter((r) => r.kind === "donation").reduce((a,r)=>a+r.amt,0);
-      const totInkind = donRows.filter((r) => r.kind === "inkind").reduce((a,r)=>a+r.amt,0);
-      const totDues = duesRows.reduce((a,r)=>a+r.amt,0);
+      const totInkind = all.filter((r) => r.kind === "inkind").reduce((a,r)=>a+r.amt,0);
+      const totDues = duesRows.filter((r) => r.kind === "dues").reduce((a,r)=>a+r.amt,0);
       return `
       <h1>Dues and donations</h1><div class="sub">${all.length} transaction${all.length===1?"":"s"}${rangeNote}</div>
       ${all.length === 0 ? `<p style="font-size:14px;color:#64748b">No transactions in this period.</p>` : `
@@ -1047,19 +1165,29 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "salestax", cat: "financial", icon: "🧾", title: "Sales tax collected", desc: "Tax collected on shop sales, for filing. Taxable vs exempt sales and tax owed.", build: () => {
       // filing needs a period: the date filters apply. A refunded sale's tax went back to the
       // customer, so refunded sales are left out of every figure here.
-      const inRange = (salesHistory || []).filter((s) => inDateRange(s.iso || s.date));
+      const inRange = (salesHistory || []).filter((s) => inDateRange(s.iso ? todayISO(new Date(s.iso)) : s.date)); // the day here, not UTC: an evening sale on Aug 31 isn't September's
       const refundedN = inRange.filter((s) => s.refunded).length;
       const sh = inRange.filter((s) => !s.refunded);
       const taxedSales = sh.filter((s) => s.taxed && (s.tax || 0) > 0);
       const taxTotal = sh.reduce((a, s) => a + (s.tax || 0), 0);
-      const taxableTotal = sh.reduce((a, s) => a + (s.taxed ? (s.subtotal || 0) - (s.discountAmt || 0) : 0), 0);
-      const exemptTotal = sh.reduce((a, s) => a + (!s.taxed ? (s.subtotal || 0) - (s.discountAmt || 0) : 0), 0);
+      // Worked out as the register did: dues and gifts aren't sales, tax-exempt items aren't taxable
+      // even in a taxed sale, and a discount is spread over the shop items. (Was: the whole subtotal.)
+      const parts = sh.map((s) => {
+        const ls = s.lines || []; const sum = (f) => ls.filter(f).reduce((a, l) => a + num(l.ext), 0);
+        const other = sum((l) => l.kind === "nonsale"); const shop = ls.length ? sum((l) => l.kind !== "nonsale") : num(s.subtotal);
+        const net = Math.max(0, shop - num(s.discountAmt));
+        const taxable = s.taxed && shop > 0 ? net * (shop - sum((l) => l.kind !== "nonsale" && l.taxExempt)) / shop : 0;
+        return { other, taxable, exempt: net - taxable };
+      });
+      const total = (k) => parts.reduce((a, x) => a + x[k], 0);
+      const taxableTotal = total("taxable"), exemptTotal = total("exempt"), otherTotal = total("other");
       const grossTotal = sh.reduce((a, s) => a + (s.total || 0), 0);
       return `
       <h1>Sales tax collected</h1><div class="sub">${sh.length} sale${sh.length === 1 ? "" : "s"}, ${(filterFrom || filterTo) ? `${filterFrom ? fmtAnyDate(filterFrom) : "the beginning"} – ${filterTo ? fmtAnyDate(filterTo) : "today"}` : "all time — set a date range above for a filing period"}${refundedN ? ` · ${refundedN} refunded sale${refundedN === 1 ? "" : "s"} excluded` : ""}</div>
       <div class="row"><span class="k">Taxable sales (net of discounts)</span><span>${money(taxableTotal)}</span></div>
       <div class="row"><span class="k">Tax-exempt / untaxed sales</span><span>${money(exemptTotal)}</span></div>
-      <div class="row"><span class="k">Gross sales (incl. tax)</span><span>${money(grossTotal)}</span></div>
+      ${otherTotal ? `<div class="row"><span class="k">Dues and donations taken at the register (not sales)</span><span>${money(otherTotal)}</span></div>` : ""}
+      <div class="row"><span class="k">${otherTotal ? "Register total (incl. tax, dues and donations)" : "Gross sales (incl. tax)"}</span><span>${money(grossTotal)}</span></div>
       <div class="row tot"><span>Sales tax collected</span><span>${money(taxTotal)}</span></div>
       <p style="font-size:12px;color:#64748b;margin-top:14px">${taxedSales.length} taxed sale${taxedSales.length === 1 ? "" : "s"}. Remit collected tax to your taxing authority per your filing schedule. Verify against your own records before filing.</p>`; } },
     { id: "drawer", cat: "financial", icon: "💵", title: "Cash drawer history", desc: "Opening tills, closing counts, and over/short by day.", build: () => {
@@ -1079,6 +1207,55 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <table><thead><tr><th>Name</th><th>Email</th><th>City</th><th>Lists</th></tr></thead><tbody>
       ${rows.map(c => `<tr><td>${E(fullName(c))}</td><td>${E(c.email || "—")}</td><td>${E([addrCity(c), addrState(c)].filter(Boolean).join(", "))}</td><td>${E((c.tags || []).join(", ") || "—")}</td></tr>`).join("")}
       </tbody></table>`}`; } },
+    // ── Lapsed members, for win-back (0.9.115, build list 70) ──
+    // Everyone with a level whose status is lapsed, or whose renewal date is past the grace
+    // period. Imported lapsed members with no renewal date are included (the Renewal run
+    // can't see them). Date filters apply to the date they lapsed.
+    { id: "lapsed", cat: "contact", icon: "\u21A9\uFE0F", title: "Lapsed members (win-back)", desc: "Members who didn\u2019t renew: when they lapsed, last level and dues, years as a member, total giving, and whether they\u2019ve given since.", build: () => {
+      const grace = orgGraceDays(orgInfo); const t0 = dayStart(todayISO());
+      const duesOf = (c) => (payments || []).filter((p) => p.src === "dues" && (p.contact === c.id || p.forContact === c.id)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      const giftsOf = (c) => ds.filter((d) => donationBelongsTo(d, c));
+      const rows = mem.filter((c) => !c.familyOf && !isLifetime(c)).map((c) => {
+        const r = dayStart(c.renews); const pastGrace = r && Math.round((t0 - r) / 864e5) > grace;
+        if (c.status !== "lapsed" && !pastGrace) return null;
+        const dues = duesOf(c); const last = dues[0];
+        const since = c.renews || (c.lapseReason && c.lapseReason.date) || (last && (() => { const d = dayStart(last.date); if (!d) return ""; d.setFullYear(d.getFullYear() + 1); return todayISO(d); })()) || "";
+        const gifts = giftsOf(c); const total = gifts.reduce((a, d) => a + (Number(d.amount) || 0), 0);
+        const after = since ? gifts.filter((d) => (toISODate(d.date) || "") > since) : [];
+        const sinceD = dayStart(since); const joinD = dayStart(c.joined);
+        const yrs = sinceD && joinD && sinceD > joinD ? Math.max(1, Math.round((sinceD - joinD) / (365.25 * 864e5))) : null;
+        const gone = sinceD ? (t0 - sinceD) / (365.25 * 864e5) : null;
+        const band = gone == null ? "Unknown" : gone < 1 ? "Under 1 year" : gone < 2 ? "1\u20132 years" : gone < 5 ? "2\u20135 years" : "5+ years";
+        return { c, since, last, total, after: after.reduce((a, d) => a + (Number(d.amount) || 0), 0), yrs, band };
+      }).filter(Boolean).filter((x) => inDateRange(x.since)).filter((x) => filterLevel === "All" || x.c.level === filterLevel)
+        .sort((a, b) => String(b.since || "").localeCompare(String(a.since || "")) || byLastName(a.c, b.c));
+      const bands = ["Under 1 year", "1\u20132 years", "2\u20135 years", "5+ years", "Unknown"].map((b) => [b, rows.filter((x) => x.band === b).length]).filter(([, n]) => n);
+      const gaveSince = rows.filter((x) => x.after > 0).length;
+      return `
+      <h1>Lapsed members</h1><div class="sub">${rows.length} member${rows.length === 1 ? "" : "s"} to win back${bands.length ? " \u00b7 lapsed " + bands.map(([b, n]) => `${b.toLowerCase()}: ${n}`).join(", ") : ""}${gaveSince ? ` \u00b7 ${gaveSince} still gave after lapsing` : ""}</div>
+      ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">No lapsed members${filtersActive ? " match these filters" : ""}.</p>` : `
+      <table><thead><tr><th>Name</th><th>Last level</th><th>Lapsed</th><th>Years a member</th><th>Last dues</th><th>Total giving</th><th>Gave since</th><th>Why</th><th>Email / phone</th></tr></thead><tbody>
+      ${rows.map((x) => `<tr><td>${E(fullName(x.c))}</td><td>${E(x.c.level)}</td><td>${x.since ? fmtAnyDate(x.since) : "\u2014"}<div style="font-size:11px;color:#64748b">${E(x.band)}</div></td><td>${x.yrs || "\u2014"}</td><td>${x.last ? money(Number(x.last.amt) || 0) + " \u00b7 " + fmtAnyDate(x.last.date) : "\u2014"}</td><td style="text-align:right">${x.total ? money(x.total) : "\u2014"}</td><td style="text-align:right">${x.after ? `<strong>${money(x.after)}</strong>` : ""}</td><td>${E((x.c.lapseReason && x.c.lapseReason.reason) || "")}</td><td>${E(x.c.email || "")}${x.c.email && (x.c.cell || x.c.landline) ? "<br>" : ""}${E(x.c.cell || x.c.landline || "")}</td></tr>`).join("")}
+      </tbody></table>
+      <p style="font-size:12px;color:#64748b;margin-top:12px">\u201cGave since\u201d = donations after they lapsed: they still care, so they\u2019re the likeliest to rejoin. Members whose renewal date is past the ${grace}-day grace period are listed even if their status hasn\u2019t been changed yet (Membership status review). Covered family members and lifetime members are left out. Write to them from Letters (Saved selections \u2192 status Lapsed).</p>`}`; } },
+    // ── Non-members (0.9.115, build list 44) ──
+    { id: "nonmembers", cat: "contact", icon: "\u{1F465}", title: "Non-members", desc: "Contacts with no membership level \u2014 volunteers, donors, connections, organizations \u2014 with giving and whether they ever paid dues. The list filter narrows to one list.", build: () => {
+      const yearAgo = (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return todayISO(d); })();
+      const added = (c) => c.added || (/^c(\d{13})/.exec(c.id || "") ? todayISO(new Date(Number(/^c(\d{13})/.exec(c.id)[1]))) : "");
+      const rows = cs.filter((c) => !c.level && !c.deceased && !c.familyOf).filter(inList).map((c) => {
+        const gifts = ds.filter((d) => donationBelongsTo(d, c));
+        return { c, total: gifts.reduce((a, d) => a + (Number(d.amount) || 0), 0), recent: gifts.some((d) => (toISODate(d.date) || "") >= yearAgo), everDues: (payments || []).some((p) => p.src === "dues" && (p.contact === c.id || p.forContact === c.id)) };
+      }).sort((a, b) => byLastName(a.c, b.c));
+      const table = (list) => `<table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th>Lists</th><th>Added</th><th>Total giving</th><th>Invite to join?</th><th>Notes</th></tr></thead><tbody>
+      ${list.map((x) => `<tr><td>${E(fullName(x.c))}</td><td>${E(x.c.email || "")}</td><td>${E(x.c.cell || x.c.landline || x.c.work || "")}</td><td>${E([addrCity(x.c), addrState(x.c)].filter(Boolean).join(", "))}</td><td>${E((x.c.tags || []).join(", "))}</td><td>${added(x.c) ? fmtAnyDate(added(x.c)) : ""}</td><td style="text-align:right">${x.total ? money(x.total) : "\u2014"}</td><td>${[x.recent ? "gave in last 12 months" : "", x.everDues ? "paid dues before" : ""].filter(Boolean).join("; ")}</td><td>${E(String(x.c.notes || "").slice(0, 80))}${String(x.c.notes || "").length > 80 ? "\u2026" : ""}</td></tr>`).join("")}
+      </tbody></table>`;
+      const people = rows.filter((x) => x.c.type !== "Organization"); const orgs = rows.filter((x) => x.c.type === "Organization");
+      const lapsedDues = rows.filter((x) => x.everDues).length; const recent = rows.filter((x) => x.recent).length;
+      return `
+      <h1>Non-members${listFilter === "All lists" ? "" : " \u2014 " + E(listFilter)}</h1><div class="sub">${rows.length} contact${rows.length === 1 ? "" : "s"} with no membership level \u00b7 ${people.length} ${people.length === 1 ? "person" : "people"}, ${orgs.length} organization${orgs.length === 1 ? "" : "s"}${recent ? ` \u00b7 ${recent} gave in the last 12 months` : ""}${lapsedDues ? ` \u00b7 ${lapsedDues} paid dues at some point` : ""}</div>
+      ${rows.length === 0 ? `<p style="font-size:14px;color:#64748b">Everyone${listFilter === "All lists" ? "" : " on this list"} is a member.</p>` : `
+      ${people.length ? `<h2>People</h2>${table(people)}` : ""}${orgs.length ? `<h2 style="margin-top:18px">Organizations</h2>${table(orgs)}` : ""}
+      <p style="font-size:12px;color:#64748b;margin-top:12px">\u201cGave in the last 12 months\u201d and \u201cever paid dues\u201d are the best people to invite to join. Deceased contacts and family members covered by someone else\u2019s membership are left out.</p>`}`; } },
     { id: "listmailing", cat: "contact", icon: "✉️", title: "List mailing sheet", desc: "Mailing addresses for everyone on the selected list — ready for labels or a mail house.", build: () => {
       const rows = cs.filter(inList).filter(hasMailingAddress).filter((c) => c.commPref !== "No contact").slice().sort(byLastName); // same rule as labels/envelopes: no bad addresses, no deceased
       return `
@@ -1099,39 +1276,39 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <div class="row"><span class="k">Contacts on no list</span><span>${untagged}</span></div>`; } },
     { id: "ledger", cat: "financial", icon: "📒", title: "Payments ledger", desc: "Every payment line by line: dues, donations, and shop sales, with date, who, type, and amount.", build: () => {
       const ps = (payments || []).filter((p) => inDateRange(p.date)); // date range (0.9.102)
-      const cashReceived = ps.filter((p) => !p.noncash).reduce((a, p) => a + p.amt, 0);
-      const inkind = ps.filter((p) => p.noncash).reduce((a, p) => a + p.amt, 0);
+      const cashReceived = ps.filter((p) => !isNoncashPay(p)).reduce((a, p) => a + num(p.amt), 0);
+      const inkind = ps.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0);
       return `
       <h1>Every payment</h1><div class="sub">${ps.length} payment${ps.length === 1 ? "" : "s"}${(filterFrom || filterTo) ? `, ${filterFrom ? fmtAnyDate(filterFrom) : "the start"} to ${filterTo ? fmtAnyDate(filterTo) : "today"}` : `, as of ${new Date().toLocaleDateString()}`}</div>
       ${ps.length === 0 ? `<p style="font-size:14px;color:#64748b">No payments recorded yet.</p>` : `
       <table><thead><tr><th>Date</th><th>From</th><th>For</th><th>Type</th><th>Reference</th><th>Amount</th></tr></thead><tbody>
-      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${p.noncash ? " (non-cash)" : ""}</td><td>${E(p.checkNumber || p.ref || "—")}</td><td>${money(p.amt)}</td></tr>`).join("")}
+      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${isNoncashPay(p) ? " (non-cash)" : ""}</td><td>${E(p.checkNumber || p.ref || "—")}</td><td>${money(p.amt)}</td></tr>`).join("")}
       </tbody></table>
       <div class="row tot"><span>Cash received total</span><span>${money(cashReceived)}</span></div>
       ${inkind > 0 ? `<div class="row"><span class="k">In-kind value (non-cash)</span><span>${money(inkind)}</span></div>` : ""}`}`; } },
     { id: "peopleledger", cat: "financial", icon: "👥", title: "People payments", desc: "Dues and donations from members and donors, line by line (shop sales excluded).", build: () => {
       const ps = (payments || []).filter((p) => p.src === "dues" || p.src === "donation" || (!p.src && p.who !== "Walk-in" && !(p.what || "").startsWith("Shop sale")));
-      const cashReceived = ps.filter((p) => !p.noncash).reduce((a, p) => a + p.amt, 0);
-      const inkind = ps.filter((p) => p.noncash).reduce((a, p) => a + p.amt, 0);
+      const cashReceived = ps.filter((p) => !isNoncashPay(p)).reduce((a, p) => a + num(p.amt), 0);
+      const inkind = ps.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0);
       return `
       <h1>People payments</h1><div class="sub">Dues and donations · ${ps.length} payment${ps.length === 1 ? "" : "s"}</div>
       ${ps.length === 0 ? `<p style="font-size:14px;color:#64748b">No dues or donations recorded yet.</p>` : `
       <table><thead><tr><th>Date</th><th>From</th><th>For</th><th>Type</th><th>Amount</th></tr></thead><tbody>
-      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${p.noncash ? " (non-cash)" : ""}</td><td>${money(p.amt)}</td></tr>`).join("")}
+      ${ps.map(p => `<tr><td>${fmtAnyDate(p.date)}</td><td>${E(p.who)}</td><td>${E(p.what)}</td><td>${E(p.type)}${isNoncashPay(p) ? " (non-cash)" : ""}</td><td>${money(p.amt)}</td></tr>`).join("")}
       </tbody></table>
       <div class="row tot"><span>Cash received total</span><span>${money(cashReceived)}</span></div>
       ${inkind > 0 ? `<div class="row"><span class="k">In-kind value (non-cash)</span><span>${money(inkind)}</span></div>` : ""}`}`; } },
     { id: "payments", cat: "financial", icon: "💳", title: "Payments by type", desc: "How money came in: cash, credit card, check, and in-kind value.", build: () => {
       const ps = (payments || []).filter((p) => inDateRange(p.date)); // date range (0.9.102)
-      const byType = (t) => ps.filter((p) => p.type === t).reduce((a, p) => a + p.amt, 0);
-      const cashReceived = ps.filter((p) => !p.noncash).reduce((a, p) => a + p.amt, 0);
-      const inkind = ps.filter((p) => p.noncash).reduce((a, p) => a + p.amt, 0);
+      const byType = (t) => ps.filter((p) => p.type === t).reduce((a, p) => a + num(p.amt), 0);
+      const cashReceived = ps.filter((p) => !isNoncashPay(p)).reduce((a, p) => a + num(p.amt), 0);
+      const inkind = ps.filter(isNoncashPay).reduce((a, p) => a + num(p.amt), 0);
       return `
       <h1>Money in, by payment type</h1><div class="sub">${ps.length} payment${ps.length === 1 ? "" : "s"}${(filterFrom || filterTo) ? `, ${filterFrom ? fmtAnyDate(filterFrom) : "the start"} to ${filterTo ? fmtAnyDate(filterTo) : "today"}` : ""}</div>
       <div class="row"><span class="k">Cash</span><span>${money(byType("Cash"))}</span></div>
       <div class="row"><span class="k">Credit card</span><span>${money(byType("Credit card"))}</span></div>
       <div class="row"><span class="k">Check</span><span>${money(byType("Check"))}</span></div>
-      ${(() => { const other = ps.filter((p) => !p.noncash && !["Cash", "Credit card", "Check"].includes(p.type)).reduce((a, p) => a + num(p.amt), 0); return other ? `<div class="row"><span class="k">Other payment types</span><span>${money(other)}</span></div>` : ""; })()}
+      ${(() => { const other = ps.filter((p) => !isNoncashPay(p) && !["Cash", "Credit card", "Check"].includes(p.type)).reduce((a, p) => a + num(p.amt), 0); return other ? `<div class="row"><span class="k">Other payment types</span><span>${money(other)}</span></div>` : ""; })()}
       <div class="row tot"><span>Cash received total</span><span>${money(cashReceived)}</span></div>
       ${inkind > 0 ? `<div class="row"><span class="k">In-kind value (non-cash, not deposited)</span><span>${money(inkind)}</span></div>` : ""}`; } },
     { id: "treasurer", cat: "financial", icon: "📋", title: "Treasurer's report (income by category)", desc: "Income for the period grouped by dues, donations, event tickets, shop sales, and grants — for board meetings. Uses the date filters (try the fiscal-year buttons).", build: () => {
@@ -1151,6 +1328,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       <p style="font-size:12px;color:#64748b;margin-top:14px">Cash income is money received: dues, Giving-page donations, event tickets, shop sales (including gifts rung up at the register), and grants. Refunds are subtracted. In-kind gifts are listed separately and never counted as cash.</p>`; } },
     { id: "deposits", cat: "financial", icon: "🏦", title: "Bank deposits", desc: "Cash and checks not yet deposited; record a deposit and print the slip.", special: "deposits" },
     { id: "acctexport", cat: "financial", icon: "📤", title: "Accounting export (CSV)", desc: "Every income item for QuickBooks or your bookkeeper.", special: "acctexport" },
+    { id: "compare", cat: "financial", icon: "↔️", title: "Compare two periods", desc: "Any two date ranges side by side — this fiscal year vs last, a month vs the same month last year, or your own — for members, renewals, dues and giving.", special: "compare" },
     { id: "yoy", cat: "financial", icon: "📈", title: "Year over year", desc: "Giving, dues, events, members, visitors, and volunteer hours, five years side by side.", special: "yoy" },
     { id: "appeals", cat: "contact", icon: "📣", title: "Giving by appeal", desc: "What each letter, event, or campaign raised.", special: "appeals" },
     { id: "retention", cat: "contact", icon: "🔁", title: "Donor retention (LYBUNT / SYBUNT)", desc: "Donors who gave before but haven\u2019t given this year. LYBUNT (Last Year But Unfortunately Not This year) gave last year; SYBUNT (Some Year But Unfortunately Not This year) gave in an earlier year but not since.", special: "retention" },
@@ -1161,24 +1339,24 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   // "too many in one dropdown", "names don't say what I get"). People payments is left out:
   // "Dues and donations" lists the same lines and also takes a date range.
   const REPORT_NAMES = {
-    memroster: "Member list", due: "Members who owe dues", duespaid: "Who has paid dues", mem: "Member counts by level",
+    memroster: "Member list", due: "Members who owe dues", lapsed: "Lapsed members (win-back)", nonmembers: "Non-members", duespaid: "Who has paid dues", mem: "Member counts by level",
     memactivity: "New, renewed and lapsed members", renewalrate: "Renewal rate", welcome: "Welcome calls to make",
     donors: "Giving by donor", acksneeded: "Gifts not yet thanked", givingtiers: "Donors by giving level", appeals: "Giving by appeal",
     retention: "Donors who stopped giving", pledges: "Pledges and balances", tributes: "Gifts in honor or memory", planned: "Planned gifts (bequests)",
     contactroster: "Everyone, with addresses", listmailing: "Mailing list addresses", lists: "How many are on each list", unreachable: "People mail can\u2019t reach",
     badaddress: "Bad addresses", statusreview: "Membership statuses to fix", bgchecks: "Volunteer background checks", termrebuild: "Rebuild membership history",
-    treasurer: "Treasurer\u2019s report", yoy: "Year over year", payments: "Money in, by payment type",
+    treasurer: "Treasurer\u2019s report", yoy: "Year over year", compare: "Compare two periods", payments: "Money in, by payment type",
     ledger: "Every payment", donsdues: "Dues and donations", giving: "Donations", dues: "Dues payments received",
     sales: "Shop sales", salestax: "Sales tax collected", drawer: "Cash drawer close-outs",
     deposits: "Bank deposits", acctexport: "Export for QuickBooks (CSV)",
   };
   const REPORT_GROUPS = category === "contact" ? [
-    ["Members", ["memroster", "due", "duespaid", "mem", "memactivity", "renewalrate", "welcome"]],
+    ["Members", ["memroster", "due", "duespaid", "lapsed", "mem", "memactivity", "renewalrate", "welcome"]],
     ["Donors & gifts", ["donors", "acksneeded", "givingtiers", "appeals", "retention", "pledges", "tributes", "planned"]],
-    ["Lists & mailing", ["contactroster", "listmailing", "lists", "unreachable"]],
+    ["Lists & mailing", ["contactroster", "nonmembers", "listmailing", "lists", "unreachable"]],
     ["Clean-up", ["badaddress", "statusreview", "bgchecks", "termrebuild"]],
   ] : [
-    ["Summaries", ["treasurer", "yoy", "payments"]],
+    ["Summaries", ["treasurer", "yoy", "compare", "payments"]],
     ["Line by line", ["ledger", "donsdues", "giving", "dues"]],
     ["Shop", ["sales", "salestax", "drawer"]],
     ["Bank & bookkeeping", ["deposits", "acctexport"]],
@@ -1203,7 +1381,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     mem: ["dates", "level", "status"], due: ["renews", "level", "status"], memroster: ["renews", "level", "status"],
     memactivity: ["dates"], renewalrate: ["dates"], acksneeded: ["dates"], tributes: ["dates"], donors: ["dates"],
     giving: ["dates"], dues: ["dates"], donsdues: ["dates"], sales: ["dates"], salestax: ["dates"], treasurer: ["dates"],
-    acctexport: ["dates"], appeals: ["dates"], contactroster: ["list"], listmailing: ["list"],
+    acctexport: ["dates"], appeals: ["dates"], contactroster: ["list"], nonmembers: ["list"], lapsed: ["dates", "level"], listmailing: ["list"],
     ledger: ["dates"], payments: ["dates"], drawer: ["dates"],
   };
   const usesOf = (r) => (r && FILTER_USE[r.id]) || [];
@@ -1311,6 +1489,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {current && current.special === "deposits" && <BankDeposits T={T} payments={payments} donations={donations} />}
       {current && current.special === "acctexport" && <AccountingExport T={T} payments={payments} donations={donations} inDateRange={inDateRange} filterFrom={filterFrom} filterTo={filterTo} />}
       {current && current.special === "yoy" && <YearOverYearReport T={T} contacts={contacts} donations={donations} payments={payments} />}
+      {current && current.special === "compare" && <ComparePeriodsReport T={T} contacts={contacts} donations={donations} payments={payments} />}
       {current && current.special === "appeals" && <AppealsReport T={T} donations={donations} inDateRange={inDateRange} />}
       {current && current.special === "retention" && <RetentionReport T={T} contacts={contacts} donations={donations} />}
       {current && current.special === "planned" && <PlannedGivingReport T={T} contacts={contacts} />}
@@ -1557,16 +1736,99 @@ function YearOverYearReport({ T, contacts, donations, payments }) {
     ["Museum visitors", (y) => (ctx.visitorLog || []).filter((v) => fiscalYearOf(v.date) === y).reduce((a, v) => a + visitorTotal(v), 0)],
     ["Volunteer hours", (y) => (ctx.volHours || []).filter((h) => fiscalYearOf(h.date) === y).reduce((a, h) => a + (Number(h.hours) || 0), 0).toFixed(1)],
   ];
-  const print = () => printHTML("Year over year", `<h1>Year over year</h1><div class="sub">${fiscalStartMonth() === 1 ? "Calendar years" : "Fiscal years"}</div>
+  // chart (0.9.116, build list 43): cash income by kind for each year
+  const sumCat = (y, cat) => fyRows(y).filter((r) => r.cat === cat && !r.noncash).reduce((a, r) => a + r.amount, 0);
+  // grants and other income too, when there is any: the bars used to come up short of "Total cash income" below
+  const rest = (y) => sumCat(y, "grant") + sumCat(y, "other"); const hasRest = years.some((y) => rest(y) !== 0);
+  const yoyChart = barChart({ title: "Cash income by year", sub: "The current year is still in progress", isMoney: true, height: 190,
+    series: [{ name: "Dues" }, { name: "Cash gifts" }, { name: "Events and shop" }, ...(hasRest ? [{ name: "Grants and other" }] : [])],
+    data: years.map((y) => ({ label: label(y), values: [sumCat(y, "dues"), sumCat(y, "donation"), sumCat(y, "event") + sumCat(y, "sale"), ...(hasRest ? [rest(y)] : [])] })) });
+  const print = () => printHTML("Year over year", `<h1>Year over year</h1><div class="sub">${fiscalStartMonth() === 1 ? "Calendar years" : "Fiscal years"}</div>${yoyChart}
     <table><thead><tr><th></th>${years.map((y) => `<th style="text-align:right">${label(y)}</th>`).join("")}</tr></thead><tbody>
     ${metrics.map(([n, f]) => `<tr><td>${n}</td>${years.map((y) => `<td style="text-align:right">${f(y)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
   return (
     <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
       <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>The last five {fiscalStartMonth() === 1 ? "calendar" : "fiscal"} years side by side. The current year is still in progress.</p>
+      <div style={{ background: "#fff", borderRadius: T.radiusMd, padding: "6px 12px", marginBottom: 12, overflowX: "auto" }} dangerouslySetInnerHTML={{ __html: safeHTML(yoyChart) }} />
       <div style={{ overflowX: "auto" }}><SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead><tr><Th T={T}></Th>{years.map((y) => <Th key={y} T={T}>{label(y)}{y === now ? " (so far)" : ""}</Th>)}</tr></thead>
         <tbody>{metrics.map(([n, f]) => (<tr key={n} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{n}</Td>{years.map((y) => <Td key={y} T={T}>{f(y)}</Td>)}</tr>))}</tbody>
       </SortTable></div>
+    </Panel>
+  );
+}
+// ── Compare two periods (0.9.116, build list 43) ──
+// Pick two date ranges (presets for fiscal year, calendar year, a month vs the same month a
+// year earlier) and see members, dues, giving and renewals side by side, as bars and a table.
+// "Members at the end" counts membership-history terms covering that day, so it needs the
+// history: run Rebuild membership history first for members imported without it.
+function ComparePeriodsReport({ T, contacts, donations, payments }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const iso = (d) => todayISO(d);
+  const monthRange = (offY) => { const n = new Date(); const a = new Date(n.getFullYear() + offY, n.getMonth(), 1); const b = new Date(n.getFullYear() + offY, n.getMonth() + 1, 0); return { from: iso(a), to: iso(b) }; };
+  const calRange = (offY) => { const y = new Date().getFullYear() + offY; return { from: `${y}-01-01`, to: `${y}-12-31` }; };
+  const PRESETS = [
+    ["fy", fiscalStartMonth() === 1 ? "This year vs last year" : "This fiscal year vs last", () => [fiscalYearRange(-1), fiscalYearRange(0)]],
+    ["cal", "This calendar year vs last", () => [calRange(-1), calRange(0)]],
+    ["month", "This month vs the same month last year", () => [monthRange(-1), monthRange(0)]],
+  ];
+  const [preset, setPreset] = useState("fy");
+  const init = PRESETS[0][2]();
+  const [a, setA] = useState({ from: init[0].from, to: init[0].to });
+  const [b, setB] = useState({ from: init[1].from, to: init[1].to });
+  const choose = (k) => { setPreset(k); const pr = PRESETS.find((x) => x[0] === k); if (pr) { const [x, y] = pr[2](); setA({ from: x.from, to: x.to }); setB({ from: y.from, to: y.to }); } };
+  const inR = (d, r) => { const v = toISODate(d) || ""; return !!v && (!r.from || v >= r.from) && (!r.to || v <= r.to); };
+  const cs = contacts || []; const ds = donations || []; const ps = payments || [];
+  const hasTerms = cs.some((c) => (c.terms || []).length);
+  const membersOn = (day) => cs.filter((c) => !c.deceased && (c.terms || []).some((t) => (t.start || "") <= day && (!t.end || t.end >= day))).length;
+  const measure = (r) => {
+    const act = membershipActivity(cs, r.from, r.to, { orgInfo: ctx.orgInfo });
+    const gifts = ds.filter((d) => !isInkind(d) && inR(d.date, r));
+    const dues = ps.filter((p) => isCashDues(p) && inR(p.date, r));
+    const end = r.to && r.to < todayISO() ? r.to : todayISO();
+    return {
+      members: hasTerms ? membersOn(end) : null, newm: hasTerms ? act.new.length : cs.filter((c) => c.level && inR(c.joined, r)).length, // without history: by join date, as Year over year counts
+      renew: act.renewal.length + act.upgrade.length + act.downgrade.length, rejoin: act.rejoin.length, lapsed: act.lapsed.length,
+      dues: dues.reduce((x, p) => x + num(p.amt), 0), duesN: dues.length,
+      gifts: gifts.reduce((x, d) => x + num(d.amount), 0), giftsN: gifts.length,
+      donors: new Set(gifts.filter((d) => !isAnon(d)).map(donorKey)).size + (gifts.some(isAnon) ? 1 : 0),
+    };
+  };
+  const ma = measure(a), mb = measure(b);
+  const nm = (r) => `${fmtDate(r.from) || "start"} \u2013 ${fmtDate(r.to) || "today"}`;
+  const aName = nm(a), bName = nm(b);
+  const ROWS = [
+    ["Members at the end", "members", false], ["New members", "newm", false], ["Renewals", "renew", false], ["Rejoined", "rejoin", false], ["Lapsed (grace period over)", "lapsed", false],
+    ["Dues collected", "dues", true], ["Dues payments", "duesN", false], ["Cash gifts", "gifts", true], ["Number of gifts", "giftsN", false], ["Donors", "donors", false],
+  ].filter(([, k]) => !(k === "members" && !hasTerms));
+  const show = (v, isMoney) => v == null ? "\u2014" : isMoney ? money(v) : String(v);
+  const change = (x, y) => !x ? (y ? "new" : "") : `${y >= x ? "+" : ""}${Math.round(((y - x) / x) * 100)}%`;
+  const chart = compareChart({ aName: "Earlier: " + aName, bName: "Later: " + bName, aShort: "earlier", bShort: "later", rows: ROWS.map(([label, k, isMoney]) => ({ label, a: ma[k] || 0, b: mb[k] || 0, isMoney })) });
+  const tableHTML = `<table><thead><tr><th></th><th style="text-align:right">${escHtml(aName)}</th><th style="text-align:right">${escHtml(bName)}</th><th style="text-align:right">Change</th></tr></thead><tbody>
+    ${ROWS.map(([label, k, isMoney]) => `<tr><td>${escHtml(label)}</td><td style="text-align:right">${show(ma[k], isMoney)}</td><td style="text-align:right">${show(mb[k], isMoney)}</td><td style="text-align:right">${change(ma[k] || 0, mb[k] || 0)}</td></tr>`).join("")}</tbody></table>`;
+  const print = () => printHTML("Compare two periods", `<h1>Compare two periods</h1><div class="sub">${escHtml(aName)} vs ${escHtml(bName)}</div>${chart}${tableHTML}
+    <p style="font-size:12px;color:#64748b;margin-top:10px">Members at the end counts membership-history terms covering the last day of each period (or today). Dues and gifts are cash and checks; donated items are left out.</p>`);
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 12.5 };
+  const rangeBox = (label, r, set) => (
+    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+      <span style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, width: 62 }}>{label}</span>
+      <input type="date" aria-label={`${label} from`} value={r.from} onChange={(e) => { setPreset("custom"); set({ ...r, from: e.target.value }); }} style={inp} />
+      <span style={{ color: T.textDim }}>to</span>
+      <input type="date" aria-label={`${label} to`} value={r.to} onChange={(e) => { setPreset("custom"); set({ ...r, to: e.target.value }); }} style={inp} />
+    </div>);
+  return (
+    <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
+      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>Two periods side by side: members, renewals, dues and giving. Pick a preset or set any two date ranges.</p>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+        {PRESETS.map(([k, label]) => <button key={k} onClick={() => choose(k)} style={{ ...btn(T, preset === k ? undefined : "secondary", "sm") }}>{label}</button>)}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>{rangeBox("Earlier", a, setA)}{rangeBox("Later", b, setB)}</div>
+      {!hasTerms && <p style={{ fontSize: 12, color: T.orange, margin: "0 0 8px" }}>No membership history yet, so member counts at the end of each period are left out. Reports {"\u2192"} Rebuild membership history fills it in from dues records.</p>}
+      <div style={{ background: "#fff", borderRadius: T.radiusMd, padding: "6px 12px", overflowX: "auto" }} dangerouslySetInnerHTML={{ __html: safeHTML(chart) }} />
+      <div style={{ overflowX: "auto", marginTop: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead><tr><Th T={T}></Th><Th T={T}>{aName}</Th><Th T={T}>{bName}</Th><Th T={T}>Change</Th></tr></thead>
+        <tbody>{ROWS.map(([label, k, isMoney]) => (<tr key={k} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{label}</Td><Td T={T}>{show(ma[k], isMoney)}</Td><Td T={T}>{show(mb[k], isMoney)}</Td><Td T={T}>{change(ma[k] || 0, mb[k] || 0)}</Td></tr>))}</tbody>
+      </table></div>
     </Panel>
   );
 }

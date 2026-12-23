@@ -1,58 +1,55 @@
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 // Sidebar is grouped into collapsible sections. Dashboard and
 // Settings stand alone; everything else lives under a section heading.
+// The menus (build list 54, after 0.9.116): grouped by the job being done. Both layouts use this list:
+// the top menu shows labeled groups as dropdowns and single unlabeled items as direct buttons; the
+// "utility" group becomes icons at the right of the top bar. In the sidebar every group stays open.
+// An item with `prefix` is also highlighted on pages whose id starts with it (Reports → reports-*).
 const NAV_GROUPS = [
-  { id: "overview", label: null, items: [{ id: "dash", label: "Dashboard", icon: "🏛️" }] },
-  { id: "calendar", label: null, items: [{ id: "calendar", label: "Calendar", icon: "🗓️" }] },
-  { id: "notifnav", label: null, items: [{ id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" }, { id: "history", label: "Change history", icon: "\uD83D\uDD58" }] },
-  { id: "people", label: "People", items: [
-    { id: "contacts", label: "Contacts", icon: "🗂️" },
-    { id: "connections", label: "Connections", icon: "🤝" },
-    { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
-    { id: "committees", label: "Committees", icon: "🏛" },
+  { id: "home", label: "Home", items: [
+    { id: "dash", label: "Dashboard", icon: "🏛️" },
+    { id: "calendar", label: "Calendar", icon: "🗓️" },
     { id: "tasks", label: "Tasks", icon: "☑️" },
   ] },
-  { id: "fundraising", label: "Fundraising", items: [
-    { id: "membership", label: "Membership", icon: "🎟️" },
+  { id: "people", label: "People", items: [
+    { id: "contacts", label: "Contacts", icon: "🗂️" },
+    { id: "lists", label: "Lists", icon: "📋" },
+    { id: "volunteers", label: "Volunteers", icon: "🙋", badge: "volProspects" },
+    { id: "committees", label: "Committees", icon: "🏛" },
+    { id: "connections", label: "Connections", icon: "🤝" },
+  ] },
+  { id: "membershipnav", label: null, items: [{ id: "membership", label: "Membership", icon: "🎟️" }] },
+  { id: "money", label: "Money in", items: [
     { id: "giving", label: "Giving", icon: "🎁" },
     { id: "events", label: "Events", icon: "📅" },
     { id: "grants", label: "Grants", icon: "📜" },
-  ] },
-  { id: "store", label: "Store", items: [
     { id: "pos", label: "Register", icon: "🧾" },
     { id: "catalog", label: "Shop Catalog", icon: "🏷️" },
   ] },
-  { id: "reportsgroup", label: "Reports", items: [
-    { id: "reports-contact", label: "Membership & contacts", icon: "\uD83C\uDF9F\uFE0F" },
-    { id: "reports-financial", label: "Financial", icon: "\uD83D\uDCB0" },
-    { id: "reports-pos", label: "Sales & register", icon: "\uD83E\uDDFE" },
-    { id: "reports-volunteers", label: "Volunteer hours", icon: "\uD83D\uDE4B" },
-    { id: "reports-tasks", label: "Tasks", icon: "\u2611\uFE0F" },
-    { id: "reports-grants", label: "Grants", icon: "\uD83D\uDCDC" },
-    { id: "reports-annual", label: "Annual Report", icon: "\uD83D\uDCCA" },
-    { id: "reports-board", label: "Board Packet", icon: "\uD83D\uDCCB" },
-  ] },
-  { id: "correspondence", label: "Correspondence", items: [
+  { id: "mail", label: "Mail & print", items: [
     { id: "letters", label: "Letters", icon: "📝" },
     { id: "envelopes", label: "Envelopes", icon: "✉️" },
-    { id: "postcards", label: "Postcards", icon: "📬" },
     { id: "mailings", label: "Labels", icon: "🏷️" },
+    { id: "postcards", label: "Postcards", icon: "📬" },
+    { id: "batchemail", label: "Batch email", icon: "📧" },
   ] },
   { id: "museum", label: "Museum", items: [
     { id: "visitors", label: "Visitor Log", icon: "🚪" },
     { id: "research", label: "Research Requests", icon: "🔎" },
+    { id: "objects", label: "Object donations", icon: "🏺" },
   ] },
-  { id: "supplies", label: null, items: [
+  { id: "reportsnav", label: null, items: [{ id: "reports", label: "Reports", icon: "\uD83D\uDCCA", prefix: "reports" }] },
+  { id: "office", label: "Office", items: [
+    { id: "documents", label: "Document Center", icon: "📄" },
+    { id: "vault", label: "Password Vault", icon: "🔐" },
     { id: "inventory", label: "Supplies and Equipment", icon: "📦" },
   ] },
-  { id: "docs", label: null, items: [
-    { id: "documents", label: "Document Center", icon: "📄" },
+  { id: "system", label: null, utility: true, items: [
+    { id: "notifications", label: "Notifications", icon: "\uD83D\uDD14", badge: "notifs" },
+    { id: "history", label: "Change history", icon: "\uD83D\uDD58" },
+    { id: "settings", label: "Settings", icon: "⚙️" },
+    { id: "help", label: "Help", icon: "❓" },
   ] },
-  { id: "vaultnav", label: null, items: [
-    { id: "vault", label: "Password Vault", icon: "🔐" },
-  ] },
-  { id: "system", label: null, items: [{ id: "settings", label: "Settings", icon: "⚙️" }] },
-  { id: "helpnav", label: null, items: [{ id: "help", label: "Help", icon: "❓" }] },
 ];
 // Per-page help content. Keyed by page id; also rendered in Settings → Help.
 const HELP = {
@@ -62,6 +59,7 @@ const HELP = {
     { heading: "Pop-ups and the count", body: "The list and the count in the menu always work while Hestia is open. Windows pop-ups, running in the tray, and which kinds of things are watched (and how many days ahead) are in Settings \u2192 Notifications." },
   ] },
   dash: { title: "Dashboard", intro: "Your at-a-glance summary: membership counts, giving, and what needs attention.", sections: [
+    { heading: "Finding your way", body: "The menu is grouped by the job: Home (Dashboard, Calendar, Tasks), People (Contacts, Lists, Volunteers, Committees, Connections), Membership, Money in (Giving, Events, Grants, Register, Shop Catalog), Mail & print (Letters, Envelopes, Labels, Postcards, Batch email), Museum (Visitor Log, Research Requests, Object donations), Reports, and Office (Document Center, Password Vault, Supplies and Equipment). Notifications, Change history, Settings and Help are the icons at the right of the top menu, or at the bottom of the side menu. Search everything (Ctrl+K) finds any person, grant, document, event or shop item." },
     { heading: "What you're seeing", body: "The cards show active members, money raised, and members who are due or lapsed. Numbers update as you work elsewhere in Hestia." },
     { heading: "Tips", body: ["Click a stat to jump to the related list.", "If a number looks off, it usually means a contact's status or level needs updating on their page."] },
   ] },
@@ -181,6 +179,7 @@ const HELP = {
     { heading: "Backups & moving computers", body: "The vault travels with your regular backup. Because the encryption is tied to this computer and Windows account, restoring onto a different machine (or after a Windows reinstall) may mean re-entering the passwords \u2014 nothing else is affected." },
   ] },
   membership: { title: "Membership", intro: "How your membership program is doing \u2014 dues revenue, who\u2019s current, and renewals coming due. The member records themselves live under People \u2192 Contacts.", sections: [
+    { heading: "The tabs", body: ["Overview: dues this year, who\u2019s current, renewals past due, the next 30 days and members by level.", "Members: search and filter every member.", "Renewals: what each stage of the renewal run would send today, and who renews in the next 30 days. Printing happens in the renewal run itself.", "Lapsed: the people to win back, most recently lapsed first; the Lapsed members report has more detail.", "Thank-yous: dues payments still waiting for a thank-you letter.", "Cards: print membership cards and give members their numbers.", "Checks: records that make counts, letters or cards come out wrong, with a fix button where the fix is obvious."] },
     { heading: "Statuses", body: ["Active \u2014 paid and current.", "Due \u2014 renewal date has arrived or is close.", "Lapsed \u2014 past due and not renewed.", "Lifetime \u2014 never comes up for renewal."] },
     { heading: "Statuses never change on their own", body: "A renewal date passing might mean someone lapsed \u2014 or that they paid cash at an event and it hasn\u2019t been entered yet. So Hestia never flips a status automatically. Instead the \u201cMembership status review\u201d report shows everyone whose status disagrees with their renewal date (with a grace period you set), and you apply the changes. The Dashboard nudges you when there\u2019s something to review." },
     { heading: "Family memberships", body: "On a contact with a Family level, \u201c+ Add family member\u201d puts someone on that membership: they get the same level, status and renewal date, and stay in step whenever the primary member renews or changes. They count as members (rosters, cards) but owe no dues of their own and get no renewal reminders \u2014 the primary does. Removing someone from the family takes them off the membership." },
@@ -213,12 +212,22 @@ const HELP = {
     { heading: "How it works", body: "Pick who it goes to (a group or one of your contact lists), set your message, and print. The same rules as Letters, Labels, and Envelopes apply: no card for anyone with no mailing address or one flagged bad, anyone who has died, or anyone whose contact preference is \u201cNo contact\u201d; and couples get one card addressed to both unless you untick \u201cOne per household\u201d." },
     { heading: "Printing tips", body: "Set your printer\u2019s paper size to match the postcard stock and run one as a test before the whole batch. Card stock usually wants the manual feed tray." },
   ] },
+  lists: { title: "Lists", intro: "Groups of people to mail, call or look at together. Saved selections work themselves out fresh each time (members renewing next month, non-members who gave this year); contact lists are tags you add people to by hand.", sections: [
+    { heading: "Where they are used", body: "Every saved selection appears as \u201cSaved: \u2026\u201d and every contact list as \u201cList: \u2026\u201d in the group pickers on Letters, Labels, Envelopes, Postcards and Batch Email." },
+    { heading: "Non-members", body: "A saved selection with People set to \u201cNon-members only\u201d lists everyone with no membership level. Contacts \u2192 Membership \u2192 Non-members shows the same people on screen, and Reports \u2192 Non-members prints them." },
+    { heading: "Contact lists", body: "Manage contact lists adds, renames and removes the tags. Renaming updates every contact that carries it." },
+  ] },
+  objects: { title: "Object donations", intro: "Objects given to the collection, from the donor\u2019s side: who gave what, the accession number, and whether the deed of gift is signed. Cataloguing the objects themselves happens in your collections system.", sections: [
+    { heading: "Recording one", body: "Giving \u2192 Record donation \u2192 Donated items (in-kind), then tick \u201cA museum object\u201d. Add the accession number and the date the deed of gift was signed now or later by editing the gift on the Giving page." },
+    { heading: "What needs doing", body: "The two counts at the top list gifts still waiting for a signed deed of gift or an accession number. The donor gets the usual non-cash receipt, which states their own value estimate." },
+  ] },
   contactlists: { title: "Manage contact lists", intro: "Add, rename, and remove the lists (tags) you sort contacts into \u2014 Member, Donor, Volunteer, or anything you invent.", sections: [
-    { heading: "Saved selections", body: "Letters \u2192 Saved selections makes a reusable group from a few conditions \u2014 members or not, status, level, a contact list, renewal date within a window of days, and giving (this year, last year, last year but not this year, ever, never). It appears as \u201cSaved: \u2026\u201d in every mailing picker and is worked out fresh each time, so \u201crenewing 30 to 60 days from now\u201d is always next month\u2019s batch." },
+    { heading: "Saved selections", body: "People \u2192 Lists \u2192 Saved selections makes a reusable group from a few conditions \u2014 members or not, status, level, a contact list, renewal date within a window of days, and giving (this year, last year, last year but not this year, ever, never). It appears as \u201cSaved: \u2026\u201d in every mailing picker and is worked out fresh each time, so \u201crenewing 30 to 60 days from now\u201d is always next month\u2019s batch." },
     { heading: "What lists are for", body: "A contact can be on as many lists as you like. Every list appears as \u201cList: \u2026\u201d in the group pickers on Letters, Labels, Envelopes, Postcards, and Batch Email, so a list you build anywhere (for example with \u201cAdd to list\u201d on the Donor retention report) can be mailed straight away." },
     { heading: "Renaming", body: "Renaming a list updates it on every contact that carries it \u2014 you don\u2019t have to re-tag anyone." },
   ] },
   cleanup: { title: "Contact cleanup", intro: "Find and fix duplicate or incomplete contact records.", sections: [
+    { heading: "Membership", body: "The Membership tab lists records that make member counts, renewal letters or cards come out wrong: a status with no level, a lifetime member with a renewal date, a level that isn\u2019t in Settings, a family level with nobody covered, a covered member whose family membership doesn\u2019t fit, a renewal date still ahead while the status says due or lapsed, and members with no address and no email. Where there is an obvious fix it has a button; nothing changes until you click it." },
     { heading: "Compare & merge", body: "When two records look like the same person, compare them side by side and merge. Merging keeps one record and folds the other\u2019s details into it." },
     { heading: "Before you merge", body: "Merging can\u2019t be undone, so check you\u2019re looking at the same person and not, say, a parent and child sharing an address. Back up first if you\u2019re working through a long list." },
   ] },

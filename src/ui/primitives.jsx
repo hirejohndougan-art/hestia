@@ -346,4 +346,15 @@ function MemberSearch({ T, contacts, value, onPick, placeholder }) {
 }
 
 // ── exports ──
-export { HestiaCtx, ConfirmModal, AlertModal, ErrorBoundary, Barcode, Page, HelpModal, Tip, Panel, Stat, Badge, PasswordInput, Th, Td, Field, TextArea, Select, PrintPreview, MemberSearch };
+// Tabs that look like tabs (build list 61, after 0.9.116): an underlined strip, so switching views never
+// looks like one more action button. tabs = [{ id, label, count? }]; count shows as a small number.
+const Tabs = ({ T, tabs, value, onChange, label }) => (
+  <div role="tablist" aria-label={label || "Sections"} data-tabs style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: `1px solid ${T.border}`, marginBottom: 16 }}>
+    {tabs.map((t) => { const on = t.id === value; return (
+      <button key={t.id} role="tab" aria-selected={on} onClick={() => onChange(t.id)}
+        style={{ background: "transparent", border: "none", borderBottom: `2px solid ${on ? T.accent : "transparent"}`, marginBottom: -1, padding: "9px 14px", fontSize: 13.5, fontWeight: on ? 700 : 600, color: on ? T.accent : T.textMuted, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, fontFamily: "inherit" }}>
+        {t.label}{t.count != null && t.count !== "" && <span style={{ fontSize: 11, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 99, background: on ? T.accentSoft : T.surfaceAlt, color: on ? T.accent : T.textMuted }}>{t.count}</span>}
+      </button>); })}
+  </div>
+);
+export { Tabs, HestiaCtx, ConfirmModal, AlertModal, ErrorBoundary, Barcode, Page, HelpModal, Tip, Panel, Stat, Badge, PasswordInput, Th, Td, Field, TextArea, Select, PrintPreview, MemberSearch };

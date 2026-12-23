@@ -265,6 +265,23 @@ const AdmZip = require(path.join(root, 'node_modules/adm-zip'));
     ok(!nav('file:///C:/Users/someone/Downloads/page.html') && !nav(require('url').pathToFileURL(path.join(ud, 'x.html')).href), 'any other local file is refused');
     ok(!nav('https://example.org/') && !nav('http://localhost:5173/'), 'web pages (and the dev server, outside dev mode) never load in the window');
   }
+  // 0.9.118 (build list 85): after a crash, this computer's own leftover lock is taken over
+  {
+    const loc = await call('hestia:getDataLocation'); const lp = path.join(loc.dir, 'hestia.lock');
+    const me = { host: os.hostname(), user: (() => { try { return os.userInfo().username; } catch { return ''; } })() };
+    fs.writeFileSync(lp, JSON.stringify({ ...me, pid: 999999, since: new Date().toISOString(), beat: Date.now() - 20000 }));
+    const r1 = await call('hestia:retryLock');
+    ok(r1 && r1.readOnly === false && JSON.parse(fs.readFileSync(lp, 'utf8')).pid === process.pid, 'a fresh lock left by this computer and user (old process) is taken over, not read-only');
+    fs.writeFileSync(lp, JSON.stringify({ host: 'OTHER-PC', user: me.user, pid: 4242, since: new Date().toISOString(), beat: Date.now() - 20000 }));
+    const r2 = await call('hestia:retryLock');
+    ok(r2 && r2.readOnly === true && r2.lockedBy && r2.lockedBy.host === 'OTHER-PC', "another computer's fresh lock still makes this copy read-only");
+    fs.writeFileSync(lp, JSON.stringify({ host: me.host, user: me.user + '-someone-else', pid: 4243, since: new Date().toISOString(), beat: Date.now() - 20000 }));
+    const r3 = await call('hestia:retryLock');
+    ok(r3 && r3.readOnly === true, "another Windows user's fresh lock on this computer still makes this copy read-only");
+    fs.writeFileSync(lp, JSON.stringify({ host: 'OTHER-PC', user: me.user, pid: 4242, since: new Date().toISOString(), beat: Date.now() - 3 * 60 * 1000 }));
+    const r4 = await call('hestia:retryLock');
+    ok(r4 && r4.readOnly === false, "another computer's stale lock (over 2 minutes) is taken over");
+  }
   console.error = realErr;
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(0);
 })().catch((e) => { console.error = realErr; console.log('CRASH', e.stack.slice(0, 400)); process.exit(1); });

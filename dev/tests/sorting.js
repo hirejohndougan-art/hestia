@@ -29,7 +29,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // first-column order of the first table in an HTML string
   const firstCol = (html) => { const out = []; const tb = (html.match(/<tbody>([\s\S]*?)<\/tbody>/) || [, ''])[1]; for (const m of tb.matchAll(/<tr[^>]*>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) out.push(m[1].replace(/<[^>]+>/g, '').trim()); return out; };
   const previewDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   const inline = await p.evaluate(() => { const t = [...document.querySelectorAll('table')].find((x) => /Renews/i.test(x.textContent)); return t ? [...t.querySelectorAll('tbody tr')].map((r) => r.cells[0].textContent.trim()) : []; });
   const alpha = ['Adams Jr., Bob', 'Baker, Cy', 'Carter, Ann', 'Rotary Club', 'Young, Zed'];
@@ -55,7 +55,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const printed = await p.evaluate(() => { const fs = [...document.querySelectorAll('iframe:not([sandbox])')]; const f = fs[fs.length - 1]; return f && f.contentDocument ? f.contentDocument.documentElement.outerHTML : ''; });
   ok(JSON.stringify(firstCol(printed)) === JSON.stringify(alpha), 'the printed page uses the chosen order');
   // a dated ledger keeps its date order by default; money sorts by value; total row stays last
-  await nav('Reports', 'Financial');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
   await p.locator('[data-report="dues"]').click(); await p.waitForTimeout(400);
   await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   order = firstCol(await previewDoc());

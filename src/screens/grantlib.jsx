@@ -6,8 +6,9 @@ import { btn, linkBtn, muted2, statRow, tiny, KV, two } from "../ui/style.jsx";
 import { money, fmtDate, todayISO } from "../lib/format.js";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
-import { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, newId, blankOpp, nextDeadline, daysUntil, amountText, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport } from "../lib/grantlib.js";
+import { OPP_STATUSES, OPP_CYCLES, REPORT_KINDS, newId, blankOpp, nextDeadline, nextLoi, daysUntil, amountText, funderStats, grantPayments, grantReceived, rowsToOpps, planImport, applyImport } from "../lib/grantlib.js";
 import { grantBudgetSpent } from "../lib/grants.js";
+import { toggleTaskIn } from "./tasks.jsx";
 import { exportLibraryXLSX, downloadLibraryTemplate, readSheetFile } from "../lib/xlsx.js";
 
 // ════ Grant library, funders, reporting & compliance, grant tasks (0.9.106) ════
@@ -144,6 +145,14 @@ function ImportPreview({ T, plan, onApply, onCancel }) {
 }
 
 // ── one library entry ──
+// An amount typed as text ("2,500.50"). The box keeps what was typed: showing the saved number instead dropped
+// the decimal point as it was typed, so 2500.50 became 250050.
+function AmountField({ T, label, value, onChange }) {
+  const num = (s) => Number(String(s).replace(/[^0-9.]/g, "")) || 0;
+  const plain = Number(value) ? String(value) : "";
+  const [text, setText] = useState(plain);
+  return <Field T={T} label={label} value={num(text) === (Number(value) || 0) ? text : plain} onChange={(v) => { setText(v); onChange(num(v)); }} />;
+}
 function OppEdit({ T, init, funderNames, funderTypes, onSave, onCancel }) {
   const [o, setO] = useState(init);
   const set = (k, v) => setO((p) => ({ ...p, [k]: v }));
@@ -165,8 +174,8 @@ function OppEdit({ T, init, funderNames, funderTypes, onSave, onCancel }) {
       </Panel>
       <Panel T={T} title="Money and dates">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 130px" }}><Field T={T} label="Amount min ($)" value={String(o.amountMin || "")} onChange={(v) => set("amountMin", Number(v.replace(/[^0-9.]/g, "")) || 0)} /></div>
-          <div style={{ flex: "1 1 130px" }}><Field T={T} label="Amount max ($)" value={String(o.amountMax || "")} onChange={(v) => set("amountMax", Number(v.replace(/[^0-9.]/g, "")) || 0)} /></div>
+          <div style={{ flex: "1 1 130px" }}><AmountField T={T} label="Amount min ($)" value={o.amountMin} onChange={(v) => set("amountMin", v)} /></div>
+          <div style={{ flex: "1 1 130px" }}><AmountField T={T} label="Amount max ($)" value={o.amountMax} onChange={(v) => set("amountMax", v)} /></div>
           <div style={{ flex: "1 1 150px" }}><Field T={T} label="Deadline" type="date" value={o.deadline} onChange={(v) => set("deadline", v)} /></div>
           <div style={{ flex: "1 1 150px" }}><Field T={T} label="LOI deadline" type="date" value={o.loiDeadline} onChange={(v) => set("loiDeadline", v)} /></div>
           <div style={{ flex: "1 1 160px" }}><Select T={T} label="Cycle" value={o.cycle} onChange={(v) => set("cycle", v)} options={OPP_CYCLES} /></div>
@@ -220,7 +229,7 @@ function OppDetail({ T, opp: o, grants, onEdit, onBack, onStart, onDelete, onOpe
         </Panel>
         <Panel T={T} title="Dates and links">
           <KV T={T} k="Next deadline" v={o.cycle === "rolling" ? "Rolling — any time" : next ? `${fmtDate(next)} (${dueText(next)})` : "—"} />
-          {o.loiDeadline && <KV T={T} k="LOI deadline" v={fmtDate(o.loiDeadline)} />}
+          {o.loiDeadline && <KV T={T} k="LOI deadline" v={fmtDate(nextLoi(o))} />}
           <KV T={T} k="Cycle" v={cycleLabel(o.cycle)} />
           <KV T={T} k="Website" v={link(o.website)} /><KV T={T} k="Application link" v={link(o.appLink)} />
           <KV T={T} k="Contact" v={[o.contactName, o.contactEmail].filter(Boolean).join(" · ") || "—"} />
@@ -405,7 +414,8 @@ function GrantTasks({ T, g }) {
     ctx.setTasks((prev) => [{ id: "t" + Date.now() + Math.random().toString(36).slice(2, 5), title: t.title.trim(), description: `For the ${g.funder}${g.program ? " — " + g.program : ""} grant.`, contact: "", priority: "Medium", due: t.due || "", reminder: "", done: false, file: "", assignedTo: t.assignedTo || "", assignedToCommittee: "", recurrence: { type: "none" }, completionNotes: "", grantId: g.id }, ...(prev || [])]);
     setT({ title: "", due: "", assignedTo: "" });
   };
-  const toggle = (id, done) => ctx.setTasks && ctx.setTasks((prev) => prev.map((x) => x.id === id ? { ...x, done, ...(done ? { completedOn: todayISO() } : {}) } : x));
+  // same as on the Tasks page: finishing a repeating task makes the next one
+  const toggle = (id, done) => ctx.setTasks && ctx.setTasks((prev) => toggleTaskIn(prev, id).map((x) => x.id === id && done ? { ...x, completedOn: todayISO() } : x));
   const who = (id) => { const c = (ctx.contacts || []).find((x) => x.id === id); return c ? fullName(c) : id || ""; };
   return (
     <Panel T={T} title={`Tasks for this grant (${tasks.filter((x) => !x.done).length} open)`}>

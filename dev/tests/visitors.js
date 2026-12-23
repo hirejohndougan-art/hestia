@@ -54,8 +54,8 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await btnT(/^Add this line$/).click(); await p.waitForTimeout(1500); // autosave
   d = await data();
   ok(d.contacts.length === before && d.visitorLog.some((x) => x.memberId === 'ann' && x.adults === 1 && /Member visit/.test(x.notes)), 'a member # finds the member and records a member visit');
-  // an existing contact by email: matched, not duplicated
-  await field('Name').fill('Robert Board'); await field('Email').fill('BO@x.org'); await p.getByLabel('Email newsletter').check();
+  // an existing contact by email: matched, not duplicated (a different name with that email is a new contact: review3-desk.js)
+  await field('Name').fill('Bo Board'); await field('Email').fill('BO@x.org'); await p.getByLabel('Email newsletter').check();
   await btnT(/^Add this line$/).click(); await p.waitForTimeout(1500); // autosave
   d = await data();
   ok(d.contacts.length === before && d.contacts.find((c) => c.id === 'bo').tags.includes('Newsletter'), 'an existing contact is matched by email (no duplicate) and gets the new list');
@@ -70,10 +70,12 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(/“Members”, “membership”/.test(t), 'the explanation itself keeps both words as written');
   await nav('Fundraising', 'Support');
   t = await body();
+  await p.locator('[role=tab]').nth(1).click(); await p.waitForTimeout(300); // the search is on the second tab since (after 0.9.116) (79)
+  t += '\n' + await body();
   ok(/Support status/.test(t) && /Find supporters/.test(t) && !/\bMembers?\b/.test(t.replace(/Board member|committee member/gi, '')), 'the Membership page reads Support / supporters throughout');
   await nav('People', 'Committees');
   ok(/member/i.test(await body()), 'committee members are still called members');
-  await nav('Reports', 'Support & contacts'); await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   await btnT(/^Print$/).click(); await p.waitForTimeout(700);
   doc = await previewDoc();
   ok(/Supporter list/.test(doc) && !/Member list/.test(doc), 'printed reports use the supporter wording too');

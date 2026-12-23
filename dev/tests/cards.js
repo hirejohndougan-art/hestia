@@ -44,6 +44,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 1. member numbers
   await nav('Fundraising', 'Membership');
+  await p.locator('[role=tab]').filter({ hasText: /^Cards/ }).first().click(); await p.waitForTimeout(300); // Membership has tabs since (after 0.9.116) (79)
   await btnT(/^Give 2 members a number$/).click(); await p.waitForTimeout(300); await btnT(/^OK$/).click(); await p.waitForTimeout(500);
   let d = await db(); const no = (id) => (d.contacts.find((c) => c.id === id) || {}).memberNo;
   ok(no('amy') === '1001' && no('zed') === '1002' && !no('kit'), 'numbers 1001 up, A–Z by last name; the covered family member shares the primary\'s card: ' + [no('amy'), no('zed'), no('kit')].join(','));
@@ -76,7 +77,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 4. contacts search by number; custom field and linked task on the contact page
   await nav('People', 'Contacts');
-  await p.locator('input[placeholder*="Search" i]').first().fill('#1002'); await p.waitForTimeout(300);
+  await p.locator('input[placeholder*="Search" i]:not([aria-label="Search everything"])').first().fill('#1002'); await p.waitForTimeout(300);
   ok(await p.locator('tr.hrow').count() === 1 && /Zed Zane/.test(await p.locator('tr.hrow').first().innerText()), 'searching #1002 finds Zed');
   await p.locator('tr.hrow').first().click(); await p.waitForTimeout(500);
   const zt = await body();
@@ -100,7 +101,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/memberNo/.test(head) && /spouse/.test(head) && /custom: Favorite era/.test(head) && /Victorian/.test(csv) && /Kit Ames/.test(csv), 'contact CSV has member #, spouse/family links and custom fields');
 
   // ── 6. donor retention: the split, and no crash with rows (listName was shadowed)
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('Donor retention (LYBUNT / SYBUNT)');
   const rt = await body();
   ok(/Repeat donors kept\s*100%/.test(rt) && /New donors kept\s*0%/.test(rt) && /First-time donors\s*1/.test(rt), 'retention split: Amy (repeat) kept, Zed (new last year) not, Dee first-time this year');
@@ -109,7 +110,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // ── 7. welcome calls
   await nav('', 'Dashboard');
   ok(/new donors? or members? to welcome/.test(await body()), 'Dashboard: new donors/members to welcome');
-  await nav('Reports', 'Membership & contacts'); await pick('Welcome calls');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Welcome calls');
   ok(/Donor, Dee[\s\S]*First gift/.test(await body()) && /New, Nia[\s\S]*New member/.test(await body()), 'Welcome calls lists Dee (first gift) and Nia (new member)');
   await p.locator('tr:has-text("Donor, Dee") button:has-text("Log call")').click(); await p.waitForTimeout(500);
   ok(!/Donor, Dee/.test(await body()), 'logging the call takes Dee off the list');
@@ -119,7 +120,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Correspondence', 'Letters');
   await btnT(/^Saved selections$/).click(); await p.waitForTimeout(300);
   await btnT(/^\+ New selection$/).click(); await p.waitForTimeout(300);
-  await p.locator('input').filter({ hasText: '' }).first().fill('Renewing soon');
+  await p.locator('input:not([aria-label="Search everything"])').filter({ hasText: '' }).first().fill('Renewing soon');
   await p.getByLabel('Renewal from (days)').fill('0'); await p.getByLabel('Renewal to (days)').fill('60'); await p.waitForTimeout(300);
   ok(/Matches today\s*1/.test(await body()), 'preview: Zed (renews in 40 days) only');
   await btnT(/^Save$/).click(); await p.waitForTimeout(400);

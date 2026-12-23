@@ -30,7 +30,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   const previewDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
 
   // 1. the grouped list
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   let t = await body();
   ok(['Members', 'Donors & gifts', 'Lists & mailing', 'Clean-up'].every((g) => new RegExp(g, 'i').test(t)), 'reports are listed in groups: Members, Donors & gifts, Lists & mailing, Clean-up');
   ok(await p.locator('[data-report]').count() >= 20 && await p.locator('select').filter({ has: p.locator('option', { hasText: 'Membership roster' }) }).count() === 0, 'every report is a button in the list (no long dropdown)');
@@ -63,7 +63,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   ok(JSON.stringify(await column('Member')) === JSON.stringify(['Zane, Zed']), 'a range in last December finds the payment made then');
 
   // 4. financial reports that had no dates
-  await nav('Reports', 'Financial');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
   ok(await p.locator('[data-report="peopleledger"]').count() === 0 && await p.locator('[data-report="donsdues"]').count() === 1, '"People payments" (same lines as "Dues and donations") is no longer listed separately');
   await pick('ledger');
   ok(await p.locator('input[type=date]').count() === 2, 'Every payment has a date range');
@@ -73,7 +73,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   await pick('payments');
   ok(await p.locator('input[type=date]').count() === 2 && /2 payments/.test(await body()), 'Money in, by payment type keeps the range (2 payments this year)');
   // 5. (0.9.104) click a person in a report to open them; Back / saving returns to the same report
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('memroster');
   ok(await p.locator('[data-report="memroster"]').getAttribute('aria-current') === 'page', 'the Member list is open');
   await p.locator('th[data-sortcol="Renews"]').click(); await p.waitForTimeout(300); // (picking the report reset its order, so this sorts by renewal date)
@@ -98,7 +98,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   await nav('Calendar', 'Calendar'); await nav('People', 'Contacts');
   ok(await p.locator('[data-return-bar]').count() === 0, 'going somewhere else from the person forgets the way back');
   // wording
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   t = await body();
   ok(/Mailing list addresses/.test(t), '"Mailing addresses for one list" is now "Mailing list addresses"');
   await pick('retention'); t = await body();

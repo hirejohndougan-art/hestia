@@ -110,10 +110,11 @@ function letterBodyHTML(merged) {
 // a bare domain like "example.org/page" just sits there as text. Letter
 // templates are usually written for PRINT, where that never mattered, so this
 // adds the scheme automatically wherever a bare domain shows up, without
-// touching already-schemed URLs or email addresses.
+// touching already-schemed URLs or email addresses. (john.smith@example.org is an address,
+// not a web page called john.smith: anything with an @ in it is left alone.)
 function autoSchemeBareUrls(text) {
   return String(text).replace(
-    /(^|[\s(])(?!(?:https?:\/\/|mailto:))((?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?:\/[^\s)]*)?)/g,
+    /(^|[\s(])(?!(?:https?:\/\/|mailto:))(?![^\s()@]*@)((?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}(?:\/[^\s)]*)?)/g,
     (whole, pre, url) => {
       // Trim trailing sentence punctuation off the URL (a period ending a
       // sentence shouldn't become part of the link) — but keep it in the text.
@@ -139,7 +140,10 @@ function letterBodyPlainText(merged) {
     // up with an unreadable image blob pasted into the body.
     .replace(/<div data-floating-imgs[^>]*>[^<]*<\/div>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>|<\/div>/gi, "\n\n")
+    // lists, headings and table rows each keep their own line (they used to run together: "TourLecture")
+    .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol>/gi, (_, inner) => { let n = 0; return "\n" + inner.replace(/<li\b[^>]*>/gi, () => `${++n}. `) + "\n"; })
+    .replace(/<li\b[^>]*>/gi, "- ").replace(/<\/li>|<ul\b[^>]*>|<\/ul>|<\/tr>/gi, "\n").replace(/<\/t[dh]>/gi, " ")
+    .replace(/<\/p>|<\/div>|<\/h[1-6]>|<\/blockquote>/gi, "\n\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&amp;/gi, "&")
     .replace(/\n{3,}/g, "\n\n")
@@ -167,17 +171,22 @@ function floatingImgsHTML(imgs) {
   if (!imgs || !imgs.length) return "";
   return imgs.map((f) => {
     const l = (f.x / 96).toFixed(3), t = (f.y / 96).toFixed(3), w = (f.w / 96).toFixed(3);
-    return `<img src="${f.src}" alt="" style="position:absolute;left:${l}in;top:${t}in;width:${w}in;height:auto;" />`;
+    // the whole photo, centered in its box, as in the editor (it used to start at the top of the box, and a tall one ran below it)
+    const h = f.h > 0 ? `${(f.h / 96).toFixed(3)}in;object-fit:contain` : "auto";
+    return `<img src="${f.src}" alt="" style="position:absolute;left:${l}in;top:${t}in;width:${w}in;height:${h};" />`;
   }).join("");
 }
 // Exact-print letter page: a self-contained 8.5×11in sheet with zero @page
 // margins and the SAME padding/fonts as the editor canvas (0.5in/0.75in,
 // Georgia 14px/1.75). class="label-sheet" opts printNow into raw mode (no
 // PRINT_CSS body padding/max-width) — envelopes already use the same trick.
+// A letter longer than one sheet runs on to the next, with the same margins on every sheet
+// (box-decoration-break). The page used to be a fixed 11in box that hid whatever didn't fit, so
+// the end of a two-page letter was never printed.
 const LETTER_PAGE_CSS = `@page{size:8.5in 11in;margin:0}html,body{margin:0;padding:0}
 .label-sheet{break-after:page;page-break-after:always;}
 .label-sheet:last-of-type{break-after:auto;page-break-after:auto;}
-.letter-page{width:8.5in;height:calc(11in - 0.04in);box-sizing:border-box;padding:0.5in 0.75in;position:relative;overflow:hidden;break-inside:avoid;page-break-inside:avoid;font-family:Georgia,serif;font-size:14px;line-height:1.75;color:#1e293b;background:#fff}`;
+.letter-page{width:8.5in;min-height:calc(11in - 0.04in);box-sizing:border-box;padding:0.5in 0.75in;-webkit-box-decoration-break:clone;box-decoration-break:clone;position:relative;overflow:hidden;font-family:Georgia,serif;font-size:14px;line-height:1.75;color:#1e293b;background:#fff}`;
 // The starter templates a fresh install ships with (users can edit or delete them).
 const DEFAULT_LETTER_TEMPLATES = [
   { id: "lt-renew", name: "Renewal reminder", kind: "letter", body: "Dear {first_name},\n\nYour {level} membership with {org_name} is up for renewal on {renews}. We'd love to have you continue with us, your support keeps our work going.\n\nWith gratitude,\n{org_name}" },

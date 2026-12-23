@@ -8,11 +8,12 @@ import { fmtDate, humanBytes, dayStart } from "../lib/format.js";
 import { fullName, byLastName } from "../lib/contacts.js";
 import { RulesManager, FieldsManager, FieldInputs, LanguagesPanel, ExportDialog, fmtAsn, nextAsn, fieldText } from "./docsetup.jsx";
 import { HestiaCtx } from "../ui/primitives.jsx";
+import { CommaInput } from "./commainput.jsx";
 import { useThumbs, DocThumb, DocPreview, canPreview, hasPreview } from "./docpreview.jsx";
 import { ScanFolderPanel, TextStatusBar, TextBadge, Suggestions, TextViewer, FilingFields, highlight, hasDocText, hasIntake } from "./doctext.jsx";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
-function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, views, setViews, rules, setRules, fields, setFields, grants, contacts, events, activityLog }) {
+function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, views, setViews, rules, setRules, fields, setFields, grants, contacts, events, activityLog, openId, onOpened }) {
   const [q, setQ] = useState("");
   const [activeFolder, setActiveFolder] = useState("all"); // "all" | "unfiled" | folderId
   const [tagFilter, setTagFilter] = useState("");
@@ -22,6 +23,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const [sel, setSel] = useState(() => new Set());
   const [root, setRoot] = useState(null);
   const [editDoc, setEditDoc] = useState(null);    // doc open in the details editor
+  // picked in Search everything: open its details (John, 2026-12-22)
+  React.useEffect(() => { if (!openId) return; const d = (documents || []).find((x) => x.id === openId); if (d) setEditDoc(d); if (onOpened) onOpened(); }, [openId]);
   const [versionsFor, setVersionsFor] = useState(null);
   const [newFolderFor, setNewFolderFor] = useState(undefined); // undefined=closed, null=top-level, id=subfolder
   const [newFolderName, setNewFolderName] = useState("");
@@ -109,6 +112,8 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   // "Parent / Child" so same-named sub-folders can be told apart in pickers; tree order
   const folderPath = (id) => { const parts = []; let f = FOLDERS.find((x) => x.id === id); const seen = new Set(); while (f && !seen.has(f.id)) { seen.add(f.id); parts.unshift(f.name); f = FOLDERS.find((x) => x.id === f.parent); } return parts.join(" / "); };
   const folderOptions = () => { const out = []; const walk = (p) => childFolders(p).forEach((f) => { out.push(f); walk(f.id); }); walk(null); return out; };
+  // a document whose folder no longer exists counts as unfiled, so it can always be found
+  const folderIds = new Set(FOLDERS.map((f) => f.id));
   // descendant folder ids (so a parent folder shows files in its subfolders too)
   const descendants = (id) => { const out = [id]; const walk = (p) => childFolders(p).forEach((c) => { out.push(c.id); walk(c.id); }); walk(id); return out; };
 
@@ -125,7 +130,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       if ((fDateA || fDateB) && (!d.docDate || (fDateA && d.docDate < fDateA) || (fDateB && d.docDate > fDateB))) return false;
       if (fText) { const ti = textInfo[d.storedName]; const st = ti ? ti.state : "unread"; if (fText === "scanned" && !(ti && (ti.method === "ocr" || ti.method === "mixed"))) return false; if (fText === "none" && !["empty", "error", "unsupported"].includes(st)) return false; if (fText === "unread" && !["unread", "waiting", "reading"].includes(st)) return false; if (fText === "low" && !(ti && ti.confidence != null && ti.confidence < 70)) return false; }
       if (activeFolder === "inbox") { if (!d.inbox) return false; }
-      else if (activeFolder === "unfiled") { if (d.folderId) return false; }
+      else if (activeFolder === "unfiled") { if (d.folderId && folderIds.has(d.folderId)) return false; }
       else if (visible) { if (!visible.has(d.folderId)) return false; }
       if (tagFilter && !(d.tags || []).includes(tagFilter)) return false;
       if (ql) {
@@ -165,7 +170,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     try {
       const r = await window.hestia.addDocument();
       if (r && r.ok && r.documents) {
-        const folderId = (activeFolder !== "all" && activeFolder !== "unfiled") ? activeFolder : null;
+        const folderId = FOLDERS.some((f) => f.id === activeFolder) ? activeFolder : null; // "Inbox", "All" and "Unfiled" aren't folders
         const stamped = r.documents.map((d) => { const { duplicateOf, ...rest } = d; return { ...rest, folderId, tags: d.tags || [], description: "", linkRef: null, expiry: "" }; });
         const owner = (sn) => (documents || []).find((x) => x.storedName === sn || (x.history || []).some((h) => h.storedName === sn)) || stamped.find((x) => x.storedName === sn);
         const found = r.documents.filter((d) => d.duplicateOf).map((d) => { const o = owner(d.duplicateOf); return { id: d.id, name: d.name, of: o ? o.name : "an earlier copy" }; });
@@ -242,7 +247,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   };
   const removeDup = async (dupId) => { const d = docs.find((x) => x.id === dupId); if (d) { if (hasBridge) await window.hestia.deleteDocument([d.storedName]).catch(() => {}); setDocuments((prev) => prev.filter((x) => x.id !== dupId)); } setDups((ds) => ds.filter((x) => x.id !== dupId)); };
   const currentView = () => ({ q, folder: activeFolder, tag: tagFilter, sortBy, from: fFrom, type: fType, dateA: fDateA, dateB: fDateB, text: fText });
-  const applyView = (v) => { const f = v.filters || {}; setQ(f.q || ""); setActiveFolder(f.folder || "all"); setTagFilter(f.tag || ""); setSortBy(f.sortBy || "added"); setFFrom(f.from || ""); setFType(f.type || ""); setFDateA(f.dateA || ""); setFDateB(f.dateB || ""); setFText(f.text || ""); if (f.from || f.type || f.dateA || f.dateB || f.text) setMore(true); };
+  const applyView = (v) => { const f = v.filters || {}; setQ(f.q || ""); setActiveFolder(["unfiled", "inbox"].includes(f.folder) || folderIds.has(f.folder) ? f.folder : "all"); setTagFilter(f.tag || ""); setSortBy(f.sortBy || "added"); setFFrom(f.from || ""); setFType(f.type || ""); setFDateA(f.dateA || ""); setFDateB(f.dateB || ""); setFText(f.text || ""); if (f.from || f.type || f.dateA || f.dateB || f.text) setMore(true); };
   const saveView = (name) => { const n = String(name || "").trim(); if (!n || !setViews) return; setViews([...VIEWS.filter((v) => v.name !== n), { id: "v" + Date.now(), name: n, filters: currentView() }]); };
   const bulkRemove = async () => {
     const chosen = docs.filter((d) => sel.has(d.id));
@@ -296,7 +301,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const commitDelete = () => {
     const { id } = folderAction;
     const kids = descendants(id);
-    setDocuments((prev) => prev.map((d) => kids.includes(d.folderId) ? { ...d, folderId: null } : d));
+    setDocuments((prev) => prev.map((d) => kids.includes(d.folderId) ? { ...d, folderId: null, ...(d.category ? { category: "" } : {}) } : d)); // without its old category too, or the folders were made again the next time this page opened
     setFolders(FOLDERS.filter((f) => !kids.includes(f.id)));
     if (kids.includes(activeFolder)) setActiveFolder("all");
     setFolderAction(null);
@@ -308,7 +313,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   // One pass over docs for direct counts, one tree walk to roll subtotals up.
   const folderCounts = useMemo(() => {
     const direct = new Map(); let unfiled = 0;
-    for (const d of docs) { if (d.folderId) direct.set(d.folderId, (direct.get(d.folderId) || 0) + 1); else unfiled++; }
+    for (const d of docs) { if (d.folderId && folderIds.has(d.folderId)) direct.set(d.folderId, (direct.get(d.folderId) || 0) + 1); else unfiled++; }
     const kidsOf = new Map();
     for (const f of FOLDERS) { const p = f.parent || null; if (!kidsOf.has(p)) kidsOf.set(p, []); kidsOf.get(p).push(f.id); }
     const totals = new Map();
@@ -567,7 +572,6 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       {editDoc && (() => {
         const d = docs.find((x) => x.id === editDoc.id) || editDoc;
         const set = (patch) => patchDoc(d.id, patch);
-        const tagsStr = (d.tags || []).join(", ");
         return (
           <div onClick={() => setEditDoc(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
             <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
@@ -591,7 +595,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                 {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
               </select>
               <label style={lbl(T)}>Tags (comma-separated)</label>
-              <input value={tagsStr} onChange={(e) => set({ tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })} placeholder="e.g. 2026, audit, urgent" style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
+              <CommaInput key={d.id} list={d.tags} onList={(tags) => set({ tags })} placeholder="e.g. 2026, audit, urgent" style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
               <label style={lbl(T)}>Notes</label>
               <textarea value={d.description || ""} onChange={(e) => set({ description: e.target.value })} rows={3} style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12, resize: "vertical", fontFamily: "inherit" }} />
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

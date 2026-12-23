@@ -213,9 +213,9 @@ const mock = (opts) => {
   dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const numbered = dd.documents.find((d) => d.asn === 1); ok(!!numbered, 'archive number saved');
   ok((await body()).includes('#00001'), 'the list shows the archive number');
-  await p.locator('input[placeholder*="Search"]').first().fill('#1'); await p.waitForTimeout(400);
+  await p.locator('input[placeholder*="Search"]:not([aria-label="Search everything"])').first().fill('#1'); await p.waitForTimeout(400);
   ok(new RegExp(numbered.name.replace(/[.()]/g, '\\$&')).test(await body()) && !/Budget\.xlsx/.test(await body()), 'searching #1 finds it by number');
-  await p.locator('input[placeholder*="Search"]').first().fill(''); await p.waitForTimeout(300);
+  await p.locator('input[placeholder*="Search"]:not([aria-label="Search everything"])').first().fill(''); await p.waitForTimeout(300);
   // custom fields
   await btnT(/^Custom fields$/).click();
   await modal().locator('input[aria-label="Field name"]').fill('Shelf'); await btnT(/^Add field$/).click();
@@ -230,9 +230,9 @@ const mock = (opts) => {
   const bud = dd.documents.find((d) => d.name === 'Budget.xlsx'); const F = Object.fromEntries(dd.docFields.map((f) => [f.name, f.id]));
   ok(bud.fields && bud.fields[F.Shelf] === 'Cabinet B-4' && bud.fields[F.Condition] === 'Fair', 'custom field values saved on the document');
   await btnT(/^Done$|^Later$/).first().click(); await p.waitForTimeout(300);
-  await p.locator('input[placeholder*="Search"]').first().fill('cabinet b-4'); await p.waitForTimeout(400);
+  await p.locator('input[placeholder*="Search"]:not([aria-label="Search everything"])').first().fill('cabinet b-4'); await p.waitForTimeout(400);
   ok(/Budget\.xlsx/.test(await body()) && !/Old deed\.pdf/.test(await body()), 'search finds documents by custom field values');
-  await p.locator('input[placeholder*="Search"]').first().fill(''); await p.waitForTimeout(300);
+  await p.locator('input[placeholder*="Search"]:not([aria-label="Search everything"])').first().fill(''); await p.waitForTimeout(300);
   // export
   await btnT(/^Export…$/).click(); await btnT(/^Export \d+…$/).click(); await p.waitForTimeout(400);
   const exp = await p.evaluate(() => window.__calls.exp);

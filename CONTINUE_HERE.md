@@ -1,5 +1,5 @@
 # HESTIA — CONTINUE HERE
-### The one current handoff for Hestia. Updated 2026-11-25 (0.9.114, branch `fix/review-2026-11`; see §2o).
+### The one current handoff for Hestia. Updated 2026-12-23 (0.9.119, branch `fix/review-2026-12-22`; see §2w and the sections after it).
 Older notes (HANDOFF.md, HANDOFF_v090.md, EMAIL-APP-NOTES.md) are kept unchanged in `docs/history/` for background only; where they disagree with this file, this file wins. The sections below §2 are a running log, newest first.
 
 ---
@@ -12,11 +12,13 @@ Branches, each built on the one before:
 - `main` — 0.9.108
 - `feature/document-ocr` — 0.9.109–0.9.111 (Document Center reads documents)
 - `feature/claude-connector` — 0.9.112–0.9.113 (Claude connector, change history)
-- `fix/review-2026-11` — 0.9.114 (code review fixes, §2o). A pull request into `main` carries all of it.
+- `fix/review-2026-11` — 0.9.114 (code review fixes, §2o). Merged into `main` 2026-11-25.
+- `feature/membership-followup` — 0.9.115–0.9.118. Not merged.
+- `fix/review-2026-12-22` — 0.9.119 (code review, §2w), built on it. Not merged. **Start from this one.**
 
 ### First commands of a new session
 ```bash
-git clone https://github.com/hirejohndougan-art/hestia && cd hestia && git checkout fix/review-2026-11
+git clone https://github.com/hirejohndougan-art/hestia && cd hestia && git checkout fix/review-2026-12-22
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci          # the test tools are dev dependencies now (0.9.114)
 npx playwright install chromium                  # once per computer; Claude's sandbox has one under /opt
 bash dev/run-all.sh                              # the whole regression run; "ALL GREEN" at the end
@@ -97,6 +99,76 @@ John asked to restructure Hestia's code. Done on top of 0.9.90 (+ Polybius text 
 - Test: dev/tests/reportorder.js (17; the ordering checks fail on the pre-change code; disabling the NAME_KEYS lookup fails 3; making the roster box a no-op fails 2). In run-all.
 - Version 0.9.94 (package.json + BUILD_STAMP).
 - **0.9.94 delivered** to John's Downloads (sha256 06fc9268…a7e8). The v0.9.94 git tag would not push (remote hung up on tags from the cloud session; code pushes fine).
+
+## 2w. 2026-12-23 — v0.9.119, branch `fix/review-2026-12-22` (from f93ba1d): code review of the whole app
+Three review chats (`fix/review-1`, `-2`, `-3`) and a fourth that read their changes, combined them and did the leftovers. Every finding, with its commit: `docs/review/lane-1.md`, `lane-2.md`, `lane-3.md`; the build list has them under "Code review 2026-12-22". No fix was backed out. No old record is rewritten on start.
+- **Saving (lane 1):** `stillOurs()` checks the lock and the data file's size and time before every save; `mustReload` refuses saves until the window has loaded the file it now points at; a failed save is retried every 10 s; each save is flushed to the disk before the swap. Locked later than start, the page stays mounted but hidden (`openedOnce`), except the vault.
+- **Money (lane 2):** `isCashDues` / `isNoncashPay` in `lib/giving.js` are the test for dues received as money; `isDuesPayment` leaves out refunds. Receipt numbers look in Recently deleted too: pass `deletedBin` to `withReceipt` / `nextReceiptNo` / `withDuesReceipt`.
+- **Letters and dates (lane 3):** `.letter-page` grows past one sheet; `clockTime`, `nextMeetingDate` (its twin is in `electron/main.js`) and `repeatFor` in `lib/calendar.js`; `CommaInput` for lists typed with commas.
+- **Done while combining** (`dev/tests/review4-combine.js`): register receipt numbers and the drawer figure after a refund, ticket and grant amounts with cents, shop catalog import accents, Claude's `fill_letter`, Claude's dues for a covered family member or in-kind, lifetime members in "Lapsed members" mailings, anonymous gifts in the thank-you reminder, names on member cards with the Supporter wording, `review1-searchopen`, `review3-main`.
+- **A number box must be given a number:** `<Field type="number" value={Number(x) || 0}>`, never `String(x)`, or "12.0" snaps back while typing and 12.05 becomes 125.
+- Tests: `review1-*` to `review4-*` are in `dev/run-all.sh`; `review1-harness`, `review1-browser`, `review2-kit` and `review3-lib` are helpers.
+- The Claude extension changed, so Settings › Claude says "Needs updating": click "Update in Claude desktop" once.
+- **"After a restart" checks:** use `restart(p)` from `dev/tests/pw.js`, not `p.reload()`. The test browser itself sometimes loses its storage over a reload on a busy computer (seen with a blank page), which made `drawer.js`, `claude.js` and `security.js` fail now and then.
+- **GitHub Actions doesn't run:** since 2026-12-22 GitHub refuses to start jobs (account payment failed or spending limit reached). The full run was done in Claude's sandbox, real Electron smoke test included.
+Not tested on Windows, on a real shared folder, on paper or with the real Claude desktop app. Not merged. Open choices for John: the eight at the end of `docs/review/lane-2.md`.
+
+## 2v. 2026-12-21 (late night) — v0.9.118, same branch: build list 85, 82, 83, 84, 57 (rest), 65 (menus)
+- **85 read-only after a crash:** `isOwnLeftover()` / `heldByOther()` in `electron/main.js`. A lock from this computer and Windows user with another pid is taken over (Hestia is single-instance per user). `ReadOnlyBanner` (ui/shell.jsx) retries every minute and reloads when the file is free. Tests: four lock cases at the end of `dev/tests/mainproc.js`.
+- **82** Settings "Last automatic backup" = newest of `backupCfg.lastRun` and `backupStatus().lastRun`. **83** `localDay()` in main.js for the manual backup name and the document-export folder.
+- **84** `dev/electron-smoke.js` walks the same menu list as sweep2 (needs 28 of 31 pages). Not run in real Electron here (no binary).
+- **57 (rest)** Contact list row buttons ($ Donation, ✉) show on hover/focus (`.row-act`); always on touch screens; a flagged bad address stays visible.
+- **65 (menus)** `lucide-react` dependency; `src/ui/icons.jsx` `NavIcon` keyed by NAV_GROUPS id, used in the sidebar, icon rail, top menu, bell, change history (also the undo strip), settings, help. Page-content emoji unchanged.
+Not tested on Windows. Not merged.
+
+## 2u. 2026-12-21 (night) — v0.9.117: Connect to Claude desktop opens Claude by itself
+John clicked Connect after a Windows reinstall and Windows asked which app opens hestia.mcpb. New `electron/claude/finddesktop.js`: finds claude.exe (program registered for claude:// links, else `%LOCALAPPDATA%\\AnthropicClaude`) and starts it with the file; Windows is only asked when Claude isn't found that way and .mcpb is registered (Store version); otherwise Settings explains. Connect also turns the connector on, and Settings › Claude notices the install by itself (3 s checks for 3 minutes). Test: dev/tests/claudefind.js (14).
+
+## 2t. 2026-12-21 (late night) — same branch, on top of 0.9.116 (no version bump): the new menus (build list 54)
+John approved the mockup "Hestia proposed layout — mockup (Dec 2026)" and said build it.
+- **`NAV_GROUPS` (lib/help.js) rewritten by job:** Home (Dashboard, Calendar, Tasks) · People (Contacts, Lists, Volunteers, Committees, Connections) · Membership · Money in (Giving, Events, Grants, Register, Shop Catalog) · Mail & print (Letters, Envelopes, Labels, Postcards, Batch email) · Museum (Visitor Log, Research Requests, Object donations) · Reports · Office (Document Center, Password Vault, Supplies and Equipment) · utility group (Notifications, Change history, Settings, Help; `utility: true`). Item labels kept as they were. An item's `prefix` keeps it highlighted on matching pages (Reports → `reports-*`).
+- **Top menu (`TopNav`, ui/shell.jsx):** eight entries, one line at 1,280 px; the utility group is icons at the right (bell, 🕘, ⚙️, ?). Single entries show no icon.
+- **Sidebar (HestiaApp.jsx):** every group stays open (no accordion; `openGroup` is still loaded/saved but unused); the utility group sits at the bottom under a line.
+- **Reports** is one entry; the Reports Center shows its eight categories as a compact list on the left again (`data-report-rail`, `data-report-cat` on each).
+- Not in the menus (still reached as before): Clean up (Contacts → Clean up contacts), Deposits (Reports → Financial → Bank deposits), Year-end statements and Invoices (Letters).
+- Tests: new `dev/tests/menus.js` (35). sweep2 visits the new menus and each report category; 13 tests reach report categories with `nav('', 'Reports')` + `[data-report-cat=…]`; tasks.js and reports.js adjusted for menu items now always on screen. HELP + NAV_GROUPS re-recorded in the unit snapshot. Full run: all green after those two fixes.
+
+## 2s. 2026-12-21 (night) — same branch, on top of 0.9.116 (no version bump): build list 79, 78, 61, 60, 57
+- **Membership home (79).** `Membership` (screens/giving.jsx) has tabs: Overview · Members · Renewals · Lapsed · Thank-yous · Cards · Checks (`tab` state; a navIntent with `status`/`renew` opens Members, `intent.tab` any tab). New `MembershipRenewals` (stage counts from `stageMembers`, next 30 days; printing stays in the Renewal run) and `MembershipLapsed` (payers lapsed, newest first, no-date last). Checks reuse `MembershipChecks` (new `screens/memberchecks.jsx`, also used by Clean up contacts). A family-level member with a linked spouse no longer counts as "nobody covered".
+- **Object donations (78).** In-kind gift form: "A museum object" + accession number + deed-of-gift date (`museumObject`, `accession`, `deedDate` on the donation). Museum → Object donations (`objects`, `ObjectDonations` in museum.jsx): list, counts of gifts with no deed / no accession (click to filter).
+- **Tabs (61).** `Tabs` in ui/primitives.jsx (role=tablist/tab, underline). Used by Membership, Letters (templates / invoices / headers) and Clean up contacts. The old `RecordsReports` pill tabs are left (not reachable from the menu).
+- **Settings side list (60).** `SETTINGS_GROUPS` in settings.jsx; same 14 tab ids and button labels; every id must be in a group.
+- **Contact header (57).** Edit (main), Letter, Email, then `MoreMenu` (Mailing label, Membership card, Print this record, Delete). Not done: the "$ Donation" button on every list row.
+- Tests: new `dev/tests/followup2.js` (24); membership, undo, family, cards, visitors and f89 now click the right tab / More first. Units: HELP re-recorded. Full run: everything else green; `drawer.js` flaked once in the full run and passed alone.
+
+## 2r. 2026-12-21 (late) — v0.9.116, same branch: charts (build list 37–43) and layout items 59, 63, 64
+- **`src/lib/charts.js`**: SVG strings, no library: `barChart` (stacked when several series), `hbarChart`, `pieChart`, `compareChart`, `monthBuckets`. Every bar/slice prints its number (42); colors step dark→light for grayscale. Sanitized with `safeHTML` when shown in the app.
+- **Reports:** Member counts by level (`mem`): active members by level (pie), where members stand, renewals over the next 12 months. Dues payments received (`dues`): by month and by level. Donations (`giving`): by month (cash and donated items stacked), by giving level, top donors. Month span follows the date filter (up to 24 months), else the last 12 (`chartMonths()` in `Reports`).
+- **Board Packet / Annual Report (41):** `moneyInChart`, `membersByLevelChart` above `BoardPacket`.
+- **Compare two periods (43):** Reports → Financial → Summaries, `ComparePeriodsReport` (`special: "compare"`). Members at the end come from `c.terms` (left out when there's no history; new members then by join date). Year over year gets a cash-income-by-year chart.
+- **59** Contacts list: Type column removed, "· organization" beside the name. **63** Dashboard "Society at a glance" shows only numbers the cards don't. **64** Giving: Appeals and Funds panels moved under the donations list.
+Not tested on Windows. Not merged.
+
+## 2q. 2026-12-21 (evening) — same branch `feature/membership-followup`, on top of 0.9.115 (no version bump yet): build list 80, 74, 75, 72
+- **People → Lists (80).** New nav item `lists` (help.js NAV_GROUPS + HELP.lists) → `ListsScreen` in `screens/selections.jsx`: the saved selections, quick counts of members / non-members / each contact list ("Show in Contacts" uses `ctx.goWith("contacts", { member })`; "Save as a selection" pre-fills one), and Manage contact lists. Letters' "Saved selections" button now opens People → Lists. Contacts takes `intent.member` (sets its Membership filter). `goWith` is now on the context.
+- **Renewal run on the Dashboard (74).** Needs-attention line "Renewal run: N notices ready (First notice 1 · …)" from `stageMembers()`, counted exactly as the Renewal run screen does (all stages passed, enabled ones counted); opens the run.
+- **{member_no} and {renew_url} (75)** in `LETTER_FIELDS`; Settings → Organization → "Join / renew online page" (`orgInfo.renewUrl`; the website when blank). Not done: a QR code on cards.
+- **Membership data checks (72).** `lib/memberchecks.js` `membershipIssues(contacts, levels)`: status with no level, lifetime level with a renewal date, level not in Settings, family level with nobody covered, covered member whose primary is gone or not on a family level, renewal date ahead but status due/lapsed, member with no address and no email. Contacts → Clean up contacts → Membership tab; fixes (clear status / make lifetime and clear date / mark active) run through `saveContact` on a click.
+- Test: `dev/tests/followup.js` (28; fails without these changes), in run-all. Units snapshot: HELP, NAV_GROUPS, LETTER_FIELDS re-recorded; memberchecks added.
+
+## 2p. 2026-12-21 — v0.9.115 (branch `feature/membership-followup`, off `main` c661aaa): membership follow-through
+Build-list items (project doc `claude/HESTIA_TODO.md`) 67, 68, 71, 73, 76 (redone: the branch `fix/membership-quick-fixes` that a Dec 21 session reported was never pushed), then 69, 70, 44, 62, 55, 77.
+- **Status follows level (67).** No level → no status (new contact, volunteer move in `lib/contacts.js`, CSV import). The editor hides Status until a level is picked. Membership status review lists contacts with a status but no level and clears them on approval. The register lists members by level, not the Member tag.
+- **`isLifetime(c, levels)` (68)** in `lib/dues.js` reads the level's term; it replaces every `status === "lifetime"` / `level === "Life"` test. Membership "Current" no longer counts lifetime members twice (Current + Lifetime = Dashboard "Active members").
+- **Contacts: Membership filter and column (71).**
+- **Dashboard jumps carry a filter (73).** `goWith(page, intent)` in `HestiaApp.jsx`; `navIntent` is read once by Membership (`intent.status`, `intent.renew`) or Giving (`intent.show`) and dropped when the page changes. "Due within 30 days" is 0–30 days; past due inside the grace period is its own line. Still open: Giving counts the calendar year, Membership the fiscal year.
+- **Change history button in the top menu (76).**
+- **Dues thank-you and receipt (69).** New cash dues payments get `receiptNo` "M-YYYY-NNNN" (`withDuesReceipt` in `lib/giving.js`, applied in `addPayment` and RenewModal) and `ack: false`; older payments have no `ack` and are never listed. After Renew / Record membership the dialog offers Print thank-you & receipt and Print membership card (`DuesThankActions`). Membership → Dues to thank (letter chosen there: `orgInfo.duesAckTemplateId`, else a template named like "Thank you for renewing your membership", else built-in `duesAckHTML` in `lib/receipts.js`); Print thank-you on the contact's Dues history; a Dashboard line; dues in Acknowledgments needed. Marked thanked only after "Mark as sent".
+- **Reports (70, 44):** Members → Lapsed members (win-back); Lists & mailing → Non-members.
+- **Money (62):** `money()` = "$2,275.00", "-$5.00". Unit snapshot updated for those four results and the new functions.
+- **Search everything in the sidebar (55):** `GlobalSearch` in `ui/shell.jsx`, used by TopNav and the sidebar; Ctrl/Cmd+K, arrows, Enter, Esc. The sidebar has `zIndex: 20` so results float over the page.
+- **Timeline words (77):** `activityLabel()` in `screens/contacts.jsx`.
+Not tested on Windows. Not merged.
 
 ## 2o. 2026-11-25 — v0.9.114 (branch `fix/review-2026-11`): code review fixes
 A full review (to-do list: project doc `claude/HESTIA_TODO.md`). Highlights: letter templates and letterheads are sanitized before they go on screen and the installed app has a Content-Security-Policy (build-time, `vite.config.js`); the vault password is checked on the desktop side (`vaultGate` in main.js; `vault:lock`); saves are numbered so an older autosave never replaces a newer save, and the close-time save is a real sync IPC (`saveOnClose`); an open cash drawer is saved (`drawer` in the data); month steps clamp to the month's last day (`addMonthsClamped`); contact merges move every linked record; a full restore replaces every record list; Claude's writes are type-checked (`checkFields` in claudetools.js) and Claude is told the real field names; add_document only takes document files from the person's own folders. Later in the same branch: stored thank-you letters keep each picture once (`ackImages`, `src/lib/ackcopy.js`; older files packed on load); the activity log keeps the newest 2,000 entries; Giving pages gifts 50 at a time; PDF page tools and checksums run in a worker thread (`electron/docindex/pagesrun.js`, `pagesworker.js`) and backups compress off the main thread (`writeZipAsync`, written to `.part` then renamed); the Password Vault keeps a portable copy (`Vault/portable.json`, scrypt + AES-256-GCM with the vault password) and backups carry it with `master.json`, so a restore on another computer opens with that vault password and re-stores each password with the new computer's keys (`openPortable` in vault/storage.js); with the data in a shared folder, documents default to `<shared>/documents` (copied there on switch, and once on first start for computers already sharing; `shareLocalDocuments`), and attachments are copied on switch. Fonts are bundled (@fontsource; `src/fonts.css` for the app, `src/lib/printfonts.js` for printing and the print preview), so nothing loads from Google and the CSP no longer allows it. New tests: security, drawer, monthend, claudeserver, mergelinks, sharedocs; `dev/electron-smoke.js` runs the built app in real Electron (13 checks). Still to check on Windows: the vault-reset dialog, the save on close, start hidden, lock on close to tray, the CSP in the packaged app.
@@ -351,7 +423,7 @@ Remove the previous version's mockup from outputs when shipping a new one. Alway
 
 ---
 
-## 7. NAV MAP (for test scripts)
+## 7. NAV MAP (for test scripts) — OUT OF DATE since §2t; the menus are in `NAV_GROUPS` (lib/help.js)
 Dashboard · Calendar · ▾People: Contacts, Volunteers, Committees, Tasks · ▾Fundraising: Membership, Giving, Events, Grants · ▾Store: Register, Shop Catalog · ▾Reports: Membership & contacts, Financial, Sales & register, Volunteer hours, Tasks, Grants, Annual Report, Board Packet · ▾Correspondence: Letters, Envelopes, Postcards, Labels · Supplies and Equipment · Document Center · Password Vault · Settings (tabs: Organization, Import & Export, Membership Levels, Point of Sale, Letter Templates, Letterheads, Notifications, Backup & Restore, About, Custom Fields, Help) · Help
 
 **Delivering the installer (2026-10-13):** the .exe (~78 MB) is over the 30 MB chat/commit limit. What worked: `split -b 20m` into /mnt/user-data/outputs/<dir>/partN, device_commit_files each (27 MB pieces were rejected), then device_bash `cat part0 part1 … > "Hestia Setup X.exe"` in Downloads and compare sha256.

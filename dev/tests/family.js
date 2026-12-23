@@ -37,6 +37,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(s.level === 'Family' && s.status === 'due' && s.familyOf === 'p1', 'after OK, Sam is on the family membership');
   // 3. covered members owe nothing and aren't counted as due; their page points to the primary
   await nav('Fundraising', 'Membership');
+  await p.locator('[role=tab]').filter({ hasText: /^Members/ }).first().click(); await p.waitForTimeout(300); // Membership has tabs since (after 0.9.116) (79)
   let t = await body();
   ok(/Family — Pat Parent/.test(t), 'Membership list shows family members as covered by Pat');
   ok(await p.evaluate(() => (window.__snap && window.__snap.contacts || []).filter((x) => x.familyOf === 'p1').length) === 2, 'renewal notifications are told who is covered (only the primary is reminded)');
@@ -44,7 +45,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('People', 'Contacts');
   await p.locator('tr.hrow:has-text("Pat Parent")').first().click(); await p.waitForTimeout(500);
   await btnT(/^(Mark dues paid|Renew now)$/).first().click(); await p.waitForTimeout(300);
-  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(1200);
+  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(1200); await p.locator('button').filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await p.waitForTimeout(300); // 0.9.115: the dialog stays open to offer the thank-you
   d = await data(); const pr = c(d, 'p1'); k = c(d, 'k1'); s = c(d, 's1');
   ok(pr.status === 'active' && k.status === 'active' && s.status === 'active' && k.renews === pr.renews && s.renews === pr.renews && pr.renews > '2026-10-01', 'renewing Pat renews Kim and Sam too (' + [pr.renews, k.renews, s.renews].join(', ') + ')');
   ok(d.payments.filter((x) => x.src === 'dues').length === 1, 'one dues payment, for the primary only');

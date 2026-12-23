@@ -23,6 +23,15 @@ function ClaudeSettings({ T, goHistory }) {
     if (!has || !window.hestia.onClaudeActivity) return undefined;
     return window.hestia.onClaudeActivity(() => refresh());
   }, []);
+  // after Connect, look every 3 seconds (for 3 minutes) whether Claude desktop has installed it
+  const [watchUntil, setWatchUntil] = useState(0);
+  const isIn = !!(st && st.desktop && st.desktop.installed && st.desktop.current);
+  useEffect(() => {
+    if (!watchUntil) return undefined;
+    if (isIn) { setWatchUntil(0); setMsg({ text: "Connected. Start a new chat in Claude desktop to use Hestia." }); return undefined; }
+    const t = setInterval(() => { if (Date.now() > watchUntil) setWatchUntil(0); else refresh(); }, 3000);
+    return () => clearInterval(t);
+  }, [watchUntil, isIn]);
   if (!has) return <Panel T={T} title="Claude"><p style={{ fontSize: 13, color: T.textMuted }}>The Claude connector works in the Hestia desktop app.</p></Panel>;
   if (!st) return <Panel T={T} title="Claude"><p style={{ fontSize: 13, color: T.textMuted }}>Loading…</p></Panel>;
   const desk = st.desktop || {};
@@ -35,6 +44,7 @@ function ClaudeSettings({ T, goHistory }) {
   };
   const connect = async () => {
     setBusy(true); const r = await window.hestia.claudeConnectDesktop(); setBusy(false); refresh();
+    if (r && r.ok) setWatchUntil(Date.now() + 180000); // notice the install by itself (0.9.117)
     if (r && r.ok) setMsg({ text: "Claude desktop should now show a window to install Hestia. Click Install (you may need to switch to Claude desktop to see it). Then Hestia appears in Claude desktop under Settings › Extensions, and in a chat under “Search and tools” (the slider icon). Start a new chat to use it." });
     else setMsg({ bad: true, text: `Hestia made the extension but couldn't open it (${(r && r.error) || "unknown error"}). Use “Show the extension file” under Advanced and double-click hestia.mcpb, or drag it onto Claude desktop's Settings › Extensions page.` });
   };

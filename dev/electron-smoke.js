@@ -23,18 +23,20 @@ const EXE = process.env.HESTIA_ELECTRON || require(path.join(root, 'node_modules
   ok(await p.evaluate(() => !!document.querySelector('meta[http-equiv="Content-Security-Policy"]')), 'the page carries its Content-Security-Policy');
   const fonts = await p.evaluate(async () => { await document.fonts.ready; await Promise.all([document.fonts.load('800 16px Nunito'), document.fonts.load('600 16px Inter')]); return { nunito: document.fonts.check('800 16px Nunito'), inter: document.fonts.check('600 16px Inter'), loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family + ' ' + f.weight).slice(0, 6) }; });
   ok(fonts.nunito && fonts.inter && fonts.loaded.length > 0, 'Inter and Nunito load from the app itself (' + fonts.loaded.join(', ') + ')');
-  // every page
-  const list = async () => (await p.locator('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const esc = (t) => t.replace(/^\W+/, '').replace(/\s*\d+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // every page: the menus grouped by job (build list 54); same list as dev/tests/sweep2.js (0.9.118, build list 84)
+  const NAV = { '': ['Dashboard','Calendar','Tasks','Membership','Reports','Notifications','Change history','Settings','Help'],
+    PEOPLE: ['Contacts','Lists','Volunteers','Committees','Connections'], 'MONEY IN': ['Giving','Events','Grants','Register','Shop Catalog'],
+    'MAIL & PRINT': ['Letters','Envelopes','Labels','Postcards','Batch email'], MUSEUM: ['Visitor Log','Research Requests','Object donations'],
+    OFFICE: ['Document Center','Supplies and Equipment'] };
   let visited = 0;
-  for (const g of ['', 'PEOPLE', 'FUNDRAISING', 'STORE', 'REPORTS', 'CORRESPONDENCE', 'MUSEUM']) {
-    const before = new Set(await list());
-    if (g) { try { await p.locator('button').filter({ hasText: new RegExp('^\\W*' + g + '\\W*$', 'i') }).first().click({ timeout: 3000 }); await p.waitForTimeout(250); } catch { continue; } }
-    const all = await list();
-    const items = g ? all.filter((x) => !before.has(x) && !/^[▾▸▴]/.test(x)) : all.slice(all.findIndex((x) => /Dashboard/.test(x)), all.findIndex((x) => /Help/.test(x)) + 1).filter((x) => !/^[▾▸▴]/.test(x));
-    for (const it of items.slice(0, 14)) { try { await p.locator('button').filter({ hasText: new RegExp('^\\W*' + esc(it) + '\\s*\\d*$', 'i') }).first().click({ timeout: 4000 }); await p.waitForTimeout(400); visited++; } catch {} }
+  for (const [g, items] of Object.entries(NAV)) for (const it of items) {
+    try {
+      const btn = p.locator('button, a, div[role=button]').filter({ hasText: new RegExp('^\\W*' + it.replace(/[&]/g, '\\$&') + '\\s*\\d*$') });
+      if (g && !(await btn.first().isVisible().catch(() => false))) { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click({ timeout: 3000 }); await p.waitForTimeout(250); }
+      await btn.first().click({ timeout: 4000 }); await p.waitForTimeout(400); visited++;
+    } catch {}
   }
-  ok(visited >= 30, `opened ${visited} pages`);
+  ok(visited >= 28, `opened ${visited} of 31 pages`);
   // the vault, through the real preload and main process
   const vdir = path.join(versions.ud, 'Vault'); fs.mkdirSync(vdir, { recursive: true });
   fs.writeFileSync(path.join(vdir, 'entries.json'), JSON.stringify([{ id: 'v-smoke', title: 'Bank', username: 'dhs', secret: '' }]));

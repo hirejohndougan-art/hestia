@@ -66,7 +66,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // ── 3. dashboard, report, reminder letter
   await nav('', 'Dashboard');
   ok(/pledge payments? due/.test(await body()), 'Dashboard lists pledge payments due');
-  await nav('Reports', 'Membership & contacts'); await pick('Pledges');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Pledges');
   await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   let doc = await lastDoc();
   ok(/Pat Pledger|Pledger, Pat/.test(doc) && /\$250\.00/.test(doc) && /overdue/.test(doc), 'Pledges report lists balance and overdue payment');
@@ -95,7 +95,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.getByLabel('Account code for General').fill('4010'); await p.waitForTimeout(400);
   d = await db();
   ok(d.donations.find((x) => x.id === 'g3').fund === 'Building Fund' && d.orgInfo.funds.find((f) => f.name === 'General').code === '4010', 'renaming moved the gift; account code saved');
-  await nav('Reports', 'Financial'); await pick('Accounting export (CSV)');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400); await pick('Accounting export (CSV)');
   await p.locator('input[type=date]').first().fill('2020-01-01'); await p.waitForTimeout(200);
   await btnT(/^Download CSV/).first().click(); await p.waitForTimeout(500);
   const acsv = (await p.evaluate(() => window.__dl)).pop() || '';

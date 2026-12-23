@@ -45,7 +45,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await cont.click(); await p.waitForTimeout(200);
   const dates = await p.locator('input[type=date]').evaluateAll((els) => els.map((e) => e.value));
   ok(dates.includes(iso(355)), 'choosing it sets the new renewal date one year after the OLD date (' + iso(355) + '): ' + dates.join(','));
-  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(400);
+  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(400); await p.locator('button').filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await p.waitForTimeout(300); // 0.9.115: the dialog stays open to offer the thank-you
   let d = await db(); let lee = d.contacts.find((c) => c.id === 'late');
   ok((lee.terms || []).length === 1 && lee.terms[0].kind === 'renewal' && lee.terms[0].start === iso(-10) && lee.terms[0].end === iso(355) && lee.terms[0].amount === 35, 'a renewal term is recorded (start = old renewal date): ' + JSON.stringify(lee.terms));
   ok(/Membership history[\s\S]*Renewed/.test(await body()), "the contact page shows the membership history");
@@ -54,7 +54,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await openContact('Ola Old');
   await btnT(/^(Renew now|Mark dues paid)$/).first().click(); await p.waitForTimeout(300);
   ok(await btnT(/^Continue from the old renewal date/).count() === 0, 'no "continue" offer once the grace period is over');
-  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(400);
+  await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(400); await p.locator('button').filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await p.waitForTimeout(300); // 0.9.115: the dialog stays open to offer the thank-you
   d = await db(); const ola = d.contacts.find((c) => c.id === 'old');
   ok(ola.terms && ola.terms[0].kind === 'rejoin', 'paying after the grace period records a rejoin');
 
@@ -69,7 +69,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const doneB = btnT(/^Done$/); if (await doneB.count()) { await doneB.first().click(); await p.waitForTimeout(300); }
 
   // ── 4. rebuild from dues history: review, then save
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('Membership history (rebuild)');
   let t = await body();
   ok(/4 terms for 2 members/.test(t) && /1 marked Unknown/.test(t), 'rebuild proposes Hal\'s 3 payments and Gina\'s 1; Gina\'s is Unknown (she joined in 2010, long before it): ' + (t.match(/\d+ terms? for \d+ members?[^\n]*/) || [''])[0]);
@@ -98,7 +98,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('', 'Settings'); await btnT(/^Membership Levels$/).click(); await p.waitForTimeout(400);
   await p.locator('#grace-days').fill('45'); await p.waitForTimeout(1500);
   d = await db(); ok(d.orgInfo.graceDays === 45, 'grace period saved in Settings');
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('Membership status review');
   ok(await p.locator('input[type=number]').first().inputValue() === '45', 'status review uses the same grace period');
   const why = p.getByLabel(/Why .*Gone.* lapsed/);

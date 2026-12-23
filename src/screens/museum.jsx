@@ -3,8 +3,8 @@ import { HELP, RESEARCH_STATUSES } from "../lib/help.js";
 import { ORG_NAME, appAlert, appConfirm } from "../lib/runtime.js";
 import React, { useState } from "react";
 import { btn, linkBtn, statRow, tiny } from "../ui/style.jsx";
-import { escHtml, fmtAnyDate, todayISO } from "../lib/format.js";
-import { fiscalYearRange, fiscalYearOf } from "../lib/dues.js";
+import { escHtml, fmtAnyDate, money, todayISO } from "../lib/format.js";
+import { fiscalYearRange, fiscalYearOf, isLifetime } from "../lib/dues.js";
 import { printHTML } from "../lib/receipts.js";
 import { visitorTotal } from "../lib/giving.js";
 import { fullName, findByMemberNo } from "../lib/contacts.js";
@@ -25,7 +25,7 @@ function visitorSheetHTML({ org, levels, message, rows }) {
   const box = '<span class="bx"></span>';
   const body = Array.from({ length: n }, () => `<tr>${cols.map((c, i) => `<td>${i >= 9 || i === 7 ? box : ""}</td>`).join("")}</tr>`).join("");
   const lv = (levels || []).filter((l) => l && l.name && Number(l.dues) > 0);
-  const join = lv.length ? `<div class="join"><div class="jt">Become a member today</div>${message ? `<div class="jm">${e(message)}</div>` : ""}<div class="lv">${lv.map((l) => `<span><b>${e(l.name)}</b> $${Number(l.dues).toFixed(0)}${l.term ? " / " + e(String(l.term).replace(/^1 /, "")) : ""}</span>`).join("")}</div><div class="jm">Ask at the front desk, or tick \u201cSend me membership info\u201d and we\u2019ll be in touch.</div></div>` : "";
+  const join = lv.length ? `<div class="join"><div class="jt">Become a member today</div>${message ? `<div class="jm">${e(message)}</div>` : ""}<div class="lv">${lv.map((l) => `<span><b>${e(l.name)}</b> ${money(l.dues).replace(/\.00$/, "")}${l.term ? " / " + e(String(l.term).replace(/^1 /, "")) : ""}</span>`).join("")}</div><div class="jm">Ask at the front desk, or tick \u201cSend me membership info\u201d and we\u2019ll be in touch.</div></div>` : "";
   return `<div class="label-sheet"><style>
     @page{size:11in 8.5in;margin:0.4in}
     html,body{margin:0;padding:0}
@@ -100,6 +100,16 @@ function VisitorLog({ T }) {
   const setR = (k, v) => setRow((p) => ({ ...p, [k]: v }));
   const [entered, setEntered] = useState([]); // what this sheet added, newest first
   const PROSPECT = "Membership prospect";
+  // The name on the sheet is this contact: full name, first name alone, "goes by" name, or with a middle
+  // initial. Someone else who shares the email (a wife using her husband's) isn't, nor is a Jr. his father.
+  const sameNamed = (c, name) => {
+    const words = (s) => String(s || "").toLowerCase().replace(/[.,]/g, " ").split(/\s+/).filter(Boolean);
+    const w = words(name); const has = (part) => words(part).length > 0 && words(part).every((x) => w.includes(x));
+    if (fullName(c).trim().toLowerCase() === name.toLowerCase()) return true;
+    const sons = ["jr", "sr", "ii", "iii", "iv"]; const known = [...words(c.last), ...words(c.suffix)];
+    if (w.some((x) => sons.includes(x) && !known.includes(x))) return false;
+    return (has(c.first) || has(c.preferred)) && (w.length === 1 || !c.last || has(c.last));
+  };
   const addFromSheet = () => {
     const name = row.name.trim(); const email = row.email.trim();
     const party = (Number(row.adults) || 0) + (Number(row.children) || 0) + (Number(row.seniors) || 0);
@@ -107,7 +117,9 @@ function VisitorLog({ T }) {
     const contacts = ctx.contacts || [];
     // the person: their member # first, then email, then the exact name
     let who = row.memberNo.trim() ? findByMemberNo(contacts, row.memberNo.trim()) : null;
-    if (!who && email) who = contacts.find((c) => !c.deceased && String(c.email || "").trim().toLowerCase() === email.toLowerCase()) || null;
+    // (a couple often shares one email: only the one with the name on the sheet, or a new contact)
+    let sharedWith = null;
+    if (!who && email) { const same = contacts.filter((c) => !c.deceased && String(c.email || "").trim().toLowerCase() === email.toLowerCase()); who = same.find((c) => fullName(c).trim().toLowerCase() === name.toLowerCase()) || same.find((c) => !name || sameNamed(c, name)) || null; sharedWith = who ? null : same[0] || null; }
     if (!who && name) { const same = contacts.filter((c) => !c.deceased && fullName(c).trim().toLowerCase() === name.toLowerCase()); if (same.length === 1) who = same[0]; }
     const tags = ["Visitor", ...(row.wantsInfo ? [PROSPECT] : []), ...(row.newsletter ? ["Newsletter"] : []), ...(row.volunteer ? ["Volunteer"] : [])];
     const note = [row.firstVisit ? `First visit ${fmtAnyDate(f.date)}` : `Visited ${fmtAnyDate(f.date)}`, row.heard.trim() ? `heard about us: ${row.heard.trim()}` : ""].filter(Boolean).join("; ");
@@ -124,13 +136,13 @@ function VisitorLog({ T }) {
       isNew = true; id = "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
       const parts = name.split(/\s+/); const last = parts.length > 1 ? parts.pop() : ""; const first = parts.join(" ");
       ctx.setContacts((prev) => [...prev, { id, first: first || name, last, org: "", type: "Individual", email, altEmail: "", cell: row.phone.trim(), work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "", zip: row.zip.trim(),
-        tags, level: "", status: "active", joined: "", renews: "", commPref: email ? "Email" : "Mail", emailOptOut: false, notes: note, ...(row.volunteer ? { vol: { status: "Prospective" } } : {}) }]);
+        tags, level: "", status: "", joined: "", renews: "", commPref: email ? "Email" : "Mail", emailOptOut: false, notes: note, ...(row.volunteer ? { vol: { status: "Prospective" } } : {}) }]);
     }
     if (ctx.setContactTags) ctx.setContactTags((prev) => Array.from(new Set([...(prev || []), ...tags])));
     const isMember = !!(who && who.level);
     if (party > 0) ctx.setVisitorLog((prev) => [{ id: "vis" + Date.now(), date: f.date || todayISO(), adults: Number(row.adults) || 0, children: Number(row.children) || 0, seniors: Number(row.seniors) || 0, groupName: "", groupSize: 0,
       notes: `${isMember ? "Member visit" : "Sign-in"}: ${name || (who && fullName(who)) || email}`, ...(isMember ? { memberId: id } : { contactId: id }) }, ...(prev || [])]);
-    setEntered((prev) => [{ key: id + Date.now(), text: `${name || (who && fullName(who)) || email} \u2014 ${isNew ? "new contact" : "matched an existing contact"}${row.wantsInfo ? ", on the \u201c" + PROSPECT + "\u201d list" : ""}${party ? `, ${party} visitor${party === 1 ? "" : "s"} counted` : ", no visitors counted (no party size)"}` }, ...prev].slice(0, 12));
+    setEntered((prev) => [{ key: id + Date.now(), text: `${name || (who && fullName(who)) || email} \u2014 ${isNew ? `new contact${sharedWith ? ` (${fullName(sharedWith)} has the same email)` : ""}` : "matched an existing contact"}${who && name && fullName(who).trim().toLowerCase() !== name.toLowerCase() ? ` (${fullName(who)})` : ""}${row.wantsInfo ? ", on the \u201c" + PROSPECT + "\u201d list" : ""}${party ? `, ${party} visitor${party === 1 ? "" : "s"} counted` : ", no visitors counted (no party size)"}` }, ...prev].slice(0, 12));
     setRow(blankRow);
   };
   const prospects = (ctx.contacts || []).filter((c) => !c.deceased && !c.level && (c.tags || []).includes(PROSPECT)).length;
@@ -163,7 +175,7 @@ function VisitorLog({ T }) {
           <div style={{ flex: "0 0 110px" }}><Field T={T} label="Party size" value={mParty} onChange={(v) => setMParty(v.replace(/[^0-9]/g, ""))} placeholder="1" /></div>
           <button onClick={addMemberVisit} disabled={!mId} style={{ ...btn(T), opacity: mId ? 1 : 0.5 }}>Record visit</button>
         </div>
-        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || m.status === "lifetime"; return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
+        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || isLifetime(m); return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
         <p style={tiny(T)}>Counts in the day{"\u2019"}s totals like any other entry, and shows on the member{"\u2019"}s record {"\u2014"} handy for seeing whether members use their membership.</p>
       </Panel>
       <Panel T={T} title="Sign-in sheet">
@@ -277,4 +289,44 @@ function ResearchRequests({ T }) {
 }
 
 // ── exports ──
-export { VisitorLog, ResearchRequests };
+
+// ════ OBJECT DONATIONS (Museum → Object donations, build list 78, after 0.9.116) ════
+// The donor side of objects given to the collection: in-kind gifts marked "A museum object" on the
+// gift form. Cataloguing the object itself stays in the collections system; this list is for thanking
+// donors and making sure each gift has an accession number and a signed deed of gift.
+function ObjectDonations({ T }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const [show, setShow] = useState("all"); // all | nodeed | noacc
+  const all = (ctx.donations || []).filter((d) => d && d.museumObject).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const list = all.filter((d) => show === "nodeed" ? !d.deedDate : show === "noacc" ? !String(d.accession || "").trim() : true);
+  const donorOf = (d) => { const c = d.contactId && (ctx.contacts || []).find((x) => x.id === d.contactId); return c ? fullName(c) : (d.contact || "Anonymous"); };
+  const missingDeed = all.filter((d) => !d.deedDate).length, missingAcc = all.filter((d) => !String(d.accession || "").trim()).length;
+  return (
+    <Page T={T} title="Object donations" help={HELP.objects} sub="Objects given to the collection: who gave them, the accession number and whether the deed of gift is signed. Mark a gift as a museum object on the in-kind gift form (Giving → Record donation → Donated items).">
+      <div className="stat-row" style={statRow}>
+        <Stat T={T} n={all.length} l="Object gifts" onClick={() => setShow("all")} />
+        <Stat T={T} n={missingDeed} l="No signed deed of gift" tone={missingDeed ? T.orange : undefined} onClick={() => setShow("nodeed")} />
+        <Stat T={T} n={missingAcc} l="No accession number" tone={missingAcc ? T.orange : undefined} onClick={() => setShow("noacc")} />
+      </div>
+      <Panel T={T} title={show === "nodeed" ? "Waiting for a signed deed of gift" : show === "noacc" ? "Waiting for an accession number" : "All object gifts"} head={show !== "all" ? <button onClick={() => setShow("all")} style={linkBtn(T)}>Show all</button> : null}>
+        {list.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>{all.length ? "Nothing waiting." : "No object gifts recorded yet."}</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead><tr>{["Received", "Donor", "What was given", "Accession #", "Deed of gift", "Thanked", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+            <tbody>{list.map((d) => (
+              <tr key={d.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+                <Td T={T}>{fmtAnyDate(d.date)}</Td>
+                <Td T={T} name>{donorOf(d)}</Td>
+                <Td T={T}><span style={{ whiteSpace: "pre-line" }}>{d.desc || ""}</span></Td>
+                <Td T={T}>{d.accession || <Badge T={T} tone={T.orange}>none yet</Badge>}</Td>
+                <Td T={T}>{d.deedDate ? fmtAnyDate(d.deedDate) : <Badge T={T} tone={T.orange}>not signed</Badge>}</Td>
+                <Td T={T}>{d.ack ? "Yes" : "No"}</Td>
+                <Td T={T}>{d.contactId && ctx.openContact ? <button onClick={() => ctx.openContact(d.contactId)} style={linkBtn(T)}>Donor</button> : null}</Td>
+              </tr>))}</tbody>
+          </table>)}
+        <p style={{ ...tiny(T), marginTop: 8 }}>To add an accession number or the deed date, edit the gift on the Giving page. Receipts for donated objects state the donor{"\u2019"}s own value estimate; the society doesn{"\u2019"}t appraise.</p>
+      </Panel>
+    </Page>
+  );
+}
+
+export { ObjectDonations, VisitorLog, ResearchRequests };

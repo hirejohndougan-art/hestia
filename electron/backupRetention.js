@@ -71,7 +71,9 @@ function applyRetention(dir, justMadeName, now = Date.now()) {
   if (plan.milestoneDue && justMadeName && justMadeName.endsWith(".zip")) {
     const name = "milestone-" + justMadeName.slice("auto-".length);
     try {
-      fs.copyFileSync(path.join(dir, justMadeName), path.join(dir, name));
+      const part = path.join(dir, name + ".part"); // renamed when complete, so half a copy is never a milestone
+      try { fs.copyFileSync(path.join(dir, justMadeName), part); fs.renameSync(part, path.join(dir, name)); }
+      catch (err) { try { fs.unlinkSync(part); } catch {} throw err; }
       out.milestone = name;
     } catch (err) { out.error = "Could not save the milestone backup: " + String(err && err.message || err); }
     plan = planRetention(listBackupFiles(dir), now, justMadeName); // re-plan with the new milestone in place

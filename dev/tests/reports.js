@@ -40,7 +40,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
   const pick = async (title) => { await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(400); };
   const body = async () => p.locator('body').innerText();
-  await nav('Reports', 'Membership & contacts');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
   await pick('Members due');
   let t = await body();
   ok(/Ann Able|Able, Ann/.test(t) && !/Don Dead|Dead, Don/.test(t), 'members due leaves out the deceased');
@@ -57,7 +57,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   t = await body();
   ok(!/Secret Sam/.test(t) && /1 anonymous gift/.test(t), 'donor wall never names an anonymous donor');
   ok(/Gail Good|Good, Gail/.test(t) && /\$75\.00/.test(t), 'older "Mar 9, YYYY" date counted; string amount added as a number');
-  await nav('Reports', 'Financial');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
   await pick('Giving report');
   t = await body();
   ok(/\$675\.00 in cash gifts/.test(t) && /Donated items \(donor-estimated, not cash\)\s*\$200\.00/.test(t), 'giving report: cash total excludes donated items');
@@ -70,11 +70,11 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   t = await body();
   ok(/Sales tax collected\s*\$1\.50/.test(t) && /1 refunded sale excluded/.test(t), 'sales tax: date range applies, refunded sale excluded');
   ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1, 'Financial: one page heading');
-  await nav('Reports', 'Membership & contacts'); await pick('Donors by giving level'); await p.locator('input[type=date]').count() === 0 || await p.locator('input[type=date]').nth(0).fill(Y + '-01-01');
+  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Donors by giving level'); await p.locator('input[type=date]').count() === 0 || await p.locator('input[type=date]').nth(0).fill(Y + '-01-01');
   await pick('Membership summary'); await p.locator('input[type=date]').nth(0).fill(Y + '-01-01'); await p.waitForTimeout(150);
   await pick('Membership roster');
   ok(await p.locator('input[type=date]').nth(0).inputValue() === '' && /Renews from/.test(await body()), 'switching to a report whose dates mean renewal dates clears the range and says so');
-  ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1 && !/\nReports\n/.test(await body()), 'one page heading, not a second "Reports" inside it');
+  ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1 && ((await body()).match(/\nReports\n/g) || []).length <= 1, 'one page heading, not a second "Reports" inside it (the one allowed is the menu entry, build list 54)');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

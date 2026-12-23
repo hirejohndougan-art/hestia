@@ -16,10 +16,14 @@ function TagPicker({ T, value, onChange, allTags, placeholder, suggestMax = 40 }
   const [draft, setDraft] = useState("");
   const tags = value || [];
   const has = (t) => tags.some((x) => x.toLowerCase() === t.toLowerCase());
+  const addAll = (names) => { // together: adding one at a time from the same list kept only the last
+    const next = [...tags];
+    names.forEach((raw) => { const t = canonicalTag(raw, allTags); if (t && !next.some((x) => x.toLowerCase() === t.toLowerCase())) next.push(t); });
+    if (next.length !== tags.length) onChange(next);
+  };
   const add = (raw) => {
-    const t = canonicalTag(raw, allTags);
-    if (!t) return;
-    if (!has(t)) onChange([...tags, t]);
+    if (!canonicalTag(raw, allTags)) return;
+    addAll([raw]);
     setDraft("");
   };
   const remove = (t) => onChange(tags.filter((x) => x !== t));
@@ -37,7 +41,7 @@ function TagPicker({ T, value, onChange, allTags, placeholder, suggestMax = 40 }
           </span>
         ))}
         <input data-tag-input value={draft} placeholder={tags.length ? "Add another tag…" : (placeholder || "Type a tag and press Enter")}
-          onChange={(e) => { const v = e.target.value; if (v.includes(",")) { v.split(",").slice(0, -1).forEach(add); setDraft(v.split(",").pop()); } else setDraft(v); }}
+          onChange={(e) => { const v = e.target.value; if (v.includes(",")) { addAll(v.split(",").slice(0, -1)); setDraft(v.split(",").pop()); } else setDraft(v); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") { e.preventDefault(); add(draft); }
             else if (e.key === "Backspace" && !draft && tags.length) remove(tags[tags.length - 1]);
