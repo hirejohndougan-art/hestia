@@ -145,8 +145,8 @@ export default function HestiaApp() {
   const [payments, setPayments] = useState([]);
   // Central date normalization: every payment/donation stores ISO, no matter
   // which screen wrote it (POS sale/refund were still passing yearless "Aug 14").
-  const addPayment = (p) => setPayments((prev) => [withDuesReceipt({ id: "pay" + Date.now() + Math.random().toString(36).slice(2, 5), ...p, date: toISODate(p.date) || todayISO() }, prev), ...prev]);
-  const addDonation = (d) => setDonations((prev) => [{ id: "don" + Date.now() + Math.random().toString(36).slice(2, 5), receiptNo: nextReceiptNo(d.date, prev), ...d, date: toISODate(d.date) || todayISO() }, ...prev]);
+  const addPayment = (p) => setPayments((prev) => [withDuesReceipt({ id: "pay" + Date.now() + Math.random().toString(36).slice(2, 5), ...p, date: toISODate(p.date) || todayISO() }, prev, deletedBin), ...prev]);
+  const addDonation = (d) => setDonations((prev) => [{ id: "don" + Date.now() + Math.random().toString(36).slice(2, 5), receiptNo: nextReceiptNo(d.date, prev, deletedBin), ...d, date: toISODate(d.date) || todayISO() }, ...prev]);
   const [backupCfg, setBackupCfg] = useState({ enabled: true, frequency: "daily", keep: 30, lastRun: null });
   const [posSettings, setPosSettings] = useState({ taxRate: 8.25, taxDefaultOn: true });
   const [discounts, setDiscounts] = useState([
