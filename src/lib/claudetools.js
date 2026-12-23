@@ -190,7 +190,7 @@ function overview(A) {
       active: members.filter((c) => c.status === "active" || isLifetime(c)).length, // as the Dashboard counts them
       renewingWithin30Days: payers.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
       pastRenewalDate: payers.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
-      lapsed: members.filter((c) => c.status === "lapsed").length,
+      lapsed: members.filter((c) => c.status === "lapsed" && !isLifetime(c, A.levels)).length,
     },
     giving: { thisYear: money(ytdGifts.reduce((s, d) => s + (Number(d.amount) || 0), 0)), giftsThisYear: ytdGifts.length },
     upcomingEvents: (A.events || []).filter((e) => e.date && e.date >= today).sort((a, b) => String(a.date).localeCompare(b.date)).slice(0, 5).map((e) => ({ id: e.id, name: e.name, date: e.date, registered: (e.regs || []).reduce((s, r) => s + (Number(r.count) || 1), 0) })),

@@ -53,7 +53,7 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
   const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
   const baseSegs = [
     { id: "active", label: "Active members", filter: isActiveMember },
-    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
+    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf && !isLifetime(c) }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
     ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
@@ -448,7 +448,7 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
   const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
   const baseSegs = [
     { id: "active", label: "Active members", filter: isActiveMember },
-    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
+    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf && !isLifetime(c) }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
     ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections

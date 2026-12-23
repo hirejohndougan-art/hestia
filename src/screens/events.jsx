@@ -1,5 +1,6 @@
 import { Badge, Field, Page, Panel, Stat, MemberSearch, Select, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
+import { isLifetime } from "../lib/dues.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { btn, linkBtn, muted2, statRow, tiny, two, lblS } from "../ui/style.jsx";
 import { dayStart, escHtml, fmtDate, money, todayISO, fmtAnyDate } from "../lib/format.js";
@@ -114,7 +115,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
   const segs = [
     { id: "all", label: "All contacts", filter: () => true },
     { id: "active", label: "Active members", filter: isActiveMember },
-    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf },
+    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf && !isLifetime(c) },
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     ...extraGroups(ctx),
   ];
