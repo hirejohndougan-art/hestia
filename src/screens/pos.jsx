@@ -531,15 +531,16 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
   };
   const rows = hist.filter(matches);
   const saleKey = (s) => (s.id || "") + "|" + (s.iso || ""); // sale ids repeated before 0.9.90
+  const rowsTotal = rows.filter((s) => !s.refunded).reduce((a, s) => a + (s.total || 0), 0); // net of refunds, like the total beside it
   const totalAll = hist.filter((s) => !s.refunded).reduce((a, s) => a + (s.total || 0), 0); // net of refunds
-  const itemsSold = hist.reduce((a, s) => a + (s.lines || []).reduce((b, l) => b + l.qty, 0), 0);
+  const itemsSold = hist.filter((s) => !s.refunded).reduce((a, s) => a + (s.lines || []).reduce((b, l) => b + l.qty, 0), 0);
 
   const printList = () => printHTML("Sales records", `
     <h1>Sales records</h1><div class="sub">${rows.length} sale${rows.length === 1 ? "" : "s"}${q ? ` matching “${q}”` : ""}</div>
     <table><thead><tr><th>Sale</th><th>Date</th><th>Items</th><th>Paid by</th><th>Total</th></tr></thead><tbody>
     ${rows.map(s => `<tr><td>${s.id}${s.refunded ? " (refunded)" : ""}</td><td>${s.dateStr || ""} ${s.time || ""}</td><td>${(s.lines || []).reduce((b, l) => b + l.qty, 0)}</td><td>${s.tender}${s.ref ? " · " + s.ref : ""}</td><td>${money(s.total)}</td></tr>`).join("")}
     </tbody></table>
-    <div class="row tot"><span>Total</span><span>${money(rows.reduce((a, s) => a + (s.total || 0), 0))}</span></div>`);
+    <div class="row tot"><span>${rows.some((s) => s.refunded) ? "Total (refunded sales left out)" : "Total"}</span><span>${money(rowsTotal)}</span></div>`);
 
   // detail view of a single sale
   if (sel) {
@@ -606,7 +607,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
         <Stat T={T} n={hist.length} l="Sales recorded" />
         <Stat T={T} n={money(totalAll)} l="Total sales (net of refunds)" />
         <Stat T={T} n={itemsSold} l="Items sold" />
-        {(q || advActive) && <Stat T={T} n={money(rows.reduce((a, s) => a + (s.total || 0), 0))} l={`Matching (${rows.length})`} tone={T.accent} />}
+        {(q || advActive) && <Stat T={T} n={money(rowsTotal)} l={`Matching (${rows.length})`} tone={T.accent} />}
       </div>
       <div style={{ marginBottom: 14, maxWidth: 560 }}>
         <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Look up a receipt</label>

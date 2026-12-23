@@ -40,5 +40,16 @@ const BASE = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   const mug = d.catalog.find((x) => x.id === 'p1');
   ok(mug.price === 12.5 && mug.stock === 5 && mug.cat === 'Merch', 'updating prices from a CSV keeps the stock count and category (' + mug.price + ', ' + mug.stock + ', ' + mug.cat + ')');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
+  await a.close();
+
+  // ── Sales records: a refunded sale isn't in the totals ──
+  const sale = (n, total, x) => ({ id: 'S00' + n, iso: '2026-09-0' + (n - 50) + 'T15:00:00.000Z', dateStr: '9/' + (n - 50) + '/2026', time: '10:00', lines: [{ id: 'p2', name: 'Postcard set', qty: 1, price: total, ext: total }], subtotal: total, tax: 0, total, tender: 'Cash', tenderId: 'cash', taxed: false, ...x });
+  a = await app({ ...BASE, contacts: [], salesHistory: [sale(51, 5), sale(52, 100, { refunded: true })] }); p = a.p;
+  await a.report('pos'); await p.locator('input[placeholder^="Receipt number"]').fill('Postcard'); await p.waitForTimeout(300);
+  ok(/\$5\.00\s*Matching \(2\)/i.test(await a.body()), 'Sales records: "Matching" leaves out the refunded $100 sale');
+  await p.locator('button', { hasText: /^Print list$/ }).click(); await p.waitForTimeout(700);
+  let txt = ''; for (const f of p.frames()) txt += await f.locator('body').innerText().catch(() => '');
+  ok(/refunded sales left out\)\s*\$5\.00/.test(txt), 'Sales records: so does the printed total');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close(); done();
 })().catch(crash);
