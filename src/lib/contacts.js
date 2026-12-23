@@ -171,7 +171,7 @@ function findHouseholds(contacts) {
   const groups = new Map();
   for (const c of contacts) {
     const k = key(c);
-    if (!k || k === "||") continue;
+    if (!addrLine1(c).trim()) continue; // same town isn't the same household: everyone with a city but no street used to be one
     let g = groups.get(k);
     if (!g) { g = []; groups.set(k, g); }
     g.push(c);

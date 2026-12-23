@@ -4,7 +4,7 @@ import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/co
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import { packAck, unpackAck } from "../lib/ackcopy.js";
 import React, { useState } from "react";
-import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, levelLabel, fundNames, fundCode } from "../lib/giving.js";
+import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, isCashDues, levelLabel, fundNames, fundCode } from "../lib/giving.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th, Tabs } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
@@ -28,9 +28,12 @@ function PledgeModal({ T, contact, pledge, onSave, onClose }) {
   const [note, setNote] = useState(p && p.note ? p.note : "");
   const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const save = () => {
-    const amt = Number(amount) || 0;
+    const num = (v) => Number(String(v).replace(/[$,\s]/g, "")); // "1,000" is a thousand
+    const amt = num(amount) || 0;
     if (amt <= 0) { appAlert("Enter a pledge amount greater than zero."); return; }
-    onSave({ ...(p || {}), id: p && p.id && p.id !== "legacy" ? p.id : pledgeId(), amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: frequency === "once" ? amt : (Number(total) || 0), start: start || todayISO(), fund, note: note.trim(), status: (p && p.status) || "open", ...(p && (p.id === "legacy" || p.legacyCount) ? { legacyCount: true } : {}) });
+    // (a total Hestia couldn't read used to be saved as "open-ended" without a word)
+    if (frequency !== "once" && String(total).trim() && !(num(total) >= 0)) { appAlert("The total pledged isn\u2019t a number. Type it like 1000, or leave it blank if open-ended."); return; }
+    onSave({ ...(p || {}), id: p && p.id && p.id !== "legacy" ? p.id : pledgeId(), amount: amt, frequency: (frequency || "monthly").toLowerCase(), total: frequency === "once" ? amt : (num(total) || 0), start: start || todayISO(), fund, note: note.trim(), status: (p && p.status) || "open", ...(p && (p.id === "legacy" || p.legacyCount) ? { legacyCount: true } : {}) });
   };
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflowY: "auto" }}>
@@ -94,8 +97,8 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
     if (setPayments) setPayments((prev) => [withDuesReceipt({
       id: payId,
       who: fullName(rc), contact: rc.id, what: `${rc.level} membership dues`,
-      amt, type: rdMethod, date: rdDate, src: "dues", checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
-    }, prev), ...prev]);
+      amt, type: rdMethod, date: rdDate, src: "dues", ...(rdMethod === "In-kind" ? { noncash: true } : {}), checkNumber: rdCheckNum.trim() || undefined, note: rdNote || undefined
+    }, prev, rctx.deletedBin), ...prev]);
     if (addActivity) addActivity({ kind: "renewal", who: fullName(rc), desc: `Renewed ${rc.level} membership. Dues ${money(amt)} paid by ${rdMethod} on ${rdDate}. Renews: ${rdNewRenews || "—"}.` });
     setSaved({ payId, renews: end }); // stay open to offer the thank-you and the card (0.9.115)
   };
@@ -139,7 +142,7 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
               // Proration is offered, never applied silently: if the renewal date
               // is set short of a full term (a mid-cycle join on a shared renewal
               // date), show the pro-rated figure and let the person take it.
-              const pr = proratedDues && rdNewRenews ? proratedDues(rc.level, rdNewRenews, levelDues) : null;
+              const pr = proratedDues && rdNewRenews ? proratedDues(rc.level, rdNewRenews, levelDues, contFromOld ? rc.renews : undefined) : null; // continuing from the old date is a full term, not a short one
               if (!pr || pr.amount === amt) return null;
               return (
                 <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: T.textMuted }}>
@@ -169,6 +172,8 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
   const [draft, setDraft] = React.useState({ ...rec });
   const patch = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const save = () => {
+    // a record with no date drops out of every report for a period
+    if (rec.date && !draft.date) { appAlert("Enter the date before saving."); return; }
     if (isDonation) {
       if (setDonations) setDonations((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft } : x));
       if (addActivity) addActivity({ kind: "donation_edited", who: draft.contact || "", desc: `Edited donation — ${money(Number(draft.amount))} on ${draft.date} (${draft.fund || "—"})` });
@@ -176,7 +181,7 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
       // Reports read checkNumber || ref || note. The Note box above edits `note`
       // but may have been showing a legacy `ref`; clear ref on save so the
       // edited text is what shows, not the stale original.
-      if (setPayments) setPayments((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft, ref: undefined } : x));
+      if (setPayments) setPayments((prev) => prev.map((x) => x.id === draft.id ? { ...x, ...draft, ref: undefined, ...(draft.type !== rec.type ? { noncash: draft.type === "In-kind" ? true : undefined } : {}) } : x));
       if (addActivity) addActivity({ kind: "dues_edited", who: draft.who || "", desc: `Edited dues payment — ${money(Number(draft.amt))} on ${draft.date} via ${draft.type || "—"}` });
     }
     onClose();
@@ -193,7 +198,8 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
           {isDonation && <div>{lbl("Fund")}<input value={draft.fund || ""} onChange={(e) => patch("fund", e.target.value)} style={fs} /></div>}
           <div>{lbl("Payment method")}
             <select value={isDonation ? (draft.method || "Cash") : (draft.type || "Cash")} onChange={(e) => patch(isDonation ? "method" : "type", e.target.value)} style={fs}>
-              {["Cash","Check","Credit card","Online","In-kind","Other"].map((m) => <option key={m}>{m}</option>)}
+              {/* a method that isn't in the list (Stock, Register, Stripe) used to show as Cash */}
+              {Array.from(new Set(["Cash","Check","Credit card","Online","In-kind","Other", (isDonation ? draft.method : draft.type) || "Cash"])).map((m) => <option key={m}>{m}</option>)}
             </select>
           </div>
           {!isDonation && <div>{lbl("Check number")}<input value={draft.checkNumber || ""} onChange={(e) => patch("checkNumber", e.target.value)} placeholder="e.g. 1042" style={fs} />
@@ -277,7 +283,11 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
   const shortDate = today; // ISO — was a yearless "Aug 12" label, which broke report date filters and giving statements
   const durationLabel = isPermanent ? "permanent" : duration === "Set end date" ? `through ${fmtDate(endDate)}` : "for one year";
 
-  const save = () => {
+  const save = async () => {
+    // Someone covered by a family membership getting one of their own: they come off the family's list.
+    // Left on it, the next change to the family put its level and renewal date back over the paid one.
+    const primary = pickedC && pickedC.familyOf ? (contacts || []).find((x) => x.id === pickedC.familyOf) : null;
+    if (primary && !await appConfirm(`${fullName(pickedC)} is covered by ${fullName(primary)}\u2019s family membership.\n\nRecord a ${level} membership of their own? They come off ${fullName(primary)}\u2019s family membership. To renew the family membership instead, choose Cancel and pick ${fullName(primary)}.`)) return;
     let who = newName.trim(); let whoId = "";
     // From the register, the member record is updated only when the sale is completed
     // (an abandoned sale used to leave someone marked as a paid-up member).
@@ -290,7 +300,9 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     else if (tender === "Free period") memberNote = `Complimentary${span}.`;
 
     if (mode === "existing" && contactId) {
-      const c = contacts.find((x) => x.id === contactId);
+      const c = { ...contacts.find((x) => x.id === contactId) };
+      if (primary) { doSave({ ...primary, family: (primary.family || []).filter((x) => x !== c.id) }); }
+      delete c.familyOf;
       who = fullName(c); whoId = c.id;
       const termArgs = { level, start: c.renews && c.level && c.renews > today ? c.renews : today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver };
       doSave({ ...c, terms: addTerm(c, termArgs), cardDue: true, memberNo: c.memberNo || nextMemberNo(contacts), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
@@ -305,7 +317,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
       if (registerMode && dues > 0) {
         // Ring it up on the register: do the member bookkeeping (done above) but
         // don't record a separate payment — add a line and let the sale collect it.
-        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues, meta: { kind: "dues", contactId: whoId, who, level, payerId: giver ? giver.id : undefined, payerName: giver ? fullName(giver) : undefined, apply: () => deferred.forEach((c) => saveContact(c)) } });
+        onAddToSale({ name: `${level} membership dues — ${who}`, price: dues, meta: { kind: "dues", contactId: whoId, who, level, payerId: giver ? giver.id : undefined, payerName: giver ? fullName(giver) : undefined, apply: (fix) => deferred.forEach((c) => saveContact(fix ? fix(c) : c)) } });
         onClose();
         return;
       } else if (isCash && dues > 0) {
@@ -324,7 +336,8 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     }
     setDone(true);
   };
-  const canSave = ((mode === "existing" && contactId) || (mode === "new" && newName.trim())) && (tender !== "In-kind" || Number(inkindValue) > 0);
+  const canSave = ((mode === "existing" && contactId) || (mode === "new" && newName.trim())) && (tender !== "In-kind" || Number(inkindValue) > 0)
+    && (!isGift || !!giver); // "someone else is paying" with nobody picked recorded it as paid by the member
 
   const summary = tender === "Comp" ? `Complimentary, ${durationLabel}`
     : tender === "Free period" ? `Free ${durationLabel}`
@@ -473,7 +486,9 @@ function duesAckTemplate(c) {
 }
 function ackDues(p, contact, ctx) {
   const c = ctx || {};
-  const tpl = duesAckTemplate(c);
+  // the saved letters are written to the member ("thank you for renewing your membership"): someone who
+  // paid for another person's membership gets the built-in letter, which thanks them for the gift
+  const tpl = p.forContact && !(contact && contact.id === p.forContact) ? null : duesAckTemplate(c);
   printDuesAck(p, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] },
     onSent: (entry) => c.setPayments && c.setPayments((prev) => prev.map((x) => x.id === p.id ? { ...x, ack: true, ackDate: entry.date, ackTemplate: entry.template || "" } : x)) });
 }
@@ -638,7 +653,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   React.useEffect(() => { if (intent && SHOW.includes(intent.show)) setShowFilter(intent.show); }, [intent && intent.at]);
 
   const addDonation = (d) => {
-    setDonations((prev) => [withReceipt(d, prev), ...prev]);
+    setDonations((prev) => [withReceipt(d, prev, ctx.deletedBin), ...prev]);
     if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
     setShowEntry(false);
   };
@@ -668,7 +683,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   const filtered = ds.filter((d) => {
     if (fundFilter !== "All" && d.fund !== fundFilter) return false;
     if (showFilter === "Needs a thank-you" && (d.ack || d.anonymous || d.contact === "Anonymous")) return false;
-    if (showFilter === "This year" && !String(d.date || "").startsWith(String(new Date().getFullYear()))) return false;
+    if (showFilter === "This year" && !(toISODate(d.date) || "").startsWith(String(new Date().getFullYear()))) return false;
     if (!q) return true;
     const sq = q.toLowerCase();
     return (d.contact || "").toLowerCase().includes(sq) || (d.fund || "").toLowerCase().includes(sq) || (d.date || "").includes(sq);
@@ -708,7 +723,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
         </label>
         <button onClick={() => setBatchEntry(true)} style={btn(T, "secondary")}>Enter a batch</button>
         <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button></span>}>
-      {batchEntry && <BatchGiftEntry T={T} contacts={contacts} onSave={(list) => { setDonations((prev) => { let next = prev; list.forEach((d) => { next = [withReceipt(d, next), ...next]; }); return next; }); if (addActivity) addActivity({ kind: "donation_added", who: `${list.length} gifts`, desc: `Recorded a batch of ${list.length} gifts, ${money(list.reduce((a, d) => a + d.amount, 0))}` }); setBatchEntry(false); }} onClose={() => setBatchEntry(false)} />}
+      {batchEntry && <BatchGiftEntry T={T} contacts={contacts} onSave={(list) => { setDonations((prev) => { let next = prev; list.forEach((d) => { next = [withReceipt(d, next, ctx.deletedBin), ...next]; }); return next; }); if (addActivity) addActivity({ kind: "donation_added", who: `${list.length} gifts`, desc: `Recorded a batch of ${list.length} gifts, ${money(list.reduce((a, d) => a + d.amount, 0))}` }); setBatchEntry(false); }} onClose={() => setBatchEntry(false)} />}
 
       {/* Stats row */}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
@@ -918,7 +933,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
   const [softCredit, setSoftCredit] = useState(initial?.softCredit || "");
   const [softCreditId, setSoftCreditId] = useState(initial?.softCreditId || "");
   // a gift toward an open pledge of this donor (one open pledge is picked for a new gift; editable)
-  const openPledges = mode === "existing" && contactId ? pledgesOf((contacts || []).find((c) => c.id === contactId)).filter((p) => isOpen(p) && p.id !== "legacy") : [];
+  const openPledges = mode === "existing" && contactId ? pledgesOf((contacts || []).find((c) => c.id === contactId)).filter((p) => (isOpen(p) || p.id === initial?.pledgeId) && p.id !== "legacy") : []; // (a gift already counted toward a finished pledge stays on it when edited)
   const [pledgeChoice, setPledgeChoice] = useState(initial && initial.id ? (initial.pledgeId || "") : null);
   const towardPledge = pledgeChoice === null ? (openPledges.length === 1 ? openPledges[0].id : "") : pledgeChoice;
   const [recurring, setRecurring] = useState(initial?.recurring || false);
@@ -941,7 +956,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
 
   const isAnon = mode === "anonymous";
   const donor = isAnon ? "Anonymous" : mode === "existing" ? (contactId ? fullName((contacts || []).find((c) => c.id === contactId)) || "" : "") : donorName.trim();
-  const canSave = (isAnon || donor) && (inkind ? !!desc.trim() && !(Number(amount) < 0) : Number(amount) > 0) && (tribute === "none" || honoree.trim());
+  const canSave = (isAnon || donor) && !!date && (inkind ? !!desc.trim() && !(Number(amount) < 0) : Number(amount) > 0) && (tribute === "none" || honoree.trim());
 
   const save = () => {
     const dateStr = toISODate(date) || date; // store ISO; screens format via fmtAnyDate
@@ -950,18 +965,23 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       const first = desc.trim().split(/\n/)[0].slice(0, 80);
       ctx.setInventory((prev) => [{ id: "inv" + Date.now(), name: first || "Donated item", cat: "Donated", location: "", qty: 1, value: Number(amount) || 0, acquired: dateStr, source: "Donated", vendor: isAnon ? "Anonymous" : donor, notes: `Donated in-kind${condition ? " · condition: " + condition : ""}. ${desc.trim()}`.trim() }, ...(prev || [])]);
     }
+    // An edit starts from the gift as it was: the thank-you date, letter used and stored copy, "family
+    // notified", the in-kind dues link and the check number aren't on this form and used to be lost.
     onSave({
+      ...(editing ? initial : {}),
+      ...(editing && !inkind ? { duesInkind: undefined } : {}),
       id: initial?.id || ("d" + Date.now() + Math.random().toString(36).slice(2, 5)),
       contact: isAnon ? "Anonymous" : donor,
-      contactId: (!isAnon && mode === "existing" && contactId) ? contactId : (initial?.contactId || undefined),
+      // typing a different name makes it that person's gift: it used to stay linked to (and counted for) the old donor
+      contactId: (!isAnon && mode === "existing" && contactId) ? contactId : (mode === "name" && donor !== (initial?.contact || "")) ? undefined : (initial?.contactId || undefined),
       anonymous: isAnon,
       amount: Number(amount) || 0,
       fund, method: inkind ? "In-kind" : (method === "In-kind" ? "Other" : method), date: dateStr, note: note.trim() || undefined, ack: initial?.ack || false,
       ...(initial?.receiptNo ? { receiptNo: initial.receiptNo } : {}),
       ...(softCredit.trim() ? { softCredit: softCredit.trim(), ...(softCreditId ? { softCreditId } : {}) } : { softCredit: undefined, softCreditId: undefined }),
       ...(!inkind && towardPledge && openPledges.some((p) => p.id === towardPledge) ? { pledgeId: towardPledge } : { pledgeId: undefined }),
-      ...(tribute !== "none" ? { tribute, honoree: honoree.trim(), notify: notify.trim() } : {}),
-      ...(recurring && !inkind ? { recurring: true, recurFreq } : {}),
+      ...(tribute !== "none" ? { tribute, honoree: honoree.trim(), notify: notify.trim() } : { tribute: undefined, honoree: undefined, notify: undefined, tributeNotified: undefined }),
+      ...(recurring && !inkind ? { recurring: true, recurFreq } : { recurring: undefined, recurFreq: undefined }),
       appealId: appealId || undefined,
       ...(inkind ? { inkind: true, desc: desc.trim(), condition: condition || undefined, quidDesc: quidDesc.trim() || undefined, quidValue: Number(quidValue) > 0 ? Number(quidValue) : undefined } : { inkind: undefined, desc: undefined, condition: undefined, quidDesc: undefined, quidValue: undefined }),
       ...(inkind && isObject ? { museumObject: true, accession: accession.trim() || undefined, deedDate: deedDate || undefined } : { museumObject: undefined, accession: undefined, deedDate: undefined }),
@@ -1073,7 +1093,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
           {!inkind && <div style={{ flex: 1 }}>
             {lbl("Payment method")}
             <select value={method} onChange={(e) => setMethod(e.target.value)} style={fs}>
-              {DONATION_METHODS.filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}
+              {Array.from(new Set([...DONATION_METHODS, method])).filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}
             </select>
           </div>}
         </div>
@@ -1312,20 +1332,21 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const mctx = React.useContext(HestiaCtx) || {};
   const found = React.useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const now0 = new Date(); const day = 864e5;
+    const now0 = dayStart(todayISO()); const day = 864e5;
     return members.filter((c) => {
       if (ql && !(fullName(c).toLowerCase().includes(ql) || (c.email || "").toLowerCase().includes(ql) || (c.level || "").toLowerCase().includes(ql))) return false;
       if (statusFilter !== "All") {
         if (statusFilter === "Current" && !(c.status === "active" || isLifetime(c))) return false;
-        if (statusFilter === "Renewal due" && c.status !== "due") return false;
-        if (statusFilter === "Lapsed" && c.status !== "lapsed") return false;
+        // a lifetime member never owes dues, whatever status or date is left on the record
+        if (statusFilter === "Renewal due" && (c.status !== "due" || isLifetime(c))) return false;
+        if (statusFilter === "Lapsed" && (c.status !== "lapsed" || isLifetime(c))) return false;
         if (statusFilter === "Lifetime" && !(isLifetime(c))) return false;
       }
       if (levelFilter !== "All" && c.level !== levelFilter) return false;
       if (renewFilter !== "All") {
         const r0 = dayStart(c.renews);
-        if (!r0) return false;
-        const days = (r0 - now0) / day;
+        if (!r0 || isLifetime(c)) return false;
+        const days = Math.round((r0 - now0) / day); // whole days: someone renewing today is due, not overdue
         if (renewFilter === "overdue" && days >= 0) return false;
         if (renewFilter !== "overdue" && !(days >= 0 && days <= Number(renewFilter))) return false;
       }
@@ -1339,13 +1360,13 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const current = members.filter((c) => c.status === "active" && !isLifetime(c)).length;
   const lifetime = members.filter((c) => isLifetime(c)).length;
   // covered family members renew with their primary: not counted, listed or flagged separately
-  const payers = members.filter((c) => !c.familyOf);
+  const payers = members.filter((c) => !c.familyOf && !isLifetime(c)); // nor do lifetime members owe or renew
   const due = payers.filter((c) => c.status === "due").length;
   const lapsed = payers.filter((c) => c.status === "lapsed").length;
 
   const now = new Date();
   const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const in30 = new Date(today0.getTime() + 30 * 864e5);
+  const in30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
   const renewingSoon = payers
     .filter((c) => { const r = dayStart(c.renews); return r && r >= today0 && r <= in30; })
     .sort((a, b) => (dayStart(a.renews) || 0) - (dayStart(b.renews) || 0));
@@ -1372,11 +1393,11 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   // "Dues revenue (year)" really is this year's: before 0.9.91 it summed every dues payment ever.
   const fy = fiscalYearRange(0);
   const yr = fy.label;
-  const duesPayments = (payments || []).filter((p) => { const iso = toISODate(p.date); return p.src === "dues" && iso && iso >= fy.from && iso <= fy.to; });
+  const duesPayments = (payments || []).filter((p) => { const iso = toISODate(p.date); return isCashDues(p) && iso && iso >= fy.from && iso <= fy.to; });
   const ytdDues = duesPayments.reduce((s, p) => s + (Number(p.amt) || 0), 0);
 
   const outstanding = members
-    .filter((c) => !c.deceased && (c.status === "due" || c.status === "lapsed"))
+    .filter((c) => !c.deceased && !isLifetime(c) && (c.status === "due" || c.status === "lapsed"))
     .reduce((s, c) => s + duesForContact(c, LV), 0);
 
   const annualPotential = members

@@ -10,7 +10,7 @@ const LEGACY = "legacy";
 const pledgeId = () => "pl" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const pledgesOf = (c) => !c ? [] : Array.isArray(c.pledges) ? c.pledges : c.pledge ? [{ id: LEGACY, status: "open", ...c.pledge }] : [];
 const isOpen = (p) => !!p && (p.status || "open") === "open";
-const monthsPer = (f) => ({ monthly: 1, quarterly: 3, yearly: 12 })[String(f || "").toLowerCase()] || 0;
+const monthsPer = (f) => ({ monthly: 1, quarterly: 3, yearly: 12, annual: 12, annually: 12 })[String(f || "").toLowerCase()] || 0;
 
 // gifts counted toward a pledge
 function pledgeGifts(p, contact, donations, belongsTo) {

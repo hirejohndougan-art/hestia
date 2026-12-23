@@ -191,15 +191,19 @@ function duesAckHTML(p, contact, opts) {
   const asGift = { amount: Number(p.amt) || 0, date: p.date, receiptNo: p.receiptNo, fund: "Membership", method: p.type };
   if (o.template && o.template.body) return letterDocHTML(o.template.body, contact || { first: p.who || "" }, { ...(o.mergeOpts || {}), gift: asGift, payment: p }, "");
   const dear = (contact && greetName(contact)) || p.who || "Friend";
-  const level = (contact && contact.level) || String(p.what || "").replace(/ membership dues$/, "");
+  // the level this payment was for, not whatever level they're on today
+  const what = String(p.what || ""); const level = (/^(.+?) (?:gift )?membership\b/.exec(what) || [])[1] || (contact && contact.level) || what.replace(/ membership dues$/, "");
+  // Paid for someone else: thank the giver for the gift. It used to describe the giver's own level,
+  // renewal date and member number.
+  const giftFor = p.forContact && !(contact && contact.id === p.forContact) ? ((/gift membership for (.+)$/.exec(what) || /\(gift for (.+)\)$/.exec(what) || [])[1] || "someone else") : "";
   const life = contact && isLifetime(contact);
   const through = contact && contact.renews && !life ? fmtAnyDate(contact.renews) : "";
   const no = contact && contact.memberNo ? String(contact.memberNo) : "";
   return `
       <h1>Thank you for your membership</h1><div class="sub">${new Date().toLocaleDateString()}</div>
       <p style="font-size:14px;line-height:1.7">Dear ${e(dear)},</p>
-      <p style="font-size:14px;line-height:1.7">Thank you for your ${e(level || "membership")}${level ? " membership" : ""} dues of <strong>${money(Number(p.amt) || 0)}</strong>, received ${fmtAnyDate(p.date)}${p.type ? ` by ${e(String(p.type).toLowerCase())}` : ""}.${p.receiptNo ? ` <span style="color:#475569">Receipt #${e(p.receiptNo)}.</span>` : ""}</p>
-      <p style="font-size:14px;line-height:1.7">${life ? "Your lifetime membership never needs renewing." : through ? `Your membership runs through <strong>${e(through)}</strong>.` : ""}${no ? ` Your member number is <strong>${e(no)}</strong>.` : ""}</p>
+      <p style="font-size:14px;line-height:1.7">${giftFor ? `Thank you for giving ${e(giftFor)} a${/^[aeiou]/i.test(level) ? "n" : ""} ${level ? e(level) + " " : ""}membership. We received your payment of <strong>${money(Number(p.amt) || 0)}</strong> on` : `Thank you for your ${e(level || "membership")}${level ? " membership" : ""} dues of <strong>${money(Number(p.amt) || 0)}</strong>, received`} ${fmtAnyDate(p.date)}${p.type ? ` by ${e(String(p.type).toLowerCase())}` : ""}.${p.receiptNo ? ` <span style="color:#475569">Receipt #${e(p.receiptNo)}.</span>` : ""}</p>
+      ${giftFor ? "" : `<p style="font-size:14px;line-height:1.7">${life ? "Your lifetime membership never needs renewing." : through ? `Your membership runs through <strong>${e(through)}</strong>.` : ""}${no ? ` Your member number is <strong>${e(no)}</strong>.` : ""}</p>`}
       <p style="font-size:14px;line-height:1.7">Members like you keep ${e(ORG_NAME || "our organization")} going. Please keep this letter as your receipt.</p>
       <p style="font-size:14px;line-height:1.7;margin-top:24px">With gratitude,<br>${e(ORG_NAME || "")}</p>`;
 }
@@ -218,7 +222,7 @@ function printTributeNotice(g, contact, onSent) {
       <p style="font-size:14px;line-height:1.7">${g.notify ? "Dear " + e(g.notify) + "," : "To the family,"}</p>
       <p style="font-size:14px;line-height:1.7">A generous gift has been made to ${e(org)} ${g.tribute === "memory" ? "in loving memory" : "in honor"} of <strong>${e(g.honoree)}</strong> by ${e(g.anonymous ? "a friend who wishes to remain anonymous" : ((contact && (displayName(contact) || fullName(contact))) || g.contact || "a friend"))}. We are grateful for this thoughtful tribute, which supports our work preserving our community\u2019s history.</p>
       <p style="font-size:13px;line-height:1.7;color:#475569">In keeping with the donor\u2019s wishes, the gift amount is not disclosed.</p>
-      <p style="font-size:14px;line-height:1.7;margin-top:20px">With sympathy and gratitude,<br>${e(ORG_NAME || "")}</p>`;
+      <p style="font-size:14px;line-height:1.7;margin-top:20px">${g.tribute === "memory" ? "With sympathy and gratitude" : "With gratitude"},<br>${e(ORG_NAME || "")}</p>`;
   printHTML(`Tribute notice \u2014 ${g.honoree}`, html, undefined, { kind: "tribute", name: `Tribute notice to ${g.notify || "the family"} (${g.tribute === "memory" ? "in memory of" : "in honor of"} ${g.honoree})`, giftId: g.id, ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (onSent) onSent(entry); } });
 }
 export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice, duesAckHTML, printDuesAck };

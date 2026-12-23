@@ -13,7 +13,7 @@ import { printHTML, printInkindReceipt, printTributeNotice } from "../lib/receip
 import { renderLetterhead, letterBodyHTML } from "../lib/print.js";
 import DOMPurify from "dompurify";
 import { mergeLetter, customFieldValue } from "../lib/letters.js";
-import { pledgesOf, isOpen, pledgeId, pledgeStatus } from "../lib/pledges.js";
+import { LEGACY, pledgesOf, isOpen, pledgeId, pledgeStatus, pledgeGifts } from "../lib/pledges.js";
 import { MAIL_KINDS } from "../lib/maillog.js";
 import { TagPicker, mergeTagList } from "../ui/tagpicker.jsx";
 import { membershipIssues } from "../lib/memberchecks.js";
@@ -62,6 +62,7 @@ function ContactLetter({ T, contact, contacts, templates, logoHTML, orgInfo, lev
 function ManageContactLists({ T, contactTags, setContactTags, contacts, setContacts, onBack }) {
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState(null); // { i, draft }
+  const mctx = React.useContext(HestiaCtx) || {};
   const tags = contactTags || [];
   const countFor = (t) => (contacts || []).filter((c) => (c.tags || []).includes(t)).length;
   const add = () => {
@@ -80,12 +81,15 @@ function ManageContactLists({ T, contactTags, setContactTags, contacts, setConta
     if (tags.some((t, k) => k !== i && t.toLowerCase() === n.toLowerCase())) { appAlert(`"${n}" already exists.`); return; }
     setContactTags(tags.map((t, k) => k === i ? n : t));
     // update the tag on every contact that has it
-    setContacts((prev) => prev.map((c) => (c.tags || []).includes(old) ? { ...c, tags: c.tags.map((x) => x === old ? n : x) } : c));
+    setContacts((prev) => prev.map((c) => (c.tags || []).includes(old) ? { ...c, tags: Array.from(new Set(c.tags.map((x) => x === old ? n : x))) } : c));
+    // and in the saved selections built on it (they went on looking for the old name and matched nobody)
+    if (mctx.setSelections && (mctx.selections || []).some((x) => x && x.list === old)) mctx.setSelections((prev) => (prev || []).map((x) => x && x.list === old ? { ...x, list: n } : x));
     setRenaming(null);
   };
   const remove = (i) => {
     const t = tags[i]; const n = countFor(t);
-    appConfirm(`Remove the "${t}" list?${n ? ` It will be removed from ${n} contact${n === 1 ? "" : "s"}.` : ""} This doesn't delete any contacts.`).then((ok) => {
+    const uses = (mctx.selections || []).filter((x) => x && x.list === t);
+    appConfirm(`Remove the "${t}" list?${n ? ` It will be removed from ${n} contact${n === 1 ? "" : "s"}.` : ""} This doesn't delete any contacts.${uses.length ? `\n\nSaved selections that use this list will match nobody until you change them: ${uses.map((x) => `\u201c${x.name}\u201d`).join(", ")}.` : ""}`).then((ok) => {
       if (!ok) return;
       setContactTags(tags.filter((_, k) => k !== i));
       setContacts((prev) => prev.map((c) => (c.tags || []).includes(t) ? { ...c, tags: c.tags.filter((x) => x !== t) } : c));
@@ -179,24 +183,36 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     // the duplicate's when the master has none.
     ["deceased", "addressBad", "emailOptOut", "noSolicit"].forEach((k) => { resolved[k] = !!(master[k] || other[k]); });
     ["prefix", "preferred", "suffix", "addressee", "salutation"].forEach((k) => { if (!(resolved[k] || "").trim() && (other[k] || "").trim()) resolved[k] = other[k]; });
-    if (!resolved.vol && other.vol) resolved.vol = other.vol;
+    // details kept in a group (volunteer details, Connections, custom fields): the duplicate fills in
+    // whatever the kept record leaves blank. Before, its Connections details were dropped, and its
+    // volunteer details too whenever the kept record had any.
+    const isBlank = (v) => v === undefined || v === null || v === false || v === "" || v === 0 || (Array.isArray(v) && !v.length);
+    const fillFrom = (mine, theirs) => { const out = { ...(mine || {}) }; Object.entries(theirs || {}).forEach(([k, v]) => { if (isBlank(out[k]) && !isBlank(v)) out[k] = v; }); return out; };
+    if (master.vol || other.vol) resolved.vol = fillFrom(master.vol, other.vol);
+    if (isConnection(master) || isConnection(other)) resolved.connection = fillFrom(master.connection, other.connection);
+    if (!resolved.lapseReason && other.lapseReason) resolved.lapseReason = other.lapseReason;
     // 0.9.89 fields: keep whichever record has them (master wins when both do)
     if (!hasDuesOverride(resolved) && hasDuesOverride(other)) resolved.duesOverride = other.duesOverride;
     if (!(resolved.planned && resolved.planned.status) && other.planned && other.planned.status) resolved.planned = other.planned;
     if (!resolved.giftedBy && other.giftedBy) resolved.giftedBy = other.giftedBy;
     // membership history: keep both records' terms
     { const seen = new Set(); resolved.terms = [...(master.terms || []), ...(other.terms || [])].filter((t) => t && !seen.has(t.id) && seen.add(t.id)).sort((a, b) => String(a.start || "").localeCompare(String(b.start || ""))); if (!resolved.terms.length) delete resolved.terms; }
+    // never their own spouse or covered by themselves (the two records were linked to each other)
+    if (resolved.spouseId === other.id || resolved.spouseId === master.id) delete resolved.spouseId;
     if (!resolved.spouseId && other.spouseId && other.spouseId !== master.id) resolved.spouseId = other.spouseId;
+    if (resolved.familyOf === other.id || resolved.familyOf === master.id) delete resolved.familyOf;
+    // the membership came from the duplicate, who is covered by someone's family membership: so is the kept record
+    if (!resolved.familyOf && !master.level && other.familyOf && other.familyOf !== master.id && resolved.level && resolved.level === other.level) resolved.familyOf = other.familyOf;
     // the person's own organization links: union, never drop the duplicate's
     { const seen = new Set(); resolved.orgLinks = [...(master.orgLinks || []), ...(other.orgLinks || [])].filter((l) => l && l.contactId && l.contactId !== master.id && l.contactId !== other.id && !seen.has(l.contactId) && seen.add(l.contactId)); if (!resolved.orgLinks.length) delete resolved.orgLinks; }
     // Preserve per-contact histories/links from BOTH records (master wins on conflicts)
     if (master.commLog || other.commLog) resolved.commLog = [...(master.commLog || []), ...(other.commLog || [])];
     if (!resolved.orgLink && other.orgLink) resolved.orgLink = other.orgLink;
-    if (master.customData || other.customData) resolved.customData = { ...(other.customData || {}), ...(master.customData || {}) };
+    if (master.customData || other.customData) resolved.customData = fillFrom(master.customData, other.customData);
     resolved.id = master.id;
     onCommit(resolved, master.id, other.id);
   };
-  const askDelete = () => { appConfirm(`Delete "${fullName(other)}" and keep "${fullName(master)}" as-is? This does not merge any information.`).then((ok) => { if (ok) onDelete(other.id); }); };
+  const askDelete = () => { appConfirm(`Delete "${fullName(other)}" and keep "${fullName(master)}" as-is? This does not merge any information.\n\nIts volunteer hours, shift and event sign-ups, and any family coverage it gives others go with it. Gifts and payments stay in your reports under that name. You can restore it from Settings \u2192 Recently deleted.`).then((ok) => { if (ok) onDelete(other.id); }); };
 
   const colHead = (c, isMaster) => (
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -361,6 +377,9 @@ function MoreMenu({ T, items, label }) {
     </span>
   );
 }
+// Is this payment this person's? By the contact link when there is one (theirs, or a gift membership
+// for them), else by the name. Going by name as well showed a father's dues on the son's record.
+const paymentIsFor = (p, c) => (p.contact || p.forContact) ? p.contact === c.id || p.forContact === c.id : !!p.who && p.who === fullName(c);
 function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
   const ctx = React.useContext(HestiaCtx);
   const [q, setQ] = useState(""); const [tag, setTag] = useState("All");
@@ -426,7 +445,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
     // search also looks at tags, what a connection does and their company (0.9.108)
-    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && memOk(c) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
+    return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && memOk(c) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.landline || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
   }, [contacts, tag, q, show, memFilter]);
   // sort the filtered list by the chosen column/direction
   const sortVal = (c) => {
@@ -473,6 +492,17 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   // commit a resolved merge: `keep` is the final record (keepId = which original to overwrite), drop the other
   const commitMerge = (resolved, keepId, dropId) => {
     const dropC = contacts.find((c) => c.id === dropId);
+    // The removed record's pledges come along. One from before 0.9.100 (or converted from one) counts
+    // "every gift since its start", which would mix in the kept person's gifts, so its own gifts are
+    // linked to it and its progress stays what it was. An old single pledge on either record used to be
+    // lost: dropped from the removed one, hidden on the kept one once another pledge joined it.
+    const linkGift = new Map(); // gift id -> pledge id
+    const dropPledges = dropC ? pledgesOf(dropC).filter(Boolean).map((pl) => {
+      if (pl.id !== LEGACY && !pl.legacyCount) return pl;
+      const real = { ...pl, id: pl.id === LEGACY ? pledgeId() : pl.id }; delete real.legacyCount;
+      pledgeGifts(pl, dropC, donations, donationBelongsTo).forEach((g) => { if (!g.pledgeId) linkGift.set(g.id, real.id); });
+      return real;
+    }) : [];
     // Re-point the dropped record's donations at the kept contact. Donations
     // carry contactId now, but older ones may only have the name — both cases
     // are handled below. Runs even when the names match, so a same-name merge
@@ -482,13 +512,16 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       setDonations((prev) => prev.map((d) => {
         let x = (d.contactId === dropId || (!d.contactId && fromName && d.contact === fromName)) ? { ...d, contact: toName || d.contact, contactId: keepId } : d;
         if (x.softCreditId === dropId) x = { ...x, softCreditId: keepId }; // soft credits (0.9.114)
+        if (linkGift.has(x.id)) x = { ...x, pledgeId: linkGift.get(x.id) };
         return x;
       }));
     }
     // Everything else linked to the dropped record by id moves to the kept one too
     // (before 0.9.89 only gifts did; dues payments, volunteer hours, shift
     // sign-ups and event registrations stayed pointed at a record that no longer existed).
-    if (setPayments) setPayments((prev) => prev.map((p) => (p.contact === dropId || p.forContact === dropId) ? { ...p, contact: p.contact === dropId ? keepId : p.contact, forContact: p.forContact === dropId ? keepId : p.forContact } : p));
+    // (an older payment with only the removed person's name on it is linked now, unless someone else has that name)
+    const dropName = dropC ? fullName(dropC) : ""; const onlyOne = !!dropName && !(contacts || []).some((c) => c.id !== dropId && c.id !== keepId && fullName(c) === dropName);
+    if (setPayments) setPayments((prev) => prev.map((p) => onlyOne && !p.contact && !p.forContact && p.who === dropName ? { ...p, contact: keepId } : (p.contact === dropId || p.forContact === dropId) ? { ...p, contact: p.contact === dropId ? keepId : p.contact, forContact: p.forContact === dropId ? keepId : p.forContact } : p));
     if (setVolHours) setVolHours((prev) => (prev || []).map((h) => h.volId === dropId ? { ...h, volId: keepId } : h));
     if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(dropId) ? { ...sh, signups: Array.from(new Set(sh.signups.map((x) => x === dropId ? keepId : x))) } : sh));
     if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === dropId) || (ev.waitlist || []).some((w) => w.contactId === dropId) ? { ...ev, regs: (ev.regs || []).map((r) => r.contactId === dropId ? { ...r, contactId: keepId } : r), waitlist: (ev.waitlist || []).map((w) => w.contactId === dropId ? { ...w, contactId: keepId } : w) } : ev));
@@ -505,15 +538,17 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     if (ctx.setVisitorLog) ctx.setVisitorLog((prev) => (prev || []).map((v) => (v.memberId === dropId || v.contactId === dropId) ? { ...v, memberId: v.memberId === dropId ? keepId : v.memberId, contactId: v.contactId === dropId ? keepId : v.contactId } : v));
     // the removed record's pledges and member number aren't lost when the kept one has none
     if (dropC) {
-      const have = new Set((resolved.pledges || []).map((pl) => pl.id));
-      const extra = (Array.isArray(dropC.pledges) ? dropC.pledges : []).filter((pl) => pl && !have.has(pl.id));
-      if (extra.length) resolved = { ...resolved, pledges: [...(resolved.pledges || []), ...extra] };
+      const mine = pledgesOf(resolved).filter(Boolean); const have = new Set(mine.map((pl) => pl.id));
+      const extra = dropPledges.filter((pl) => !have.has(pl.id));
+      if (extra.length) { resolved = { ...resolved, pledges: [...mine.map((pl) => pl.id === LEGACY ? { ...pl, id: pledgeId(), legacyCount: true } : pl), ...extra] }; delete resolved.pledge; }
       if (!resolved.memberNo && dropC.memberNo) resolved = { ...resolved, memberNo: dropC.memberNo };
     }
     setContacts((prev) => prev.map((c) => c.id === keepId ? resolved : c).filter((c) => c.id !== dropId)
       .map((c) => c.giftedBy && c.giftedBy.contactId === dropId ? { ...c, giftedBy: { ...c.giftedBy, contactId: keepId } } : c)
       // Re-point any org affiliations that referenced the dropped record
-      .map((c) => c.spouseId === dropId ? { ...c, spouseId: keepId } : c)
+      // (their spouse follows; when the kept record already has another spouse, the old link is dropped
+      // rather than left pointing one way)
+      .map((c) => { if (c.spouseId !== dropId) return c; if (!resolved.spouseId || resolved.spouseId === c.id) return { ...c, spouseId: keepId }; const y = { ...c }; delete y.spouseId; return y; })
       .map((c) => {
         const hasOld = c.orgLink && c.orgLink.contactId === dropId;
         const hasNew = (c.orgLinks || []).some((l) => l.contactId === dropId);
@@ -526,23 +561,41 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       .map((c) => c.familyOf === dropId ? { ...c, familyOf: keepId } : c));
     setComparePair(null);
   };
-  // delete the duplicate outright (no merge); keep the master untouched
+  // Delete a contact: into Recently deleted with everything needed to put them back, and nobody
+  // left pointing at them. Used by Delete on their page and by "Delete duplicate".
+  const trashContact = (c) => {
+    // Keep everything needed to put this person back exactly as they were.
+    if (ctx.binPut) ctx.binPut({ kind: "contact", label: fullName(c), record: c, related: {
+      volHours: (volHours || []).filter((h) => h.volId === c.id),
+      shiftIds: (shifts || []).filter((sh) => (sh.signups || []).includes(c.id)).map((sh) => sh.id),
+      eventRegs: (events || []).flatMap((ev) => (ev.regs || []).filter((r) => r.contactId === c.id).map((reg) => ({ eventId: ev.id, reg }))),
+      spouseOf: c.spouseId || ((contacts || []).find((x) => x.spouseId === c.id) || {}).id || null,
+      familyOf: (contacts || []).filter((x) => (x.family || []).includes(c.id)).map((x) => x.id),
+      orgLinkOf: (contacts || []).flatMap((x) => orgLinksOf(x).filter((l) => l.contactId === c.id).map((link) => ({ personId: x.id, link }))),
+    } });
+    setContacts(contacts.filter((x) => x.id !== c.id)
+      .map((x) => x.spouseId === c.id ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
+      .map((x) => (x.orgLink && x.orgLink.contactId === c.id) || (x.orgLinks || []).some((l) => l.contactId === c.id) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === c.id ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== c.id) } : x)
+      .map((x) => (x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x)
+      .map((x) => x.familyOf === c.id ? (() => { const y = { ...x, level: "", status: "", renews: "" }; delete y.familyOf; return y; })() : x));
+    if (setVolHours) setVolHours((prev) => (prev || []).filter((h) => h.volId !== c.id));
+    if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(c.id) ? { ...sh, signups: sh.signups.filter((id) => id !== c.id) } : sh));
+    if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev));
+    if (addActivity) addActivity({ kind: "contact", who: fullName(c), desc: `Deleted contact ${fullName(c)}.` });
+  };
+  // delete the duplicate outright (no merge); keep the master untouched. It used to skip most of the
+  // above: its volunteer hours, sign-ups and covered family were left pointing at a contact that was
+  // gone, and restoring it didn't put its links back.
   const deleteDuplicate = (dropId) => {
     const rec = (contacts || []).find((c) => c.id === dropId);
-    if (rec && ctx.binPut) ctx.binPut({ kind: "contact", label: fullName(rec), record: rec, related: {} });
-    // and nobody keeps pointing at it as a spouse, family member or organization (0.9.114), as
-    // when a contact is deleted from its own page
-    setContacts((prev) => prev.filter((c) => c.id !== dropId)
-      .map((x) => x.spouseId === dropId ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
-      .map((x) => (x.orgLink && x.orgLink.contactId === dropId) || (x.orgLinks || []).some((l) => l.contactId === dropId) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === dropId ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== dropId) } : x)
-      .map((x) => (x.family || []).includes(dropId) ? { ...x, family: x.family.filter((fid) => fid !== dropId) } : x));
+    if (rec) trashContact(rec);
     setComparePair(null);
   };
 
   if (editing) return <ContactEdit T={T} init={editing} contactTags={allTags} contacts={contacts} onSave={(c) => { saveContact(c); setEditing(null); if (cleanup) { /* stay in cleanup, keep the same tab */ } else if (fromReport) { setSel(null); /* opened from a report: saving finishes, back to the report (0.9.104) */ } else { setSel(c.id); } }} onCancel={() => setEditing(null)} onCreateOrg={(o) => { saveContact(o); return o.id; }} onSaveOther={saveContact} customFields={customFields} />;
   if (donateFor) {
     return <DonationEntryModal T={T} contacts={contacts} initial={{ contact: fullName(donateFor), contactId: donateFor.id }} onSave={(d) => {
-      setDonations((prev) => [withReceipt(d, prev), ...prev]);
+      setDonations((prev) => [withReceipt(d, prev, ctx.deletedBin), ...prev]);
       if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
       setDonateFor(null);
     }} onClose={() => setDonateFor(null)} />;
@@ -575,7 +628,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     return (
       <ErrorBoundary>
       <>
-      <Page T={T} title={displayName(c)} sub={`${c.type}${(() => { const links = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean); return links.length ? ", " + links.join("; ") : ""; })()}, member since ${fmtDate(c.joined)}`} back={() => setSel(null)}
+      <Page T={T} title={displayName(c)} sub={`${c.type || "Individual"}${(() => { const links = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean); return links.length ? ", " + links.join("; ") : ""; })()}, member since ${fmtDate(c.joined)}`} back={() => setSel(null)}
         action={<>{/* one main action, a few common ones, the rest (and Delete) in More (build list 57) */}<button onClick={() => setEditing(c)} style={btn(T)}>Edit</button><button onClick={() => (goLetter ? goLetter(c) : setLetterFor(c))} style={btn(T, "secondary")}>Letter</button>{c.email && <button onClick={() => { window.location.href = `mailto:${c.email}`; }} style={btn(T, "secondary")}>Email</button>}<MoreMenu T={T} items={[
           c.addr1 && { label: "Mailing label", onClick: () => sendToLabels && sendToLabels(c) },
           c.level && !c.deceased && { label: "Membership card", onClick: () => printMembershipCard(c) },
@@ -588,7 +641,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               // registrations are linked by id and would be silently orphaned,
               // so those are listed and cleaned up rather than left dangling.
               const nm = fullName(c);
-              const myPays = (payments || []).filter((p) => p.contact === c.id || p.who === nm).length;
+              const myPays = (payments || []).filter((p) => paymentIsFor(p, c)).length;
               const myGifts = (donations || []).filter((d) => donationBelongsTo(d, c)).length;
               const myHours = (volHours || []).filter((h) => h.volId === c.id);
               const hourTotal = myHours.reduce((a, h) => a + (Number(h.hours) || 0), 0);
@@ -602,24 +655,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               if (covered.length) lines.push(`\u2022 ${covered.length} family member${covered.length === 1 ? " is" : "s are"} covered by their family membership and will no longer be member${covered.length === 1 ? "" : "s"} (restoring ${nm} puts that back).`);
               const msg = `Delete ${nm}?\n\n${lines.join("\n")}\n\nThey go to Settings → Recently deleted, where you can restore them. If you only want to stop mailing them, use the Deceased flag or “No contact” preference instead.`;
               appConfirm(msg).then((ok) => { if (ok) {
-                // Keep everything needed to put this person back exactly as they were.
-                if (ctx.binPut) ctx.binPut({ kind: "contact", label: nm, record: c, related: {
-                  volHours: myHours,
-                  shiftIds: (shifts || []).filter((sh) => (sh.signups || []).includes(c.id)).map((sh) => sh.id),
-                  eventRegs: (events || []).flatMap((ev) => (ev.regs || []).filter((r) => r.contactId === c.id).map((reg) => ({ eventId: ev.id, reg }))),
-                  spouseOf: c.spouseId || ((contacts || []).find((x) => x.spouseId === c.id) || {}).id || null,
-                  familyOf: (contacts || []).filter((x) => (x.family || []).includes(c.id)).map((x) => x.id),
-                  orgLinkOf: (contacts || []).flatMap((x) => (x.orgLinks || []).filter((l) => l.contactId === c.id).map((link) => ({ personId: x.id, link }))),
-                } });
-                setContacts(contacts.filter((x) => x.id !== c.id)
-                  .map((x) => x.spouseId === c.id ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
-                  .map((x) => (x.orgLink && x.orgLink.contactId === c.id) || (x.orgLinks || []).some((l) => l.contactId === c.id) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === c.id ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== c.id) } : x)
-                  .map((x) => (x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x)
-                  .map((x) => x.familyOf === c.id ? (() => { const y = { ...x, level: "", status: "", renews: "" }; delete y.familyOf; return y; })() : x));
-                if (setVolHours) setVolHours((prev) => (prev || []).filter((h) => h.volId !== c.id));
-                if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(c.id) ? { ...sh, signups: sh.signups.filter((id) => id !== c.id) } : sh));
-                if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev));
-                if (addActivity) addActivity({ kind: "contact", who: nm, desc: `Deleted contact ${nm}.` });
+                trashContact(c);
                 setSel(null); } });
             } },
         ]} /></>}>
@@ -719,7 +755,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               );
             })()}
             {c.level && (() => {
-              const dues = (payments || []).filter((p) => p.src === "dues" && (p.who === fullName(c) || p.contact === c.id || p.forContact === c.id));
+              const dues = (payments || []).filter((p) => p.src === "dues" && paymentIsFor(p, c));
               const delDues = (p) => {
                 appConfirm(`Delete this ${money(p.amt)} dues payment from ${fmtAnyDate(p.date)}?\n\nIt will be removed from financial reports. You can restore it from Settings → Recently deleted.`).then((ok) => {
                   if (!ok) return;
@@ -968,8 +1004,11 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
   const items = useMemo(() => {
     const list = [];
     // Dues payments
-    (payments || []).filter((p) => p.who === name || p.contact === c.id).forEach((p) => {
-      list.push({ date: p.date, icon: "🎫", label: "Dues payment", detail: `${money(p.amt)} by ${p.type || "unknown"}`, id: "p" + p.id });
+    (payments || []).filter((p) => paymentIsFor(p, c)).forEach((p) => {
+      // shop sales, tickets and refunds all used to read "Dues payment"
+      const kind = p.src === "sale" || /^Shop sale/.test(p.what || "") ? "Shop sale" : p.src === "event" ? "Event ticket" : p.src === "grant" ? "Grant" : !p.src || p.src === "dues" ? "Dues payment" : "Payment";
+      const refund = p.refund || Number(p.amt) < 0;
+      list.push({ date: p.date, icon: p.src === "sale" ? "\u{1F6CD}\uFE0F" : "🎫", label: refund ? `Refund: ${kind.toLowerCase()}` : kind, detail: `${money(p.amt)} by ${p.type || "unknown"}`, id: "p" + p.id });
     });
     // Donations
     (donations || []).filter((d) => donationBelongsTo(d, c)).forEach((d) => {
@@ -987,7 +1026,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     });
     // Activity log entries mentioning this contact
     (activityLog || []).filter((a) => a.who === name).forEach((a) => {
-      list.push({ date: (a.ts || "").slice(0, 10), icon: "📋", label: activityLabel(a.kind), detail: a.desc, id: "al" + a.id });
+      list.push({ date: a.ts ? todayISO(new Date(a.ts)) : "", icon: "📋", label: activityLabel(a.kind), detail: a.desc, id: "al" + a.id });
     });
     // Soft credits: gifts where this person is recognized (the money is the donor's)
     (donations || []).filter((d) => d && d.softCreditId === c.id).forEach((d) => {
@@ -1119,7 +1158,7 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
   // Connecting a record that isn't typed as an Organization marks it as one,
   // so it behaves like an organization everywhere else from then on.
   const connectAny = (o) => { if (!isOrg(o) && createOrg) createOrg({ ...o, type: "Organization" }); connect(o.id); };
-  const createAndConnect = () => { const id = createOrg({ id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), type: "Organization", org: q.trim(), first: "", last: "", email: "", cell: "", work: "", landline: "", addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], family: [], level: "", status: "active", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" }); if (id) connect(id); };
+  const createAndConnect = () => { const id = createOrg({ id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), type: "Organization", org: q.trim(), first: "", last: "", email: "", cell: "", work: "", landline: "", addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], family: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" }); if (id) connect(id); };
   const remove = (orgId) => {
     const org = (contacts || []).find((x) => x.id === orgId);
     appConfirm(`Disconnect ${fullName(person) || "this contact"} from ${org ? fullName(org) : "this organization"}?\n\nNeither record is deleted \u2014 only the connection.`).then((ok) => {
@@ -1354,7 +1393,9 @@ function SpousePanel({ T, contact, contacts, onChange, saveOther, onOpen }) {
     </Panel>
   );
 }
-function FamilyPanel({ T, contact, contacts, onChange, onOpen }) {
+// saveOther: as for SpousePanel — in the edit form onChange only changes the form, so the family someone
+// is moved off has to be saved separately (it used to keep listing them and took them back later).
+function FamilyPanel({ T, contact, contacts, onChange, saveOther, onOpen }) {
   const [adding, setAdding] = useState(false);
   const fam = (contact.family || []).map((id) => contacts.find((c) => c.id === id)).filter(Boolean);
   const candidates = contacts.filter((c) => c.id !== contact.id && !(contact.family || []).includes(c.id));
@@ -1368,7 +1409,7 @@ function FamilyPanel({ T, contact, contacts, onChange, onOpen }) {
       const other = m.familyOf && m.familyOf !== contact.id ? contacts.find((x) => x.id === m.familyOf) : null;
       if (other && !await appConfirm(`${fullName(m)} is on ${fullName(other)}\u2019s family membership. Move them to ${fullName(contact)}\u2019s?`)) return;
       if (!other && m.level && !m.familyOf && !await appConfirm(`${fullName(m)} has their own ${m.level} membership (${m.status || "no status"}${m.renews ? ", renews " + fmtDate(m.renews) : ""}).\n\nPut them on ${fullName(contact)}\u2019s family membership instead? Their level, status and renewal date will match ${fullName(contact)}\u2019s, and they won\u2019t owe dues of their own.`)) return;
-      if (other) onChange({ ...other, family: (other.family || []).filter((x) => x !== id) });
+      if (other) (saveOther || onChange)({ ...other, family: (other.family || []).filter((x) => x !== id) });
     }
     onChange({ ...contact, family: [...(contact.family || []), id] }); setAdding(false);
   };
@@ -1424,10 +1465,12 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
   // link (partner pointing at someone who doesn't point back).
   const [pendingOthers, setPendingOthers] = useState([]);
   const stageOther = (other) => setPendingOthers((prev) => [...prev.filter((x) => x.id !== other.id), other]);
+  // contacts as they'll be once those staged changes are saved
+  const staged = (contacts || []).map((x) => pendingOthers.find((o) => o.id === x.id) || x);
   const nameMissing = c.type === "Organization" ? !(c.org || "").trim() : !((c.first || "").trim() || (c.last || "").trim() || (c.org || "").trim());
   const emailBad = !!(c.email || "").trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((c.email || "").trim());
   const altEmailBad = !!(c.altEmail || "").trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((c.altEmail || "").trim());
-  const zipBad = !!(c.zip || "").trim() && !/^\d{5}(-\d{4})?$/.test((c.zip || "").trim());
+  const zipBad = !!String(c.zip || "").trim() && !/^\d{5}(-\d{4})?$/.test(String(c.zip || "").trim()); // a ZIP stored as a number crashed the page
   const doSave = async () => {
     if (nameMissing) { appAlert(c.type === "Organization" ? "Give the organization a name before saving." : "Enter a first name, last name, or organization before saving."); return; }
     // Duplicate guard on NEW contacts only: catch the obvious repeat before it
@@ -1638,9 +1681,9 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
       </Panel>
       </>}
       {edTab === "family" && showBusiness && (<>
-        <SpousePanel T={T} contact={c} contacts={contacts} onChange={(next) => setC(next)} saveOther={stageOther} />
+        <SpousePanel T={T} contact={c} contacts={staged} onChange={(next) => setC(next)} saveOther={stageOther} />
         <div style={{ height: 14 }} />
-        <FamilyPanel T={T} contact={c} contacts={contacts} onChange={(next) => setC(next)} />
+        <FamilyPanel T={T} contact={c} contacts={staged} onChange={(next) => setC(next)} saveOther={stageOther} />
       </>)}
       {edTab === "business" && showBusiness && (
         <OrgLinksPanel T={T} person={c} contacts={contacts} onChange={(next) => setC(next)} createOrg={onCreateOrg} />

@@ -1,11 +1,11 @@
 import { isLifetime } from "../lib/dues.js";
 import { Panel, HestiaCtx, Page, Stat } from "../ui/primitives.jsx";
-import { money, dayStart, toISODate } from "../lib/format.js";
+import { money, dayStart, toISODate, todayISO } from "../lib/format.js";
 import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { KV, statRow, two } from "../ui/style.jsx";
 import { bgCheckState, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
-import { incomeRows, isCashOrCheck, duesAwaitingThanks } from "../lib/giving.js";
+import { incomeRows, isCashOrCheck, duesAwaitingThanks, isCashDues } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 import { graceDays, welcomeList } from "../lib/terms.js";
@@ -18,10 +18,10 @@ function GivingTrends({ T, donations, payments }) {
     const now = new Date(); const out = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = d.toISOString().slice(0, 7);
+      const key = todayISO(d).slice(0, 7); const inMonth = (raw) => (toISODate(raw) || "").startsWith(key); // older records store "Aug 12, 2026"-style dates
       const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
-      const gifts = (donations || []).filter((g) => (g.date || "").startsWith(key)).reduce((a, g) => a + (Number(g.amount) || 0), 0);
-      const dues = (payments || []).filter((p) => p.src === "dues" && (p.date || "").startsWith(key)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
+      const gifts = (donations || []).filter((g) => inMonth(g.date)).reduce((a, g) => a + (Number(g.amount) || 0), 0);
+      const dues = (payments || []).filter((p) => isCashDues(p) && inMonth(p.date)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
       out.push({ label, gifts, dues, total: gifts + dues });
     }
     return out;
@@ -53,7 +53,8 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   const members = cs.filter((c) => c.level && !c.deceased);
   const activeMembers = members.filter((c) => c.status === "active" || isLifetime(c)).length;
   // renewals are the primary member's to make: covered family members aren't counted as due/lapsed/renewing
-  const payers = members.filter((c) => !c.familyOf);
+  // and lifetime members never renew, even with an old date or status left on the record
+  const payers = members.filter((c) => !c.familyOf && !isLifetime(c));
   const due = payers.filter((c) => c.status === "due").length;
   const lapsed = payers.filter((c) => c.status === "lapsed").length;
   const lifetime = members.filter((c) => isLifetime(c)).length;
@@ -62,8 +63,8 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   const noAddrHasEmail = members.filter((c) => !hasMailingAddress(c) && !!(c.email || "").trim());
   // "This year" means the current calendar year — the label on the stat says so.
   const thisYear = String(new Date().getFullYear());
-  const giving = ds.filter((d) => (d.date || "").startsWith(thisYear)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
-  const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return payers.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
+  const giving = ds.filter((d) => (toISODate(d.date) || "").startsWith(thisYear)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 30); /* not +30 × 24 h, which is a day short when clocks change */ return payers.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
 
   // ── "Needs attention": pull every time-sensitive item into one actionable list ──
   const attention = (() => {
@@ -88,7 +89,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     // reachable-by-email-only members — the ones a mailing alone would miss
     // statuses that disagree with renewal dates (same rule as the review report, 30-day grace)
     const orgGrace = graceDays(ctx.orgInfo);
-    const statusDrift = members.filter((c) => !isLifetime(c)).filter((c) => {
+    const statusDrift = payers.filter((c) => { // (covered family members follow their primary, as on the review)
       const r = dayStart(c.renews); if (!r) return false;
       const dd = Math.round((r - (() => { const x = new Date(); x.setHours(0,0,0,0); return x; })()) / 864e5);
       const should = dd < -orgGrace ? "lapsed" : dd <= 0 ? "due" : "active";
@@ -122,7 +123,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     if (ackNeeded) items.push({ key: "ack", tone: T.accent, icon: "✉", label: `${ackNeeded} donation${ackNeeded === 1 ? "" : "s"} need a thank-you`, action: () => go("giving", { show: "Needs a thank-you" }) });
     // dues payments not yet thanked (recorded since 0.9.115)
     const duesThanks = duesAwaitingThanks(payments).length;
-    if (duesThanks) items.push({ key: "duesack", tone: T.accent, icon: "\u{1F39F}\uFE0F", label: `${duesThanks} dues payment${duesThanks === 1 ? "" : "s"} need a thank-you`, action: () => go("membership") });
+    if (duesThanks) items.push({ key: "duesack", tone: T.accent, icon: "\u{1F39F}\uFE0F", label: `${duesThanks} dues payment${duesThanks === 1 ? "" : "s"} need a thank-you`, action: () => go("membership", { tab: "thanks" }) });
     // pledge payments coming due, and recurring donors whose next gift is late (nothing happens on its own)
     const pdue = pledgesDue(contacts, donations, donationBelongsTo);
     if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact") });
@@ -185,7 +186,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
         <Panel T={T} title="Society at a glance">
           {/* 0.9.116 (build list 63): only what the cards above don't already show */}
           <KV T={T} k="Members on file (all statuses)" v={members.length} />
-          <KV T={T} k={`Dues collected in ${new Date().getFullYear()}`} v={money((payments || []).filter((p) => p.src === "dues" && !p.noncash && String(toISODate(p.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, p) => a + (Number(p.amt) || 0), 0))} />
+          <KV T={T} k={`Dues collected in ${new Date().getFullYear()}`} v={money((payments || []).filter((p) => isCashDues(p) && String(toISODate(p.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, p) => a + (Number(p.amt) || 0), 0))} />
           <KV T={T} k="Total giving (all time)" v={money(ds.reduce((a, d) => a + (Number(d.amount) || 0), 0))} />
           <KV T={T} k={`Volunteer hours in ${new Date().getFullYear()}`} v={(((ctx && ctx.volHours) || []).filter((h) => String(toISODate(h.date) || "").startsWith(String(new Date().getFullYear()))).reduce((a, h) => a + (Number(h.hours) || 0), 0)).toFixed(1)} />
           <KV T={T} k="Shop items" v={st.length} />

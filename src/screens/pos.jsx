@@ -9,7 +9,7 @@ import { appAlert, ORG_NAME, appConfirm } from "../lib/runtime.js";
 import { printHTML } from "../lib/receipts.js";
 import { DENOMS, TENDER_TYPES } from "../lib/giving.js";
 import { RecordDonation, RecordMembership } from "./giving.jsx";
-import { fullName, byLastName, findByMemberNo } from "../lib/contacts.js";
+import { fullName, byLastName, findByMemberNo, nextMemberNo } from "../lib/contacts.js";
 import { listName } from "../lib/tablesort.js";
 import { barcodeSVG } from "../lib/print.js";
 import { parseCSV } from "../lib/csvimport.js";
@@ -209,13 +209,24 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
     // dues and gifts showed as shop sales and dues never reached Membership's dues revenue).
     const shopAmt = Math.round((total - otherSub) * 100) / 100;
     if (addPayment && shopAmt !== 0) addPayment({ who: member ? fullName(member) : "Walk-in", what: `Shop sale ${sale.id}`, amt: shopAmt, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "sale", saleId: sale.id });
+    // Two new members in one sale were each given the next free member number when their line was
+    // added, so both got the same one (and one card scanned as the other person).
+    const known = (contacts || []).slice();
+    const ownNumber = (c) => {
+      const clash = c.memberNo && known.some((x) => x.id !== c.id && String(x.memberNo || "").trim() === String(c.memberNo).trim());
+      // and the membership's history says how this sale was paid (it always said Cash)
+      const newest = (c.terms || []).length - 1; const was = (contacts || []).find((x) => x.id === c.id);
+      const terms = newest >= 0 && (c.terms || []).length > (((was || {}).terms) || []).length ? c.terms.map((t, i) => i === newest ? { ...t, tender: tt.label } : t) : c.terms;
+      const next = { ...c, ...(terms ? { terms } : {}), ...(clash ? { memberNo: nextMemberNo(known) } : {}) };
+      known.push(next); return next;
+    };
     lines.filter((l) => l.kind === "nonsale").forEach((l) => {
       const m = l.meta || {};
       if (m.kind === "dues") {
-        if (m.apply) m.apply();
+        if (m.apply) m.apply(ownNumber);
         if (addPayment) addPayment({ who: m.payerName || m.who || (member ? fullName(member) : "Walk-in"), contact: m.payerId || m.contactId || undefined, forContact: m.payerId ? m.contactId : undefined, what: `${m.level || ""} membership dues${m.payerId ? " (gift for " + (m.who || "") + ")" : ""}`.trim(), amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "dues", saleId: sale.id });
       } else if (m.kind === "donation" && m.donation) {
-        if (addDonation) addDonation({ ...m.donation, amount: l.ext, method: tt.label, date: todayISO(), saleId: sale.id });
+        if (addDonation) addDonation({ ...m.donation, amount: l.ext, method: tt.label, ...(needsRef && ref.trim() ? (tender === "check" ? { checkNumber: ref.trim() } : { ref: ref.trim() }) : {}), date: todayISO(), saleId: sale.id });
       } else if (addPayment) {
         // an older/unknown non-sale line: keep it out of shop sales
         addPayment({ who: member ? fullName(member) : "Walk-in", what: `${l.name} (sale ${sale.id})`, amt: l.ext, type: tt.label, ref: needsRef ? ref : "", date: todayISO(), src: "other", saleId: sale.id });
@@ -520,15 +531,16 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
   };
   const rows = hist.filter(matches);
   const saleKey = (s) => (s.id || "") + "|" + (s.iso || ""); // sale ids repeated before 0.9.90
+  const rowsTotal = rows.filter((s) => !s.refunded).reduce((a, s) => a + (s.total || 0), 0); // net of refunds, like the total beside it
   const totalAll = hist.filter((s) => !s.refunded).reduce((a, s) => a + (s.total || 0), 0); // net of refunds
-  const itemsSold = hist.reduce((a, s) => a + (s.lines || []).reduce((b, l) => b + l.qty, 0), 0);
+  const itemsSold = hist.filter((s) => !s.refunded).reduce((a, s) => a + (s.lines || []).reduce((b, l) => b + l.qty, 0), 0);
 
   const printList = () => printHTML("Sales records", `
     <h1>Sales records</h1><div class="sub">${rows.length} sale${rows.length === 1 ? "" : "s"}${q ? ` matching “${q}”` : ""}</div>
     <table><thead><tr><th>Sale</th><th>Date</th><th>Items</th><th>Paid by</th><th>Total</th></tr></thead><tbody>
     ${rows.map(s => `<tr><td>${s.id}${s.refunded ? " (refunded)" : ""}</td><td>${s.dateStr || ""} ${s.time || ""}</td><td>${(s.lines || []).reduce((b, l) => b + l.qty, 0)}</td><td>${s.tender}${s.ref ? " · " + s.ref : ""}</td><td>${money(s.total)}</td></tr>`).join("")}
     </tbody></table>
-    <div class="row tot"><span>Total</span><span>${money(rows.reduce((a, s) => a + (s.total || 0), 0))}</span></div>`);
+    <div class="row tot"><span>${rows.some((s) => s.refunded) ? "Total (refunded sales left out)" : "Total"}</span><span>${money(rowsTotal)}</span></div>`);
 
   // detail view of a single sale
   if (sel) {
@@ -595,7 +607,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
         <Stat T={T} n={hist.length} l="Sales recorded" />
         <Stat T={T} n={money(totalAll)} l="Total sales (net of refunds)" />
         <Stat T={T} n={itemsSold} l="Items sold" />
-        {(q || advActive) && <Stat T={T} n={money(rows.reduce((a, s) => a + (s.total || 0), 0))} l={`Matching (${rows.length})`} tone={T.accent} />}
+        {(q || advActive) && <Stat T={T} n={money(rowsTotal)} l={`Matching (${rows.length})`} tone={T.accent} />}
       </div>
       <div style={{ marginBottom: 14, maxWidth: 560 }}>
         <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Look up a receipt</label>
@@ -786,7 +798,8 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
             <Select T={T} label="Category" value={p.cat || "Misc"} onChange={(v) => set("cat", v)} options={Array.from(new Set(["Books", "Cards", "Merch", "Prints", "Apparel", "Misc", ...(p.cat ? [p.cat] : [])]))} />
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
-            <Field T={T} label="Price" value={String(p.price)} onChange={(v) => set("price", Math.max(0, Number(v) || 0))} type="number" />
+            {/* the number itself, not String(): as text, "12.0" snapped back to "12" while typing, so 12.05 became 125 and 10.00 became 100 */}
+            <Field T={T} label="Price" value={Number(p.price) || 0} onChange={(v) => set("price", Math.max(0, Number(v) || 0))} type="number" />
             <Field T={T} label="In stock" value={String(p.stock)} onChange={(v) => set("stock", parseInt(v, 10) || 0)} type="number" />
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 14, cursor: "pointer" }}>
@@ -1021,6 +1034,9 @@ function CatalogImport({ T, stock, setStock, done }) {
           cat: cati >= 0 ? (r[cati] || "").trim() : "Misc",
           price: pi >= 0 ? Number(String(r[pi]).replace(/[^0-9.]/g, "")) || 0 : 0,
           stock: si >= 0 ? parseInt(String(r[si]).replace(/[^0-9-]/g, ""), 10) || 0 : 0,
+          // what this row really says: updating an existing item changes only these. A price list with no
+          // stock column used to set every updated item's stock to 0 (and category to Misc).
+          given: [["name", ni], ["cat", cati], ["price", pi], ["stock", si]].filter(([, i]) => i >= 0 && String(r[i] === undefined ? "" : r[i]).trim() !== "").map(([k]) => k),
         })).filter((r) => r.name);
         setParsed(recs); setStep(1);
       } catch (err) { setError("Could not read that file as CSV. " + String(err)); }
@@ -1041,7 +1057,7 @@ function CatalogImport({ T, stock, setStock, done }) {
     const newCode = () => { let c; do { c = "SKU-" + Math.floor(1000 + Math.random() * 9000); } while (used.has(lc(c))); used.add(lc(c)); return c; };
     const adds = fresh.map((r) => ({ id: "p" + Date.now() + Math.random().toString(36).slice(2, 7), code: r.code || newCode(), name: r.name, cat: r.cat, price: r.price, stock: r.stock }));
     setStock((s) => [...s, ...adds]);
-    dups.forEach((r, i) => { if (decisions[i] === "update") setStock((s) => s.map((p) => lc(p.code) === lc(r.code) ? { ...p, name: r.name, cat: r.cat, price: r.price, stock: r.stock } : p)); });
+    dups.forEach((r, i) => { if (decisions[i] === "update") setStock((s) => s.map((p) => lc(p.code) === lc(r.code) ? { ...p, ...Object.fromEntries(r.given.map((k) => [k, r[k]])) } : p)); });
     setStep(2);
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "update").length;
