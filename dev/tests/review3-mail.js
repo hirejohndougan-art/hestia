@@ -94,4 +94,9 @@ suite('review3-mail', [
       await new Promise((z) => setTimeout(z, 300)); const e2 = document.querySelector('[data-fltimg]'); return e2 ? e2.style.left : 'gone'; });
     ok(left === '150px' && errs.length === 0, 'picture moved 50px and the editor is still there: ' + left + ' ' + JSON.stringify(errs));
   }],
+  ['lifetime members don\'t get "lapsing" or dues letters', { at: '2026-12-22T12:00:00-06:00', data: { levels: LEVELS, contacts: [C('c1', 'Ann', 'Hale', { addr1: '1 A St', level: 'Individual', status: 'active', renews: '2027-01-05' }), C('c2', 'Lou', 'Senior', { addr1: '2 B St', level: 'Student & Senior', status: 'due', renews: '2027-01-05' })], letterTemplates: [{ id: 't1', name: 'Newsletter', kind: 'letter', body: 'Hi' }] } }, async ({ ok, nav, btn, choose, wait }) => {
+    await nav('Letters'); await btn(/^Generate$/).first().click(); await wait(300); await btn(/^A group$/).click(); await choose('lapsing');
+    ok(/^Print 1 /.test(await btn(/^Print \d/).first().innerText()), 'lapsing within 30 days leaves out the lifetime member: ' + await btn(/^Print \d/).first().innerText());
+    await choose('members_due'); ok(/^Print 0 /.test(await btn(/^Print \d/).first().innerText()), 'dues due leaves out the lifetime member');
+  }],
 ]);

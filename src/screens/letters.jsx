@@ -547,9 +547,9 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
   // hasMailingAddress(). Fixed to use the same single choke point.
   const hasAddr = hasMailingAddress;
   const groups = [
-    { id: "members_due", label: "Members with dues due", filter: (c) => c.level && !c.deceased && !c.familyOf && (c.status === "due" || c.status === "lapsed") }, // covered family members: the primary gets the letter
+    { id: "members_due", label: "Members with dues due", filter: (c) => c.level && !c.deceased && !c.familyOf && !isLifetime(c, mergeOpts.levels) && (c.status === "due" || c.status === "lapsed") }, // covered family members: the primary gets the letter
     { id: "all_members", label: "All members", filter: (c) => !!c.level },
-    { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
+    { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf || isLifetime(c, mergeOpts.levels)) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
     { id: "donors", label: "All donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "pledges_due", label: "Pledge payments due (next 14 days or overdue)", filter: (c) => pledgesDue([c], mergeOpts.donations, donationBelongsTo).length > 0 },
     { id: "all", label: "All contacts", filter: () => true },
