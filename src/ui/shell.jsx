@@ -376,7 +376,7 @@ function LockScreen({ T, orgName, onUnlock }) {
     finally { setBusy(false); }
   };
   return (
-    <div style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
+    <div data-lockscreen style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
       <form onSubmit={go} style={{ width: "min(380px, 100%)", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28, textAlign: "center" }}>
         <div style={{ width: 52, height: 52, borderRadius: 14, background: T.accent, color: "#fff", display: "grid", placeItems: "center", fontSize: 26, fontWeight: 800, margin: "0 auto 12px" }}>H</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800 }}>Hestia is locked</div>

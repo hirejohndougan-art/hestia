@@ -102,7 +102,7 @@ export default function HestiaApp() {
   // Ctrl+K while the sidebar is collapsed to icons: open it and put the cursor in Search (0.9.115)
   const [searchFocusReq, setSearchFocusReq] = useState(0);
   React.useEffect(() => {
-    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k" && navCollapsed && navMode !== "top") { e.preventDefault(); setNavCollapsed(false); setSearchFocusReq(Date.now()); } };
+    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k" && navCollapsed && navMode !== "top" && !document.querySelector("[data-lockscreen]")) { e.preventDefault(); setNavCollapsed(false); setSearchFocusReq(Date.now()); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [navCollapsed, navMode]);
@@ -230,7 +230,9 @@ export default function HestiaApp() {
   const [appLockOn, setAppLockOn] = useState(false);
   // With an app password set, Hestia locks itself when closed to the tray, and after 30 minutes
   // with no one using it (0.9.114). Before, it locked only when it started.
-  const lockNow = React.useCallback(() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); setAppLocked(true); }, []);
+  const lockNow = React.useCallback(() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); if (mainRef.current && mainRef.current.scrollTop) lockScroll.current = mainRef.current.scrollTop; else lockScroll.current = 0; setAppLocked(true); }, []);
+  const openedOnce = React.useRef(false); // the app has been shown since it started
+  const lockScroll = React.useRef(0);
   React.useEffect(() => {
     if (!appLockOn) return undefined;
     const off = window.hestia && window.hestia.onLockNow ? window.hestia.onLockNow(lockNow) : null;
@@ -723,7 +725,7 @@ export default function HestiaApp() {
       return next;
     });
   }, []);
-  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData, onCommit,
+  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo && !appLocked, data: undoData, onCommit,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
   // a change outside the saved data (Password Vault) goes in the log too
   const logOutside = React.useCallback((info) => setChangeLog((prev) => addEntry(prev, makeOutsideEntry(info))), []);
@@ -796,11 +798,16 @@ export default function HestiaApp() {
   if (readProblem) return <><DataReadProblem T={T} info={readProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (locationProblem) return <><DataLocationProblem T={T} dir={locationProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (appLocked === null) return <div style={{ minHeight: "100vh", background: T.bg }} />;
-  if (appLocked) return <LockScreen T={T} orgName={orgInfo && orgInfo.name} onUnlock={() => setAppLocked(false)} />;
+  // Locked at start: nothing else is drawn. Locked later (30 minutes idle, the tray, the Lock button): the
+  // page stays underneath, not shown, so a half-typed form is still there after unlocking (John, 2026-12-22).
+  const lockScreen = appLocked ? <LockScreen T={T} orgName={orgInfo && orgInfo.name} onUnlock={() => { setAppLocked(false); setTimeout(() => { if (mainRef.current) mainRef.current.scrollTop = lockScroll.current; }, 0); }} /> : null;
+  if (appLocked && !openedOnce.current) return lockScreen;
+  openedOnce.current = true;
   const topNav = navMode === "top" && !isMobile;
   return (
     <HestiaCtx.Provider value={ctxValue}>
-    <div style={{ display: "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
+    {lockScreen}
+    <div style={{ display: appLocked ? "none" : "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
       {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={(p) => { setPage(p); setSel(null); }} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length /* as in the side menu; the old volunteers list is always empty */ }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} dark={dark} setDark={setDark} />}
       <style>{`
         /* Inter and Nunito come with the app now (src/fonts.css), not from Google (0.9.114) */
@@ -997,7 +1004,7 @@ export default function HestiaApp() {
         {page === "batchemail" && <BatchEmail T={T} contacts={contacts} orgInfo={orgInfo} intent={batchEmailIntent} clearIntent={() => setBatchEmailIntent(null)} onBack={() => setPage("letters")} />}
         {page === "letters" && <Letters T={T} contacts={contacts} donations={donations} templates={letterTemplates} setTemplates={setLetterTemplates} logo={letterLogo} setLogo={setLetterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} setLetterheads={setLetterheads} intent={lettersIntent} clearIntent={() => setLettersIntent(null)} goLabels={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("mailings"); }} goEnvelopes={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("envelopes"); }} goBatchEmail={(ids, label) => { if (ids && ids.length) setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
         {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
-        {page === "vault" && <PasswordVault T={T} />}
+        {page === "vault" && !appLocked /* never kept behind the lock: a password may be showing */ && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
         {page === "history" && <Page T={T} title="Change history" sub="Every change to Hestia's data, by you or by Claude. Open one to see what it changed, or undo it on its own."><ChangeHistory T={T} /></Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
