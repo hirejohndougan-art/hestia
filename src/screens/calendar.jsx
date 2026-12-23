@@ -225,6 +225,7 @@ function CalEventModal({ T, init, onSave, onClose, onDelete }) {
             <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
             <button onClick={() => {
               if (!e.title.trim()) return;
+              if (!e.date) { appAlert("Choose a date for the event. Without one it wouldn\u2019t show anywhere on the calendar."); return; }
               if (!e.allDay && e.start && e.end && e.end < e.start) { appAlert("The end time is before the start time."); return; }
               if (e.repeat !== "none" && e.repeatUntil && e.repeatUntil < e.date) { appAlert("“Repeat until” is before the first date."); return; }
               onSave(e);

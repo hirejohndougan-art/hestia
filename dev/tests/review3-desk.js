@@ -23,4 +23,8 @@ suite('review3-desk', [
     await nav('Calendar'); await btn(/^Export$/).click(); await wait(200); const [dl] = await Promise.all([p.waitForEvent('download'), btn(/^Download \.ics$/).click()]); const ics = fs.readFileSync(await dl.path(), 'utf8');
     ok(/DTSTART;VALUE=DATE:20261101\r?\nDTEND;VALUE=DATE:20261102/.test(ics), 'Nov 1 to Nov 2: ' + (ics.match(/DTEND.*/) || [''])[0]);
   }],
+  ['a calendar event can\'t be saved without a date', { data: {} }, async ({ p, ok, nav, btn, body, wait, saved }) => {
+    await nav('Calendar'); await btn(/^\+ Event$/).click(); await wait(200); await p.locator('input[placeholder="Event title"]').fill('Board retreat'); await p.locator('.modal-card input[type=date]').first().fill(''); await btn(/^Save$/).last().click(); await wait(300);
+    ok(/Choose a date/i.test(await body()), 'Hestia asks for the date'); ok(!((await saved()).calEvents || []).length, 'nothing invisible is saved');
+  }],
 ]);
