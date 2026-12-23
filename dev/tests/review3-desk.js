@@ -19,4 +19,8 @@ suite('review3-desk', [
   ['entries on the 1st still show when today is the 31st', { at: '2027-03-31T12:00:00-05:00', data: { tasks: [task('t1', 'First of March job', { due: '2027-03-01' }), task('t2', 'Late March job', { due: '2027-03-30' })] } }, async ({ ok, nav, body }) => {
     await nav('Calendar'); const t = await body(); ok(/Late March job/.test(t) && /First of March job/.test(t), 'March 1 task is on the March page on March 31');
   }],
+  ['all-day entries export as a full day when the clocks change', { at: '2026-11-01T12:00:00-06:00', data: { tasks: [task('t1', 'Fall back', { due: '2026-11-01' })] } }, async ({ p, ok, nav, btn, wait }) => {
+    await nav('Calendar'); await btn(/^Export$/).click(); await wait(200); const [dl] = await Promise.all([p.waitForEvent('download'), btn(/^Download \.ics$/).click()]); const ics = fs.readFileSync(await dl.path(), 'utf8');
+    ok(/DTSTART;VALUE=DATE:20261101\r?\nDTEND;VALUE=DATE:20261102/.test(ics), 'Nov 1 to Nov 2: ' + (ics.match(/DTEND.*/) || [''])[0]);
+  }],
 ]);

@@ -49,7 +49,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     items.forEach((i) => {
       const d = i.date.replace(/-/g, "");
       out.push("BEGIN:VEVENT", `UID:${i.id}-${d}@hestia`, `DTSTAMP:${stamp}`); // per-date UID: one shared UID made calendar apps import a repeating event once
-      if (i.allDay || !i.time) { const next = ymd(new Date(parseYMD(i.date).getTime() + 864e5)).replace(/-/g, ""); out.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`); }
+      if (i.allDay || !i.time) { const nx = parseYMD(i.date); nx.setDate(nx.getDate() + 1); /* not +24 hours: the day the clocks change has 25 */ const next = ymd(nx).replace(/-/g, ""); out.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`); }
       else { const t = i.time.replace(":", "") + "00"; out.push(`DTSTART:${d}T${t}`); if (i.end && i.end > i.time) out.push(`DTEND:${d}T${i.end.replace(":", "")}00`); }
       out.push(`SUMMARY:${esc(i.title)}`, i.notes ? `DESCRIPTION:${esc(i.notes)}` : "DESCRIPTION:", "END:VEVENT");
     });
