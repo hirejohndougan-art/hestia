@@ -2,7 +2,7 @@ Status: DONE
 
 # Lane 3 — letters, printing, mailings, events, grants, documents, museum, volunteers, tasks, calendar
 
-2026-12-22, branch `fix/review-3` from f93ba1d (0.9.118). 53 fixes: 8 High, 21 Med, 24 Low. Each was reproduced first with the real code and made-up data, and has a check that failed before its fix. Not tried on Windows, on a real printer or in real Electron.
+2026-12-22, branch `fix/review-3` from f93ba1d (0.9.118). 53 fixes, plus John's 5 choices below: 8 High, 21 Med, 24 Low. Each was reproduced first with the real code and made-up data, and has a check that failed before its fix. Not tried on Windows, on a real printer or in real Electron.
 
 ## Fixed
 
@@ -60,20 +60,25 @@ Status: DONE
 52. **An event with no date showed today's date** (Low, e8ef9fd). `src/screens/events.jsx`
 53. **Supplies: "undefined · undefined"** (Low, 299046a). `src/screens/inventory.jsx`
 
+## John's choices (asked in the chat, 2026-12-22 evening)
+
+Each has a check that failed before the change.
+
+1. **Repeating committee meetings: show the next date, change no record** (7ffa55d). Once the saved date has passed, the Calendar, its .ics export and the committee page show the next one, worked out each time. It shows that one date only, not every later one. **Notifications still need `electron/main.js`: item 7 below.** `src/lib/calendar.js, src/screens/calendar.jsx, tasks.jsx`
+2. **Photos in letters print as the editor shows them** (04009d6). Wide photos in letters already in use move down a little; tall ones no longer run below their box. `src/lib/print.js`
+3. **A deleted document can be scanned in again, as new** (2e2129e). The deleted one stays in Recently deleted and can still be put back. **Takes effect only with `electron/main.js`: item 7 below.** `electron/docindex/intake.js`
+4. **A visitor using someone else's email gets their own contact** (f77c267). It says whose email it also is. The contact's full name, first name, "goes by" name or an added middle initial still matches; a nickname Hestia doesn't know (Bob for Robert) now makes a new contact. `src/screens/museum.jsx`. `dev/tests/visitors.js` typed "Robert Board" for Bo Board's email, which is exactly this case; it now types "Bo Board", its checks are unchanged.
+5. **Monthly tasks on the 31st go back to the 31st** (19fba99). The next task keeps `recurrence.day` only while a short month has moved it; changing the due date by hand forgets it. Yearly February 29 works the same way. Tasks already moved to the 28th stay there. `src/lib/calendar.js, src/screens/tasks.jsx`
+
 ## Needs John
 
-1. **Repeating committee meetings stop after the first one.** (Reproduced.) A monthly meeting set for January 12 shows on the Calendar and in Notifications once. Nothing moves it to February until someone opens the committee and presses Save. Choice: (a) Hestia works out the next date each time it shows the Calendar and Notifications, changing no record (suggested), or (b) it moves the date by itself when Hestia opens. Touches `src/lib/calendar.js` and `electron/main.js`.
-2. **Wide or tall photos in letters print higher than they look in the editor.** (Reproduced: a 200 × 100 photo that sits 350 px down in the editor prints at 300.) The editor centers the photo in a square box; the printout puts it at the top. Choice: make the printout match the editor, which would move photos in letters you already use, or leave it. Change: `floatingImgsHTML` in `src/lib/print.js`, `height:auto` → the box height plus `object-fit:contain`.
-3. **Scanning something again after deleting it.** (Reproduced.) If the document is in Recently deleted, the scan folder skips the new scan as "already in the Document Center" and it never reaches the Inbox (the file itself is safe in Imported). Choice: bring it in as new, or offer to restore the deleted one.
-4. **Sign-in sheet, someone else's email.** If the email belongs to one contact but the name typed is different (a wife using her husband's email, only he is on file), the visit and tick boxes go on his record. Hestia now says so. Choice: keep that, or add a new contact whenever the name doesn't match.
-5. **Monthly tasks on the 31st.** After February they stay on the 28th. Choice: remember the original day, or leave it.
-6. **Existing records, for information.** Visitors added from sign-in sheets before this fix still say "active" with no level: Membership → Checks lists them with a button to clear it. Excel, Word and RTF files already read keep their old words until "Read again".
+1. **Existing records, for information.** Visitors added from sign-in sheets before this fix still say "active" with no level: Membership → Checks lists them with a button to clear it. Excel, Word and RTF files already read keep their old words until "Read again".
 
 Not reproduced, only read: two applications to the same funder with the same program name may both count an award recorded before 0.9.106 (`grantPayments` in `src/lib/grantlib.js`).
 
 ## For the combining chat
 
-1. **Add the new tests to `dev/run-all.sh`:** `review3-print review3-mail review3-docs review3-desk` in the `for t in …` list. `review3-lib.js` is their shared helper, not a test.
+1. **Add the new tests to `dev/run-all.sh`:** `review3-print review3-mail review3-docs review3-desk` in the `for t in …` list, and `review3-main` once item 7 is in. `review3-lib.js` is their shared helper, not a test.
 2. **`src/lib/claudetools.js`, `fillLetter` (lane 1's file). Please make this one:** Claude's fill_letter strips tags with nothing in their place, so lines run together, and since fix c85e5f6 street and city do too. It also returns a letter's hidden picture data and leaves pledge, custom and renewal-page fields wrong. Add `import { extractFloatingImgs, letterBodyPlainText } from "./print.js";` and make the last line:
    ```js
    return { template: tp.name, contact: fullName(c), text: letterBodyPlainText(mergeLetter(extractFloatingImgs(tp.body || "").html, c, { orgInfo: A.orgInfo || {}, levels: A.levels, contacts: A.contacts, customFields: A.customFields || [], donations: A.donations || [] })) };
@@ -81,17 +86,22 @@ Not reproduced, only read: two applications to the same funder with the same pro
    Tried here and backed out: `dev/tests/claude.js` 50/50. Proof: template `<p>Dear {first_name},</p><p>{full_address}</p><p>{renew_url} {custom_table}</p>` + a `data-floating-imgs` div. Before: `Dear Ann,1 Main StDickinson, TX 77539 {custom_table}%5B…`. After: separate lines, real values, no picture data.
 3. **`src/lib/receipts.js`, `printMemberCards` (lane 2 or whoever has it), Low:** with "Supporter" wording on, a member card changes names ("Members Choice Credit Union" → "Supporters Choice…"). Add ` data-noterm` to the `mc-name` and `mc-also` divs. Proof: `supporterWordingHTML('<div class="mc-name" data-noterm>Members Choice</div><div class="mc-level">Individual Member</div>', true)` keeps the name and still changes the level.
 4. **`src/lib/demo.js` (lane 1), Low:** sample shifts use `need`; the app uses `slots`. Volunteers now reads either.
-5. **Tests that fail now and then without any of these changes** (same rate on f93ba1d, 8 runs each): `security.js` "the merged letter preview is shown, picture included" (it reloads before the 0.7 s autosave has written; wait about 1.5 s before `p.reload()`), and `menus.js` "Money in opens …". Run them again alone before suspecting a merge.
-6. **`dev/tests/units.snapshot.json`:** changed `letters.js:letterDocHTML#0,8–11` and `print.js:LETTER_PAGE_CSS`; added `calendar.js:clockTime*` and `grantlib.js:nextLoi*`. If it conflicts, take either side and run `TZ=UTC node dev/tests/units.mjs --update --force`, then check only expected names changed.
+5. **Tests that fail now and then without any of these changes** (all seen on untouched f93ba1d too): `security.js` "the merged letter preview is shown, picture included" (it reloads before the 0.7 s autosave has written; wait about 1.5 s before `p.reload()`), `menus.js` "Money in opens …", `claude.js` "Change history is still there after Hestia restarts" (5 of 12 runs on f93ba1d) and `drawer.js` "… after a restart" (1 of 4). Run them again alone before suspecting a merge.
+6. **`dev/tests/units.snapshot.json`:** changed `letters.js:letterDocHTML#0,8–11` and `print.js:LETTER_PAGE_CSS`; changed `print.js:floatingImgsHTML#23`; added `calendar.js:clockTime*`, `repeatFor*`, `nextMeetingDate*` and `grantlib.js:nextLoi*`. If it conflicts, take either side and run `TZ=UTC node dev/tests/units.mjs --update --force`, then check only expected names changed.
+7. **Two of John's choices need `electron/main.js` (lane 1). Please apply `docs/review/lane-3-main.patch`:** `git apply docs/review/lane-3-main.patch`. It applies cleanly to this branch and to lane 1's branch (f31f35b).
+   - `duplicateOf` calls `storedCopyOf` (in `electron/docindex/intake.js`), so files of documents in Recently deleted don't count as already on file.
+   - `computeCandidates` uses the next meeting date (new `nextMeetingDate`) instead of the saved one that has passed.
+   - `src/lib/claudetools.js`, `calendar`: passes `committees` to `buildCalItems`, so Claude's calendar shows the same meetings.
+   - Proof: `node dev/tests/review3-main.js` runs the real main.js; both checks fail without the patch and pass with it. Tried here and backed out: `mainproc.js` 84, `claude.js` 50, `notifications.js` 22, `doctext.js` 115, no failures.
 
 ## New test files
 
-- `dev/tests/review3-lib.js` (helper), `review3-print.js` (9 checks), `review3-mail.js` (35), `review3-docs.js` (20), `review3-desk.js` (37).
+- `dev/tests/review3-lib.js` (helper), `review3-print.js` (12 checks), `review3-mail.js` (35), `review3-docs.js` (26), `review3-desk.js` (61), `review3-main.js` (2, fail until item 7 is applied).
 
 ## Test results
 
-- `dev/run-all.sh` on the finished code: parse, lint (0 errors, the 6 known warnings), raw escapes, units (32 modules) and sweep2 (54 screens, 0 problems) pass, and every suite passes except `menus.js`, which failed once in the full run and then passed in most runs alone; see 5 above. The Electron smoke test was skipped (no Electron program here).
-- review3 suites: 101 checks, all pass. The baseline before any change was all green.
+- `dev/run-all.sh` again after John's choices: parse, lint (0 errors, the 6 known warnings), raw escapes, units (32 modules) and sweep2 (54 screens, 0 problems) pass, and every suite passes except one or two checks in `security.js`, `claude.js` and `drawer.js`, all "still there after a restart" checks that also fail now and then on f93ba1d; see 5 above. The Electron smoke test was skipped (no Electron program here).
+- review3 suites: 134 checks, all pass (print 12, mail 35, docs 26, desk 61); `review3-main.js` passes only with item 7 applied. The baseline before any change was all green.
 - Also opened about 50 screens and dialogs in this area with records holding almost no fields: nothing crashed after the fixes above.
 
 ## Not covered
