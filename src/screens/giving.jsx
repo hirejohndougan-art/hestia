@@ -680,7 +680,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   const filtered = ds.filter((d) => {
     if (fundFilter !== "All" && d.fund !== fundFilter) return false;
     if (showFilter === "Needs a thank-you" && (d.ack || d.anonymous || d.contact === "Anonymous")) return false;
-    if (showFilter === "This year" && !String(d.date || "").startsWith(String(new Date().getFullYear()))) return false;
+    if (showFilter === "This year" && !(toISODate(d.date) || "").startsWith(String(new Date().getFullYear()))) return false;
     if (!q) return true;
     const sq = q.toLowerCase();
     return (d.contact || "").toLowerCase().includes(sq) || (d.fund || "").toLowerCase().includes(sq) || (d.date || "").includes(sq);

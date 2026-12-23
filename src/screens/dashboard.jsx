@@ -1,6 +1,6 @@
 import { isLifetime } from "../lib/dues.js";
 import { Panel, HestiaCtx, Page, Stat } from "../ui/primitives.jsx";
-import { money, dayStart, toISODate } from "../lib/format.js";
+import { money, dayStart, toISODate, todayISO } from "../lib/format.js";
 import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { KV, statRow, two } from "../ui/style.jsx";
@@ -18,10 +18,10 @@ function GivingTrends({ T, donations, payments }) {
     const now = new Date(); const out = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = d.toISOString().slice(0, 7);
+      const key = todayISO(d).slice(0, 7); const inMonth = (raw) => (toISODate(raw) || "").startsWith(key); // older records store "Aug 12, 2026"-style dates
       const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
-      const gifts = (donations || []).filter((g) => (g.date || "").startsWith(key)).reduce((a, g) => a + (Number(g.amount) || 0), 0);
-      const dues = (payments || []).filter((p) => isCashDues(p) && (p.date || "").startsWith(key)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
+      const gifts = (donations || []).filter((g) => inMonth(g.date)).reduce((a, g) => a + (Number(g.amount) || 0), 0);
+      const dues = (payments || []).filter((p) => isCashDues(p) && inMonth(p.date)).reduce((a, p) => a + (Number(p.amt) || 0), 0);
       out.push({ label, gifts, dues, total: gifts + dues });
     }
     return out;
@@ -63,7 +63,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
   const noAddrHasEmail = members.filter((c) => !hasMailingAddress(c) && !!(c.email || "").trim());
   // "This year" means the current calendar year — the label on the stat says so.
   const thisYear = String(new Date().getFullYear());
-  const giving = ds.filter((d) => (d.date || "").startsWith(thisYear)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const giving = ds.filter((d) => (toISODate(d.date) || "").startsWith(thisYear)).reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const soon = (() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 30); /* not +30 × 24 h, which is a day short when clocks change */ return payers.filter((c) => { const r = dayStart(c.renews); return r && r >= t0 && r <= in30; }).length; })();
 
   // ── "Needs attention": pull every time-sensitive item into one actionable list ──
