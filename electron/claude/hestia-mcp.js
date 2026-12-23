@@ -44,6 +44,22 @@ function post(cfg, body) {
   });
 }
 
+// Hestia's tools: from the Hestia that is running, else the list this extension came with (0.9.120).
+// Before, the list was only ever the extension's own, so each new tool needed "Update in Claude desktop".
+let known = TOOLS;
+function currentTools() {
+  const cfg = readCfg();
+  if (!cfg.enabled || !cfg.port || !cfg.token) return Promise.resolve(known);
+  return new Promise((resolve) => {
+    const req = http.request({ host: "127.0.0.1", port: cfg.port, path: "/tools", method: "GET", timeout: 3000, headers: { Authorization: "Bearer " + cfg.token, Host: `127.0.0.1:${cfg.port}` } }, (res) => {
+      const chunks = []; res.on("data", (c) => chunks.push(c)); res.on("error", () => resolve(known));
+      res.on("end", () => { try { const b = JSON.parse(Buffer.concat(chunks).toString("utf8")); if (res.statusCode === 200 && Array.isArray(b.tools) && b.tools.length) known = b.tools; } catch {} resolve(known); });
+    });
+    req.on("timeout", () => req.destroy()); req.on("error", () => resolve(known)); req.on("close", () => resolve(known));
+    req.end();
+  });
+}
+
 let launching = null;
 function launchHestia(cfg) {
   if (launching) return launching;
@@ -92,10 +108,10 @@ async function onMessage(msg) {
       return reply(id, { protocolVersion: (params && params.protocolVersion) || "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "hestia", title: "Hestia", version: readCfg().version || "1" }, instructions: INSTRUCTIONS });
     }
     if (method === "ping") return reply(id, {});
-    if (method === "tools/list") return reply(id, { tools: TOOLS });
+    if (method === "tools/list") return reply(id, { tools: await currentTools() });
     if (method === "tools/call") {
       const name = params && params.name;
-      if (!TOOLS.some((t) => t.name === name)) return reply(id, { content: [{ type: "text", text: `Hestia has no tool called ${name}.` }], isError: true });
+      if (!known.some((t) => t.name === name) && !(await currentTools()).some((t) => t.name === name)) return reply(id, { content: [{ type: "text", text: `Hestia has no tool called ${name}.` }], isError: true });
       try {
         const r = await callHestia(name, (params && params.arguments) || {});
         if (!r.ok) return reply(id, { content: [{ type: "text", text: r.error || "Hestia couldn't do that." }], isError: true });

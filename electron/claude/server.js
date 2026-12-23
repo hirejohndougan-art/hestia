@@ -12,6 +12,7 @@ const path = require("path");
 const os = require("os");
 const http = require("http");
 const crypto = require("crypto");
+const { TOOLS } = require("./tools.js");
 
 const MAX_BODY = 1024 * 1024;
 const CALL_TIMEOUT_MS = 90000;
@@ -100,6 +101,8 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
     const want = Buffer.from("Bearer " + cfg().token); const got = Buffer.from(String(req.headers.authorization || ""));
     if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return send(401, { error: "Wrong key. In Hestia, Settings › Claude › Connect to Claude desktop again." });
     if (req.method === "GET" && req.url === "/status") return send(200, { ok: true, version });
+    // the tool list comes from the Hestia that is running, so a new version's tools need no new extension (0.9.120)
+    if (req.method === "GET" && req.url === "/tools") return send(200, { ok: true, version, tools: TOOLS });
     if (req.method !== "POST" || req.url !== "/call") return send(404, { error: "Not found." });
     let size = 0; const chunks = [];
     req.on("data", (c) => { size += c.length; if (size > MAX_BODY) { send(413, { error: "Too big." }); req.destroy(); } else chunks.push(c); });
@@ -171,7 +174,6 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
   function serverEntry() { return { command: launch.exe, args: [bridgePath()], env: { ELECTRON_RUN_AS_NODE: "1", HESTIA_DATA_DIR: dataDir } }; }
 
   function manifest() {
-    const { TOOLS } = require("./tools.js");
     return {
       manifest_version: "0.2",
       name: "hestia",

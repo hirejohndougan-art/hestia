@@ -19,7 +19,8 @@ import { extractFloatingImgs, letterBodyPlainText } from "./print.js";
 import { buildCalItems } from "./calendar.js";
 import { daysPast } from "./renewals.js";
 import { canUndo, keyName, fieldChanges } from "./changelog.js";
-import { withDuesReceipt } from "./giving.js";
+import { withDuesReceipt, DONATION_FUNDS } from "./giving.js";
+import { FIELDS as MERGE_FIELDS, mergeDefaults, resolveMerge, applyMerge } from "./mergecontacts.js";
 
 // friendly name → { key in the data, what it is, id prefix, readOnly? }
 const COLLECTIONS = {
@@ -43,8 +44,8 @@ const COLLECTIONS = {
   visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupName, groupSize, notes." },
   research_requests: { key: "researchRequests", prefix: "rr", about: "Research / genealogy requests: requester, email, topic, received, status, fee, notes." },
   deposits: { key: "deposits", prefix: "dep", about: "Bank deposits: date, amount, items (which payments / gifts went in), note." },
-  membership_levels: { key: "levels", prefix: "lvl", about: "Membership levels: name, dues, term (\"1 year\", \"lifetime\"…), benefits." },
-  giving_tiers: { key: "givingTiers", prefix: "tier", about: "Giving recognition tiers: name, min amount." },
+  membership_levels: { key: "levels", prefix: "lvl", about: "Membership levels: name, dues, term (\"1 year\", \"2 years\" or \"lifetime\"), benefitValue (what members get back, in dollars), reciprocal (program name). A level's id is its name. Renaming one moves its members; a lifetime level never comes up for renewal." },
+  giving_tiers: { key: "givingTiers", prefix: "tier", about: "Giving recognition tiers: name, min amount. A tier's id is its name." },
   letter_templates: { key: "letterTemplates", prefix: "lt", about: "Letter templates: name, body (may be HTML) with merge fields like {first_name}, {last_name}, {full_name}, {household_name}, {full_address}, {level}, {renews}, {dues}, {gift_amount}, {today}, {org_name}." },
   letterheads: { key: "letterheads", prefix: "lh", about: "Letterheads (header blocks for printed letters)." },
   contact_fields: { key: "customFields", prefix: "cf", about: "Custom fields on contacts: label, type, options. Values are on each contact under customData {field id: value}." },
@@ -111,8 +112,12 @@ function phoneToCell(o) { if ("phone" in o) { if (!o.cell) o.cell = o.phone ? St
 const isoDate = (v) => (v ? toISODate(v) || String(v) : "");
 const low = (v) => String(v == null ? "" : v).toLowerCase();
 
+// Membership levels and giving tiers are often kept with only a name, no id: Claude was shown none and
+// could change none (0.9.120). Their name is their id. It is only shown to Claude, never saved.
+const idOf = (r) => (r && r.id != null && r.id !== "" ? String(r.id) : String((r && r.name) || ""));
 function withName(colKey, r) {
   if (colKey === "contacts") return { name: fullName(r) || r.org || "", ...r };
+  if (r && typeof r === "object" && (r.id == null || r.id === "") && r.name) return { id: r.name, ...r };
   return r;
 }
 function textOf(r) {
@@ -162,7 +167,7 @@ function deleteContact(A, c) {
 
 function findIn(A, col, id) {
   const list = rowsOf(A, col);
-  const r = list.find((x) => x && String(x.id) === String(id));
+  const r = list.find((x) => x && x.id != null && String(x.id) === String(id)) || list.find((x) => x && idOf(x) === String(id)) || (col.key === "levels" || col.key === "givingTiers" ? list.find((x) => x && low(x.name) === low(id)) : undefined);
   if (!r) throw new Error(`No ${col.name.replace(/_/g, " ")} record with id "${id}". Use list_records to find the id.`);
   return r;
 }
@@ -315,7 +320,7 @@ function prepNew(col, record, A) {
 // numbers given as text ("25.00", "$1,200") become numbers, "true"/"false" become yes/no, and
 // anything that can't be made the right kind is refused with a message saying what's expected.
 const LIST_FIELDS = new Set(["tags", "family", "memberIds", "regs", "waitlist", "signups", "committeeIds", "volunteerIds", "ids", "meetings", "reminders", "terms", "orgLinks", "pledges", "grantIds", "reports", "deliverables", "history", "commLog", "options", "items"]);
-const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate", "qty", "slots"]);
+const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate", "qty", "slots", "benefitValue"]);
 const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "taxExempt", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
 const TEXT_FIELDS = new Set(["first", "last", "org", "name", "title", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "level", "status", "notes", "note", "description", "fund", "method", "contact", "who", "what", "type", "location", "time", "funder", "program", "stage", "priority", "assignedTo", "contactId", "chairId", "appealId", "commPref", "prefix", "suffix", "preferred", "memberNo", "receiptNo", "checkNumber", "sku", "category", "body", "label", "text"]);
 function checkField(k, v, where) {
@@ -353,48 +358,181 @@ function refuseReadOnly(col) {
   if (col.key === "volunteers") throw new Error("Volunteers are contacts on the Volunteer list. Use the contacts collection: tags including \"Volunteer\", and vol {status, roles, skills…} for the details.");
   if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
 }
+const MAX_MANY = 500;
+const DATE_FIELDS = new Set(["date", "renews", "due", "docDate", "deadline", "expiry"]);
+const labelOf = (col, r) => (col.key === "contacts" ? fullName(r) || r.org || "" : String(r.name || r.title || r.contact || r.who || r.what || r.label || r.funder || r.requester || ""));
+const changedFields = (was, next) => fieldChanges(was, next).map((f) => ({ field: f.field, from: clean(f.before, 200), to: clean(f.after, 200) }));
+// a level's term, as Settings offers it; anything else would quietly count as one year
+function termOf(v) {
+  const t = low(v).trim();
+  if (/^life(time)?$/.test(t)) return "lifetime";
+  if (/^(1|one)( year| yr)?$|^(a year|annual(ly)?|year(ly)?|12 months)$/.test(t)) return "1 year";
+  if (/^(2|two)( years?| yrs?)?$|^24 months$/.test(t)) return "2 years";
+  throw new Error(`term must be "1 year", "2 years" or "lifetime", not ${JSON.stringify(v)}.`);
+}
+// what a level's new term means for the people on it, so Claude can say so
+function levelEffect(A, was, next) {
+  if (String(was.term || "1 year") === String(next.term || "1 year")) return {};
+  const on = (A.contacts || []).filter((c) => c.level === was.name && !c.deceased);
+  const undated = on.filter((c) => c.status === "active" && !c.familyOf && !c.renews).length;
+  return { members: on.length, note: next.term === "lifetime" ? "Members at this level no longer come up for renewal." : `Members at this level come up for renewal now.${undated ? ` ${undated} active one${undated === 1 ? " has" : "s have"} no renewal date yet.` : ""}` };
+}
+function checkChanges(col, changes) {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes) || !Object.keys(changes).length) throw new Error("changes must be an object of fields to set (null removes a field).");
+  const set = checkFields(changes, "");
+  if (col.key === "contacts") phoneToCell(set);
+  if (col.key === "levels" && "term" in set) set.term = termOf(set.term);
+  return set;
+}
+// the record as it will be; nothing is saved here
+function nextRecord(A, col, was, set) {
+  const next = { ...was };
+  for (const [k, v] of Object.entries(set)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = DATE_FIELDS.has(k) && v ? isoDate(v) : v; }
+  if (col.key === "donations" && "contactId" in set && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
+  if ((col.key === "levels" || col.key === "givingTiers") && next.name !== was.name) {
+    const what = col.key === "levels" ? "level" : "tier";
+    next.name = String(next.name || "").trim();
+    if (!next.name) throw new Error(col.key === "levels" ? "A membership level needs a name." : "A giving tier needs a name.");
+    if ((A[col.key] || []).some((l) => l !== was && l.name === next.name)) throw new Error(`There is already a ${what} named "${next.name}".`);
+  }
+  return next;
+}
+function saveNext(A, col, was, next) {
+  // members carry their level by name: a rename takes them along, as in Settings (they were left on a level that no longer existed, with $0 dues)
+  if (col.key === "levels" && next.name !== was.name) A.S.contacts((prev) => (prev || []).map((c) => (c.level === was.name ? { ...c, level: next.name } : c)));
+  if (col.key === "contacts") { A.saveContact(next); addLists(A, next.tags, was.tags); }
+  else A.S[col.key]((prev) => (prev || []).map((x) => (idOf(x) === idOf(was) ? next : x)));
+}
+// a list Claude puts someone on joins Contacts' lists, as it does when typed on their page
+function addLists(A, tags, before) {
+  const fresh = (tags || []).filter((t) => t && !(before || []).includes(t));
+  if (fresh.length && A.S.contactTags) A.S.contactTags((prev) => { const out = [...(prev || [])]; fresh.forEach((t) => { if (!out.some((x) => low(x) === low(t))) out.push(t); }); return out.length === (prev || []).length ? prev : out; });
+}
+function readyNew(A, col, record) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
+  const r = prepNew(col, checkFields(record, ""), A);
+  if (col.key === "levels" || col.key === "givingTiers") {
+    r.name = String(r.name || "").trim();
+    if (!r.name) throw new Error(col.key === "levels" ? "A membership level needs a name." : "A giving tier needs a name.");
+    if ((A[col.key] || []).some((l) => low(l.name) === low(r.name))) throw new Error(`There is already one named "${r.name}".`);
+    if (col.key === "levels") r.term = termOf(r.term || "1 year");
+  }
+  return r;
+}
+function saveNew(A, col, r) {
+  if (col.key === "contacts") { A.saveContact(r); addLists(A, r.tags); }
+  else if (col.key === "donations") A.addDonation(r);
+  else if (col.key === "payments") A.addPayment(r);
+  else A.S[col.key]((prev) => [...(prev || []), r]);
+}
 const WRITES = {
   create_record(A, { collection, record }) {
     const col = resolveCollection(collection);
     refuseReadOnly(col);
-    if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
-    const r = prepNew(col, checkFields(record, ""), A);
-    if (col.key === "levels" && !String(r.name || "").trim()) throw new Error("A membership level needs a name.");
-    if (col.key === "contacts") A.saveContact(r);
-    else if (col.key === "donations") { A.addDonation(r); }
-    else if (col.key === "payments") A.addPayment(r);
-    else A.S[col.key]((prev) => [...(prev || []), r]);
-    return { created: col.name, id: r.id, record: clean(withName(col.key, r)), ...(col.key === "donations" ? { note: "A receipt number is assigned automatically." } : {}) };
+    const r = readyNew(A, col, record);
+    saveNew(A, col, r);
+    return { created: col.name, id: idOf(r), record: clean(withName(col.key, r)), ...(col.key === "donations" ? { note: "A receipt number is assigned automatically." } : {}) };
   },
   update_record(A, { collection, id, changes }) {
     const col = resolveCollection(collection);
     refuseReadOnly(col);
-    if (!changes || typeof changes !== "object") throw new Error("changes must be an object of fields to set (null removes a field).");
     const was = findIn(A, col, id);
-    const next = { ...was };
-    const checked = checkFields(changes, "");
-    if (col.key === "contacts") phoneToCell(checked);
-    for (const [k, v] of Object.entries(checked)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
-    if (col.key === "donations" && "contactId" in changes && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
-    if (col.key === "levels" && next.name !== was.name) { // members carry their level by name: a rename takes them along, as in Settings (they were left on a level that no longer existed, with $0 dues)
-      next.name = String(next.name || "").trim();
-      if (!next.name) throw new Error("A membership level needs a name.");
-      if ((A.levels || []).some((l) => l !== was && l.name === next.name)) throw new Error(`There is already a level named "${next.name}".`);
-      A.S.contacts((prev) => (prev || []).map((c) => (c.level === was.name ? { ...c, level: next.name } : c)));
+    const next = nextRecord(A, col, was, checkChanges(col, changes));
+    saveNext(A, col, was, next);
+    return { updated: col.name, id: idOf(next), changed: changedFields(was, next), ...(col.key === "levels" ? levelEffect(A, was, next) : {}) };
+  },
+  // the same change on many records, as one step (0.9.120): everything is checked before anything is saved
+  update_many(A, { collection, ids, where, changes, dry_run }) {
+    const col = resolveCollection(collection);
+    refuseReadOnly(col);
+    const set = checkChanges(col, changes);
+    const hasIds = Array.isArray(ids) && ids.length > 0; const hasWhere = where && typeof where === "object" && Object.keys(where).length > 0;
+    if (hasIds === !!hasWhere) throw new Error("Give ids (a list) or where (filters, as in list_records): one of them, not both.");
+    if ((col.key === "levels" || col.key === "givingTiers") && "name" in set) throw new Error("Rename one at a time with update_record.");
+    const list = hasIds ? [...new Set(ids.map(String))].map((id) => findIn(A, col, id)) : rowsOf(A, col).filter((r) => r && matches(withName(col.key, r), where));
+    if (!list.length) throw new Error("No records match, so nothing was changed.");
+    if (list.length > MAX_MANY) throw new Error(`That is ${list.length} records; the most in one go is ${MAX_MANY}. Narrow it down.`);
+    const pairs = list.map((was) => [was, nextRecord(A, col, was, set)]).filter(([was, next]) => fieldChanges(was, next).length);
+    const shown = pairs.slice(0, 200).map(([was, next]) => ({ id: idOf(next), name: labelOf(col, next), changed: changedFields(was, next) }));
+    const more = pairs.length > shown.length ? { more: pairs.length - shown.length } : {};
+    if (dry_run) return { wouldChange: pairs.length, alreadySo: list.length - pairs.length, records: shown, ...more, note: "Nothing was changed. Call again without dry_run to do it." };
+    for (const [was, next] of pairs) saveNext(A, col, was, next);
+    return { updated: col.name, count: pairs.length, alreadySo: list.length - pairs.length, records: shown, ...more, note: "One step: undo_change puts them all back." };
+  },
+  create_many(A, { collection, records }) {
+    const col = resolveCollection(collection);
+    refuseReadOnly(col);
+    if (!Array.isArray(records) || !records.length) throw new Error("records must be a list of records.");
+    if (records.length > MAX_MANY) throw new Error(`The most in one go is ${MAX_MANY}.`);
+    const used = new Set();
+    const ready = records.map((rec, i) => {
+      try { const r = readyNew(A, col, rec); const key = low(idOf(r)); if (used.has(key)) throw new Error(`"${idOf(r)}" is in the list twice.`); used.add(key); return r; }
+      catch (err) { throw new Error(`Record ${i + 1}: ${err.message} Nothing was added.`); }
+    });
+    ready.forEach((r) => saveNew(A, col, r));
+    return { created: col.name, count: ready.length, records: ready.map((r) => ({ id: idOf(r), name: labelOf(col, r) })), note: "One step: undo_change removes them all." };
+  },
+  // two records for one person: the same merge as Contacts, Clean up contacts
+  merge_contacts(A, { keepId, removeId, fields }) {
+    const keep = contactRef(A, keepId); const other = contactRef(A, removeId);
+    if (!keep || !other) throw new Error("Give keepId and removeId.");
+    if (keep.id === other.id) throw new Error("keepId and removeId are the same contact.");
+    const vals = mergeDefaults(keep, other); const pick = checkFields(fields || {}, "");
+    for (const k of Object.keys(pick)) if (!MERGE_FIELDS.some((f) => f.k === k)) throw new Error(`"${k}" can't be chosen in a merge. Fields: ${MERGE_FIELDS.map((f) => f.k).join(", ")}.`);
+    // nothing a person typed is dropped without being asked: both notes are kept, and a second email address
+    if (keep.notes && other.notes && !String(keep.notes).includes(String(other.notes).trim())) vals.notes = `${keep.notes}\n\n${other.notes}`;
+    if (!vals.altEmail && other.email && low(other.email) !== low(vals.email)) vals.altEmail = other.email;
+    for (const [k, v] of Object.entries(pick)) vals[k] = k === "renews" || k === "joined" ? isoDate(v) : v == null ? "" : v;
+    const resolved = resolveMerge(keep, other, vals);
+    const notKept = MERGE_FIELDS.filter((f) => f.k !== "notes" && f.k !== "type" && other[f.k] && low(other[f.k]) !== low(resolved[f.k]) && !(f.k === "email" && low(resolved.altEmail) === low(other.email))).map((f) => ({ field: f.k, kept: clean(resolved[f.k], 200), dropped: clean(other[f.k], 200) }));
+    applyMerge({ contacts: A.contacts || [], donations: A.donations || [], S: A.S }, resolved, keep.id, other.id);
+    return { kept: { id: keep.id, name: fullName(resolved) }, removed: fullName(other) || other.org || "", notKept, note: "Their gifts, payments, hours, sign-ups, tasks and links are on the kept record now. undo_change puts both back." };
+  },
+  // rename or remove a contact list or a fund everywhere it is used
+  change_list(A, { kind, from, to, remove }) {
+    const old = String(from || "").trim(); const name = String(to || "").trim();
+    if (!old) throw new Error("Give from: the name it has now.");
+    if (!!remove === !!name) throw new Error("Give to (the new name) or remove: true.");
+    if (kind === "contact_list") {
+      const lists = A.contactTags || []; const has = (c) => (c.tags || []).includes(old);
+      const n = (A.contacts || []).filter(has).length;
+      if (!lists.includes(old) && !n) throw new Error(`There's no list called "${old}". Lists: ${lists.join(", ")}.`);
+      if (low(old) === "volunteer") throw new Error("The Volunteers page is built on the Volunteer list, so it keeps its name.");
+      const uses = (A.selections || []).filter((x) => x && x.list === old);
+      if (remove) {
+        A.S.contactTags((prev) => (prev || []).filter((t) => t !== old));
+        A.S.contacts((prev) => (prev || []).map((c) => (has(c) ? { ...c, tags: c.tags.filter((t) => t !== old) } : c)));
+        return { removed: old, contactsTakenOff: n, ...(uses.length ? { note: `These saved selections use it and will match nobody until changed: ${uses.map((x) => x.name).join(", ")}.` } : {}) };
+      }
+      if (lists.some((t) => t !== old && low(t) === low(name))) throw new Error(`There is already a list called "${name}".`);
+      A.S.contactTags((prev) => ((prev || []).includes(old) ? prev.map((t) => (t === old ? name : t)) : [...(prev || []), name]));
+      A.S.contacts((prev) => (prev || []).map((c) => (has(c) ? { ...c, tags: Array.from(new Set(c.tags.map((t) => (t === old ? name : t)))) } : c)));
+      if (uses.length) A.S.selections((prev) => (prev || []).map((x) => (x && x.list === old ? { ...x, list: name } : x)));
+      return { renamed: old, to: name, contacts: n, savedSelections: uses.length };
     }
-    if (col.key === "contacts") A.saveContact(next);
-    else A.S[col.key]((prev) => (prev || []).map((x) => (String(x.id) === String(id) ? next : x)));
-    return { updated: col.name, id, changed: fieldChanges(was, next).map((f) => ({ field: f.field, from: clean(f.before, 200), to: clean(f.after, 200) })) };
+    if (kind === "fund") {
+      const o = A.orgInfo || {}; const used = (A.donations || []).map((d) => d.fund).filter(Boolean);
+      const funds = Array.isArray(o.funds) && o.funds.length ? o.funds : Array.from(new Set([...DONATION_FUNDS, ...used])).map((f) => ({ name: f, code: "" }));
+      if (!funds.some((f) => f.name === old)) throw new Error(`There's no fund called "${old}". Funds: ${funds.map((f) => f.name).join(", ")}.`);
+      const n = used.filter((f) => f === old).length;
+      if (remove) { A.S.orgInfo((prev) => ({ ...prev, funds: funds.filter((f) => f.name !== old) })); return { removed: old, note: n ? `Its ${n} gift${n === 1 ? " keeps" : "s keep"} the fund name.` : undefined }; }
+      if (funds.some((f) => f.name !== old && low(f.name) === low(name))) throw new Error(`There is already a fund called "${name}".`);
+      A.S.orgInfo((prev) => ({ ...prev, funds: funds.map((f) => (f.name === old ? { ...f, name } : f)) }));
+      if (n) A.S.donations((prev) => (prev || []).map((d) => (d.fund === old ? { ...d, fund: name } : d)));
+      return { renamed: old, to: name, gifts: n };
+    }
+    throw new Error("kind must be contact_list or fund.");
   },
   delete_record(A, { collection, id }) {
     const col = resolveCollection(collection);
     refuseReadOnly(col);
     const r = findIn(A, col, id);
+    if (col.key === "levels") { const n = (A.contacts || []).filter((c) => c.level === r.name).length; if (n) throw new Error(`${n} member${n === 1 ? " is" : "s are"} on "${r.name}". Move them to another level first (update_many on contacts).`); }
     const binKinds = { contacts: "contact", donations: "donation", payments: "payment", events: "event", documents: "document" };
     if (col.key === "contacts") deleteContact(A, r);
     else {
       if (binKinds[col.key]) A.binPut({ kind: binKinds[col.key], label: col.key === "donations" ? `${money(r.amount)}${r.contact ? " from " + r.contact : ""}` : col.key === "payments" ? `${money(r.amt)}${r.what ? " (" + r.what + ")" : ""}` : r.name || r.title || "", record: r });
-      A.S[col.key]((prev) => (prev || []).filter((x) => String(x.id) !== String(id)));
+      A.S[col.key]((prev) => (prev || []).filter((x) => idOf(x) !== idOf(r)));
     }
     return { deleted: col.name, id, where: binKinds[col.key] ? "Moved to Recently deleted (restore_deleted puts it back)." : "Removed (undo_change puts it back)." };
   },

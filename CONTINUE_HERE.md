@@ -50,7 +50,7 @@ Developer tools open in development, or in the installed app when it is started 
 - **Lifetime** comes from the level's term: `isLifetime(c, levels)` in `lib/dues.js`.
 - **Dues as money:** `isCashDues` / `isNoncashPay` in `lib/giving.js`. Receipt numbers also look in Recently deleted: pass `deletedBin` to `withReceipt`, `nextReceiptNo` and `withDuesReceipt`.
 - **Repeating meetings:** `nextMeetingDate` in `lib/calendar.js` has a twin in `electron/main.js`; change both.
-- **The Claude extension** (`electron/claude/tools.js`): after a change, Settings > Claude says "Needs updating" until the user clicks "Update in Claude desktop".
+- **The Claude extension** (`electron/claude/tools.js`): after a change, Settings > Claude says "Needs updating" until the user clicks "Update in Claude desktop". From 0.9.120 the extension asks the running Hestia for its tool list, so new tools appear without that click (after Claude desktop is restarted).
 
 ## Tests
 
