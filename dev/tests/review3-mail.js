@@ -20,4 +20,9 @@ suite('review3-mail', [
     ok(/Balance \$200\.00/.test(m.body || ''), 'emailed letter has the real pledge balance: ' + m.body);
     ok(/Table Seven/.test(m.body || '') && /https:\/\/dhs\.org\/renew/.test(m.body || ''), 'emailed letter has the custom field and the renewal page');
   }],
+  ['"Active members" includes lifetime members', { data: { levels: LEVELS, contacts: [C('c1', 'Ann', 'Hale', { addr1: '1 A St', level: 'Individual', status: 'active' }), C('c2', 'Lou', 'Senior', { addr1: '2 B St', level: 'Student & Senior', status: 'lifetime' }), C('c3', 'Old', 'Lapsed', { addr1: '3 C St', level: 'Individual', status: 'lapsed' })] } }, async ({ ok, nav, btn, choose }) => {
+    await nav('Labels'); ok(await btn(/^Print labels \(2\)$/).count() === 1, 'labels for Active members: the paid member and the lifetime member');
+    await nav('Envelopes'); ok(await btn(/^Print envelopes \(2\)$/).count() === 1, 'envelopes for Active members: both');
+    await nav('Postcards'); await choose('active'); ok(await btn(/^Print 2 postcards$/).count() === 1, 'postcards for Active members: both');
+  }],
 ]);

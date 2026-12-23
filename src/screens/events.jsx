@@ -6,7 +6,7 @@ import { dayStart, escHtml, fmtDate, money, todayISO, fmtAnyDate } from "../lib/
 import { fullName, addrLine1, addrLine2, byLastName, hasMailingAddress } from "../lib/contacts.js";
 import { printHTML, printTicketReceipt } from "../lib/receipts.js";
 import { useState, useContext } from "react";
-import { mailList, cityLine, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
+import { mailList, cityLine, isActiveMember, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
 import { extraGroups, solicitOk } from "../lib/groups.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -113,7 +113,7 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
   const [perHousehold, setPerHousehold] = useState(true);
   const segs = [
     { id: "all", label: "All contacts", filter: () => true },
-    { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
+    { id: "active", label: "Active members", filter: isActiveMember },
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf },
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     ...extraGroups(ctx),

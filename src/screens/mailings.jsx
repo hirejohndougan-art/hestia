@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import { btn, linkBtn, tiny, two } from "../ui/style.jsx";
 import { byLastName, fullName, hasMailingAddress, addrCity, addrLine1, addrLine2, addrState, addrZip, dedupeHouseholds, householdName } from "../lib/contacts.js";
 import { escHtml } from "../lib/format.js";
+import { isLifetime } from "../lib/dues.js";
 import { appAlert, appConfirm } from "../lib/runtime.js";
 import { LABEL_TEMPLATES, labelAlignFor, DEFAULT_ENV_SETTINGS, ENVELOPE_SIZES, orgAddressLine } from "../lib/print.js";
 import { printHTML } from "../lib/receipts.js";
@@ -20,6 +21,9 @@ const mailList = (recipients, contacts, perHousehold) => {
   const list = dedupeHouseholds(base);
   return { list, nameFor: (c) => householdName(c, contacts) || fullName(c), merged: base.length - list.length };
 };
+// "Active members" for a mailing: current members and lifetime members. (Lifetime members have the
+// status "lifetime", so a test for "active" alone left them out of labels, envelopes and postcards.)
+const isActiveMember = (c) => !!c.level && (c.status === "active" || isLifetime(c));
 const SolicitToggle = ({ T, on, set, left }) => (
   <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
     <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
@@ -44,7 +48,7 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
 
   const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
   const baseSegs = [
-    { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
+    { id: "active", label: "Active members", filter: isActiveMember },
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
@@ -437,7 +441,7 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
 
   const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
   const baseSegs = [
-    { id: "active", label: "Active members", filter: (c) => c.status === "active" && c.level },
+    { id: "active", label: "Active members", filter: isActiveMember },
     { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf }, // the primary is mailed for a family membership
     { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
     { id: "all", label: "All contacts", filter: () => true },
@@ -690,4 +694,4 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
 }
 
 // ── exports ──
-export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, cityLine, HouseholdToggle, SolicitToggle };
+export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, cityLine, isActiveMember, HouseholdToggle, SolicitToggle };
