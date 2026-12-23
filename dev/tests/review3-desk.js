@@ -84,4 +84,7 @@ suite('review3-desk', [
     await nav('Volunteers'); await btn(/^Hours report$/).click(); await wait(200); const [dl] = await Promise.all([p.waitForEvent('download'), btn(/^Export CSV$/).click()]); const t = fs.readFileSync(await dl.path(), 'utf8');
     ok(/,"?1\.25"?,/.test(t) && /,"?0\.25"?,/.test(t), 'quarter hours aren\'t rounded'); ok(/"'=HYPERLINK/.test(t) && /"front, desk"/.test(t), 'a note starting with = isn\'t run as a formula: ' + t.split('\n')[2]);
   }],
+  ['someone who has died isn\'t offered as a new volunteer', { data: { contacts: [{ id: 'c1', first: 'Rita', last: 'Late', deceased: true, tags: [], family: [] }, { id: 'c2', first: 'Rita', last: 'Lively', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, wait }) => {
+    await nav('Volunteers'); await btn(/^\+ Add volunteer$/).click(); await wait(300); ok(await btn(/Rita Lively/).count() === 1 && await btn(/Rita Late/).count() === 0, 'only the living contact is listed');
+  }],
 ]);

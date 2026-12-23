@@ -154,7 +154,7 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
 function AddVolunteerModal({ T, contacts, existing, onPick, onClose, go }) {
   const [q, setQ] = useState("");
   const have = new Set((existing || []).map((v) => v.id));
-  const pool = (contacts || []).filter((c) => !have.has(c.id));
+  const pool = (contacts || []).filter((c) => !have.has(c.id) && !c.deceased);
   const ql = q.trim().toLowerCase();
   const matches = ql
     ? pool.filter((c) => fullName(c).toLowerCase().includes(ql) || (c.email || "").toLowerCase().includes(ql)).slice(0, 30)
