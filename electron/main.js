@@ -130,17 +130,36 @@ function acquireLock() {
   writeLock();
   if (lockTimer) clearInterval(lockTimer);
   lockTimer = setInterval(() => {
-    const cur = readLock();
-    if (heldByOther(cur)) {
-      // someone else took over (our heartbeat lapsed while asleep) \u2014 stop writing
-      readOnly = true; lockInfo = cur; clearInterval(lockTimer); lockTimer = null;
-      if (mainWindow) try { mainWindow.webContents.send("hestia:lockLost", cur); } catch {}
-      return;
-    }
-    writeLock();
+    // someone else took over (our heartbeat lapsed while asleep): stop writing
+    if (stillOurs()) writeLock();
   }, 30 * 1000);
   return true;
 }
+// The data file as this copy last read or wrote it (size and time), to notice when someone else changed it.
+let seenFile = null;
+function noteDataFile() { try { const s = fs.statSync(dataFile); seenFile = { size: s.size, at: s.mtimeMs }; } catch { seenFile = null; } }
+function changedElsewhere() {
+  try { const s = fs.statSync(dataFile); return !seenFile || s.size !== seenFile.size || Math.abs(s.mtimeMs - seenFile.at) > 2000; }
+  catch { return false; } // no file, or the folder can't be reached: the save itself reports that
+}
+// Is the file still this copy's to write? Asked before every save, not only every 30 seconds: after
+// the computer sleeps or loses the network for a while, another computer may have opened the shared
+// data, changed it, and even closed again (so there's no lock left). The first save after waking used
+// to put this copy's old data over that work.
+function stillOurs() {
+  if (quitting) return true; // the lock was just let go of; this is the save on close
+  const cur = readLock();
+  if (isMine(cur)) return true;
+  if (heldByOther(cur) || changedElsewhere()) {
+    readOnly = true; lockInfo = heldByOther(cur) ? cur : { host: (cur && cur.host) || "another computer" };
+    if (lockTimer) { clearInterval(lockTimer); lockTimer = null; }
+    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("hestia:lockLost", lockInfo); } catch {}
+    return false;
+  }
+  writeLock(); // nobody else has touched the data: carry on
+  return true;
+}
+let quitting = false;
 function releaseLock() {
   try { if (lockTimer) clearInterval(lockTimer); lockTimer = null; const l = readLock(); if (isMine(l)) fs.unlinkSync(lockPath()); } catch {}
 }
@@ -174,7 +193,7 @@ let saveSeq = 0;          // the number given to the latest save
 let committedSeq = 0;     // the number of the save now in the data file
 let inFlight = null;      // { seq, data } of the autosave being written
 function writeData(data) {
-  if (readOnly || mustReload) return false; // another computer owns the data file right now, or the window holds other data
+  if (readOnly || mustReload || !stillOurs()) return false; // another computer owns the data file right now, or the window holds other data
   const seq = ++saveSeq;
   // Coalesce: if a write is already running, remember only the latest data and
   // write it once the current one finishes. Avoids piling up disk writes.
@@ -199,7 +218,7 @@ function startWrite(seq, data) {
       if (committedSeq > seq) { fs.unlink(tmp, () => done(null)); return; }
       fs.rename(tmp, target, (err2) => {
         if (err2) console.error("Could not finalize data file:", err2);
-        else committedSeq = Math.max(committedSeq, seq);
+        else { committedSeq = Math.max(committedSeq, seq); if (target === dataFile) noteDataFile(); }
         done(err2);
       });
     });
@@ -477,7 +496,7 @@ ipcMain.handle("hestia:load", () => {
     readOnly = true;
     return { readError: { file: dataFile, error: String(err && err.message || err), copy: keepUnreadableCopy() } };
   }
-  mustReload = false; // the window now gets what's in the file
+  mustReload = false; noteDataFile(); // the window now gets what's in the file
   const meta = { readOnly, lockedBy: readOnly ? lockInfo : null, dataFile, shared: !!sharedDir };
   return d ? { ...d, _meta: meta } : (readOnly ? { _meta: meta } : null);
 });
@@ -598,14 +617,14 @@ ipcMain.handle("hestia:getIconDataURL", () => {
 // written is thrown away when it finishes instead of replacing this (0.9.114). Its own temp file,
 // so it never writes into the file an autosave is still writing.
 function writeDataSync(data, seq) {
-  if (readOnly || mustReload) return false;
+  if (readOnly || mustReload || !stillOurs()) return false;
   const mySeq = seq || ++saveSeq;
   if (pendingWrite && pendingWrite.seq <= mySeq) pendingWrite = null;
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".sync.tmp";
     fs.writeFileSync(tmp, JSON.stringify(data), "utf8");
-    fs.renameSync(tmp, dataFile);
+    fs.renameSync(tmp, dataFile); noteDataFile();
     committedSeq = Math.max(committedSeq, mySeq);
     return true;
   } catch (err) { console.error("Could not write data file (sync):", err); return false; }
@@ -1571,7 +1590,7 @@ if (!gotLock) {
     });
   });
 
-  app.on("before-quit", () => { isQuitting = true; finishSavesNow(); releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
+  app.on("before-quit", () => { isQuitting = true; finishSavesNow(); if (!readOnly) stillOurs(); quitting = true; releaseLock(); docIntake.stop(); docIndex.stop(); claude.stop(); });
 
   app.on("window-all-closed", () => {
     // With close-to-tray in effect, `close` on the main window is prevented, so
