@@ -186,7 +186,8 @@ function startWrite(seq, data) {
   const done = (err) => { writeInFlight = false; inFlight = null; reportSave(err || null); flushPending(); };
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    const tmp = dataFile + ".tmp";
+    const target = dataFile; // where this save belongs, even if the data folder is switched while it's being written
+    const tmp = target + ".tmp";
     // Compact JSON (no pretty-print) — the autosave file can be large with
     // attachments/logos; indentation roughly doubles size + serialize time for
     // no benefit here. Write async so the main process never blocks on disk
@@ -196,7 +197,7 @@ function startWrite(seq, data) {
       if (err) { console.error("Could not write data file:", err); done(err); return; }
       // a newer save reached the file while this one was being written: keep the newer one
       if (committedSeq > seq) { fs.unlink(tmp, () => done(null)); return; }
-      fs.rename(tmp, dataFile, (err2) => {
+      fs.rename(tmp, target, (err2) => {
         if (err2) console.error("Could not finalize data file:", err2);
         else committedSeq = Math.max(committedSeq, seq);
         done(err2);
@@ -513,6 +514,7 @@ function copyTree(from, to) {
 // the data already there. The old file is never deleted.
 ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
   try {
+    finishSavesNow(); // the last autosave belongs to the folder being left (and is copied from there)
     const target = dir ? path.join(dir, "hestia-data.json") : path.join(dataDir, "hestia-data.json");
     let docsCopied = 0, attachmentsCopied = 0;
     if (dir && mode === "copy") {
@@ -531,7 +533,7 @@ ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
     else { try { fs.unlinkSync(dataLocFile); } catch {} }
     sharedDir = dir || null;
     dataFile = target;
-    readOnly = false; lockInfo = null; mustReload = true;
+    readOnly = false; lockInfo = null; mustReload = true; pendingWrite = null;
     return { ok: true, docsCopied, attachmentsCopied };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
