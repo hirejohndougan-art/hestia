@@ -16,7 +16,7 @@ const fieldWord = (f) => FIELD_WORDS[f] || f.replace(/([a-z])([A-Z])/g, "$1 $2")
 function ChangeDetail({ T, c }) {
   const what = keyName(c.key);
   if (c.outside) return <div style={{ fontSize: 12.5, color: T.textMuted }}>{what === "vault" ? "Password Vault" : what}: {c.kind} {c.name}{c.key === "vault" ? " (passwords themselves are never shown here)" : ""}</div>;
-  if (c.big) return <div style={{ fontSize: 12.5, color: T.textMuted }}>{c.kind} {what} {c.name} — too big to keep here (it holds a picture or file)</div>;
+  if (c.big) return <div style={{ fontSize: 12.5, color: T.textMuted }}>{c.kind} {what} {c.name} — {c.old ? "an older change; its details are no longer kept" : "too big to keep here (it holds a picture or file)"}</div>;
   if (c.whole) {
     return <div style={{ fontSize: 12.5 }}><strong>{what}</strong>{c.name === "order" ? " (order)" : ""}: <span style={{ color: T.textMuted }}>{fmtValue(c.before)}</span> → {fmtValue(c.after)}</div>;
   }
@@ -105,7 +105,7 @@ function ChangeHistory({ T }) {
         );
       })}
       {list.length > shown && <div style={{ textAlign: "center", marginTop: 10 }}><button onClick={() => setShown(shown + 200)} style={btn(T, "secondary")}>Show older changes</button></div>}
-      <p style={{ fontSize: 12, color: T.textMuted, marginTop: 18 }}>Hestia keeps the last 2,000 changes. Ctrl+Z / Ctrl+Y still undo and redo the most recent changes as you work.</p>
+      <p style={{ fontSize: 12, color: T.textMuted, marginTop: 18 }}>Hestia keeps the last 2,000 changes (up to about 20 MB; past that, the oldest are listed but can’t be undone). Ctrl+Z / Ctrl+Y still undo and redo the most recent changes as you work.</p>
     </div>
   );
 }

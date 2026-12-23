@@ -67,7 +67,18 @@ function makeEntry(prev, next, { label, by, note, reverts } = {}) {
 function makeOutsideEntry({ label, by, key, id, name, kind, revert }) {
   return { id: newId(), at: new Date().toISOString(), by: by || "you", label, changes: [{ key, id, name, kind, outside: true, ...(revert ? { revert } : {}) }] };
 }
-const addEntry = (log, entry) => (entry ? [entry, ...(Array.isArray(log) ? log : [])].slice(0, MAX_ENTRIES) : log);
+// The whole log is kept to about 20 MB (John, 2026-12-22): it is saved with the data every time. Past that,
+// the oldest changes stay listed with what they were, without the before and after, so they can't be undone.
+const MAX_LOG_CHARS = 20e6;
+const sizes = new WeakMap(); // entry -> its size, so each is measured once
+const sizeOf = (e) => { let n = sizes.get(e); if (n === undefined) { n = JSON.stringify(e).length; sizes.set(e, n); } return n; };
+const slim = (e) => (!e || !Array.isArray(e.changes) || e.changes.every((c) => c.big || c.outside) ? e : { ...e, changes: e.changes.map((c) => { if (c.big || c.outside) return c; const { before, after, ...rest } = c; return { ...rest, big: true, old: true, kind: c.whole ? "changed" : before == null ? "added" : after == null ? "deleted" : "edited" }; }) });
+function limitLog(log) {
+  let total = 0, over = false;
+  const out = log.map((e) => { if (!over) { total += sizeOf(e); over = total > MAX_LOG_CHARS; } return over ? slim(e) : e; });
+  return over ? out : log;
+}
+const addEntry = (log, entry) => (entry ? limitLog([entry, ...(Array.isArray(log) ? log : [])].slice(0, MAX_ENTRIES)) : log);
 
 // Which fields of a record changed: [{ field, before, after }]
 function fieldChanges(before, after) {
