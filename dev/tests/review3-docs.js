@@ -16,4 +16,9 @@ suite('review3-docs', [
     ok(JSON.stringify((await saved()).documents[0].tags) === '["2026","board minutes","urgent"]', 'three tags saved: ' + JSON.stringify((await saved()).documents[0].tags));
     await btn(/^Done$/).click(); await wait(200); await btn(/^Details$/).nth(1).click(); await wait(300); ok(await i.inputValue() === '', 'the next document starts with its own tags');
   }],
+  ['thumbnails are still made after the list changes', { bridge: `{ ...${BRIDGE}, docBytes: async (n) => { await new Promise((r) => setTimeout(r, 400)); const s = atob('R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs='); return { ok: true, bytes: Uint8Array.from(s, (c) => c.charCodeAt(0)) }; }, thumbGet: async () => ({ ok: true, thumbs: {} }), thumbSave: async (n) => { (window.__thumbs = window.__thumbs || []).push(n); return { ok: true }; } }`,
+    data: { documents: ['a', 'b', 'c', 'd'].map((x) => doc(x, x + '.gif', { storedName: x + '.gif', ext: 'gif' })) } }, async ({ p, ok, nav, wait }) => {
+    await nav('Document Center'); await p.locator('input[placeholder^="Search name"]').fill('c.gif'); await wait(100); await p.locator('input[placeholder^="Search name"]').fill(''); await wait(3500);
+    const t = [...new Set(await p.evaluate(() => window.__thumbs || []))].sort(); ok(t.join() === 'a.gif,b.gif,c.gif,d.gif', 'every document gets its picture: ' + t.join());
+  }],
 ]);
