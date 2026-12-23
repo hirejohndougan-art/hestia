@@ -428,6 +428,9 @@ const WRITES = {
     const lvl = level || c.level;
     if (!lvl) throw new Error(`${fullName(c)} has no membership level; give level.`);
     if (!(A.levels || []).some((l) => l.name === lvl)) throw new Error(`"${lvl}" isn't a membership level. Levels: ${(A.levels || []).map((l) => l.name).join(", ")}.`);
+    // the family's next save puts its level and renewal date back over a covered person's own (Record membership asks first)
+    const primary = c.familyOf && (A.contacts || []).find((x) => x.id === c.familyOf);
+    if (primary) throw new Error(`${fullName(c)} is covered by ${fullName(primary)}'s family membership. Record it for ${fullName(primary)}, or have the person record a membership of their own in Hestia (Membership, Record membership).`);
     const base = { ...c, level: lvl };
     const amt = amount != null ? Number(amount) : duesForContact(base, A.levels);
     if (!(amt > 0)) throw new Error("Give the amount paid.");
@@ -439,7 +442,7 @@ const WRITES = {
     const tender = method || "Cash";
     A.saveContact({ ...base, status: "active", renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });
     // with a receipt number and waiting under "Dues to thank", like the Renew button's (0.9.115)
-    A.S.payments((prev) => [withDuesReceipt({ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, prev || [], A.deletedBin), ...(prev || [])]);
+    A.S.payments((prev) => [withDuesReceipt({ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(tender === "In-kind" ? { noncash: true } : {}), ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, prev || [], A.deletedBin), ...(prev || [])]);
     return { renewed: fullName(c), level: lvl, paid: money(amt), method: tender, date: paid, renewsNow: end, memberCard: "A new member card is marked to print." };
   },
   register_for_event(A, { eventId, contactId, name, count, paid, method, checkNumber }) {
