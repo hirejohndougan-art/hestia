@@ -111,7 +111,7 @@ function PasswordVault({ T }) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vault…" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
         </div>
         <button onClick={() => setChangingPw(true)} style={btn(T, "secondary")}>Change password</button>
-        <button onClick={() => { setRevealed({}); setGate("locked"); }} style={btn(T, "secondary")}>🔒 Lock now</button>
+        <button onClick={() => { setRevealed({}); setEntries([]); setGate("locked"); if (hasApi && window.api.vaultLock) window.api.vaultLock().catch(() => {}); }} style={btn(T, "secondary")}>🔒 Lock now</button>
         <button onClick={() => setEditing({})} style={btn(T)}>+ Add login</button>
       </div>
 
