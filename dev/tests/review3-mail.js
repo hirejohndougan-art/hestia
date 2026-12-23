@@ -69,4 +69,11 @@ suite('review3-mail', [
     ok(/\n1\s*need to be printed \(incl\. 1 excluded/.test(await body()) || /1\s+need to be\s+printed/.test(await body()), 'and "Who this reaches" counts them as printed');
     await btn(/^One contact$/).click(); await pick('Pat', 'Pat Paper'); ok(await btn(/^Email in batches \(1\)$/).count() === 1, 'one person picked by hand can still be emailed');
   }],
+  ['"asks for money" works on a list sent to Batch email', { data: { levels: LEVELS, contacts: [C('c1', 'Ann', 'Hale', { email: 'a@x.org', addr1: '', tags: ['Donor'] }), C('c2', 'Nora', 'Nosolicit', { email: 'n@x.org', addr1: '', noSolicit: true, tags: ['Donor'] })], letterTemplates: [{ id: 't1', name: 'Newsletter', kind: 'letter', body: 'Hi' }] } }, async ({ p, ok, nav, btn, choose, wait }) => {
+    await nav('Letters'); await btn(/^Generate$/).first().click(); await wait(300); await btn(/^A group$/).click(); await choose('donors');
+    await btn(/^Email them instead$/).click(); await wait(500);
+    ok(await btn(/^Start — 2 recipients$/).count() === 1, 'both people arrive in Batch email');
+    await p.getByText(/This email asks for money/).click(); await wait(300);
+    ok(await btn(/^Start — 1 recipient$/).count() === 1, 'ticking the box leaves out "No solicitations": ' + (await btn(/^Start/).innerText()));
+  }],
 ]);

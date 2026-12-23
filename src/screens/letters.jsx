@@ -324,7 +324,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
   const recipients = useMemo(() => {
     if (group === "custom" && presetIds) {
       const idSet = new Set(presetIds);
-      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && c.commPref !== "Print only").sort(byLastName));
+      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
     }
     let list = contacts.filter((c) => c.email && !c.emailOptOut && !c.deceased);
     if (group === "members") list = list.filter((c) => c.level);
