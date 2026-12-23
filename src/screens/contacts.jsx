@@ -972,7 +972,10 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     const list = [];
     // Dues payments
     (payments || []).filter((p) => paymentIsFor(p, c)).forEach((p) => {
-      list.push({ date: p.date, icon: "🎫", label: "Dues payment", detail: `${money(p.amt)} by ${p.type || "unknown"}`, id: "p" + p.id });
+      // shop sales, tickets and refunds all used to read "Dues payment"
+      const kind = p.src === "sale" || /^Shop sale/.test(p.what || "") ? "Shop sale" : p.src === "event" ? "Event ticket" : p.src === "grant" ? "Grant" : !p.src || p.src === "dues" ? "Dues payment" : "Payment";
+      const refund = p.refund || Number(p.amt) < 0;
+      list.push({ date: p.date, icon: p.src === "sale" ? "\u{1F6CD}\uFE0F" : "🎫", label: refund ? `Refund: ${kind.toLowerCase()}` : kind, detail: `${money(p.amt)} by ${p.type || "unknown"}`, id: "p" + p.id });
     });
     // Donations
     (donations || []).filter((d) => donationBelongsTo(d, c)).forEach((d) => {

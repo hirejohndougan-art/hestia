@@ -10,6 +10,7 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   await a.nav('Contacts'); await a.p.locator('tr.hrow', { hasText: 'Newtown' }).click(); await a.p.waitForTimeout(400);
   let t = await a.body();
   ok(/\$20\.00 total/.test(t) && !/\$37\.00/.test(t), "the dues history of one John Smith doesn't include the other's payment");
+  ok(/Shop sale\s*\$12\.00 by Check/.test(t), 'a shop sale on the timeline is called a shop sale, not a dues payment');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);
