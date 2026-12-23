@@ -27,5 +27,14 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   d = await a.data(); const kid = d.contacts.find((c) => c.id === 'kid');
   ok(kid.level === 'Individual' && !kid.familyOf && kid.renews !== iso(40) && kid.renews > iso(300), 'their own paid membership and renewal date stay after the family record is saved (' + kid.level + ', ' + kid.renews + ')');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
+
+  // ── a gift membership needs its giver ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha'), P('g1', 'Gil', 'Giver')] });
+  await a.nav('Membership'); await a.p.locator('button', { hasText: /Record membership$/ }).click(); await a.p.waitForTimeout(300);
+  await a.p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await a.p.waitForTimeout(250); await a.p.locator('button', { hasText: 'Ann Alpha' }).first().click();
+  await a.p.locator('label', { hasText: 'Gift membership' }).locator('input').check(); await a.p.waitForTimeout(150);
+  const rec = a.p.locator('button', { hasText: /^Record \$35\.00$/ });
+  ok(await rec.isDisabled(), 'a gift membership can\'t be recorded until the giver is picked (it was saved as paid by the member)');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);

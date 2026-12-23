@@ -333,7 +333,8 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
     }
     setDone(true);
   };
-  const canSave = ((mode === "existing" && contactId) || (mode === "new" && newName.trim())) && (tender !== "In-kind" || Number(inkindValue) > 0);
+  const canSave = ((mode === "existing" && contactId) || (mode === "new" && newName.trim())) && (tender !== "In-kind" || Number(inkindValue) > 0)
+    && (!isGift || !!giver); // "someone else is paying" with nobody picked recorded it as paid by the member
 
   const summary = tender === "Comp" ? `Complimentary, ${durationLabel}`
     : tender === "Free period" ? `Free ${durationLabel}`
