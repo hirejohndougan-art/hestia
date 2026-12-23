@@ -266,8 +266,24 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
       });
     }
   };
+  // A meeting still to come whose date, time or title was edited: change the calendar entry it already
+  // has. (It used to keep the old time, and a new date added a second meeting beside the old one.)
+  const moveCalendarReminders = (before, after) => {
+    if (!setCalEvents || !before) return;
+    for (const rem of (after.reminders || [])) {
+      const was = (before.reminders || []).find((r) => r.id === rem.id);
+      if (!was || !was.nextDate || was.nextDate < todayISO() || !rem.enabled || !rem.nextDate) continue;
+      if (was.nextDate === rem.nextDate && (was.time || "") === (rem.time || "") && was.title === rem.title) continue;
+      const oldKey = `comrem:${rem.id}:${was.nextDate}`, newKey = `comrem:${rem.id}:${rem.nextDate}`;
+      setCalEvents((prev) => {
+        if (oldKey !== newKey && (prev || []).some((e) => e._remKey === newKey)) return prev;
+        return (prev || []).map((e) => e._remKey === oldKey ? { ...e, _remKey: newKey, date: rem.nextDate, allDay: !rem.time, start: rem.time || "", ...(e.start !== (rem.time || "") ? { end: "" } : {}), ...(was.title !== rem.title ? { title: rem.title || "Committee meeting" } : {}) } : e);
+      });
+    }
+  };
   const save = (c) => {
     const advanced = advanceReminders(c);
+    moveCalendarReminders((committees || []).find((x) => x.id === c.id), advanced);
     setCommittees((prev) => prev.some((x) => x.id === advanced.id) ? prev.map((x) => x.id === advanced.id ? advanced : x) : [...prev, advanced]);
     syncCalendarReminders(advanced);
     setEditing(null);

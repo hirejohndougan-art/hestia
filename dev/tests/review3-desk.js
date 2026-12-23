@@ -39,4 +39,12 @@ suite('review3-desk', [
     await nav('Grants'); await p.locator('.hrow', { hasText: 'Moody Foundation' }).first().click(); await wait(300); await p.locator('[data-grant-tab=tasks]').click(); await wait(200); await p.getByLabel('Done: Monthly report to funder').first().click();
     const ts = (await saved()).tasks; ok(ts.length === 2 && ts.some((t) => !t.done && t.due === '2027-02-28' && t.grantId === 'g1') && ts.some((t) => t.id === 't1' && t.done), 'next one is due Feb 28 and still on the grant: ' + JSON.stringify(ts.map((t) => [t.due, t.done])));
   }],
+  ['moving a committee meeting moves its calendar entry', { at: '2026-12-22T12:00:00-06:00', data: { committees: [{ id: 'c1', name: 'Finance', description: '', memberIds: [], reminders: [{ id: 'r1', title: 'Finance meeting', frequency: 'monthly', nextDate: '2027-01-12', time: '18:00', enabled: true }] }], calEvents: [{ id: 'ce1', _remKey: 'comrem:r1:2027-01-12', title: 'Finance meeting', type: 'Meeting', date: '2027-01-12', allDay: false, start: '18:00', end: '', repeat: 'none', repeatUntil: '', notes: 'Bring the budget' }, { id: 'ce0', _remKey: 'comrem:r1:2026-12-08', title: 'Finance meeting', type: 'Meeting', date: '2026-12-08', allDay: false, start: '18:00', repeat: 'none', notes: 'Finance meeting' }] } }, async ({ p, ok, nav, btn, wait, saved }) => {
+    const edit = async () => { await nav('Committees'); await p.getByText('Finance', { exact: true }).first().click(); await wait(300); await btn(/^Edit$/).click(); await wait(300); };
+    await edit(); await p.locator('input[type=time]').fill('19:00'); await btn(/^Save$/).click(); let ev = (await saved()).calEvents;
+    ok(ev.length === 2 && ev.find((e) => e.id === 'ce1').start === '19:00', 'new time reaches the calendar: ' + JSON.stringify(ev.map((e) => [e.date, e.start])));
+    await edit(); await p.locator('input[type=date]').fill('2027-01-19'); await btn(/^Save$/).click(); ev = (await saved()).calEvents; const m = ev.find((e) => e.id === 'ce1') || {};
+    ok(ev.length === 2 && m.date === '2027-01-19' && m.start === '19:00' && m.notes === 'Bring the budget', 'new date moves the entry instead of adding a second one, notes kept: ' + JSON.stringify(ev.map((e) => [e.date, e.start])));
+    ok(ev.some((e) => e.id === 'ce0' && e.date === '2026-12-08'), 'the meeting already held stays where it was');
+  }],
 ]);
