@@ -60,7 +60,9 @@ function createClaudeServer({ dataDir, getWindow, storeFile, removeStored, launc
       if (!st.isFile()) throw new Error(`${p} is a folder, not a file.`);
       const ext = path.extname(p).toLowerCase().replace(/^\./, "");
       if (!DOC_TYPES.has(ext)) throw new Error(`Hestia's Document Center takes PDFs, pictures, Word, Excel and text files, not .${ext || "(no extension)"} files.`);
-      const why = refusedPath(p, dataDir); if (why) throw new Error(why + " Add documents from your own folders, such as Documents or Downloads.");
+      // the file's real place counts too: a link in Documents can point into a hidden folder
+      const real = (x) => { try { return fs.realpathSync.native(x); } catch { return x; } };
+      const why = refusedPath(p, dataDir) || refusedPath(real(p), real(dataDir)); if (why) throw new Error(why + " Add documents from your own folders, such as Documents or Downloads.");
       args._stored = storeFile(p);
     }
     if (tool === "show_in_hestia") { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
