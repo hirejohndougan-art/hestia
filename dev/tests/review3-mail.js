@@ -76,4 +76,9 @@ suite('review3-mail', [
     await p.getByText(/This email asks for money/).click(); await wait(300);
     ok(await btn(/^Start — 1 recipient$/).count() === 1, 'ticking the box leaves out "No solicitations": ' + (await btn(/^Start/).innerText()));
   }],
+  ['year-end statements: no statement for "Anonymous"', { data: { contacts: [C('c1', 'Ann', 'Hale', {})], donations: [{ id: 'd1', contact: 'Ann Hale', contactId: 'c1', amount: 100, date: '2025-03-01' }, { id: 'd2', contact: 'Anonymous', anonymous: true, amount: 40, date: '2025-04-01' }, { id: 'd3', contact: 'Anonymous', anonymous: true, amount: 60, date: '2025-05-01' }] } }, async ({ ok, nav, btn, choose, printed, body, wait }) => {
+    await nav('Letters'); await btn(/^Year-end statements$/).click(); await wait(200); await choose('2025'); await btn(/^Generate statements$/).click(); const doc = await printed();
+    ok(/Dear Ann/.test(doc) && !/Dear Anonymous/.test(doc), 'anonymous gifts don\'t get a "Dear Anonymous" statement');
+    ok(/2 anonymous gifts were left out/.test(await body()), 'and Hestia says they were left out');
+  }],
 ]);

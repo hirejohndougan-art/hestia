@@ -92,7 +92,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       const iso = toISODate(d.date);
       if (!iso || Number(iso.slice(0, 4)) !== year) return; // undated / yearless legacy dates can't be placed in a year (Settings → Import & Export fix-up reports these)
       const c = d.contactId ? (contacts || []).find((x) => x.id === d.contactId) : null;
-      const nm = (d.contact || "").trim();
+      const nm = /^anonymous$/i.test((d.contact || "").trim()) ? "" : (d.contact || "").trim(); // anonymous gifts are stored with the name "Anonymous"
       const key = c ? "id:" + c.id : nm ? "name:" + nm.toLowerCase() : "";
       if (!key) { anon++; return; }
       (byDonor[key] = byDonor[key] || { c, name: c ? (displayName(c) || fullName(c)) : nm, gifts: [] }).gifts.push(d);
