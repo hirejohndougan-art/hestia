@@ -7,7 +7,7 @@ import { fmtDate, todayISO, escHtml } from "../lib/format.js";
 import { fullName, VOL_ROLES } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { useState } from "react";
-import { downloadText } from "../lib/print.js";
+import { csvCell, downloadText } from "../lib/print.js";
 import { compareNames, listName } from "../lib/tablesort.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
@@ -337,10 +337,11 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
     printHTML("Volunteer hours report", head + body);
   };
   const exportCsv = () => {
-    const esc = (s) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
+    // like every other export: a note like "=…" is text, not a formula to run
+    const esc = (s) => { const c = csvCell(s); return c.startsWith('"') ? c : `"${c}"`; };
     const sorted = [...rows].sort(byVolThenDate);
     const lines = [["Date", "Volunteer", "Task", "Role", "Hours", "Notes"].join(",")]
-      .concat(sorted.map((h) => [h.date || "", nameFor(h.volId), h.taskId ? taskTitleFor(h.taskId) : "", h.role || "", Number(h.hours).toFixed(1), h.notes || ""].map(esc).join(",")));
+      .concat(sorted.map((h) => [h.date || "", nameFor(h.volId), h.taskId ? taskTitleFor(h.taskId) : "", h.role || "", Number(h.hours) || 0, h.notes || ""].map(esc).join(",")));
     downloadText("volunteer-hours.csv", lines.join("\n"));
   };
 

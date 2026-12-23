@@ -80,4 +80,8 @@ suite('review3-desk', [
   ['the sign-in sheet prints dues to the cent', { data: { levels: [{ name: 'Individual', dues: 37.5, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }] } }, async ({ ok, nav, btn, printed }) => {
     await nav('Visitor Log'); await btn(/^Print sign-in sheet$/).first().click(); const d = await printed(); ok(/\$37\.50 \/ year/.test(d) && /\$60 \/ year/.test(d), '$37.50 isn\'t printed as $38: ' + (d.match(/<b>Individual<\/b>[^<]*/) || [''])[0]);
   }],
+  ['the volunteer hours CSV is exact and safe to open', { data: { contacts: [V('v1', 'Ann', 'Hale')], volHours: [{ id: 'h1', volId: 'v1', date: '2026-05-01', hours: 1.25, notes: '=HYPERLINK("http://x","y")' }, { id: 'h2', volId: 'v1', date: '2026-05-02', hours: 0.25, notes: 'front, desk' }] } }, async ({ p, ok, nav, btn, wait }) => {
+    await nav('Volunteers'); await btn(/^Hours report$/).click(); await wait(200); const [dl] = await Promise.all([p.waitForEvent('download'), btn(/^Export CSV$/).click()]); const t = fs.readFileSync(await dl.path(), 'utf8');
+    ok(/,"?1\.25"?,/.test(t) && /,"?0\.25"?,/.test(t), 'quarter hours aren\'t rounded'); ok(/"'=HYPERLINK/.test(t) && /"front, desk"/.test(t), 'a note starting with = isn\'t run as a formula: ' + t.split('\n')[2]);
+  }],
 ]);
