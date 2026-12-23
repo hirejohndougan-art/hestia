@@ -741,4 +741,4 @@ function CalendarAddChooser({ T, task, onDueDateOnly, onCreateEvent, onClose, in
 }
 
 // ── exports ──
-export { Tasks, Committees, CommitteeTaskModal, CalendarAddChooser };
+export { toggleTaskIn, Tasks, Committees, CommitteeTaskModal, CalendarAddChooser };

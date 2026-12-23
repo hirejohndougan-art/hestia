@@ -35,4 +35,8 @@ suite('review3-desk', [
     ok(/Edit task/.test(await body()) && errs.length === 0, 'the edit page opens (it went blank): ' + JSON.stringify(errs));
     await p.locator('select').filter({ has: p.locator('option[value="weekly"]') }).selectOption('weekly'); await btn(/^Save task$/).click(); ok(((await saved()).tasks[0].recurrence || {}).type === 'weekly', 'and a repeat can be set');
   }],
+  ['finishing a repeating task on a grant makes the next one', { data: { grants: [{ id: 'g1', funder: 'Moody Foundation', program: 'Archives', stage: 'Drafting', amount: 100, deadlines: {}, checklist: {} }], tasks: [task('t1', 'Monthly report to funder', { due: '2027-01-31', grantId: 'g1', recurrence: { type: 'monthly' } })] } }, async ({ p, ok, nav, btn, wait, saved }) => {
+    await nav('Grants'); await p.locator('.hrow', { hasText: 'Moody Foundation' }).first().click(); await wait(300); await p.locator('[data-grant-tab=tasks]').click(); await wait(200); await p.getByLabel('Done: Monthly report to funder').first().click();
+    const ts = (await saved()).tasks; ok(ts.length === 2 && ts.some((t) => !t.done && t.due === '2027-02-28' && t.grantId === 'g1') && ts.some((t) => t.id === 't1' && t.done), 'next one is due Feb 28 and still on the grant: ' + JSON.stringify(ts.map((t) => [t.due, t.done])));
+  }],
 ]);
