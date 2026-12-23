@@ -422,6 +422,9 @@ export default function HestiaApp() {
   setGET_SNAPSHOT(() => snapshotRef.current());
   const pendingRef = React.useRef(false);
   const uiPendingRef = React.useRef(false); // only display choices changed since the last save
+  const logPendingRef = React.useRef(false); // only Change history changed since the last save (a Password Vault change)
+  const closingLog = React.useRef(null);     // history entries made while closing (see onCommit)
+  const undoFlushRef = React.useRef(null);   // set below, once the undo history exists
 
   React.useEffect(() => {
     if (!loaded || readOnlyInfo) return; // read-only: another computer owns the data file
@@ -429,7 +432,7 @@ export default function HestiaApp() {
     pendingRef.current = true;
     const handle = setTimeout(() => {
       window.hestia.save(snapshotRef.current());
-      pendingRef.current = false; uiPendingRef.current = false;
+      pendingRef.current = false; uiPendingRef.current = false; logPendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
   }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, backupCfg, loaded, readOnlyInfo]);
@@ -458,17 +461,23 @@ export default function HestiaApp() {
   // (a Password Vault change, an undo marker) it's saved after a short pause.
   React.useEffect(() => {
     if (!loaded || readOnlyInfo || !(typeof window !== "undefined" && window.hestia && window.hestia.save)) return undefined;
-    const handle = setTimeout(() => { if (!pendingRef.current) window.hestia.save(snapshotRef.current()); }, 2500);
+    logPendingRef.current = true;
+    const handle = setTimeout(() => { if (!pendingRef.current && logPendingRef.current) { window.hestia.save(snapshotRef.current()); logPendingRef.current = false; } }, 2500);
     return () => clearTimeout(handle);
   }, [changeLog]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
     const flush = () => {
-      if ((pendingRef.current || uiPendingRef.current || saveFailedRef.current) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
+      // the last change may still be in its quiet period, not in Change history yet: put it there
+      closingLog.current = []; try { if (undoFlushRef.current) undoFlushRef.current(); } catch (e) { console.error(e); }
+      const late = closingLog.current; closingLog.current = null;
+      if ((pendingRef.current || uiPendingRef.current || logPendingRef.current || saveFailedRef.current || late.length) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
         // prefer the synchronous save on close so the write can't be cut off
-        (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
-        pendingRef.current = false; uiPendingRef.current = false;
+        const snap = snapshotRef.current();
+        if (late.length) snap.data.changeLog = late.reduce((log, e) => addEntry(log, e), snap.data.changeLog);
+        (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snap);
+        pendingRef.current = false; uiPendingRef.current = false; logPendingRef.current = false;
       }
     };
     window.addEventListener("beforeunload", flush);
@@ -707,6 +716,7 @@ export default function HestiaApp() {
   const onCommit = React.useCallback((before, after, meta) => {
     const entry = makeEntry(before, after, meta);
     if (!entry) return;
+    if (closingLog.current) closingLog.current.push(entry); // closing: this state won't be drawn again
     setChangeLog((prev) => {
       let next = addEntry(prev, entry);
       if (meta.reverts) next = next.map((e) => (e.id === meta.reverts ? { ...e, undone: entry.id } : e));
@@ -743,7 +753,7 @@ export default function HestiaApp() {
     }
     return { ok: true, conflicts: plan.conflicts };
   };
-  undoRebaseRef.current = undo.rebase;
+  undoRebaseRef.current = undo.rebase; undoFlushRef.current = loaded && !readOnlyInfo ? undo.flush : null;
   // ── Claude connector: run tools Claude desktop sends (src/lib/claudetools.js) ──
   const claudeRef = React.useRef(null);
   claudeRef.current = {
