@@ -83,7 +83,7 @@ function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose, drawer
   );
 }
 // ════ POINT OF SALE ════
-function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordSale, salesHistory, till, setTill, sales, setSales, goEndOfDay, contacts, discounts, posSettings }) {
+function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordSale, salesHistory, till, setTill, sales, setSales, drawerRefunds, goEndOfDay, contacts, discounts, posSettings }) {
   const [cart, setCart] = useState({});
   const [custom, setCustom] = useState({ name: "", amt: "" });
   const [shopQ, setShopQ] = useState("");      // register item search
@@ -250,7 +250,8 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
   // ── cash-out math ──
   const cashSales = sales.filter((s) => s.tenderId === "cash");
   const cashTaken = cashSales.reduce((a, s) => a + s.total, 0);
-  const expectedDrawer = (till || 0) + cashTaken; // change is already netted in total vs tendered; expected = opening + cash sales
+  const cashBack = (drawerRefunds || []).reduce((a, r) => a + (Number(r.amount) || 0), 0); // cash refunds, as Start & End Day counts them
+  const expectedDrawer = Math.round(((till || 0) + cashTaken - cashBack) * 100) / 100; // change is already netted in total vs tendered; expected = opening + cash sales - cash refunds
 
   // ── DRAWER NOT OPEN: count the cash and open the drawer right here ──
   if (till === null) {
