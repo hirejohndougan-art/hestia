@@ -393,8 +393,8 @@ function EventRegister({ T, contacts, ticket, onAdd, atCapacity }) {
           {method === "Check" && <Field T={T} label="Check number" value={checkNumber} onChange={setCheckNumber} placeholder="e.g. 1042" />}
         </div>
       )}
-      <button onClick={go} style={{ ...btn(T), marginTop: 12, width: "100%" }}>{ticket > 0 ? `Register & charge ${money(ticket)}` : "Register"}</button>
-      {ticket > 0 && <p style={tiny(T)}>The {money(ticket)} ticket is recorded as a payment automatically.</p>}
+      <button onClick={go} style={{ ...btn(T), marginTop: 12, width: "100%" }}>{atCapacity ? "Add to the waitlist" : ticket > 0 ? `Register & charge ${money(ticket)}` : "Register"}</button>
+      {ticket > 0 && !atCapacity && <p style={tiny(T)}>The {money(ticket)} ticket is recorded as a payment automatically.</p>}
     </>
   );
 }

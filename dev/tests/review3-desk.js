@@ -87,4 +87,7 @@ suite('review3-desk', [
   ['someone who has died isn\'t offered as a new volunteer', { data: { contacts: [{ id: 'c1', first: 'Rita', last: 'Late', deceased: true, tags: [], family: [] }, { id: 'c2', first: 'Rita', last: 'Lively', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, wait }) => {
     await nav('Volunteers'); await btn(/^\+ Add volunteer$/).click(); await wait(300); ok(await btn(/Rita Lively/).count() === 1 && await btn(/Rita Late/).count() === 0, 'only the living contact is listed');
   }],
+  ['a full event says it will add to the waitlist, not charge', { data: { contacts: [], events: [{ id: 'e1', name: 'Gala', date: '2099-01-01', time: '', capacity: 1, ticket: 50, regs: [{ id: 'r1', name: 'Ann', paid: 50 }], waitlist: [] }] } }, async ({ p, ok, nav, btn, wait, body }) => {
+    await nav('Events'); await p.locator('.hrow', { hasText: 'Gala' }).click(); await wait(300); ok(await btn(/^Add to the waitlist$/).count() === 1 && await btn(/^Register & charge/).count() === 0 && !/is recorded as a payment automatically/.test(await body()), 'button matches what happens');
+  }],
 ]);
