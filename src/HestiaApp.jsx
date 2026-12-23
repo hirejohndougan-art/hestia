@@ -596,6 +596,12 @@ export default function HestiaApp() {
       }
     }
     setSalesHistory(list(d.salesHistory));
+    // the cash drawer as it was: open with its sales, or closed. Backups from before the drawer was
+    // saved (0.9.114) say nothing about it, so today's is left alone.
+    if ("drawer" in d) {
+      const open = d.drawer && typeof d.drawer.till === "number" ? d.drawer : null;
+      setTill(open ? open.till : null); setPosSales(open ? list(open.sales) : []); setDrawerRefunds(open ? list(open.refunds) : []);
+    }
     setEvents(list(d.events));
     setGrants(list(d.grants));
     setCalEvents(list(d.calEvents));
