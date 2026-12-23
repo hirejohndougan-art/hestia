@@ -1,6 +1,5 @@
-// Search everything opens the exact event, document or shop item. Goes with search-open.patch: the
-// combining chat applies the patch, then moves this file to dev/tests/review1-searchopen.js.
-const { chromium, open } = require(require('path').resolve(process.cwd(), 'dev/tests/review1-browser')); const { reporter } = require(require('path').resolve(process.cwd(), 'dev/tests/review1-harness'));
+// dev/tests/review1-searchopen.js — Search everything opens the exact event, document or shop item.
+const { chromium, open } = require('./review1-browser'); const { reporter } = require('./review1-harness');
 const t = reporter();
 (async () => { const b = await chromium.launch(); const p = await open(b, { seed: { contacts: [], events: [{ id: 'e1', name: 'Spring Gala', date: '2027-04-01', location: 'Depot Hall', regs: [] }, { id: 'e2', name: 'Fall Talk', date: '2027-10-01', regs: [] }], documents: [{ id: 'd1', name: 'Lease 1931.pdf', storedName: 's1.pdf', ext: 'pdf', added: '2026-01-01T00:00:00Z', tags: [], history: [] }], catalog: [{ id: 'p1', name: 'Depot Mug', code: 'MUG-1', price: 9, stock: 3, cat: 'Misc' }] } });
   const find = async (q) => { const s = p.locator('input[aria-label="Search everything"]'); await s.fill(q); await p.waitForTimeout(250); await s.press('Enter'); await p.waitForTimeout(500); };

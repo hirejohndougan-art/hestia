@@ -664,9 +664,11 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
   );
 }
 // ── Catalog manager: edit price/stock, adjust inventory, barcodes ──
-function CatalogManager({ T, stock, setStock, back }) {
+function CatalogManager({ T, stock, setStock, back, openId, onOpened }) {
   const [adjust, setAdjust] = useState(null);   // product being stock-adjusted
   const [editItem, setEditItem] = useState(null); // product being edited (full editor)
+  // picked in Search everything (or on the calendar): open that one (John, 2026-12-22)
+  React.useEffect(() => { if (!openId) return; const p = (stock || []).find((x) => x.id === openId); if (p) setEditItem(p); if (onOpened) onOpened(); }, [openId]);
   const [showBarcodes, setShowBarcodes] = useState(false);
   const [picked, setPicked] = useState({});     // id -> qty of barcodes to print
   const [q, setQ] = useState("");

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Badge, Field, Page, Panel, Stat, MemberSearch, Select, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { isLifetime } from "../lib/dues.js";
@@ -171,9 +172,11 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
     </Page>
   );
 }
-function Events({ T, events, setEvents, contacts, setContacts, contactTags, setContactTags, committees, addPayment }) {
+function Events({ T, events, setEvents, contacts, setContacts, contactTags, setContactTags, committees, addPayment, openId, onOpened }) {
   const ctx = useContext(HestiaCtx) || {};
   const [sel, setSel] = useState(null);
+  // picked in Search everything (or on the calendar): open that one (John, 2026-12-22)
+  useEffect(() => { if (!openId) return; if ((events || []).some((e) => e.id === openId)) { setEditing(null); setCheckInId(null); setSel(openId); } if (onOpened) onOpened(); }, [openId]);
   const [editing, setEditing] = useState(null);
   const [checkInId, setCheckInId] = useState(null);
   const [newExp, setNewExp] = useState({ desc: "", amount: "" });
