@@ -518,7 +518,7 @@ export default function HestiaApp() {
         grantOpps: (grantOpps || []).filter((o) => o.status === "Watching" || o.status === "Planning to apply").map((o) => ({ id: o.id, funder: o.funder, program: o.program, status: o.status, due: nextOppDeadline(o), loi: o.loiDeadline || "" })), // yearly entries already rolled forward
         documents: (documents || []).map((d) => ({ id: d.id, name: d.name, expiry: d.expiry })),
         tasks: (tasks || []).map((t) => ({ id: t.id, title: t.title || t.label, done: t.done, due: t.due, assignedTo: t.assignedTo, assignedToCommittee: t.assignedToCommittee })),
-        donations: (donations || []).map((d) => ({ ack: d.ack })),
+        donations: (donations || []).filter((d) => !d.anonymous && d.contact !== "Anonymous").map((d) => ({ ack: d.ack })), // nobody to thank for an anonymous gift, as on the Dashboard
         committees: (committees || []).map((c) => ({ id: c.id, name: c.name, memberIds: c.memberIds, reminders: c.reminders })),
         wording: supporterWord ? "supporter" : "member", // Windows pop-ups use the same word (0.9.105)
       };
