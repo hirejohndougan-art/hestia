@@ -109,7 +109,7 @@ function incomeRows(payments, donations) {
   });
   (donations || []).forEach((d) => {
     if (d.method === "Register") return;
-    if (d.duesInkind || d.fund === "In-kind") return;
+    if (d.duesInkind || (d.fund === "In-kind" && isInkind(d))) return; // (older in-kind dues used the fund; a money gift to a fund of that name is income)
     rows.push({ kind: "donation", id: d.id, date: toISODate(d.date) || d.date || "", cat: "donation", who: d.anonymous ? "Anonymous" : (d.contact || ""), desc: `Donation${d.fund ? " — " + d.fund : ""}${d.receiptNo ? " (#" + d.receiptNo + ")" : ""}${isInkind(d) && d.desc ? ": " + d.desc : ""}`, method: d.method || "", ref: d.checkNumber || d.note || d.ref || "", amount: Number(d.amount) || 0, noncash: isInkind(d), fund: d.fund || "General", appealId: d.appealId || "", contactId: d.contactId || "" });
   });
   return rows.sort((a, b) => (a.date || "").localeCompare(b.date || ""));

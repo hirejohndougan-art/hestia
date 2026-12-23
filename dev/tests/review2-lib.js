@@ -39,5 +39,8 @@ const { ok, done, crash, iso, lib } = require('./review2-kit');
     const sel = L.groups.selectionFilter({ who: 'everyone', gave: 'last' }, [{ contactId: 'c1', date: 'Aug 12, 2025' }], '2026-06-01');
     ok(sel(c), 'saved selection "gave last year" sees a gift with an older-style date');
     ok(L.terms.welcomeList([c], [{ id: 'g0', contactId: 'c1', date: 'Aug 12, 2019', amount: 5 }, { id: 'g1', contactId: 'c1', date: '2026-05-20', amount: 5 }], { today: '2026-06-01' }).length === 0, "someone with an older gift isn't a first-time donor to welcome"); }
+  // a money gift to a fund that happens to be called "In-kind"
+  { const rows = L.giving.incomeRows([], [{ id: 'd1', amount: 75, fund: 'In-kind', method: 'Check', date: '2026-01-02' }, { id: 'd2', amount: 60, fund: 'In-kind', method: 'In-kind', inkind: true, date: '2026-01-02' }]);
+    ok(rows.length === 1 && rows[0].id === 'd1', 'a check given to a fund named "In-kind" is counted as income; old in-kind dues still are not'); }
   done();
 })().catch(crash);
