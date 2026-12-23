@@ -95,14 +95,14 @@ const mock = (seed) => {
   await call('register_for_event', { eventId: 'e1', contactId: 'c2', count: 2 });
   await call('log_volunteer_hours', { contactId: 'c2', hours: 3, task: 'Archive' });
   d = await data();
-  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs[0].count === 2 && d.volHours[0].hours === 3, 'event registration and volunteer hours');
+  ok(d.events[0].regs[0].contactId === 'c2' && d.events[0].regs.length === 2 /* one entry per person: John, 2026-12-22 */ && d.volHours[0].hours === 3, 'event registration and volunteer hours');
   r = await call('delete_record', { collection: 'contacts', id: 'c2' });
   d = await data();
   const binC = d.deletedBin.find((e) => e.kind === 'contact');
-  ok(!d.contacts.some((c) => c.id === 'c2') && binC && !d.contacts.find((c) => c.id === 'c3').spouseId && d.events[0].regs.length === 0 && d.volHours.length === 0, 'delete a contact the Contacts-page way: to Recently deleted, links/regs/hours cleared');
+  ok(!d.contacts.some((c) => c.id === 'c2') && binC && !d.contacts.find((c) => c.id === 'c3').spouseId && !d.events[0].regs.some((x) => x.contactId === 'c2') && d.events[0].regs.length === 1 /* their guest's own entry stays */ && d.volHours.length === 0, 'delete a contact the Contacts-page way: to Recently deleted, links/regs/hours cleared');
   r = await call('restore_deleted', { id: binC.id });
   d = await data();
-  ok(d.contacts.some((c) => c.id === 'c2') && d.contacts.find((c) => c.id === 'c3').spouseId === 'c2' && d.events[0].regs.length === 1 && d.volHours.length === 1, 'restore puts the contact and their links back');
+  ok(d.contacts.some((c) => c.id === 'c2') && d.contacts.find((c) => c.id === 'c3').spouseId === 'c2' && d.events[0].regs.filter((x) => x.contactId === 'c2').length === 1 && d.events[0].regs.length === 2 && d.volHours.length === 1, 'restore puts the contact and their links back');
   r = await call('create_record', { collection: 'sales', record: { total: 5 } });
   ok(/read-only/.test(r.error), 'register sales are read-only for Claude');
   r = await call('update_setting', { name: 'organization', changes: { phone: '281-555-0100' } });

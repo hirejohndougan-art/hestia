@@ -14,12 +14,21 @@ import { termMonths, renewDateFor, proratedDuesFor } from "../lib/dues.js";
 import { appAlert, appConfirm, GET_SNAPSHOT } from "../lib/runtime.js";
 import { fullName } from "../lib/contacts.js";
 import { customFieldValue } from "../lib/letters.js";
-import { guessField, parseCSV } from "../lib/csvimport.js";
+import { guessField, parseCSV, readCSVText } from "../lib/csvimport.js";
 import { fundNames } from "../lib/giving.js";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
+// A date from a spreadsheet. Excel often writes a two-digit year: 12/31/26 is 2026, and one more than 10
+// years ahead is in the last century (5/1/98 is 1998). John, 2026-12-22. Only for imports.
+function importDate(v) {
+  const iso = toISODate(v); if (iso) return iso;
+  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2})$/.exec(String(v || "").trim()); if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return null;
+  const now = new Date().getFullYear(); let y = Math.floor(now / 100) * 100 + Number(m[3]); if (y > now + 10) y -= 100;
+  return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+}
 function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags, saveContact, done }) {
   const isContacts = mode === "contacts";
+  const customFields = (React.useContext(HestiaCtx) || {}).customFields || [];
   const [step, setStep] = useState(1);
   const [headers, setHeaders] = useState([]);     // raw CSV header names
   const [rawRows, setRawRows] = useState([]);      // arrays of cell values
@@ -30,39 +39,51 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const [importStatus, setImportStatus] = useState("active"); // membership import: 'active' | 'due' | 'lapsed'
 
   // Full contact field set is available in both modes so every field can be mapped for linking.
-  const FIELDS = ["ignore", "prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "legacySociety"];
-  const FIELD_LABEL = { duesOverride: "Custom dues amount", plannedStatus: "Planned gift status", legacySociety: "Legacy society (yes/no)", ignore: "— skip —", prefix: "Title (Dr., Rev.)", first: "First name", preferred: "Goes by / nickname", suffix: "Suffix (Jr., III)", deceased: "Deceased", last: "Last name", org: "Organization", type: "Type (Individual/Organization)", email: "Email", altEmail: "Alternate email", cell: "Cell phone", work: "Work phone", landline: "Landline", addr1: "Address 1", addr2: "Address 2", city: "City", state: "State", zip: "ZIP", addressBad: "Address is bad / undeliverable", tags: "Tags / lists", level: "Membership level", status: "Status", joined: "Member since", renews: "Renews on", commPref: "Contact preference", emailOptOut: "Exclude from email sends", notes: "Notes" };
+  const FIELDS = ["ignore", "prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "legacySociety", "memberNo", "addressee", "salutation", "noSolicit", ...customFields.map((f) => "custom:" + f.id)];
+  const FIELD_LABEL = { ...Object.fromEntries(customFields.map((f) => ["custom:" + f.id, "Custom field: " + f.label])), memberNo: "Member number", addressee: "Name on mail (addressee)", salutation: "Greeting (Dear …)", noSolicit: "No solicitations (yes/no)", duesOverride: "Custom dues amount", plannedStatus: "Planned gift status", legacySociety: "Legacy society (yes/no)", ignore: "— skip —", prefix: "Title (Dr., Rev.)", first: "First name", preferred: "Goes by / nickname", suffix: "Suffix (Jr., III)", deceased: "Deceased", last: "Last name", org: "Organization", type: "Type (Individual/Organization)", email: "Email", altEmail: "Alternate email", cell: "Cell phone", work: "Work phone", landline: "Landline", addr1: "Address 1", addr2: "Address 2", city: "City", state: "State", zip: "ZIP", addressBad: "Address is bad / undeliverable", tags: "Tags / lists", level: "Membership level", status: "Status", joined: "Member since", renews: "Renews on", commPref: "Contact preference", emailOptOut: "Exclude from email sends", notes: "Notes" };
 
   const onFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
     setFileName(f.name); setError("");
-    const reader = new FileReader();
-    reader.onload = () => {
+    readCSVText(f).then((text) => {
       try {
-        const rows = parseCSV(String(reader.result));
+        const rows = parseCSV(text);
         if (rows.length < 2) { setError("That file has no data rows. A header row plus at least one record is needed."); return; }
         const hdr = rows[0].map((h) => h.trim());
         const body = rows.slice(1);
         const initMap = {};
         hdr.forEach((h, i) => { initMap[i] = guessField(h); });
+        // the columns Hestia's own export has beside those (John, 2026-12-22). "Salutation" is the greeting
+        // only when there's a title column too, as in that export; elsewhere it means Mr. or Dr.
+        const hasTitle = hdr.some((h) => /^(prefix|title|courtesy ?title)$/i.test(h));
+        hdr.forEach((h, i) => {
+          const x = h.toLowerCase().replace(/[^a-z0-9]/g, "");
+          const own = { memberno: "memberNo", membernumber: "memberNo", memberid: "memberNo", addressee: "addressee", greeting: "salutation", nosolicit: "noSolicit", nosolicitations: "noSolicit", donotsolicit: "noSolicit" }[x] || (x === "salutation" && hasTitle ? "salutation" : "");
+          const cf = customFields.find((f) => h.toLowerCase() === ("custom: " + f.label).toLowerCase() || (initMap[i] === "ignore" && !own && h.toLowerCase() === f.label.toLowerCase()));
+          if (cf) initMap[i] = "custom:" + cf.id; else if (own) initMap[i] = own;
+        });
         setHeaders(hdr); setRawRows(body); setMapping(initMap); setStep(2);
       } catch (err) { setError("Could not read that file as CSV. " + String(err)); }
-    };
-    reader.onerror = () => setError("Could not read the file.");
-    reader.readAsText(f);
+    }, () => setError("Could not read the file."));
   };
 
   // build record objects from rows using the current mapping
   const toRecord = (cells) => {
     const rec = {};
     Object.entries(mapping).forEach(([idx, field]) => {
-      if (field && field !== "ignore") rec[field] = (cells[idx] || "").trim();
+      if (!field || field === "ignore") return;
+      const v = String(cells[idx] || "").trim().replace(/^'(?=[=+\-@])/, ""); // the ' Hestia's own export puts before a leading = + - @
+      if (v || !rec[field]) rec[field] = v; // two columns on one field (Phone and Home Phone): a blank one never wipes the other
     });
     return rec;
   };
   const records = rawRows.map(toRecord);
-  const recName = (r) => r.org || `${r.first || ""} ${r.last || ""}`.trim();
+  // A row with a person and a company is the person, linked to the company (John, 2026-12-22), unless its
+  // Type column says Organization (Hestia's own export of an organization with a contact name).
+  const personAt = (r) => !!r.org && !!`${r.first || ""}${r.last || ""}`.trim() && !/^organi[sz]ation$/i.test(r.type || "");
+  const recName = (r) => (r.org && !personAt(r) ? r.org : `${r.first || ""} ${r.last || ""}`.trim());
+  const orgKey = (s) => String(s || "").trim().toLowerCase();
   const isDup = (r) => contacts.some((c) => (r.email && c.email && c.email.toLowerCase() === r.email.toLowerCase()) || (recName(r) && fullName(c).toLowerCase() === recName(r).toLowerCase()));
   const dups = records.filter(isDup);
   const fresh = records.filter((r) => !isDup(r));
@@ -71,6 +92,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const parseList = (v) => String(v || "").split(/[;,]/).map((s) => s.trim()).filter(Boolean);
   const parseBool = (v) => { const s = String(v == null ? "" : v).trim().toLowerCase(); return s === "true" || s === "yes" || s === "y" || s === "1"; };
 
+  const cleanNo = (r) => String(r.memberNo || "").trim().replace(/^#/, "");
   const mkContact = (r) => {
     // tags: use the mapped column if present, else the mode's default
     const importedTags = "tags" in r ? parseList(r.tags) : null;
@@ -84,9 +106,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       : (["active", "due", "lapsed", "lifetime"].includes(rowStatus) ? rowStatus : "active");
     return {
       id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10),
-      first: r.first || "", last: r.last || "", org: r.org || "",
+      first: r.first || "", last: r.last || "", org: personAt(r) ? "" : r.org || "",
       // honor an exported Type; otherwise infer from whether there's an org name
-      type: (r.type === "Organization" || r.type === "Individual") ? r.type : (r.org ? "Organization" : "Individual"),
+      type: personAt(r) ? "Individual" : (r.type === "Organization" || r.type === "Individual") ? r.type : (r.org ? "Organization" : "Individual"),
       email: r.email || "", altEmail: r.altEmail || "", cell: fmtPhone(r.cell || ""), work: fmtPhone(r.work || ""), landline: fmtPhone(r.landline || ""),
       family: [], addr1: r.addr1 || "", addr2: r.addr2 || "", city: r.city || "", state: r.state || "TX", zip: r.zip || "",
       addressBad: "addressBad" in r ? parseBool(r.addressBad) : false,
@@ -97,11 +119,14 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       // "Aug 12, 2026"; stored raw, dayStart() can't parse them and the contact
       // silently behaves as if they had no renewal date at all — no reminders,
       // missing from Members Due, skipped by the status review.
-      status, joined: toISODate(r.joined) || (r.joined ? r.joined : todayISO()),
-      renews: toISODate(r.renews) || r.renews || "",
+      status, joined: importDate(r.joined) || (r.joined ? r.joined : todayISO()),
+      renews: importDate(r.renews) || r.renews || "",
       commPref: r.commPref || "Email",
       emailOptOut: "emailOptOut" in r ? parseBool(r.emailOptOut) : false,
       notes: r.notes || "",
+      ...(cleanNo(r) && !clashes.has(r) ? { memberNo: cleanNo(r) } : {}),
+      ...(r.addressee ? { addressee: r.addressee } : {}), ...(r.salutation ? { salutation: r.salutation } : {}), ...(parseBool(r.noSolicit) ? { noSolicit: true } : {}),
+      ...(() => { const cd = {}; for (const f of customFields) { const v = r["custom:" + f.id]; if (v) cd[f.id] = f.type === "date" ? importDate(v) || v : v; } return Object.keys(cd).length ? { customData: cd } : {}; })(),
       ...(String(r.duesOverride || "").trim() !== "" && !isNaN(Number(String(r.duesOverride).replace(/[$,]/g, ""))) ? { duesOverride: String(Number(String(r.duesOverride).replace(/[$,]/g, ""))) } : {}),
       ...((r.plannedStatus || "").trim() ? { planned: { status: r.plannedStatus.trim(), legacySociety: "legacySociety" in r ? parseBool(r.legacySociety) : false, since: todayISO() } } : {}),
     };
@@ -109,6 +134,14 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const doImport = () => {
     const toAdd = [...fresh, ...dups.filter((_, i) => decisions[i] === "new")];
     const contactsToSave = toAdd.map(mkContact);
+    // link people to their company: one already in Hestia, one in this file, or a new one added once
+    const companies = new Map([...contacts, ...contactsToSave].filter((c) => (c.org || "").trim()).map((c) => [orgKey(c.org), c.id]).reverse());
+    toAdd.forEach((r, i) => {
+      if (!personAt(r)) return;
+      const k = orgKey(r.org);
+      if (!companies.has(k)) { const co = mkContact({ org: r.org, type: "Organization", tags: "" }); co.tags = []; co.state = ""; contactsToSave.push(co); companies.set(k, co.id); }
+      contactsToSave[i] = { ...contactsToSave[i], orgLinks: [{ contactId: companies.get(k), title: "" }] };
+    });
     // Unify tags: register any tag that came in on an imported contact into the master list,
     // so imported tags behave exactly like tags created in the app (filtering, lists, etc.).
     if (setContactTags) {
@@ -126,6 +159,14 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "new").length;
   const hasName = records.some((r) => recName(r));
+  const adding = [...fresh, ...dups.filter((_, i) => decisions[i] === "new")];
+  const haveOrg = new Set([...contacts.map((c) => orgKey(c.org)), ...adding.filter((r) => !personAt(r)).map((r) => orgKey(r.org))]);
+  // a member number someone already has (or used earlier in this file) is left blank and listed
+  const clashes = new Set(); { const used = new Set(contacts.map((c) => String(c.memberNo || "").trim()).filter(Boolean)); for (const r of adding) { const n = cleanNo(r); if (!n) continue; if (used.has(n)) clashes.add(r); else used.add(n); } }
+  const newCompanies = [...new Map(adding.filter((r) => personAt(r) && !haveOrg.has(orgKey(r.org))).map((r) => [orgKey(r.org), r.org])).values()];
+  // dates Hestia can't read ("Dec 31", no year): imported as written, they'd give no reminders and
+  // no renewal, so say so before importing rather than guess
+  const badDates = records.flatMap((r) => ["joined", "renews"].filter((k) => r[k] && !importDate(r[k])).map((k) => ({ who: recName(r) || "(no name)", what: FIELD_LABEL[k], v: r[k] })));
 
   return (
     <Page T={T} title={isContacts ? "Import contacts from CSV" : "Import memberships from CSV"} sub="Choose your CSV, match the columns, review matches, then import. Hestia flags possible duplicates and never merges automatically." back={done}>
@@ -204,6 +245,18 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
             </label>
             <p style={tiny(T)}>These two are exclusive, choosing one clears the other. Leave both unchecked to import as active.</p>
           </Panel>
+        {badDates.length > 0 && (
+          <Panel T={T} title="Dates Hestia can’t read" head={<Badge T={T} tone={T.orange}>{badDates.length}</Badge>}>
+            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>These are imported exactly as written, and Hestia treats them as if there were no date: no renewal reminders. Best to fix them in the spreadsheet first (12/31/2026 or 2026-12-31, with the full year), then choose the file again.</p>
+            <p style={{ fontSize: 13, margin: 0 }}>{badDates.slice(0, 6).map((x) => `${x.who}: ${x.what} “${x.v}”`).join("; ")}{badDates.length > 6 ? `; and ${badDates.length - 6} more` : ""}</p>
+          </Panel>
+        )}
+        {clashes.size > 0 && (
+          <Panel T={T} title="Member numbers already in use" head={<Badge T={T} tone={T.orange}>{clashes.size}</Badge>}>
+            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>Someone else already has these numbers, so these people come in without one. Hestia gives them the next free number when they next renew, or you can type one on their record.</p>
+            <p style={{ fontSize: 13, margin: 0 }}>{[...clashes].slice(0, 12).map((r) => `${recName(r) || "(no name)"}: #${cleanNo(r)}`).join("; ")}{clashes.size > 12 ? `; and ${clashes.size - 12} more` : ""}</p>
+          </Panel>
+        )}
         {dups.length > 0 && (
           <Panel T={T} title="Possible duplicates" head={<Badge T={T} tone={T.orange}>Needs your decision</Badge>}>
             <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 12px" }}>These rows match a contact you already have. Nothing is merged automatically. Choose what to do with each.</p>
@@ -233,6 +286,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
             </table>
           )}
           {fresh.length > 50 && <p style={tiny(T)}>Showing first 50 of {fresh.length}. All will be imported.</p>}
+          {newCompanies.length > 0 && <p style={tiny(T)}>People in this file are linked to their company. {newCompanies.length === 1 ? "This company isn’t" : `These ${newCompanies.length} companies aren’t`} in Hestia yet and will be added too: {newCompanies.slice(0, 8).join(", ")}{newCompanies.length > 8 ? `, and ${newCompanies.length - 8} more` : ""}.</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
             <button onClick={() => setStep(2)} style={btn(T, "secondary")}>Back</button>
             <button onClick={doImport} disabled={addedCount === 0} style={{ ...btn(T), opacity: addedCount ? 1 : 0.5 }}>Import {addedCount} record{addedCount === 1 ? "" : "s"}</button>
@@ -809,13 +863,16 @@ function DonationImport({ T, contacts, done }) {
   const [include, setInclude] = useState({}); // row index → true to import a flagged duplicate
   const [thanked, setThanked] = useState(true);
   const FIELDS = [["name", "Donor name"], ["email", "Email"], ["amount", "Amount"], ["date", "Date"], ["fund", "Fund"], ["method", "Payment method"], ["check", "Check / reference"], ["note", "Note"]];
-  const guess = (h) => { const x = h.toLowerCase().replace(/[^a-z]/g, ""); return /email/.test(x) ? "email" : /amount|gift|total|value/.test(x) ? "amount" : /date|received/.test(x) ? "date" : /fund|designation|campaign/.test(x) ? "fund" : /method|type|tender|payment/.test(x) ? "method" : /check|ref|transaction/.test(x) ? "check" : /note|memo|comment/.test(x) ? "note" : /name|donor|contact|from/.test(x) ? "name" : ""; };
-  const onFile = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { const all = parseCSV(String(rd.result || "")); if (!all.length) return; const h = all[0]; setHead(h); const m = {}; h.forEach((col, i) => { const g = guess(col); if (g && m[g] === undefined) m[g] = i; }); setMap(m); setRows(all.slice(1)); }; rd.readAsText(f); };
+  const guess = (h) => { const x = h.toLowerCase().replace(/[^a-z]/g, "");
+    if (/((?<!pa)id|no|number|num)$/.test(x) && !/check|ref|transaction/.test(x)) return ""; // "Gift ID" is not the amount
+    if (/^(gift|donation)?(date|type|method|fund|notes?)$/.test(x)) return ({ date: "date", type: "method", method: "method", fund: "fund", note: "note", notes: "note" })[x.replace(/^(gift|donation)/, "")]; // "Gift Date", "Gift Type"
+    return /email/.test(x) ? "email" : /amount|gift|total|value/.test(x) ? "amount" : /date|received/.test(x) ? "date" : /fund|designation|campaign/.test(x) ? "fund" : /method|type|tender|payment/.test(x) ? "method" : /check|ref|transaction/.test(x) ? "check" : /note|memo|comment/.test(x) ? "note" : /name|donor|contact|from/.test(x) ? "name" : ""; };
+  const onFile = (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; readCSVText(f).then((text) => { const all = parseCSV(text); if (!all.length) return; const h = all[0]; setHead(h); const m = {}; h.forEach((col, i) => { const g = guess(col); if (g && m[g] === undefined) m[g] = i; }); setMap(m); setRows(all.slice(1)); }).catch(() => appAlert("Could not read that file.")); };
   const cell = (r, k) => map[k] === undefined || map[k] === "" ? "" : String(r[map[k]] || "").trim();
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const parsed = (rows || []).map((r, i) => {
     const amount = Number(String(cell(r, "amount")).replace(/[$,\s]/g, "")) || 0;
-    const date = toISODate(cell(r, "date")) || "";
+    const date = importDate(cell(r, "date")) || "";
     const em = cell(r, "email").toLowerCase(); const nm = cell(r, "name");
     const byEmail = em ? contacts.filter((c) => (c.email || "").toLowerCase() === em || (c.altEmail || "").toLowerCase() === em) : [];
     const byName = nm ? contacts.filter((c) => norm(fullName(c)) === norm(nm) || (c.org && norm(c.org) === norm(nm))) : [];
@@ -863,6 +920,9 @@ function DonationImport({ T, contacts, done }) {
     </Panel>
   );
 }
+// Marked as UTF-8 (the first character), as Hestia's report exports are: without it Excel shows "José" as
+// "JosÃ©", and saving that file and importing it again would store the damaged names.
+const downloadCSV = (name, text) => downloadText(name, "\uFEFF" + text);
 function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, inventory, contactTags, setContactTags }) {
   const [importer, setImporter] = useState(null); // 'members' | 'contacts' | 'catalog'
   const [kindId, setKindId] = useState("contacts");
@@ -874,15 +934,15 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
   const nameOf = (id) => { const x = id && contacts.find((y) => y.id === id); return x ? fullName(x) : ""; };
   // links and custom fields flattened into readable columns ("custom: Label")
   const extra = (c) => ({ spouse: nameOf(c.spouseId), coveredBy: nameOf(c.familyOf), familyMembers: contacts.filter((x) => x.familyOf === c.id).map(fullName).join("; "),
-    organizations: (c.orgLinks || []).map((l) => [nameOf(l.contactId), l.role].filter(Boolean).join(" \u2014 ")).filter(Boolean).join("; "),
+    organizations: (c.orgLinks || []).map((l) => [nameOf(l.contactId), l.title || l.role].filter(Boolean).join(" \u2014 ")).filter(Boolean).join("; "),
     ...Object.fromEntries(cfs.map((f) => ["custom: " + f.label, customFieldValue(c, f)])) });
   const LINK_COLS = ["memberNo", "addressee", "salutation", "noSolicit", "spouse", "coveredBy", "familyMembers", "organizations"];
   const flat = (c) => ({ ...c, ...extra(c), plannedStatus: c.planned && c.planned.status || "", plannedType: c.planned && c.planned.type || "", legacySociety: c.planned && c.planned.legacySociety ? "yes" : "", giftMembershipFrom: c.giftedBy && c.giftedBy.name || "", bgCheckDate: c.vol && c.vol.bgCheckDate || "", bgCheckExpires: c.vol && c.vol.bgCheckExpires || "" });
-  const exportContacts = () => downloadText("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
-  const exportMembers = () => downloadText("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
-  const exportDonations = () => downloadText("hestia-donations.csv", toCSV((ioctx.donations || []).map((d) => ({ ...d, memberNo: ((contacts.find((c) => c.id === d.contactId) || {}).memberNo) || "", inkind: d.inkind ? "yes" : "", ack: d.ack ? "yes" : "", anonymous: d.anonymous ? "yes" : "" })), ["date", "contact", "memberNo", "amount", "fund", "method", "checkNumber", "note", "receiptNo", "appealId", "anonymous", "inkind", "desc", "tribute", "honoree", "softCredit", "ack", "ackDate"]));
-  const exportCatalog = () => downloadText("hestia-catalog.csv", toCSV(stock, ["code", "name", "cat", "price", "stock"]));
-  const exportInventory = () => downloadText("hestia-inventory.csv", toCSV(inventory || [], ["name", "cat", "location", "qty", "value", "acquired", "source", "vendor", "receipt", "notes"]));
+  const exportContacts = () => downloadCSV("hestia-contacts.csv", toCSV(contacts.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "level", "status", "joined", "renews", "commPref", "emailOptOut", "notes", "duesOverride", "plannedStatus", "plannedType", "legacySociety", "giftMembershipFrom", "bgCheckDate", "bgCheckExpires", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
+  const exportMembers = () => downloadCSV("hestia-memberships.csv", toCSV(members.map(flat), ["prefix", "first", "preferred", "last", "suffix", "org", "type", "email", "altEmail", "cell", "work", "landline", "level", "status", "joined", "renews", "addr1", "addr2", "city", "state", "zip", "addressBad", "deceased", "tags", "commPref", "emailOptOut", "notes", "duesOverride", "giftMembershipFrom", ...LINK_COLS, ...cfs.map((f) => "custom: " + f.label)]));
+  const exportDonations = () => downloadCSV("hestia-donations.csv", toCSV((ioctx.donations || []).map((d) => ({ ...d, memberNo: ((contacts.find((c) => c.id === d.contactId) || {}).memberNo) || "", inkind: d.inkind ? "yes" : "", ack: d.ack ? "yes" : "", anonymous: d.anonymous ? "yes" : "" })), ["date", "contact", "memberNo", "amount", "fund", "method", "checkNumber", "note", "receiptNo", "appealId", "anonymous", "inkind", "desc", "tribute", "honoree", "softCredit", "ack", "ackDate"]));
+  const exportCatalog = () => downloadCSV("hestia-catalog.csv", toCSV(stock, ["code", "name", "cat", "price", "stock"]));
+  const exportInventory = () => downloadCSV("hestia-inventory.csv", toCSV(inventory || [], ["name", "cat", "location", "qty", "value", "acquired", "source", "vendor", "receipt", "notes"]));
 
   if (importer === "donations") return <DonationImport T={T} contacts={contacts} done={() => setImporter(null)} />;
   if (importer === "catalog") return <CatalogImport T={T} stock={stock} setStock={setStock} done={() => setImporter(null)} />;
@@ -954,7 +1014,7 @@ function DataLocationPanel({ T }) {
         {loc.shared ? <>This computer uses a <strong style={{ color: T.text }}>shared data folder</strong>:</> : <>Data is stored on <strong style={{ color: T.text }}>this computer</strong>:</>}
         <div style={{ fontFamily: "monospace", fontSize: 12, color: T.text, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", margin: "6px 0 10px", wordBreak: "break-all" }}>{loc.dir}</div>
       </div>
-      <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.55, margin: "0 0 10px" }}>To use Hestia on two computers (front desk and office), put the data in a folder both can reach — a network share works best. Only one computer can make changes at a time; the other opens read-only and says who has it open. Documents are stored separately: set a shared folder for them too in Document Center.</p>
+      <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.55, margin: "0 0 10px" }}>To use Hestia on two computers (front desk and office), put the data in a folder both can reach — a network share works best. Only one computer can make changes at a time; the other opens read-only and says who has it open. Stored documents and attachments go along, unless you chose a documents folder of your own in the Document Center.</p>
       <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
         <button onClick={switchTo} style={btn(T, "secondary")}>{loc.shared ? "Use a different folder…" : "Move data to a shared folder…"}</button>
         {loc.shared && <button onClick={backHome} style={btn(T, "secondary")}>Go back to this computer’s copy</button>}
@@ -968,7 +1028,8 @@ function AppLockPanel({ T }) {
   const [enabled, setEnabled] = useState(false);
   const [cur, setCur] = useState(""); const [nw, setNw] = useState(""); const [nw2, setNw2] = useState("");
   const [msg, setMsg] = useState("");
-  const refresh = React.useCallback(async () => { try { const r = await window.hestia.appLockStatus(); setEnabled(!!(r && r.enabled)); } catch {} }, []);
+  const { setAppLockOn } = React.useContext(HestiaCtx) || {};
+  const refresh = React.useCallback(async () => { try { const r = await window.hestia.appLockStatus(); setEnabled(!!(r && r.enabled)); if (setAppLockOn) setAppLockOn(!!(r && r.enabled)); } catch {} }, [setAppLockOn]);
   React.useEffect(() => { refresh(); }, [refresh]);
   const save = async (turnOff) => {
     setMsg("");
@@ -1064,6 +1125,10 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
   // Before replacing everything, save what's here now as an automatic backup, so restoring the
   // wrong file can itself be undone from the list below. (Was: replaced with no copy kept.)
   const safetyBackup = async () => {
+    // read-only (another computer has the data): the restored data would never be saved, but the
+    // backup's documents and vault would have been written over the current ones
+    const loc = desktop && window.hestia.getDataLocation ? await window.hestia.getDataLocation().catch(() => null) : null;
+    if (loc && loc.readOnly) { await appAlert("Hestia is open read-only on this computer (another computer is using the data), so a backup can’t be restored here right now. Nothing was changed."); return false; }
     if (!desktop || !window.hestia.autoBackupNow) return true;
     if (GET_SNAPSHOT && window.hestia.saveSync) { try { await window.hestia.saveSync(GET_SNAPSHOT()); } catch { /* backup below still copies the last saved file */ } } // flush unsaved edits first
     const r = await window.hestia.autoBackupNow(Number(c.keep) || 30, null).catch((e) => ({ ok: false, error: String(e) }));
@@ -1116,7 +1181,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     const f = e.target.files?.[0]; if (!f) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try { const parsed = JSON.parse(String(reader.result)); const d = parsed.data || parsed; setPreview({ created: parsed.created, counts: countsOf(d), data: d }); }
+      try { const parsed = JSON.parse(String(reader.result)); const d = parsed.data || parsed; if (!Array.isArray(d.contacts)) throw new Error("not a backup"); setPreview({ created: parsed.created, counts: countsOf(d), data: d }); }
       catch { appAlert("That file isn't a valid Hestia backup."); }
     };
     reader.readAsText(f); e.target.value = "";

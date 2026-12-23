@@ -11,41 +11,42 @@
 // Password Vault is names only — never a password, never its notes.
 
 import { fullName, nextMemberNo } from "./contacts.js";
-import { todayISO, toISODate, money } from "./format.js";
+import { todayISO, toISODate, money, fmtPhone } from "./format.js";
 import { renewDateFor, duesForContact, isLifetime } from "./dues.js";
 import { addTerm } from "./terms.js";
 import { mergeLetter } from "./letters.js";
 import { buildCalItems } from "./calendar.js";
 import { daysPast } from "./renewals.js";
 import { canUndo, keyName, fieldChanges } from "./changelog.js";
+import { withDuesReceipt } from "./giving.js";
 
 // friendly name → { key in the data, what it is, id prefix, readOnly? }
 const COLLECTIONS = {
-  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, phone, addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, commPref (Email / Mail / Phone / \"No contact\"), emailOptOut. Use record_membership_payment to renew." },
+  contacts: { key: "contacts", prefix: "c", about: "People and organizations (members, donors, volunteers, vendors, board). first, last (or org for an organization; type \"Organization\"), email, cell, work, landline (phone numbers), addr1, addr2, city, state, zip, level (membership level name), status (active / lapsed / blank), renews (YYYY-MM-DD), memberNo, tags [lists], notes, spouseId, family [ids] / familyOf, orgLinks [{contactId, title}], deceased, commPref (Email / Mail / Phone / \"No contact\"), emailOptOut. Use record_membership_payment to renew." },
   gifts: { key: "donations", prefix: "don", about: "Donations. amount, date (YYYY-MM-DD), contactId + contact (name), method (Cash, Check, Card…), checkNumber, fund, appealId (appeal id), note, inkind + description/value for in-kind gifts, tribute fields, receiptNo (assigned automatically), ack (true once thanked)." },
   payments: { key: "payments", prefix: "pay", about: "Money received that isn't a gift: membership dues, event fees, shop sales posted to records. amt, date, who, contact (contact id), what, type (Cash, Check…), src (dues / event / …), checkNumber, note." },
   events: { key: "events", prefix: "ev", about: "Events: name, date, time, location, capacity, ticket (price), notes, regs [{id, contactId, name, paid, attended}], waitlist." },
   tasks: { key: "tasks", prefix: "t", about: "To-dos: title, due (YYYY-MM-DD), priority (High / Medium / Low), done, assignedTo (contact id), assignedToCommittee, contactId (who it's about), description, recurrence {type: none / weekly / monthly / yearly}, reminder, completionNotes." },
   committees: { key: "committees", prefix: "cm", about: "Committees: name, description, memberIds [contact ids], chairId (contact id), meetings [{date, notes}], reminders." },
   grants: { key: "grants", prefix: "g", about: "Grant applications: funder, program, amount (asked), amountAwarded, stage (Researching, Drafting, Submitted, Awarded, Declined, Closed…), deadlines {key: date}, narrative sections, checklist, reports, deliverables, notes." },
-  grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, name, deadline, amount, url, notes, status." },
+  grant_opportunities: { key: "grantOpps", prefix: "gop", about: "Grant library: opportunities heard about — funder, program, deadline, loiDeadline, amountMin, amountMax, cycle (once / yearly / rolling), website, appLink, status (Watching / Planning to apply / Applied / Not a fit), notes." },
   funders: { key: "funders", prefix: "fd", about: "Funder records: name, contact person, email, url, notes, history." },
   boilerplate: { key: "grantBoiler", prefix: "bp", about: "Reusable text for grant applications: label, text." },
-  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, time, end, repeat, color, notes. (Use get_calendar for everything on the calendar.)" },
-  volunteers: { key: "volunteers", prefix: "vol", about: "Volunteer profiles: name / contactId, skills, availability, status, notes." },
-  volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: title / role, date, start, end, slots, signups [contact ids]." },
-  volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, task, note." },
-  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, sku, stock (number on hand), category, taxable." },
-  supplies: { key: "inventory", prefix: "inv", about: "Supplies and equipment: name, qty, location, condition, notes." },
-  appeals: { key: "appeals", prefix: "ap", about: "Fundraising appeals / campaigns gifts can be credited to: name, goal, start, end." },
-  visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupSize, note." },
+  calendar_events: { key: "calEvents", prefix: "ce", about: "Calendar entries made by hand: title, date, allDay (true / false), start and end (HH:MM, when not all day), type, repeat (none / weekly / biweekly / monthly / yearly), repeatUntil, notes. (Use get_calendar for everything on the calendar.)" },
+  volunteers: { key: "volunteers", prefix: "vol", readOnly: true, about: "The volunteer roster: contacts on the Volunteer list, with their volunteer details (status, roles, skills, days, startDate, bgCheckDate…). id is the contact id. To add or change one, use contacts: tags including \"Volunteer\" and vol {status, roles [], skills [], days []…}." },
+  volunteer_shifts: { key: "shifts", prefix: "sh", about: "Volunteer shifts: role, date, start, end, slots, signups [contact ids], notes." },
+  volunteer_hours: { key: "volHours", prefix: "vh", about: "Logged volunteer hours: volId (contact id), date, hours, role, taskId, notes." },
+  shop_items: { key: "stock", prefix: "item", about: "Shop catalog: name, price, code, stock (number on hand), cat (category), taxExempt (true = no sales tax)." },
+  supplies: { key: "inventory", prefix: "inv", about: "Supplies and equipment: name, cat (category), qty, value, location, acquired (date), source, vendor, notes." },
+  appeals: { key: "appeals", prefix: "ap", about: "Fundraising appeals / campaigns gifts can be credited to: name, date, cost." },
+  visitor_log: { key: "visitorLog", prefix: "vl", about: "Museum visitor counts per day: date, adults, children, seniors, groupName, groupSize, notes." },
   research_requests: { key: "researchRequests", prefix: "rr", about: "Research / genealogy requests: requester, email, topic, received, status, fee, notes." },
   deposits: { key: "deposits", prefix: "dep", about: "Bank deposits: date, amount, items (which payments / gifts went in), note." },
   membership_levels: { key: "levels", prefix: "lvl", about: "Membership levels: name, dues, term (\"1 year\", \"lifetime\"…), benefits." },
   giving_tiers: { key: "givingTiers", prefix: "tier", about: "Giving recognition tiers: name, min amount." },
   letter_templates: { key: "letterTemplates", prefix: "lt", about: "Letter templates: name, body (may be HTML) with merge fields like {first_name}, {last_name}, {full_name}, {household_name}, {full_address}, {level}, {renews}, {dues}, {gift_amount}, {today}, {org_name}." },
   letterheads: { key: "letterheads", prefix: "lh", about: "Letterheads (header blocks for printed letters)." },
-  contact_fields: { key: "customFields", prefix: "cf", about: "Custom fields on contacts: label, type, options. Values are stored on each contact." },
+  contact_fields: { key: "customFields", prefix: "cf", about: "Custom fields on contacts: label, type, options. Values are on each contact under customData {field id: value}." },
   saved_selections: { key: "selections", prefix: "sel", about: "Saved mailing selections (named, re-runnable contact filters)." },
   mail_log: { key: "mailLog", prefix: "ml", about: "Mailings marked as sent: date, name, kind, template, stage, ids [contact ids]." },
   documents: { key: "documents", prefix: "doc", about: "Document Center entries (the files live on disk): name, folderId, tags, description, correspondent (From), docType, docDate, asn (archive number), fields {custom field id: value}, linkRef {type, id}, expiry, inbox, version, history. Add files with add_document; read their words with read_document_text." },
@@ -71,6 +72,12 @@ const SETTINGS = {
 };
 const READ_ONLY_KEYS = new Set(["salesHistory", "drawerHistory", "activityLog", "deletedBin", "till", "posSales", "drawerRefunds"]);
 
+// A collection's records. Volunteers are contacts tagged "Volunteer" (the separate list was folded into
+// Contacts long ago and is always empty, so Claude used to be told there were none).
+function rowsOf(A, col) {
+  if (col.key !== "volunteers") return A[col.key] || [];
+  return (A.contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && !c.deceased).map((c) => ({ id: c.id, name: fullName(c), email: c.email || "", phone: c.cell || c.work || c.landline || "", ...(c.vol || {}), status: (c.vol && c.vol.status) || "Active" }));
+}
 function resolveCollection(name) {
   const n = String(name || "").trim();
   if (COLLECTIONS[n]) return { name: n, ...COLLECTIONS[n] };
@@ -97,6 +104,9 @@ function clean(v, max = 4000, depth = 0) {
   return v;
 }
 const newId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// Contacts keep cell, work and landline numbers; "phone" (which Claude was told to use) was stored but
+// shown nowhere. It goes to the cell number, written the way Hestia writes them.
+function phoneToCell(o) { if ("phone" in o) { if (!o.cell) o.cell = o.phone ? String(o.phone) : o.phone; delete o.phone; } if (o.cell) o.cell = fmtPhone(o.cell); return o; }
 const isoDate = (v) => (v ? toISODate(v) || String(v) : "");
 const low = (v) => String(v == null ? "" : v).toLowerCase();
 
@@ -150,7 +160,7 @@ function deleteContact(A, c) {
 }
 
 function findIn(A, col, id) {
-  const list = A[col.key] || [];
+  const list = rowsOf(A, col);
   const r = list.find((x) => x && String(x.id) === String(id));
   if (!r) throw new Error(`No ${col.name.replace(/_/g, " ")} record with id "${id}". Use list_records to find the id.`);
   return r;
@@ -167,17 +177,18 @@ function overview(A) {
   const today = todayISO(); const in30 = todayISO(new Date(Date.now() + 30 * 864e5));
   const contacts = A.contacts || [];
   const members = contacts.filter((c) => c.level && !c.deceased);
+  const payers = members.filter((c) => !c.familyOf && !isLifetime(c, A.levels));
   const year = today.slice(0, 4);
   const ytdGifts = (A.donations || []).filter((d) => String(d.date || "").startsWith(year));
-  const counts = {}; for (const [n, c] of Object.entries(COLLECTIONS)) counts[n] = (A[c.key] || []).length;
+  const counts = {}; for (const [n, c] of Object.entries(COLLECTIONS)) counts[n] = rowsOf(A, c).length;
   return {
     organization: clean({ name: (A.orgInfo || {}).name, city: (A.orgInfo || {}).city, state: (A.orgInfo || {}).state }),
     today, hestiaVersion: A.version || "", readOnly: !!A.readOnly,
     counts,
-    membership: {
+    membership: { // renewals: lifetime members don't renew, and covered family members renew with the one who pays
       active: members.filter((c) => c.status === "active" || isLifetime(c)).length, // as the Dashboard counts them
-      renewingWithin30Days: members.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
-      pastRenewalDate: members.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
+      renewingWithin30Days: payers.filter((c) => c.renews && c.renews >= today && c.renews <= in30).length,
+      pastRenewalDate: payers.filter((c) => c.renews && c.renews < today && c.status !== "lapsed").length,
       lapsed: members.filter((c) => c.status === "lapsed").length,
     },
     giving: { thisYear: money(ytdGifts.reduce((s, d) => s + (Number(d.amount) || 0), 0)), giftsThisYear: ytdGifts.length },
@@ -192,7 +203,7 @@ function overview(A) {
 
 function describe(A, { collection }) {
   const col = resolveCollection(collection);
-  const list = A[col.key] || [];
+  const list = rowsOf(A, col);
   const fields = {};
   for (const r of list.slice(0, 2000)) for (const [k, v] of Object.entries(r || {})) {
     if (v === undefined || v === null || v === "") continue;
@@ -204,7 +215,7 @@ function describe(A, { collection }) {
 
 function listRecords(A, { collection, search, where, sort, descending, limit, offset, fields }) {
   const col = resolveCollection(collection);
-  let list = (A[col.key] || []).filter(Boolean);
+  let list = rowsOf(A, col).filter(Boolean);
   if (search) { const words = low(search).split(/\s+/).filter(Boolean); list = list.filter((r) => { const t = textOf(withName(col.key, r)); return words.every((w) => t.includes(w)); }); }
   if (where) list = list.filter((r) => matches(withName(col.key, r), where));
   if (sort) { const s = String(sort); list = [...list].sort((a, b) => { const x = withName(col.key, a)[s]; const y = withName(col.key, b)[s]; if (x == null || x === "") return 1; if (y == null || y === "") return -1; return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); }); if (descending) list.reverse(); }
@@ -256,7 +267,7 @@ function calendar(A, { from, to }) {
 
 function renewals(A, { within_days, include_past }) {
   const today = todayISO(); const until = todayISO(new Date(Date.now() + (Number(within_days) || 30) * 864e5));
-  const list = (A.contacts || []).filter((c) => c.level && !c.familyOf && !c.deceased && c.renews && (c.renews >= today ? c.renews <= until : include_past !== false && c.status !== "lapsed"));
+  const list = (A.contacts || []).filter((c) => c.level && !c.familyOf && !c.deceased && !isLifetime(c, A.levels) && c.renews && (c.renews >= today ? c.renews <= until : include_past !== false && c.status !== "lapsed"));
   return { today, members: list.sort((a, b) => String(a.renews).localeCompare(b.renews)).map((c) => ({ id: c.id, name: fullName(c), level: c.level, renews: c.renews, status: c.status, daysPast: c.renews < today ? daysPast(c.renews, today) : 0, dues: duesForContact(c, A.levels), email: c.email || "", hasAddress: !!c.addr1 })) };
 }
 
@@ -282,8 +293,10 @@ function fillLetter(A, { template, contactId }) {
 function prepNew(col, record, A) {
   if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
   const r = { ...record };
-  delete r.name; // computed for contacts; real names are first / last / org
+  if (col.key === "contacts") phoneToCell(r);
+  if (col.key === "contacts") delete r.name; // computed for contacts (it used to go from every record: an event Claude added had no name); real names are first / last / org
   if (col.key === "contacts") { if (record.name && !r.first && !r.last && !r.org) { const parts = String(record.name).trim().split(/\s+/); r.last = parts.pop(); r.first = parts.join(" "); } if (!r.first && !r.last && !r.org) throw new Error("A contact needs first and last (or org for an organization)."); }
+  if (col.key === "contacts") for (const [k, v] of Object.entries({ type: r.org ? "Organization" : "Individual", tags: [], family: [], level: "", status: "", joined: todayISO(), commPref: "Email", emailOptOut: false })) if (r[k] === undefined || r[k] === null) r[k] = v; // what the New contact form fills in; without a type the page said "undefined"
   if (col.key === "documents") throw new Error("Add a document with add_document (it needs the file).");
   for (const k of ["date", "renews", "due", "docDate", "deadline", "expiry"]) if (r[k]) r[k] = isoDate(r[k]);
   if (col.key === "donations") { r.amount = Number(r.amount); if (!(r.amount > 0)) throw new Error("A gift needs an amount above 0."); if (!r.date) r.date = todayISO(); if (r.contactId) r.contact = fullName(contactRef(A, r.contactId)); }
@@ -300,8 +313,8 @@ function prepNew(col, record, A) {
 // numbers given as text ("25.00", "$1,200") become numbers, "true"/"false" become yes/no, and
 // anything that can't be made the right kind is refused with a message saying what's expected.
 const LIST_FIELDS = new Set(["tags", "family", "memberIds", "regs", "waitlist", "signups", "committeeIds", "volunteerIds", "ids", "meetings", "reminders", "terms", "orgLinks", "pledges", "grantIds", "reports", "deliverables", "history", "commLog", "options", "items"]);
-const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate"]);
-const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
+const NUMBER_FIELDS = new Set(["amount", "amt", "dues", "price", "stock", "capacity", "ticket", "hours", "adults", "children", "seniors", "groupSize", "amountAwarded", "amountMin", "amountMax", "fit", "goal", "min", "value", "quidValue", "fee", "total", "writtenOff", "asn", "rating", "paid", "taxRate", "qty", "slots"]);
+const YES_NO_FIELDS = new Set(["done", "deceased", "ack", "inkind", "anonymous", "emailOptOut", "taxable", "taxExempt", "inbox", "attended", "addressBad", "cardDue", "recurring"]);
 const TEXT_FIELDS = new Set(["first", "last", "org", "name", "title", "email", "altEmail", "cell", "work", "landline", "addr1", "addr2", "city", "state", "zip", "level", "status", "notes", "note", "description", "fund", "method", "contact", "who", "what", "type", "location", "time", "funder", "program", "stage", "priority", "assignedTo", "contactId", "chairId", "appealId", "commPref", "prefix", "suffix", "preferred", "memberNo", "receiptNo", "checkNumber", "sku", "category", "body", "label", "text"]);
 function checkField(k, v, where) {
   if (v === null || v === undefined) return v;
@@ -334,10 +347,14 @@ function checkFields(obj, where) {
   return out;
 }
 
+function refuseReadOnly(col) {
+  if (col.key === "volunteers") throw new Error("Volunteers are contacts on the Volunteer list. Use the contacts collection: tags including \"Volunteer\", and vol {status, roles, skills…} for the details.");
+  if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+}
 const WRITES = {
   create_record(A, { collection, record }) {
     const col = resolveCollection(collection);
-    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    refuseReadOnly(col);
     if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("record must be an object of fields.");
     const r = prepNew(col, checkFields(record, ""), A);
     if (col.key === "levels" && !String(r.name || "").trim()) throw new Error("A membership level needs a name.");
@@ -349,20 +366,27 @@ const WRITES = {
   },
   update_record(A, { collection, id, changes }) {
     const col = resolveCollection(collection);
-    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    refuseReadOnly(col);
     if (!changes || typeof changes !== "object") throw new Error("changes must be an object of fields to set (null removes a field).");
     const was = findIn(A, col, id);
     const next = { ...was };
     const checked = checkFields(changes, "");
+    if (col.key === "contacts") phoneToCell(checked);
     for (const [k, v] of Object.entries(checked)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = ["date", "renews", "due", "docDate", "deadline", "expiry"].includes(k) && v ? isoDate(v) : v; }
     if (col.key === "donations" && "contactId" in changes && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
+    if (col.key === "levels" && next.name !== was.name) { // members carry their level by name: a rename takes them along, as in Settings (they were left on a level that no longer existed, with $0 dues)
+      next.name = String(next.name || "").trim();
+      if (!next.name) throw new Error("A membership level needs a name.");
+      if ((A.levels || []).some((l) => l !== was && l.name === next.name)) throw new Error(`There is already a level named "${next.name}".`);
+      A.S.contacts((prev) => (prev || []).map((c) => (c.level === was.name ? { ...c, level: next.name } : c)));
+    }
     if (col.key === "contacts") A.saveContact(next);
     else A.S[col.key]((prev) => (prev || []).map((x) => (String(x.id) === String(id) ? next : x)));
     return { updated: col.name, id, changed: fieldChanges(was, next).map((f) => ({ field: f.field, from: clean(f.before, 200), to: clean(f.after, 200) })) };
   },
   delete_record(A, { collection, id }) {
     const col = resolveCollection(collection);
-    if (col.readOnly || READ_ONLY_KEYS.has(col.key)) throw new Error(`${col.name} is read-only for Claude.`);
+    refuseReadOnly(col);
     const r = findIn(A, col, id);
     const binKinds = { contacts: "contact", donations: "donation", payments: "payment", events: "event", documents: "document" };
     if (col.key === "contacts") deleteContact(A, r);
@@ -412,21 +436,32 @@ const WRITES = {
     const start = c.renews && c.renews > paid ? c.renews : paid;
     const tender = method || "Cash";
     A.saveContact({ ...base, status: "active", renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });
-    A.S.payments((prev) => [{ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, ...(prev || [])]);
+    // with a receipt number and waiting under "Dues to thank", like the Renew button's (0.9.115)
+    A.S.payments((prev) => [withDuesReceipt({ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, prev || []), ...(prev || [])]);
     return { renewed: fullName(c), level: lvl, paid: money(amt), method: tender, date: paid, renewsNow: end, memberCard: "A new member card is marked to print." };
   },
-  register_for_event(A, { eventId, contactId, name, count, paid }) {
+  register_for_event(A, { eventId, contactId, name, count, paid, method, checkNumber }) {
     const col = resolveCollection("events"); const ev = findIn(A, col, eventId);
     const c = contactId ? contactRef(A, contactId) : null;
     if (!c && !name) throw new Error("Give contactId or name.");
-    const reg = { id: newId("reg"), contactId: c ? c.id : undefined, name: c ? fullName(c) : name, count: Number(count) || 1, ...(paid != null ? { paid: !!paid } : {}), added: new Date().toISOString() };
-    A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, regs: [...(e.regs || []), reg] } : e)));
-    return { event: ev.name, registered: reg.name, count: reg.count };
+    const who = c ? fullName(c) : name;
+    // A party is one entry per person (John, 2026-12-22), so places, tickets and attendance come out right.
+    // As the Events page does it: a paid ticket is recorded as a payment, "paid" on the entry is the amount,
+    // and anyone past the event's capacity goes on the waitlist with no money taken.
+    const size = Math.max(1, Math.min(50, Math.round(Number(count) || 1)));
+    const names = Array.from({ length: size }, (_, i) => (i === 0 ? who : i === 1 ? `Guest of ${who}` : `Guest ${i} of ${who}`));
+    const free = Number(ev.capacity) > 0 ? Math.max(0, Number(ev.capacity) - (ev.regs || []).length) : size;
+    const price = paid ? Number(ev.ticket) || 0 : 0; const tender = method || "Cash"; const check = checkNumber ? String(checkNumber) : undefined;
+    const regs = names.slice(0, free).map((n, i) => ({ id: newId("reg"), contactId: c && i === 0 ? c.id : "", name: n, attended: false, paid: price, ...(price ? { method: tender, ...(check ? { checkNumber: check } : {}) } : {}), added: new Date().toISOString() }));
+    const waiting = names.slice(free).map((n) => ({ id: newId("w"), name: n, contactId: c && n === who ? c.id : "", added: todayISO() }));
+    if (price) for (const r of regs) A.addPayment({ who, contact: c ? c.id : undefined, regId: r.id, checkNumber: check, what: `Event: ${ev.name}`, amt: price, type: tender, ref: "", date: todayISO(), src: "event" });
+    A.S.events((prev) => (prev || []).map((e) => (e.id === ev.id ? { ...e, regs: [...(e.regs || []), ...regs], ...(waiting.length ? { waitlist: [...(e.waitlist || []), ...waiting] } : {}) } : e)));
+    return { event: ev.name, registered: regs.map((r) => r.name), count: regs.length, ...(price && regs.length ? { paid: money(price * regs.length), method: tender } : {}), ...(waiting.length ? { waitlisted: waiting.map((w) => w.name), note: `${ev.name} is full (${ev.capacity}); ${waiting.length} on the waitlist, no payment recorded for them.` } : {}) };
   },
   log_volunteer_hours(A, { contactId, hours, date, task, note }) {
     const c = contactRef(A, contactId);
     const h = Number(hours); if (!(h > 0)) throw new Error("hours must be above 0.");
-    const rec = { id: newId("vh"), volId: c.id, hours: h, date: isoDate(date) || todayISO(), ...(task ? { task } : {}), ...(note ? { note } : {}) };
+    const rec = { id: newId("vh"), volId: c.id, hours: h, date: isoDate(date) || todayISO(), ...(task ? { role: String(task) } : {}), ...(note ? { notes: String(note) } : {}) }; // role and notes: what the Volunteers page shows
     A.S.volHours((prev) => [...(prev || []), rec]);
     return { logged: rec };
   },
@@ -480,7 +515,8 @@ async function runClaudeTool(name, args, A) {
   args = args || {};
   if (A.locked) throw new Error("Hestia is locked. Unlock it on the computer first.");
   if (READS[name]) return READS[name](A, args);
-  if (name === "show_in_hestia") { A.show(args.page, args.recordId); return { shown: args.page, ...(args.recordId ? { record: args.recordId } : {}) }; }
+  if (name === "show_in_hestia") { if (args.page === "email") args = { ...args, page: "batchemail" }; // an older extension's name for it
+    A.show(args.page, args.recordId); return { shown: args.page, ...(args.recordId ? { record: args.recordId } : {}) }; }
   if (name === "list_vault_logins" || name === "search_documents_text" || name === "read_document_text") return DESKTOP[name](A, args);
   const isWrite = WRITES[name] || name === "add_document" || name === "undo_change" || name === "backup_now";
   if (!isWrite) throw new Error(`Hestia doesn't have a tool called "${name}".`);
@@ -488,7 +524,7 @@ async function runClaudeTool(name, args, A) {
   if (name === "backup_now") return DESKTOP.backup_now(A, args);
   if (name === "undo_change") {
     let id = args.changeId;
-    if (!id) { const last = (A.changeLog || []).find((e) => e.by === "Claude" && canUndo(e)); if (!last) throw new Error("There's no change by Claude left to undo."); id = last.id; }
+    if (!id) { const last = (A.changeLog || []).find((e) => e.by === "Claude" && canUndo(e) && !e.reverts); /* not an undo: asking twice undoes two changes, rather than putting the first one back */ if (!last) throw new Error("There's no change by Claude left to undo."); id = last.id; }
     const r = await A.undoFromLog(id, { force: !!args.force, by: "Claude" });
     if (!r.ok) throw new Error(`Not undone: ${r.conflicts.join("; ")}. Pass force: true to undo it anyway.`);
     return { undone: id, ...(r.conflicts && r.conflicts.length ? { notes: r.conflicts } : {}) };

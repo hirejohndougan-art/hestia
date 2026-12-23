@@ -4,7 +4,7 @@
 
 const COLLECTION_NAMES = ["contacts", "gifts", "payments", "events", "tasks", "committees", "grants", "grant_opportunities", "funders", "boilerplate", "calendar_events", "volunteers", "volunteer_shifts", "volunteer_hours", "shop_items", "supplies", "appeals", "visitor_log", "research_requests", "deposits", "membership_levels", "giving_tiers", "letter_templates", "letterheads", "contact_fields", "saved_selections", "mail_log", "documents", "document_folders", "document_rules", "document_fields", "document_views", "recently_deleted", "sales", "drawer_closeouts", "activity_log"];
 const SETTING_NAMES = ["organization", "register", "register_discounts", "grant_template", "envelopes", "labels", "contact_lists", "default_task_assignee", "backups"];
-const PAGES = ["dash", "calendar", "notifications", "history", "contacts", "connections", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "pos", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "documents", "vault", "visitors", "research", "settings", "help"];
+const PAGES = ["dash", "calendar", "notifications", "history", "contacts", "lists", "connections", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "pos", "catalog", "inventory", "letters", "batchemail", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "objects", "reports", "settings", "help"];
 
 const collection = { type: "string", enum: COLLECTION_NAMES, description: "Which kind of record. hestia_overview describes each one." };
 const request = { type: "string", description: "What the person asked for, in a few words. Shown beside this change in Hestia's Change history." };
@@ -75,8 +75,8 @@ const TOOLS = [
     description: "Record membership dues paid, the way the Renew button does: the contact becomes active, their renewal date moves on by the level's term (from the current renewal date if renewing early), the term is added to their history, a member card is marked to print, and the payment is recorded. amount defaults to their dues.",
     inputSchema: obj({ contactId: { type: "string" }, amount: { type: "number" }, date: date("Date paid (default today)"), method: { type: "string", description: "Cash, Check, Card…" }, checkNumber: { type: "string" }, level: { type: "string", description: "Change their level too." }, renews: date("Override the new renewal date"), note: { type: "string" }, request }, ["contactId"]) },
   { name: "register_for_event", title: "Register for an event", annotations: WRITE,
-    description: "Add a registration to an event, for a contact (contactId) or someone not in Contacts (name).",
-    inputSchema: obj({ eventId: { type: "string" }, contactId: { type: "string" }, name: { type: "string" }, count: { type: "integer", minimum: 1 }, paid: { type: "boolean" }, request }, ["eventId"]) },
+    description: "Add a registration to an event, for a contact (contactId) or someone not in Contacts (name). count is the size of the party: each person gets an entry (Guest of ...). paid: true records one ticket per person at the event's price as payments. Anyone past the event's capacity goes on the waitlist and no payment is recorded for them.",
+    inputSchema: obj({ eventId: { type: "string" }, contactId: { type: "string" }, name: { type: "string" }, count: { type: "integer", minimum: 1 }, paid: { type: "boolean" }, method: { type: "string", description: "How the ticket was paid: Cash, Check, Card… (default Cash)" }, checkNumber: { type: "string" }, request }, ["eventId"]) },
   { name: "log_volunteer_hours", title: "Log volunteer hours", annotations: WRITE,
     description: "Record hours a volunteer worked.",
     inputSchema: obj({ contactId: { type: "string" }, hours: { type: "number" }, date: date("Date worked (default today)"), task: { type: "string" }, note: { type: "string" }, request }, ["contactId", "hours"]) },

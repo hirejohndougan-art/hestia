@@ -16,7 +16,7 @@ import { KV, PRow, btn, lbl, lblS, linkBtn, muted2, statRow, tiny, two, useViewp
 import { GET_SNAPSHOT, LEVELS, ORG_INFO, ORG_NAME, _printPreviewHandler, appAlert, appConfirm, setAppAlert, setAppConfirm, setGET_SNAPSHOT, setLEVELS, setNAME_KEYS, setCONTACT_IDS, setOPEN_RECORD, setORG_INFO, setORG_NAME, setPrintPreviewHandler } from "./lib/runtime.js";
 import { nameKeyIndex, contactIdIndex } from "./lib/tablesort.js";
 import { attachmentRefs, applyAttachmentPatches, migrateInlineAttachments } from "./lib/attachments.js";
-import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, levelDues } from "./lib/dues.js";
+import { duesForContact, fiscalStartMonth, fiscalYearOf, fiscalYearRange, isLifetime, levelDues } from "./lib/dues.js";
 import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
 import { printHTML, printInkindReceipt, printMemberCards, printTicketReceipt } from "./lib/receipts.js";
 import { nextDeadline as nextOppDeadline } from "./lib/grantlib.js";
@@ -102,7 +102,7 @@ export default function HestiaApp() {
   // Ctrl+K while the sidebar is collapsed to icons: open it and put the cursor in Search (0.9.115)
   const [searchFocusReq, setSearchFocusReq] = useState(0);
   React.useEffect(() => {
-    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k" && navCollapsed && navMode !== "top") { e.preventDefault(); setNavCollapsed(false); setSearchFocusReq(Date.now()); } };
+    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k" && navCollapsed && navMode !== "top" && !document.querySelector("[data-lockscreen]")) { e.preventDefault(); setNavCollapsed(false); setSearchFocusReq(Date.now()); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [navCollapsed, navMode]);
@@ -216,17 +216,23 @@ export default function HestiaApp() {
   const [locationProblem, setLocationProblem] = useState(null); // unreachable shared folder path
   const [readProblem, setReadProblem] = useState(null);   // data file exists but couldn't be read
   const [loadError, setLoadError] = useState(null);       // loading threw partway; autosave stays off
+  const saveFailedRef = React.useRef(false);              // the same, for the save on close
   const [saveFailed, setSaveFailed] = useState(null);     // last autosave didn't reach the disk
   React.useEffect(() => {
     if (!(typeof window !== "undefined" && window.hestia && window.hestia.onSaveStatus)) return;
-    return window.hestia.onSaveStatus((st) => setSaveFailed(st && st.ok === false ? st : null));
+    return window.hestia.onSaveStatus((st) => {
+      const bad = !!st && st.ok === false; saveFailedRef.current = bad;
+      setSaveFailed((was) => (!bad ? null : was && was.error === st.error ? was : st)); // the same failure again: keep the retry timer going
+    });
   }, []);
   // Optional app password: null = still checking, true = show lock screen.
   const [appLocked, setAppLocked] = useState(() => (typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus) ? null : false);
   const [appLockOn, setAppLockOn] = useState(false);
   // With an app password set, Hestia locks itself when closed to the tray, and after 30 minutes
   // with no one using it (0.9.114). Before, it locked only when it started.
-  const lockNow = React.useCallback(() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); setAppLocked(true); }, []);
+  const lockNow = React.useCallback(() => { if (window.api && window.api.vaultLock) window.api.vaultLock().catch(() => {}); if (mainRef.current && mainRef.current.scrollTop) lockScroll.current = mainRef.current.scrollTop; else lockScroll.current = 0; setAppLocked(true); }, []);
+  const openedOnce = React.useRef(false); // the app has been shown since it started
+  const lockScroll = React.useRef(0);
   React.useEffect(() => {
     if (!appLockOn) return undefined;
     const off = window.hestia && window.hestia.onLockNow ? window.hestia.onLockNow(lockNow) : null;
@@ -418,6 +424,9 @@ export default function HestiaApp() {
   setGET_SNAPSHOT(() => snapshotRef.current());
   const pendingRef = React.useRef(false);
   const uiPendingRef = React.useRef(false); // only display choices changed since the last save
+  const logPendingRef = React.useRef(false); // only Change history changed since the last save (a Password Vault change)
+  const closingLog = React.useRef(null);     // history entries made while closing (see onCommit)
+  const undoFlushRef = React.useRef(null);   // set below, once the undo history exists
 
   React.useEffect(() => {
     if (!loaded || readOnlyInfo) return; // read-only: another computer owns the data file
@@ -425,7 +434,7 @@ export default function HestiaApp() {
     pendingRef.current = true;
     const handle = setTimeout(() => {
       window.hestia.save(snapshotRef.current());
-      pendingRef.current = false; uiPendingRef.current = false;
+      pendingRef.current = false; uiPendingRef.current = false; logPendingRef.current = false;
     }, 800);
     return () => clearTimeout(handle);
   }, [contacts, stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, till, posSales, drawerRefunds, thankYousSeeded, backupCfg, loaded, readOnlyInfo]);
@@ -441,21 +450,36 @@ export default function HestiaApp() {
     uiPendingRef.current = true;
   }, [dark, accentTheme, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
+  // A save that didn't reach the disk (a shared folder away for a moment, the file held by an
+  // antivirus scan) is tried again every 10 seconds, and counts as unsaved until it does, so closing
+  // Hestia saves it too. Before, it waited for the next edit; with none, the change was lost.
+  React.useEffect(() => {
+    if (!saveFailed || !loaded || readOnlyInfo) return undefined;
+    const handle = setInterval(() => { window.hestia.save(snapshotRef.current()); }, 10000);
+    return () => clearInterval(handle);
+  }, [saveFailed, loaded, readOnlyInfo]);
+
   // The change log rides along with each save above (it's updated just before it). On its own
   // (a Password Vault change, an undo marker) it's saved after a short pause.
   React.useEffect(() => {
     if (!loaded || readOnlyInfo || !(typeof window !== "undefined" && window.hestia && window.hestia.save)) return undefined;
-    const handle = setTimeout(() => { if (!pendingRef.current) window.hestia.save(snapshotRef.current()); }, 2500);
+    logPendingRef.current = true;
+    const handle = setTimeout(() => { if (!pendingRef.current && logPendingRef.current) { window.hestia.save(snapshotRef.current()); logPendingRef.current = false; } }, 2500);
     return () => clearTimeout(handle);
   }, [changeLog]);
 
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
     const flush = () => {
-      if ((pendingRef.current || uiPendingRef.current) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
+      // the last change may still be in its quiet period, not in Change history yet: put it there
+      closingLog.current = []; try { if (undoFlushRef.current) undoFlushRef.current(); } catch (e) { console.error(e); }
+      const late = closingLog.current; closingLog.current = null;
+      if ((pendingRef.current || uiPendingRef.current || logPendingRef.current || saveFailedRef.current || late.length) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
         // prefer the synchronous save on close so the write can't be cut off
-        (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
-        pendingRef.current = false; uiPendingRef.current = false;
+        const snap = snapshotRef.current();
+        if (late.length) snap.data.changeLog = late.reduce((log, e) => addEntry(log, e), snap.data.changeLog);
+        (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snap);
+        pendingRef.current = false; uiPendingRef.current = false; logPendingRef.current = false;
       }
     };
     window.addEventListener("beforeunload", flush);
@@ -488,7 +512,7 @@ export default function HestiaApp() {
     if (!loaded || typeof window === "undefined" || !window.hestia || !window.hestia.notifSetSnapshot) return;
     const handle = setTimeout(() => {
       const snap = {
-        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased, familyOf: c.familyOf || "" })),
+        contacts: (contacts || []).map((c) => ({ id: c.id, first: c.first, last: c.last, org: c.org || "", lifetime: isLifetime(c, levels), email: c.email, level: c.level, status: c.status, renews: c.renews, deceased: !!c.deceased, familyOf: c.familyOf || "" })),
         grants: (grants || []).map((g) => ({ id: g.id, funder: g.funder, program: g.program, reportDue: g.reportDue || (g.deadlines && g.deadlines.reportDue) || "", checklist: g.checklist,
           reports: (g.reports || []).map((r) => ({ id: r.id, kind: r.kind, due: r.due, submitted: r.submitted })), deliverables: (g.deliverables || []).map((d) => ({ id: d.id, text: d.text, due: d.due, done: d.done })) })),
         grantOpps: (grantOpps || []).filter((o) => o.status === "Watching" || o.status === "Planning to apply").map((o) => ({ id: o.id, funder: o.funder, program: o.program, status: o.status, due: nextOppDeadline(o), loi: o.loiDeadline || "" })), // yearly entries already rolled forward
@@ -501,7 +525,7 @@ export default function HestiaApp() {
       window.hestia.notifSetSnapshot(snap);
     }, 1200);
     return () => clearTimeout(handle);
-  }, [loaded, contacts, grants, grantOpps, documents, tasks, donations, committees, supporterWord]);
+  }, [loaded, contacts, levels, grants, grantOpps, documents, tasks, donations, committees, supporterWord]);
 
   // Open the page a notification (or search result) points at. For Settings the
   // reference is the tab to open (e.g. "backup"); elsewhere it selects a record.
@@ -576,12 +600,19 @@ export default function HestiaApp() {
         setShifts(mig.shifts);
         setVolunteers([]);
       } else {
-        if (d.volunteers) setVolunteers(d.volunteers);
-        if (d.shifts) setShifts(d.shifts);
-        if (d.volHours) setVolHours(d.volHours);
+        // replaced like the lists above: a backup without them means none
+        setVolunteers(list(d.volunteers));
+        setShifts(list(d.shifts));
+        setVolHours(list(d.volHours));
       }
     }
     setSalesHistory(list(d.salesHistory));
+    // the cash drawer as it was: open with its sales, or closed. Backups from before the drawer was
+    // saved (0.9.114) say nothing about it, so today's is left alone.
+    if ("drawer" in d) {
+      const open = d.drawer && typeof d.drawer.till === "number" ? d.drawer : null;
+      setTill(open ? open.till : null); setPosSales(open ? list(open.sales) : []); setDrawerRefunds(open ? list(open.refunds) : []);
+    }
     setEvents(list(d.events));
     setGrants(list(d.grants));
     setCalEvents(list(d.calEvents));
@@ -687,20 +718,21 @@ export default function HestiaApp() {
   const onCommit = React.useCallback((before, after, meta) => {
     const entry = makeEntry(before, after, meta);
     if (!entry) return;
+    if (closingLog.current) closingLog.current.push(entry); // closing: this state won't be drawn again
     setChangeLog((prev) => {
       let next = addEntry(prev, entry);
       if (meta.reverts) next = next.map((e) => (e.id === meta.reverts ? { ...e, undone: entry.id } : e));
       return next;
     });
   }, []);
-  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo, data: undoData, onCommit,
+  const undo = useUndoHistory({ loaded, enabled: !readOnlyInfo && !appLocked, data: undoData, onCommit,
     apply: (d) => { for (const k of Object.keys(undoSetters)) if (k in d) undoSetters[k](() => d[k]); } });
   // a change outside the saved data (Password Vault) goes in the log too
   const logOutside = React.useCallback((info) => setChangeLog((prev) => addEntry(prev, makeOutsideEntry(info))), []);
   // wait until React has drawn the latest state, so the undo history sees it
   const settle = () => new Promise((res) => { const start = undo.current(); let n = 0; const tick = () => { if (undo.current() !== start || ++n > 20) res(); else setTimeout(tick, 15); }; setTimeout(tick, 0); });
   // Undo one change from the change log. Returns { ok, conflicts } — with conflicts and no force, nothing is changed.
-  const undoFromLog = async (entryId, { force = false, by } = {}) => {
+  const undoFromLog = async (entryId, { force = false, by, vaultPassword } = {}) => {
     const entry = changeLog.find((e) => e.id === entryId);
     if (!entry) return { ok: false, conflicts: ["That change isn't in the log any more."] };
     if (!canUndo(entry)) return { ok: false, conflicts: [entry.undone ? "That change was already undone." : "This change can't be undone from the log."] };
@@ -708,7 +740,8 @@ export default function HestiaApp() {
     if (plan.conflicts.length && !force) return { ok: false, conflicts: plan.conflicts };
     for (const c of plan.outside) {
       if (c.key === "vault" && c.revert && window.api && window.api.vaultRevert) {
-        const r = await window.api.vaultRevert({ changeId: c.revert }).catch((e) => ({ ok: false, error: String(e) }));
+        const r = await window.api.vaultRevert({ changeId: c.revert, ...(vaultPassword ? { password: vaultPassword } : {}) }).catch((e) => ({ ok: false, error: String(e) }));
+        if (r && r.ok === false && !by && /vault is locked|vault password isn.t right/i.test(r.error || "")) return { ok: false, vaultLocked: true, wrong: !!vaultPassword, conflicts: [r.error] }; // Change history asks for the password
         if (!r || r.ok === false) return { ok: false, conflicts: [`The Password Vault change couldn't be undone: ${(r && r.error) || "unknown error"}`] };
         setChangeLog((prev) => addEntry(prev.map((e) => (e.id === entry.id ? { ...e, undone: true } : e)), makeOutsideEntry({ by, label: "Undo: " + entry.label, key: "vault", id: c.id, name: c.name, kind: "undo" })));
       }
@@ -722,13 +755,13 @@ export default function HestiaApp() {
     }
     return { ok: true, conflicts: plan.conflicts };
   };
-  undoRebaseRef.current = undo.rebase;
+  undoRebaseRef.current = undo.rebase; undoFlushRef.current = loaded && !readOnlyInfo ? undo.flush : null;
   // ── Claude connector: run tools Claude desktop sends (src/lib/claudetools.js) ──
   const claudeRef = React.useRef(null);
   claudeRef.current = {
     ...undoData, changeLog, activityLog, version: buildInfo && buildInfo.version,
     S: undoSetters, saveContact, addDonation, addPayment, binPut, binRestore, addActivity, undoFromLog,
-    readOnly: !!readOnlyInfo, locked: appLocked !== false,
+    readOnly: !!readOnlyInfo, locked: appLocked !== false, loaded, stuck: !!(readProblem || locationProblem || loadError),
     flush: (meta) => undo.flush(meta), settle,
     show: (pg, id) => jumpTo(pg, id),
   };
@@ -737,7 +770,12 @@ export default function HestiaApp() {
     let queue = Promise.resolve(); // one call at a time, in order, so each change is its own step
     return window.hestia.onClaudeCall(({ callId, tool, args }) => {
       queue = queue.then(async () => {
-        try { window.hestia.claudeReply(callId, { result: await runClaudeTool(tool, args, claudeRef.current) }); }
+        // Claude can open Hestia itself, and its first call then arrives while the data is still being
+        // read: it saw no records, and a change it made was lost when the data came in. Wait for it.
+        for (let i = 0; i < 600 && !claudeRef.current.loaded && !claudeRef.current.stuck; i++) await new Promise((r) => setTimeout(r, 100));
+        try {
+          if (!claudeRef.current.loaded) throw new Error("Hestia hasn't opened its data yet. Look at the Hestia window on the computer, then try again.");
+          window.hestia.claudeReply(callId, { result: await runClaudeTool(tool, args, claudeRef.current) }); }
         catch (err) { window.hestia.claudeReply(callId, { error: (err && err.message) || String(err) }); }
       });
     });
@@ -748,6 +786,7 @@ export default function HestiaApp() {
     goWith, // open a page with a filter already set (0.9.115; People → Lists uses it, 0.9.116)
     setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
     changeLog, undoFromLog, logOutside,
+    setAppLockOn, // Settings turns the app password on or off: the Lock button, idle and tray locking follow at once
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
     contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
@@ -759,12 +798,17 @@ export default function HestiaApp() {
   if (readProblem) return <><DataReadProblem T={T} info={readProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (locationProblem) return <><DataLocationProblem T={T} dir={locationProblem} /><ConfirmModal T={T} req={confirmReq} /><AlertModal T={T} req={alertReq} /></>;
   if (appLocked === null) return <div style={{ minHeight: "100vh", background: T.bg }} />;
-  if (appLocked) return <LockScreen T={T} orgName={orgInfo && orgInfo.name} onUnlock={() => setAppLocked(false)} />;
+  // Locked at start: nothing else is drawn. Locked later (30 minutes idle, the tray, the Lock button): the
+  // page stays underneath, not shown, so a half-typed form is still there after unlocking (John, 2026-12-22).
+  const lockScreen = appLocked ? <LockScreen T={T} orgName={orgInfo && orgInfo.name} onUnlock={() => { setAppLocked(false); setTimeout(() => { if (mainRef.current) mainRef.current.scrollTop = lockScroll.current; }, 0); }} /> : null;
+  if (appLocked && !openedOnce.current) return lockScreen;
+  openedOnce.current = true;
   const topNav = navMode === "top" && !isMobile;
   return (
     <HestiaCtx.Provider value={ctxValue}>
-    <div style={{ display: "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
-      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={setPage} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (volunteers || []).filter((v) => (v.vol?.status || v.status) === "Prospective").length }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} dark={dark} setDark={setDark} />}
+    {lockScreen}
+    <div style={{ display: appLocked ? "none" : "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
+      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={(p) => { setPage(p); setSel(null); }} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length /* as in the side menu; the old volunteers list is always empty */ }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} dark={dark} setDark={setDark} />}
       <style>{`
         /* Inter and Nunito come with the app now (src/fonts.css), not from Google (0.9.114) */
         * { box-sizing: border-box; }
@@ -926,6 +970,8 @@ export default function HestiaApp() {
       <ConfirmModal T={T} req={confirmReq} />
       <AlertModal T={T} req={alertReq} />
       <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
+        {/* a page that hits an error shows it here; the menu, the other pages and saving go on (before, the whole window went blank) */}
+        <ErrorBoundary key={page.startsWith("reports") ? "reports" : page}>
         {page === "dash" && <Dashboard T={T} payments={payments} go={goWith} contacts={contacts} donations={donations} stock={stock} grants={grants} tasks={tasks} documents={documents} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} startNoAddressEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
         {page === "calendar" && <Calendar T={T} calEvents={calEvents} setCalEvents={setCalEvents} events={events} grants={grants} grantOpps={grantOpps} contacts={contacts} grantConfig={grantConfig} tasks={tasks} setTasks={setTasks} committees={committees} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "contacts" && returnTo && (
@@ -938,13 +984,13 @@ export default function HestiaApp() {
         {page === "contacts" && <Contacts intent={navIntent && navIntent.page === "contacts" ? navIntent : null} fromReport={!!returnTo} goLetter={(c) => { setLettersIntent({ contactId: c.id }); setPage("letters"); }} T={T} contacts={contacts} saveContact={saveContact} setContacts={setContacts} letterTemplates={letterTemplates} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} addActivity={addActivity} contactTags={contactTags} setContactTags={setContactTags} letterLogo={letterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} sel={sel} setSel={(id) => { setSel(id); noteRecent(id); }} recentContacts={recentContacts} go={setPage} sendToLabels={(c) => { setLabelTarget(c); setPage("mailings"); }} volHours={volHours} setVolHours={setVolHours} shifts={shifts} setShifts={setShifts} events={events} setEvents={setEvents} activityLog={activityLog} customFields={customFields} />}
         {page === "volunteers" && <Volunteers T={T} contacts={contacts} setContacts={setContacts} shifts={shifts} setShifts={setShifts} volHours={volHours} setVolHours={setVolHours} tasks={tasks} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "membership" && <Membership T={T} intent={navIntent && navIntent.page === "membership" ? navIntent : null} contacts={contacts} setContacts={setContacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} payments={payments} levels={levels} setPage={setPage} setSel={setSel} addActivity={addActivity} orgInfo={orgInfo} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} />}
-        {page === "events" && <Events T={T} events={events} setEvents={setEvents} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} addPayment={addPayment} />}
+        {page === "events" && <Events T={T} openId={sel} onOpened={() => setSel(null)} events={events} setEvents={setEvents} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} committees={committees} addPayment={addPayment} />}
         {page === "grants" && <Grants T={T} grants={grants} setGrants={setGrants} boiler={grantBoiler} setBoiler={setGrantBoiler} cfg={grantConfig} setCfg={setGrantConfig} addPayment={addPayment} openId={sel} onOpened={() => setSel(null)} />}
         {page === "tasks" && <Tasks T={T} tasks={tasks} setTasks={setTasks} contacts={contacts} committees={committees} mainTeamUser={mainTeamUser} goReports={() => setPage("reports")} />}
         {page === "connections" && <Connections T={T} />}
         {page === "committees" && <div data-noterm>{/* committee members are not dues-paying members */}<Committees T={T} committees={committees} setCommittees={setCommittees} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} tasks={tasks} setTasks={setTasks} calEvents={calEvents} setCalEvents={setCalEvents} mainTeamUser={mainTeamUser} letterheads={letterheads} orgInfo={orgInfo} letterLogo={letterLogo} go={(p, id) => { if (id) setSel(id); setPage(p); }} /></div>}
         {page === "pos" && <POS T={T} stock={stock} setStock={setStock} addPayment={addPayment} addDonation={addDonation} saveContact={saveContact} recordSale={(s) => setSalesHistory((h) => [s, ...h])} salesHistory={salesHistory} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} goEndOfDay={() => setPage("endofday")} contacts={contacts} discounts={discounts} posSettings={posSettings} />}
-        {page === "catalog" && <CatalogManager T={T} stock={stock} setStock={setStock} />}
+        {page === "catalog" && <CatalogManager T={T} openId={sel} onOpened={() => setSel(null)} stock={stock} setStock={setStock} />}
         {(page === "reports" || page.startsWith("reports-") || page === "recordsreports" || page === "financialreports" || page === "contactreports") && <ReportsCenter T={T} salesHistory={salesHistory} setSalesHistory={setSalesHistory} addPayment={addPayment} onCashRefund={till !== null ? (r) => setDrawerRefunds((prev) => [...prev, r]) : null} stock={stock} setStock={setStock} contacts={contacts} saveContact={saveContact} donations={donations} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} contactTags={contactTags} tasks={tasks} committees={committees} volHours={volHours} grants={grants} grantConfig={grantConfig} events={events} orgInfo={orgInfo} startBatchEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} initialCat={page.startsWith("reports-") ? page.slice(8) : page === "financialreports" ? "financial" : page === "recordsreports" ? "pos" : page === "contactreports" ? "contact" : "contact"} />}
         {page === "giving" && <GivingPage T={T} intent={navIntent && navIntent.page === "giving" ? navIntent : null} contacts={contacts} donations={donations} setDonations={setDonations} addActivity={addActivity} payments={payments} />}
         {page === "endofday" && <EndOfDay T={T} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} recordDrawerClose={recordDrawerClose} drawerRefunds={drawerRefunds} setDrawerRefunds={setDrawerRefunds} />}
@@ -957,12 +1003,13 @@ export default function HestiaApp() {
         {page === "envelopes" && <Envelopes T={T} contacts={contacts} orgInfo={orgInfo} letterLogo={letterLogo} labelTarget={labelTarget} clearLabelTarget={() => setLabelTarget(null)} labelGroup={labelGroup} clearLabelGroup={() => setLabelGroup(null)} envSettings={envSettings} setEnvSettings={setEnvSettings} />}
         {page === "batchemail" && <BatchEmail T={T} contacts={contacts} orgInfo={orgInfo} intent={batchEmailIntent} clearIntent={() => setBatchEmailIntent(null)} onBack={() => setPage("letters")} />}
         {page === "letters" && <Letters T={T} contacts={contacts} donations={donations} templates={letterTemplates} setTemplates={setLetterTemplates} logo={letterLogo} setLogo={setLetterLogo} orgInfo={orgInfo} levels={levels} letterheads={letterheads} setLetterheads={setLetterheads} intent={lettersIntent} clearIntent={() => setLettersIntent(null)} goLabels={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("mailings"); }} goEnvelopes={(ids, label) => { setLabelGroup(ids && ids.length ? { ids, label } : null); setPage("envelopes"); }} goBatchEmail={(ids, label) => { if (ids && ids.length) setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
-        {page === "documents" && <Documents T={T} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
-        {page === "vault" && <PasswordVault T={T} />}
+        {page === "documents" && <Documents T={T} openId={sel} onOpened={() => setSel(null)} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
+        {page === "vault" && !appLocked /* never kept behind the lock: a password may be showing */ && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
         {page === "history" && <Page T={T} title="Change history" sub="Every change to Hestia's data, by you or by Claude. Open one to see what it changed, or undo it on its own."><ChangeHistory T={T} /></Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
+        </ErrorBoundary>
       </main>
       {topNav && <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 57, width: 170, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 6, boxShadow: T.shadowMd }}><UndoButtons T={T} u={undo} /></div>}
       <UndoNote T={T} u={undo} />

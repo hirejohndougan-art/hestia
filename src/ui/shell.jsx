@@ -38,7 +38,9 @@ function GlobalSearch({ T, search, onJump, setPage, width, full, focusReq }) {
     for (const d of (search.documents || [])) if (`${d.name || ""} ${(d.tags || []).join(" ")}`.toLowerCase().includes(ql)) push("Document", "📄", d.name || "(file)", (d.tags || []).join(", "), "documents", d.id);
     for (const e of (search.events || [])) if (`${e.name || e.title || ""}`.toLowerCase().includes(ql)) push("Event", "📅", e.name || e.title || "(event)", e.date || "", "events", e.id);
     for (const s of (search.stock || [])) if (`${s.name || ""} ${s.code || s.sku || ""}`.toLowerCase().includes(ql)) push("Shop item", "🏷️", s.name || "(item)", s.sku || "", "catalog", s.id);
-    return out.slice(0, 40);
+    // many matching contacts leave room for the rest (an event used to be missing when 40 people matched)
+    const people = out.filter((r) => r.type === "Contact"), others = out.filter((r) => r.type !== "Contact").slice(0, 40);
+    return [...people.slice(0, 40 - Math.min(others.length, 15)), ...others].slice(0, 40);
   }, [gq, search]);
   const jump = (r) => { setGq(""); if (onJump) onJump(r.page, r.id); else setPage(r.page); };
   React.useEffect(() => { setHi(0); }, [gq]);
@@ -80,7 +82,10 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
   // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
   // Hover-open with a small close delay so moving between the button and its
   // dropdown doesn't snap it shut. Click still toggles (and works on touch).
-  const hoverOpen = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
+  // The click that follows the hover leaves the menu open (it used to close the one the mouse had just
+  // opened); the next click closes it.
+  const byHover = React.useRef(null);
+  const hoverOpen = (id) => { if (openMenu !== id) byHover.current = id; if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } setOpenMenu(id); };
   const hoverClose = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setOpenMenu(null), 180); };
   React.useEffect(() => {
     const close = () => setOpenMenu(null);
@@ -114,7 +119,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
         const activeG = isActiveGroup(g);
         return (
           <div key={g.id} onMouseEnter={() => hoverOpen(g.id)} onMouseLeave={hoverClose} style={{ position: "relative", flexShrink: 0 }}>
-            <button onClick={(e) => { e.stopPropagation(); setOpenMenu(open ? null : g.id); }}
+            <button onClick={(e) => { e.stopPropagation(); const keep = byHover.current === g.id; byHover.current = null; setOpenMenu(open && !keep ? null : g.id); }}
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: T.radiusMd, border: "none", background: activeG ? T.accentSoft : "transparent", color: activeG ? T.accent : T.text, fontSize: 13.5, fontWeight: activeG ? 700 : 600, cursor: "pointer", whiteSpace: "nowrap" }}>
               <span>{g.label}</span>
               <span style={{ fontSize: 9, color: T.textDim }}>▼</span>
@@ -356,7 +361,7 @@ function DataReadProblem({ T, info }) {
 function SaveFailedBanner({ T, info }) {
   return (
     <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 16, zIndex: 60, maxWidth: 640, background: T.red || "#b91c1c", color: "#fff", borderRadius: T.radiusMd, padding: "10px 16px", fontSize: 13, lineHeight: 1.5, boxShadow: T.shadowMd }}>
-      <b>Your changes aren’t being saved.</b> Hestia couldn’t write its data file ({info.error}). Keep Hestia open — it tries again with every change. If the data is on a shared folder, check the network or drive; otherwise make a backup from Settings → Backup &amp; Restore.
+      <b>Your changes aren’t being saved.</b> Hestia couldn’t write its data file ({info.error}). Keep Hestia open — it tries again every few seconds and with every change. If the data is on a shared folder, check the network or drive; otherwise make a backup from Settings → Backup &amp; Restore.
     </div>
   );
 }
@@ -371,7 +376,7 @@ function LockScreen({ T, orgName, onUnlock }) {
     finally { setBusy(false); }
   };
   return (
-    <div style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
+    <div data-lockscreen style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
       <form onSubmit={go} style={{ width: "min(380px, 100%)", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28, textAlign: "center" }}>
         <div style={{ width: 52, height: 52, borderRadius: 14, background: T.accent, color: "#fff", display: "grid", placeItems: "center", fontSize: 26, fontWeight: 800, margin: "0 auto 12px" }}>H</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800 }}>Hestia is locked</div>
