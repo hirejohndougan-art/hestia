@@ -774,6 +774,7 @@ export default function HestiaApp() {
     goWith, // open a page with a filter already set (0.9.115; People → Lists uses it, 0.9.116)
     setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
     changeLog, undoFromLog, logOutside,
+    setAppLockOn, // Settings turns the app password on or off: the Lock button, idle and tray locking follow at once
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
     contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,

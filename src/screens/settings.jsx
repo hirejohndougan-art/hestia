@@ -982,7 +982,8 @@ function AppLockPanel({ T }) {
   const [enabled, setEnabled] = useState(false);
   const [cur, setCur] = useState(""); const [nw, setNw] = useState(""); const [nw2, setNw2] = useState("");
   const [msg, setMsg] = useState("");
-  const refresh = React.useCallback(async () => { try { const r = await window.hestia.appLockStatus(); setEnabled(!!(r && r.enabled)); } catch {} }, []);
+  const { setAppLockOn } = React.useContext(HestiaCtx) || {};
+  const refresh = React.useCallback(async () => { try { const r = await window.hestia.appLockStatus(); setEnabled(!!(r && r.enabled)); if (setAppLockOn) setAppLockOn(!!(r && r.enabled)); } catch {} }, [setAppLockOn]);
   React.useEffect(() => { refresh(); }, [refresh]);
   const save = async (turnOff) => {
     setMsg("");
