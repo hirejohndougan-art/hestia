@@ -37,6 +37,21 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
   await a.close();
 
+  // ── who and what a dues payment is for ──
+  const du = await app({ ...SEED, contacts: [...SEED.contacts, { id: 'gil', first: 'Gil', last: 'Giver', email: '', level: '', status: '', type: 'Individual', tags: [], family: [] }, { id: 'up', first: 'Uma', last: 'Upgraded', email: '', level: 'Patron', status: 'active', renews: iso(200), ...A('3 C St') }], donations: [],
+    payments: [
+      { id: 'q1', who: 'Uma Upgraded', contact: 'up', what: 'Individual membership dues', amt: 35, type: 'Check', src: 'dues', date: iso(-20) },
+      { id: 'q2', who: 'Uma Upgraded', contact: 'up', what: 'Patron membership dues', amt: 150, type: 'Check', src: 'dues', date: iso(-2) },
+      { id: 'q3', who: 'Gil Giver', contact: 'gil', forContact: 'bob', what: 'Individual gift membership for Bob Beta', amt: 35, type: 'Check', src: 'dues', date: iso(-3) } ] });
+  await du.report('financial', 'dues');
+  const levels = await du.p.locator('svg[aria-label="Dues collected by level"]').innerHTML();
+  ok(/Individual<\/text>.*?\$70/.test(levels) && /Patron<\/text>.*?\$150/.test(levels), 'dues by level go by the level each payment was for (Individual $70, Patron $150)');
+  await du.report('contact', 'mem');
+  const duLine = async (label) => ((await du.body()).split(label)[1] || '').trim().split('\n')[0].trim();
+  ok(await duLine('Members who have paid') === '2' && await duLine('Total collected') === '$220.00', 'member counts: a gift membership counts as paid for the member (' + await duLine('Members who have paid') + ', ' + await duLine('Total collected') + ')');
+  ok(du.errs.length === 0, 'no errors ' + JSON.stringify(du.errs));
+  await du.close();
+
   // ── Sales tax: Texas time. A sale at 8:30 PM on Aug 31 is saved as Sept 1 01:30 UTC ──
   const line = (name, ext, extra) => ({ id: name, name, qty: 1, price: ext, ext, ...extra });
   const sale = (id, when, lines, tax, total, extra) => ({ id, iso: when, dateStr: '', time: '', lines, subtotal: lines.reduce((x, l) => x + l.ext, 0), discountAmt: 0, tax, total, taxed: true, tender: 'Cash', tenderId: 'cash', ...extra });

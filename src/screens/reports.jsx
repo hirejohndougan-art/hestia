@@ -883,7 +883,12 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     const s0 = new Date(end + "T00:00:00"); s0.setDate(1); s0.setMonth(s0.getMonth() - 11);
     return monthBuckets({ startISO: todayISO(s0), months: 12 });
   };
-  const levelOfPayment = (p) => { const c = p.contact && cs.find((x) => x.id === p.contact); return (c && c.level) || String(p.what || "").replace(/ membership dues$/i, "") || "Other"; };
+  // The level a payment was for: named in the payment ("Patron membership dues"), else the member's level.
+  // (It went by the payer's level today, so an upgrade moved last year's dues to the new level, and a
+  // gift membership counted under the giver's level.)
+  const levelNames = LV.map((l) => l.name).filter(Boolean).sort((a, b) => b.length - a.length);
+  const levelOfPayment = (p) => { const what = String(p.what || "").replace(/^Refund \u2014 /, "").toLowerCase(); const named = levelNames.find((n) => what.startsWith(n.toLowerCase() + " ")); if (named) return named;
+    const c = (p.forContact || p.contact) && cs.find((x) => x.id === (p.forContact || p.contact)); return (c && c.level) || String(p.what || "").replace(/ membership dues$/i, "") || "Other"; };
   const clearFilters = () => { setFilterFrom(""); setFilterTo(""); setFilterLevel("All"); setFilterStatus("All"); };
   // date-range predicate (works on any YYYY-MM-DD string)
   const inDateRange = (raw) => {
@@ -923,12 +928,13 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const reports = [
     { id: "mem", cat: "contact", icon: "🎟️", title: "Membership summary", desc: "Active, lapsed, and lifetime counts by level, plus who's paid and how much has come in. Apply level/status/date filters above to scope.", build: () => {
       const rows = filteredMem; const filterNote = filtersActive ? ` (filtered)` : "";
+      const memberOf = (p) => p.forContact || p.contact; // a gift membership counts for the member, not the giver
       // Dues actually PAID — cross-referenced against filteredMem so this respects
       // the same level/status filters as the rest of this report, not just dates.
       const filteredMemIds = new Set(rows.map((c) => c.id));
       const filteredMemNames = new Set(rows.map((c) => fullName(c)));
-      const paidDuesRows = filteredDues.filter((p) => isCashDues(p) && ((p.contact && filteredMemIds.has(p.contact)) || filteredMemNames.has(p.who)));
-      const paidMemberKeys = new Set(paidDuesRows.map((p) => p.contact || p.who));
+      const paidDuesRows = filteredDues.filter((p) => isCashDues(p) && (memberOf(p) ? filteredMemIds.has(memberOf(p)) : filteredMemNames.has(p.who)));
+      const paidMemberKeys = new Set(paidDuesRows.map((p) => memberOf(p) || p.who));
       const paidCount = paidMemberKeys.size;
       const paidTotal = paidDuesRows.reduce((a, p) => a + num(p.amt), 0);
       const dateNote = (filterFrom || filterTo) ? ` from ${filterFrom || "the start"} to ${filterTo || "now"}` : " (all time — set a date range above to scope to a year)";
