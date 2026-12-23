@@ -24,4 +24,10 @@ suite('review3-docs', [
   ['a saved view whose folder was deleted shows all documents', { bridge: BRIDGE, data: { documents: [doc('d1', 'Audit.pdf')], docFolders: [{ id: 'f1', name: 'Deeds', parent: null }], docViews: [{ id: 'v1', name: 'Old deeds', filters: { q: '', folder: 'gone' } }] } }, async ({ p, ok, nav, wait, body }) => {
     await nav('Document Center'); await p.getByText(/🔖 Old deeds/).click(); await wait(300); ok(/Audit\.pdf/.test(await body()) && !/in null/.test(await body()), 'no empty "in null" list');
   }],
+  ['words after a blank formatted cell in an Excel file are read', null, async ({ ok, root }) => {
+    const Excel = require(path.join(root, 'node_modules/exceljs')); const { extractFile } = require(path.join(root, 'electron/docindex/extract.js')); const wb = new Excel.Workbook(); const ws = wb.addWorksheet('S');
+    ws.getCell('A1').value = 'Donor'; ws.getCell('A2').border = { bottom: { style: 'thin' } }; ws.getCell('B2').value = 'Railroad depot'; ws.getCell('C2').value = 1912; ws.getCell('D2').value = { richText: [{ text: 'Gal' }, { font: { bold: true }, text: 'veston' }] };
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'r3x-')), 'a.xlsx'); await wb.xlsx.writeFile(f); const r = await extractFile(f, 'xlsx');
+    ok(/Railroad depot\t1912/.test(r.text), 'words, not a cell\'s internal number: ' + JSON.stringify(r.text)); ok(/Galveston/.test(r.text), 'a partly bold word stays one word');
+  }],
 ]);

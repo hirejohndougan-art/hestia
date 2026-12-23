@@ -175,16 +175,20 @@ function extractZipXml(buf, ext) {
     return names.map((n) => xmlText(read(n), "w:p")).filter(Boolean).join("\n\n");
   }
   if (ext === "xlsx") {
-    const shared = [...read("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => xmlText(m[1], "r"));
+    // A blank cell or row that only has formatting is written <c … /> with no closing tag. Reading on to
+    // the next closing tag swallowed the cell after it and gave its internal number instead of its words.
+    // Text in several styles is split into runs; they're joined with nothing between, as Excel shows them.
+    const plain = (x) => xmlText(x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""), "x-none");
+    const shared = [...read("xl/sharedStrings.xml").matchAll(/<si\s*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => plain(m[1] || ""));
     const sheets = zip.getEntries().map((e) => e.entryName).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
     const out = [];
     for (const n of sheets) {
-      for (const row of read(n).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+      for (const row of read(n).matchAll(/<row\b(?:[^>]*[^/>])?>([\s\S]*?)<\/row>/g)) {
         const cells = [];
-        for (const c of row[1].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+        for (const c of row[1].matchAll(/<c((?:\s[^>]*[^/>])?)>([\s\S]*?)<\/c>/g)) {
           const shared_ = /t="s"/.test(c[1]); const inline = /t="inlineStr"/.test(c[1]);
           const v = (c[2].match(/<v>([\s\S]*?)<\/v>/) || [])[1];
-          if (inline) cells.push(xmlText(c[2], "r")); else if (v != null) cells.push(shared_ ? (shared[+v] || "") : v);
+          if (inline) cells.push(plain(c[2])); else if (v != null) cells.push(shared_ ? (shared[+v] || "") : v);
         }
         if (cells.length) out.push(cells.join("\t"));
       }
