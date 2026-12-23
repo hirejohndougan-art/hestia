@@ -767,8 +767,6 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
   // Floating images: separately positioned on the page canvas, not in the text flow
   const [floatingImgs, setFloatingImgs] = React.useState([]); // [{id,src,x,y,w,h,isQr}]
   const [selFlt, setSelFlt] = React.useState(null); // id of selected floating image
-  const dragRef = React.useRef(null); // {id, startX, startY, origX, origY}
-  const resizeRef = React.useRef(null); // {id, startX, startY, origW, origH}
   const canvasRef = React.useRef(null); // the page canvas div
   // Inline images (in text flow, text wraps) — keep old machinery for inline inserts
   const [selImg, setSelImg] = React.useState(null);
@@ -890,23 +888,20 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
     setSelFlt(id);
     const img = floatingImgs.find((f) => f.id === id);
     if (!img) return;
-    if (mode === "drag") {
-      dragRef.current = { id, startX: e.clientX, startY: e.clientY, origX: img.x, origY: img.y };
-    } else {
-      resizeRef.current = { id, startX: e.clientX, startY: e.clientY, origW: img.w, origH: img.h };
-    }
+    // Kept here, not in a ref the mouse-up clears: React can apply the last moves after the mouse is
+    // released, and reading the cleared ref then crashed the editor (losing unsaved changes).
+    const from = { startX: e.clientX, startY: e.clientY, origX: img.x, origY: img.y, origW: img.w };
     const onMove = (mv) => {
-      const dx = mv.clientX - (dragRef.current || resizeRef.current).startX;
-      const dy = mv.clientY - (dragRef.current || resizeRef.current).startY;
+      const dx = mv.clientX - from.startX;
+      const dy = mv.clientY - from.startY;
       setFloatingImgs((prev) => prev.map((f) => {
         if (f.id !== id) return f;
-        if (dragRef.current) return { ...f, x: Math.max(0, dragRef.current.origX + dx), y: Math.max(0, dragRef.current.origY + dy) };
-        const nw = Math.max(40, resizeRef.current.origW + dx);
-        const nh = Math.max(40, resizeRef.current.origH + dy);
+        if (mode === "drag") return { ...f, x: Math.max(0, from.origX + dx), y: Math.max(0, from.origY + dy) };
+        const nw = Math.max(40, from.origW + dx);
         return { ...f, w: nw, h: nw }; // keep square for QR; free for photos
       }));
     };
-    const onUp = () => { dragRef.current = null; resizeRef.current = null; window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+    const onUp = () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };

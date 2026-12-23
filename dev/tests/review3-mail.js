@@ -87,4 +87,11 @@ suite('review3-mail', [
     ok(/two gala tickets/.test(ann.split('Giving Statement')[0]) && !/No goods or services were provided in exchange/.test(ann.split('Giving Statement')[0]), 'item gift with a benefit but no dollar value isn\'t called "no goods or services"');
     ok(/a dinner valued at \$30\.00/.test(bo) && !/No goods or services were provided in exchange/.test(bo), 'a cash gift with a benefit says so too');
   }],
+  ['dragging a picture in the letter editor can\'t crash the page', { data: { letterTemplates: [{ id: 't1', name: 'Pic', kind: 'letter', body: '<p>Hi</p><div data-floating-imgs style="display:none">' + encodeURIComponent(JSON.stringify([{ id: 'f1', src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', x: 100, y: 100, w: 100, h: 100, v: 2 }])) + '</div>' }] } }, async ({ p, ok, nav, btn, wait, errs }) => {
+    await nav('Letters'); await btn(/^Edit$/).first().click(); await wait(600);
+    const left = await p.evaluate(async () => { const el = document.querySelector('[data-fltimg]'); const r = el.getBoundingClientRect(); const ev = (t, x) => new MouseEvent(t, { bubbles: true, clientX: r.left + x, clientY: r.top + 5 });
+      el.dispatchEvent(ev('mousedown', 5)); await new Promise((z) => setTimeout(z, 50)); for (let i = 1; i <= 5; i++) window.dispatchEvent(ev('mousemove', 5 + i * 10)); window.dispatchEvent(ev('mouseup', 55)); // a quick flick: all before the page redraws
+      await new Promise((z) => setTimeout(z, 300)); const e2 = document.querySelector('[data-fltimg]'); return e2 ? e2.style.left : 'gone'; });
+    ok(left === '150px' && errs.length === 0, 'picture moved 50px and the editor is still there: ' + left + ' ' + JSON.stringify(errs));
+  }],
 ]);
