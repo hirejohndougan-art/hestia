@@ -69,7 +69,11 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
     return rec;
   };
   const records = rawRows.map(toRecord);
-  const recName = (r) => r.org || `${r.first || ""} ${r.last || ""}`.trim();
+  // A row with a person and a company is the person, linked to the company (John, 2026-12-22), unless its
+  // Type column says Organization (Hestia's own export of an organization with a contact name).
+  const personAt = (r) => !!r.org && !!`${r.first || ""}${r.last || ""}`.trim() && !/^organi[sz]ation$/i.test(r.type || "");
+  const recName = (r) => (r.org && !personAt(r) ? r.org : `${r.first || ""} ${r.last || ""}`.trim());
+  const orgKey = (s) => String(s || "").trim().toLowerCase();
   const isDup = (r) => contacts.some((c) => (r.email && c.email && c.email.toLowerCase() === r.email.toLowerCase()) || (recName(r) && fullName(c).toLowerCase() === recName(r).toLowerCase()));
   const dups = records.filter(isDup);
   const fresh = records.filter((r) => !isDup(r));
@@ -91,9 +95,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       : (["active", "due", "lapsed", "lifetime"].includes(rowStatus) ? rowStatus : "active");
     return {
       id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10),
-      first: r.first || "", last: r.last || "", org: r.org || "",
+      first: r.first || "", last: r.last || "", org: personAt(r) ? "" : r.org || "",
       // honor an exported Type; otherwise infer from whether there's an org name
-      type: (r.type === "Organization" || r.type === "Individual") ? r.type : (r.org ? "Organization" : "Individual"),
+      type: personAt(r) ? "Individual" : (r.type === "Organization" || r.type === "Individual") ? r.type : (r.org ? "Organization" : "Individual"),
       email: r.email || "", altEmail: r.altEmail || "", cell: fmtPhone(r.cell || ""), work: fmtPhone(r.work || ""), landline: fmtPhone(r.landline || ""),
       family: [], addr1: r.addr1 || "", addr2: r.addr2 || "", city: r.city || "", state: r.state || "TX", zip: r.zip || "",
       addressBad: "addressBad" in r ? parseBool(r.addressBad) : false,
@@ -116,6 +120,14 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   const doImport = () => {
     const toAdd = [...fresh, ...dups.filter((_, i) => decisions[i] === "new")];
     const contactsToSave = toAdd.map(mkContact);
+    // link people to their company: one already in Hestia, one in this file, or a new one added once
+    const companies = new Map([...contacts, ...contactsToSave].filter((c) => (c.org || "").trim()).map((c) => [orgKey(c.org), c.id]).reverse());
+    toAdd.forEach((r, i) => {
+      if (!personAt(r)) return;
+      const k = orgKey(r.org);
+      if (!companies.has(k)) { const co = mkContact({ org: r.org, type: "Organization", tags: "" }); co.tags = []; co.state = ""; contactsToSave.push(co); companies.set(k, co.id); }
+      contactsToSave[i] = { ...contactsToSave[i], orgLinks: [{ contactId: companies.get(k), title: "" }] };
+    });
     // Unify tags: register any tag that came in on an imported contact into the master list,
     // so imported tags behave exactly like tags created in the app (filtering, lists, etc.).
     if (setContactTags) {
@@ -133,6 +145,9 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
   };
   const addedCount = fresh.length + Object.values(decisions).filter((d) => d === "new").length;
   const hasName = records.some((r) => recName(r));
+  const adding = [...fresh, ...dups.filter((_, i) => decisions[i] === "new")];
+  const haveOrg = new Set([...contacts.map((c) => orgKey(c.org)), ...adding.filter((r) => !personAt(r)).map((r) => orgKey(r.org))]);
+  const newCompanies = [...new Map(adding.filter((r) => personAt(r) && !haveOrg.has(orgKey(r.org))).map((r) => [orgKey(r.org), r.org])).values()];
   // dates Hestia can't read ("Dec 31", no year): imported as written, they'd give no reminders and
   // no renewal, so say so before importing rather than guess
   const badDates = records.flatMap((r) => ["joined", "renews"].filter((k) => r[k] && !importDate(r[k])).map((k) => ({ who: recName(r) || "(no name)", what: FIELD_LABEL[k], v: r[k] })));
@@ -249,6 +264,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
             </table>
           )}
           {fresh.length > 50 && <p style={tiny(T)}>Showing first 50 of {fresh.length}. All will be imported.</p>}
+          {newCompanies.length > 0 && <p style={tiny(T)}>People in this file are linked to their company. {newCompanies.length === 1 ? "This company isn’t" : `These ${newCompanies.length} companies aren’t`} in Hestia yet and will be added too: {newCompanies.slice(0, 8).join(", ")}{newCompanies.length > 8 ? `, and ${newCompanies.length - 8} more` : ""}.</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
             <button onClick={() => setStep(2)} style={btn(T, "secondary")}>Back</button>
             <button onClick={doImport} disabled={addedCount === 0} style={{ ...btn(T), opacity: addedCount ? 1 : 0.5 }}>Import {addedCount} record{addedCount === 1 ? "" : "s"}</button>
