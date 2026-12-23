@@ -216,10 +216,14 @@ export default function HestiaApp() {
   const [locationProblem, setLocationProblem] = useState(null); // unreachable shared folder path
   const [readProblem, setReadProblem] = useState(null);   // data file exists but couldn't be read
   const [loadError, setLoadError] = useState(null);       // loading threw partway; autosave stays off
+  const saveFailedRef = React.useRef(false);              // the same, for the save on close
   const [saveFailed, setSaveFailed] = useState(null);     // last autosave didn't reach the disk
   React.useEffect(() => {
     if (!(typeof window !== "undefined" && window.hestia && window.hestia.onSaveStatus)) return;
-    return window.hestia.onSaveStatus((st) => setSaveFailed(st && st.ok === false ? st : null));
+    return window.hestia.onSaveStatus((st) => {
+      const bad = !!st && st.ok === false; saveFailedRef.current = bad;
+      setSaveFailed((was) => (!bad ? null : was && was.error === st.error ? was : st)); // the same failure again: keep the retry timer going
+    });
   }, []);
   // Optional app password: null = still checking, true = show lock screen.
   const [appLocked, setAppLocked] = useState(() => (typeof window !== "undefined" && window.hestia && window.hestia.appLockStatus) ? null : false);
@@ -441,6 +445,15 @@ export default function HestiaApp() {
     uiPendingRef.current = true;
   }, [dark, accentTheme, openGroup, navCollapsed, navMode, loaded, readOnlyInfo]);
 
+  // A save that didn't reach the disk (a shared folder away for a moment, the file held by an
+  // antivirus scan) is tried again every 10 seconds, and counts as unsaved until it does, so closing
+  // Hestia saves it too. Before, it waited for the next edit; with none, the change was lost.
+  React.useEffect(() => {
+    if (!saveFailed || !loaded || readOnlyInfo) return undefined;
+    const handle = setInterval(() => { window.hestia.save(snapshotRef.current()); }, 10000);
+    return () => clearInterval(handle);
+  }, [saveFailed, loaded, readOnlyInfo]);
+
   // The change log rides along with each save above (it's updated just before it). On its own
   // (a Password Vault change, an undo marker) it's saved after a short pause.
   React.useEffect(() => {
@@ -452,7 +465,7 @@ export default function HestiaApp() {
   // If the window closes while a save is still pending, write immediately so nothing is lost.
   React.useEffect(() => {
     const flush = () => {
-      if ((pendingRef.current || uiPendingRef.current) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
+      if ((pendingRef.current || uiPendingRef.current || saveFailedRef.current) && typeof window !== "undefined" && window.hestia && window.hestia.save) {
         // prefer the synchronous save on close so the write can't be cut off
         (window.hestia.saveOnClose || window.hestia.saveSync || window.hestia.save)(snapshotRef.current());
         pendingRef.current = false; uiPendingRef.current = false;

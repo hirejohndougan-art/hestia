@@ -356,7 +356,7 @@ function DataReadProblem({ T, info }) {
 function SaveFailedBanner({ T, info }) {
   return (
     <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 16, zIndex: 60, maxWidth: 640, background: T.red || "#b91c1c", color: "#fff", borderRadius: T.radiusMd, padding: "10px 16px", fontSize: 13, lineHeight: 1.5, boxShadow: T.shadowMd }}>
-      <b>Your changes aren’t being saved.</b> Hestia couldn’t write its data file ({info.error}). Keep Hestia open — it tries again with every change. If the data is on a shared folder, check the network or drive; otherwise make a backup from Settings → Backup &amp; Restore.
+      <b>Your changes aren’t being saved.</b> Hestia couldn’t write its data file ({info.error}). Keep Hestia open — it tries again every few seconds and with every change. If the data is on a shared folder, check the network or drive; otherwise make a backup from Settings → Backup &amp; Restore.
     </div>
   );
 }
