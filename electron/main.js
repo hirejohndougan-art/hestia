@@ -679,6 +679,10 @@ ipcMain.handle("hestia:backup", async (_evt, payloadJson) => {
 // is made. Holding it in memory also means the safety backup's pruning can't
 // delete the very backup being restored.
 const pendingRestores = new Map(); // token -> zip buffer
+// Every Hestia backup has a contacts list. A file without one (some other .json picked by mistake)
+// used to open as a backup of nothing, and restoring it emptied every list.
+const NOT_A_BACKUP = { ok: false, error: "That file isn't a Hestia backup (there is no contacts list in it). Nothing was changed." };
+function looksLikeBackup(x) { const d = x && typeof x === "object" ? x.data || x : null; return !!d && Array.isArray(d.contacts); }
 function readBackupFile(p) {
   if (p.toLowerCase().endsWith(".zip")) {
     const AdmZip = require("adm-zip");
@@ -687,13 +691,15 @@ function readBackupFile(p) {
     const dataEntry = zip.getEntry("hestia-data.json");
     if (!dataEntry) return { ok: false, error: "That zip isn't a Hestia backup (no data file inside)." };
     const data = JSON.parse(zip.readAsText(dataEntry));
+    if (!looksLikeBackup(data)) return NOT_A_BACKUP;
     const docs = zip.getEntries().filter((e) => e.entryName.startsWith("documents/") && !e.isDirectory).length;
     const hasVault = !!zip.getEntry("vault/entries.json");
     const token = "r" + Date.now() + Math.random().toString(36).slice(2, 8);
     pendingRestores.clear(); pendingRestores.set(token, buf);
     return { ok: true, data, token, docs, hasVault };
   }
-  return { ok: true, data: JSON.parse(fs.readFileSync(p, "utf8")) }; // legacy plain-JSON backup: data only
+  const data = JSON.parse(fs.readFileSync(p, "utf8"));
+  return looksLikeBackup(data) ? { ok: true, data } : NOT_A_BACKUP; // legacy plain-JSON backup: data only
 }
 ipcMain.handle("hestia:restore", async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({

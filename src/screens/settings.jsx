@@ -1116,7 +1116,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     const f = e.target.files?.[0]; if (!f) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try { const parsed = JSON.parse(String(reader.result)); const d = parsed.data || parsed; setPreview({ created: parsed.created, counts: countsOf(d), data: d }); }
+      try { const parsed = JSON.parse(String(reader.result)); const d = parsed.data || parsed; if (!Array.isArray(d.contacts)) throw new Error("not a backup"); setPreview({ created: parsed.created, counts: countsOf(d), data: d }); }
       catch { appAlert("That file isn't a valid Hestia backup."); }
     };
     reader.readAsText(f); e.target.value = "";
