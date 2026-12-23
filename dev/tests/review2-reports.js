@@ -1,6 +1,7 @@
 // Reports that gave wrong or missing figures (code review of 2026-12-22, lane 2).
 const { ok, done, crash, iso, app } = require('./review2-kit');
 const Y = new Date().getFullYear();
+const thisYear = (n) => (iso(n) < `${Y}-01-01` ? `${Y}-01-01` : iso(n)); // n days from today, but never last year
 const term = (id, start, end, kind, amount) => ({ id, start, end, level: 'Individual', kind, recorded: start, amount, tender: 'Check' });
 const A = (s) => ({ addr1: s, city: 'Dickinson', state: 'TX', zip: '77539', type: 'Individual', tags: ['Member'], family: [] });
 const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual', dues: 35, term: '1 year' }, { name: 'Patron', dues: 150, term: '1 year' }],
@@ -38,16 +39,22 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await a.close();
 
   // ── who and what a dues payment is for ──
-  const du = await app({ ...SEED, contacts: [...SEED.contacts, { id: 'gil', first: 'Gil', last: 'Giver', email: '', level: '', status: '', type: 'Individual', tags: [], family: [] }, { id: 'up', first: 'Uma', last: 'Upgraded', email: '', level: 'Patron', status: 'active', renews: iso(200), ...A('3 C St') }], donations: [],
+  const du = await app({ ...SEED, contacts: [...SEED.contacts, { id: 'gil', first: 'Gil', last: 'Giver', email: '', level: '', status: '', type: 'Individual', tags: [], family: [], connection: { trade: 'Electrician', company: 'Ace Electric', rating: 10 } }, { id: 'up', first: 'Uma', last: 'Upgraded', email: '', level: 'Patron', status: 'active', renews: iso(200), ...A('3 C St') }], donations: [],
     payments: [
-      { id: 'q1', who: 'Uma Upgraded', contact: 'up', what: 'Individual membership dues', amt: 35, type: 'Check', src: 'dues', date: iso(-20) },
-      { id: 'q2', who: 'Uma Upgraded', contact: 'up', what: 'Patron membership dues', amt: 150, type: 'Check', src: 'dues', date: iso(-2), checkNumber: '=HYPERLINK("http://x.example","click")' },
-      { id: 'q3', who: 'Gil Giver', contact: 'gil', forContact: 'bob', what: 'Individual gift membership for Bob Beta', amt: 35, type: 'Check', src: 'dues', date: iso(-3) },
-      { id: 'q4', who: 'Ann Alpha', contact: 'ann', what: 'Individual membership dues', amt: 35, type: 'Cash', src: 'dues', date: iso(-4), saleId: 'S0044' },
-      { id: 'q5', who: 'Walk-in', contact: 'ann', what: 'Refund \u2014 Individual membership dues \u2014 Ann Alpha (sale S0044)', amt: -35, type: 'Cash', src: 'dues', refund: true, date: iso(-4), saleId: 'S0044' } ] });
+      { id: 'q0', who: 'Moody Foundation', what: 'Grant: Exhibit', amt: 5000, type: 'Check', src: 'grant', date: thisYear(0) },
+      { id: 'q1', who: 'Uma Upgraded', contact: 'up', what: 'Individual membership dues', amt: 35, type: 'Check', src: 'dues', date: thisYear(-20) },
+      { id: 'q2', who: 'Uma Upgraded', contact: 'up', what: 'Patron membership dues', amt: 150, type: 'Check', src: 'dues', date: thisYear(-2), checkNumber: '=HYPERLINK("http://x.example","click")' },
+      { id: 'q3', who: 'Gil Giver', contact: 'gil', forContact: 'bob', what: 'Individual gift membership for Bob Beta', amt: 35, type: 'Check', src: 'dues', date: thisYear(-3) },
+      { id: 'q4', who: 'Ann Alpha', contact: 'ann', what: 'Individual membership dues', amt: 35, type: 'Cash', src: 'dues', date: thisYear(-4), saleId: 'S0044' },
+      { id: 'q5', who: 'Walk-in', contact: 'ann', what: 'Refund \u2014 Individual membership dues \u2014 Ann Alpha (sale S0044)', amt: -35, type: 'Cash', src: 'dues', refund: true, date: thisYear(-4), saleId: 'S0044' } ] });
   await du.report('financial', 'dues');
   const levels = await du.p.locator('svg[aria-label="Dues collected by level"]').innerHTML();
   ok(/Individual<\/text>.*?\$70/.test(levels) && /Patron<\/text>.*?\$150/.test(levels), 'dues by level go by the level each payment was for (Individual $70, Patron $150)');
+  await du.report('financial', 'yoy');
+  const yoy = await du.p.locator('svg[aria-label="Cash income by year"]').innerHTML();
+  ok(/\$5,220/.test(yoy) && /Grants and other/.test(await du.body()), 'Year over year: the bars add up to total cash income, grants included');
+  await du.nav('Connections');
+  ok(/Ace Electric/.test(await du.body()), 'Connections opens with a rating over 5');
   await du.report('contact', 'duespaid');
   const uma = await du.p.locator('tr', { hasText: 'Upgraded' }).innerText();
   ok(/\$185\.00 \(2 payments\)/.test(uma) && /\$220\.00\s*received/.test(await du.body()), 'Who has paid dues: two payments add up (' + uma.replace(/\s+/g, ' ') + ')');

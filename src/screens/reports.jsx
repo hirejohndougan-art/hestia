@@ -1738,9 +1738,11 @@ function YearOverYearReport({ T, contacts, donations, payments }) {
   ];
   // chart (0.9.116, build list 43): cash income by kind for each year
   const sumCat = (y, cat) => fyRows(y).filter((r) => r.cat === cat && !r.noncash).reduce((a, r) => a + r.amount, 0);
+  // grants and other income too, when there is any: the bars used to come up short of "Total cash income" below
+  const rest = (y) => sumCat(y, "grant") + sumCat(y, "other"); const hasRest = years.some((y) => rest(y) !== 0);
   const yoyChart = barChart({ title: "Cash income by year", sub: "The current year is still in progress", isMoney: true, height: 190,
-    series: [{ name: "Dues" }, { name: "Cash gifts" }, { name: "Events and shop" }],
-    data: years.map((y) => ({ label: label(y), values: [sumCat(y, "dues"), sumCat(y, "donation"), sumCat(y, "event") + sumCat(y, "sale")] })) });
+    series: [{ name: "Dues" }, { name: "Cash gifts" }, { name: "Events and shop" }, ...(hasRest ? [{ name: "Grants and other" }] : [])],
+    data: years.map((y) => ({ label: label(y), values: [sumCat(y, "dues"), sumCat(y, "donation"), sumCat(y, "event") + sumCat(y, "sale"), ...(hasRest ? [rest(y)] : [])] })) });
   const print = () => printHTML("Year over year", `<h1>Year over year</h1><div class="sub">${fiscalStartMonth() === 1 ? "Calendar years" : "Fiscal years"}</div>${yoyChart}
     <table><thead><tr><th></th>${years.map((y) => `<th style="text-align:right">${label(y)}</th>`).join("")}</tr></thead><tbody>
     ${metrics.map(([n, f]) => `<tr><td>${n}</td>${years.map((y) => `<td style="text-align:right">${f(y)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
