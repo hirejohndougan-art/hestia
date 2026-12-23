@@ -133,7 +133,8 @@ function PasswordVault({ T }) {
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 14.5, fontWeight: 700, color: T.text }}>{e.title}{e.category && <span style={{ marginLeft: 8 }}><Badge T={T}>{e.category}</Badge></span>}</div>
                 {e.username && <div style={{ fontSize: 12.5, color: T.textMuted, marginTop: 2 }}>{e.username}</div>}
-                {e.url && /^https?:\/\//i.test(e.url.trim()) && <a href={e.url.trim()} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: T.accent, marginTop: 2, display: "inline-block" }}>{e.url}</a>}
+                {e.url && (/^https?:\/\//i.test(e.url.trim()) ? <a href={e.url.trim()} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: T.accent, marginTop: 2, display: "inline-block" }}>{e.url}</a>
+                  : <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>{e.url}</div> /* no https://: shown, not a link (it used to be left out) */)}
               </div>
               <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                 <button onClick={() => setEditing(e)} style={{ ...linkBtn(T), fontSize: 12 }}>Edit</button>
