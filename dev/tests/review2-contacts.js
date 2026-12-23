@@ -50,5 +50,16 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
     ok(kept.customData.f1 === 'theirs' && kept.customData.f2 === 'mine', 'merge: a blank custom field takes the duplicate\'s value'); }
   { const { out } = await merge({}, {}, { payments: [pay('p1', 'Annie Alpha', undefined, 35), pay('p2', 'Zoe Zed', undefined, 35)] });
     ok(out.payments.find((x) => x.id === 'p1').contact === 'k1' && !out.payments.find((x) => x.id === 'p2').contact, "merge: an older dues payment with only the duplicate's name moves to the kept record"); }
+
+  // ── "Delete duplicate" cleans up and can be restored, as Delete on a contact's own page does ──
+  a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { email: 'same@x.org' }), P('d1', 'Ann', 'Alpha', { email: 'same@x.org', level: 'Family', family: ['kid'] }), P('kid', 'Kid', 'Alpha', { level: 'Family', familyOf: 'd1' })],
+    volHours: [{ id: 'h1', volId: 'd1', date: '2026-02-01', hours: 2 }], events: [{ id: 'e1', name: 'Talk', date: '2026-03-01', ticket: 0, regs: [{ id: 'r1', name: 'Ann Alpha', contactId: 'd1' }], waitlist: [] }] });
+  await a.nav('Contacts'); await a.p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await a.p.waitForTimeout(300);
+  await a.tab('Duplicates'); await a.p.getByText('Compare', { exact: true }).first().click(); await a.p.waitForTimeout(300);
+  await a.p.locator('button', { hasText: /^Delete duplicate$/ }).click(); await a.p.waitForTimeout(200); await a.p.locator('button', { hasText: /^(OK|Yes|Confirm|Delete)$/ }).last().click();
+  let d = await a.data(); const kid = d.contacts.find((c) => c.id === 'kid');
+  ok(!d.contacts.some((c) => c.id === 'd1') && !kid.familyOf && !kid.level, 'delete duplicate: the family it covered is no longer pointing at a deleted contact');
+  ok(d.volHours.length === 0 && d.events[0].regs.length === 0 && d.deletedBin[0].related.volHours.length === 1 && d.deletedBin[0].related.eventRegs.length === 1, 'delete duplicate: its hours and sign-ups go to Recently deleted with it');
+  ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
   done();
 })().catch(crash);

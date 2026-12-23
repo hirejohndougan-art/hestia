@@ -208,7 +208,7 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     resolved.id = master.id;
     onCommit(resolved, master.id, other.id);
   };
-  const askDelete = () => { appConfirm(`Delete "${fullName(other)}" and keep "${fullName(master)}" as-is? This does not merge any information.`).then((ok) => { if (ok) onDelete(other.id); }); };
+  const askDelete = () => { appConfirm(`Delete "${fullName(other)}" and keep "${fullName(master)}" as-is? This does not merge any information.\n\nIts volunteer hours, shift and event sign-ups, and any family coverage it gives others go with it. Gifts and payments stay in your reports under that name. You can restore it from Settings \u2192 Recently deleted.`).then((ok) => { if (ok) onDelete(other.id); }); };
 
   const colHead = (c, isMaster) => (
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -557,16 +557,34 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       .map((c) => c.familyOf === dropId ? { ...c, familyOf: keepId } : c));
     setComparePair(null);
   };
-  // delete the duplicate outright (no merge); keep the master untouched
+  // Delete a contact: into Recently deleted with everything needed to put them back, and nobody
+  // left pointing at them. Used by Delete on their page and by "Delete duplicate".
+  const trashContact = (c) => {
+    // Keep everything needed to put this person back exactly as they were.
+    if (ctx.binPut) ctx.binPut({ kind: "contact", label: fullName(c), record: c, related: {
+      volHours: (volHours || []).filter((h) => h.volId === c.id),
+      shiftIds: (shifts || []).filter((sh) => (sh.signups || []).includes(c.id)).map((sh) => sh.id),
+      eventRegs: (events || []).flatMap((ev) => (ev.regs || []).filter((r) => r.contactId === c.id).map((reg) => ({ eventId: ev.id, reg }))),
+      spouseOf: c.spouseId || ((contacts || []).find((x) => x.spouseId === c.id) || {}).id || null,
+      familyOf: (contacts || []).filter((x) => (x.family || []).includes(c.id)).map((x) => x.id),
+      orgLinkOf: (contacts || []).flatMap((x) => orgLinksOf(x).filter((l) => l.contactId === c.id).map((link) => ({ personId: x.id, link }))),
+    } });
+    setContacts(contacts.filter((x) => x.id !== c.id)
+      .map((x) => x.spouseId === c.id ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
+      .map((x) => (x.orgLink && x.orgLink.contactId === c.id) || (x.orgLinks || []).some((l) => l.contactId === c.id) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === c.id ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== c.id) } : x)
+      .map((x) => (x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x)
+      .map((x) => x.familyOf === c.id ? (() => { const y = { ...x, level: "", status: "", renews: "" }; delete y.familyOf; return y; })() : x));
+    if (setVolHours) setVolHours((prev) => (prev || []).filter((h) => h.volId !== c.id));
+    if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(c.id) ? { ...sh, signups: sh.signups.filter((id) => id !== c.id) } : sh));
+    if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev));
+    if (addActivity) addActivity({ kind: "contact", who: fullName(c), desc: `Deleted contact ${fullName(c)}.` });
+  };
+  // delete the duplicate outright (no merge); keep the master untouched. It used to skip most of the
+  // above: its volunteer hours, sign-ups and covered family were left pointing at a contact that was
+  // gone, and restoring it didn't put its links back.
   const deleteDuplicate = (dropId) => {
     const rec = (contacts || []).find((c) => c.id === dropId);
-    if (rec && ctx.binPut) ctx.binPut({ kind: "contact", label: fullName(rec), record: rec, related: {} });
-    // and nobody keeps pointing at it as a spouse, family member or organization (0.9.114), as
-    // when a contact is deleted from its own page
-    setContacts((prev) => prev.filter((c) => c.id !== dropId)
-      .map((x) => x.spouseId === dropId ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
-      .map((x) => (x.orgLink && x.orgLink.contactId === dropId) || (x.orgLinks || []).some((l) => l.contactId === dropId) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === dropId ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== dropId) } : x)
-      .map((x) => (x.family || []).includes(dropId) ? { ...x, family: x.family.filter((fid) => fid !== dropId) } : x));
+    if (rec) trashContact(rec);
     setComparePair(null);
   };
 
@@ -633,24 +651,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               if (covered.length) lines.push(`\u2022 ${covered.length} family member${covered.length === 1 ? " is" : "s are"} covered by their family membership and will no longer be member${covered.length === 1 ? "" : "s"} (restoring ${nm} puts that back).`);
               const msg = `Delete ${nm}?\n\n${lines.join("\n")}\n\nThey go to Settings → Recently deleted, where you can restore them. If you only want to stop mailing them, use the Deceased flag or “No contact” preference instead.`;
               appConfirm(msg).then((ok) => { if (ok) {
-                // Keep everything needed to put this person back exactly as they were.
-                if (ctx.binPut) ctx.binPut({ kind: "contact", label: nm, record: c, related: {
-                  volHours: myHours,
-                  shiftIds: (shifts || []).filter((sh) => (sh.signups || []).includes(c.id)).map((sh) => sh.id),
-                  eventRegs: (events || []).flatMap((ev) => (ev.regs || []).filter((r) => r.contactId === c.id).map((reg) => ({ eventId: ev.id, reg }))),
-                  spouseOf: c.spouseId || ((contacts || []).find((x) => x.spouseId === c.id) || {}).id || null,
-                  familyOf: (contacts || []).filter((x) => (x.family || []).includes(c.id)).map((x) => x.id),
-                  orgLinkOf: (contacts || []).flatMap((x) => (x.orgLinks || []).filter((l) => l.contactId === c.id).map((link) => ({ personId: x.id, link }))),
-                } });
-                setContacts(contacts.filter((x) => x.id !== c.id)
-                  .map((x) => x.spouseId === c.id ? (() => { const y = { ...x }; delete y.spouseId; return y; })() : x)
-                  .map((x) => (x.orgLink && x.orgLink.contactId === c.id) || (x.orgLinks || []).some((l) => l.contactId === c.id) ? { ...x, orgLink: x.orgLink && x.orgLink.contactId === c.id ? undefined : x.orgLink, orgLinks: (x.orgLinks || []).filter((l) => l.contactId !== c.id) } : x)
-                  .map((x) => (x.family || []).includes(c.id) ? { ...x, family: x.family.filter((fid) => fid !== c.id) } : x)
-                  .map((x) => x.familyOf === c.id ? (() => { const y = { ...x, level: "", status: "", renews: "" }; delete y.familyOf; return y; })() : x));
-                if (setVolHours) setVolHours((prev) => (prev || []).filter((h) => h.volId !== c.id));
-                if (setShifts) setShifts((prev) => (prev || []).map((sh) => (sh.signups || []).includes(c.id) ? { ...sh, signups: sh.signups.filter((id) => id !== c.id) } : sh));
-                if (setEvents) setEvents((prev) => (prev || []).map((ev) => (ev.regs || []).some((r) => r.contactId === c.id) ? { ...ev, regs: ev.regs.filter((r) => r.contactId !== c.id) } : ev));
-                if (addActivity) addActivity({ kind: "contact", who: nm, desc: `Deleted contact ${nm}.` });
+                trashContact(c);
                 setSel(null); } });
             } },
         ]} /></>}>
