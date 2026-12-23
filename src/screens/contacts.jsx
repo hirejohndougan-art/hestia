@@ -1389,7 +1389,9 @@ function SpousePanel({ T, contact, contacts, onChange, saveOther, onOpen }) {
     </Panel>
   );
 }
-function FamilyPanel({ T, contact, contacts, onChange, onOpen }) {
+// saveOther: as for SpousePanel — in the edit form onChange only changes the form, so the family someone
+// is moved off has to be saved separately (it used to keep listing them and took them back later).
+function FamilyPanel({ T, contact, contacts, onChange, saveOther, onOpen }) {
   const [adding, setAdding] = useState(false);
   const fam = (contact.family || []).map((id) => contacts.find((c) => c.id === id)).filter(Boolean);
   const candidates = contacts.filter((c) => c.id !== contact.id && !(contact.family || []).includes(c.id));
@@ -1403,7 +1405,7 @@ function FamilyPanel({ T, contact, contacts, onChange, onOpen }) {
       const other = m.familyOf && m.familyOf !== contact.id ? contacts.find((x) => x.id === m.familyOf) : null;
       if (other && !await appConfirm(`${fullName(m)} is on ${fullName(other)}\u2019s family membership. Move them to ${fullName(contact)}\u2019s?`)) return;
       if (!other && m.level && !m.familyOf && !await appConfirm(`${fullName(m)} has their own ${m.level} membership (${m.status || "no status"}${m.renews ? ", renews " + fmtDate(m.renews) : ""}).\n\nPut them on ${fullName(contact)}\u2019s family membership instead? Their level, status and renewal date will match ${fullName(contact)}\u2019s, and they won\u2019t owe dues of their own.`)) return;
-      if (other) onChange({ ...other, family: (other.family || []).filter((x) => x !== id) });
+      if (other) (saveOther || onChange)({ ...other, family: (other.family || []).filter((x) => x !== id) });
     }
     onChange({ ...contact, family: [...(contact.family || []), id] }); setAdding(false);
   };
@@ -1459,6 +1461,8 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
   // link (partner pointing at someone who doesn't point back).
   const [pendingOthers, setPendingOthers] = useState([]);
   const stageOther = (other) => setPendingOthers((prev) => [...prev.filter((x) => x.id !== other.id), other]);
+  // contacts as they'll be once those staged changes are saved
+  const staged = (contacts || []).map((x) => pendingOthers.find((o) => o.id === x.id) || x);
   const nameMissing = c.type === "Organization" ? !(c.org || "").trim() : !((c.first || "").trim() || (c.last || "").trim() || (c.org || "").trim());
   const emailBad = !!(c.email || "").trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((c.email || "").trim());
   const altEmailBad = !!(c.altEmail || "").trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((c.altEmail || "").trim());
@@ -1673,9 +1677,9 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
       </Panel>
       </>}
       {edTab === "family" && showBusiness && (<>
-        <SpousePanel T={T} contact={c} contacts={contacts} onChange={(next) => setC(next)} saveOther={stageOther} />
+        <SpousePanel T={T} contact={c} contacts={staged} onChange={(next) => setC(next)} saveOther={stageOther} />
         <div style={{ height: 14 }} />
-        <FamilyPanel T={T} contact={c} contacts={contacts} onChange={(next) => setC(next)} />
+        <FamilyPanel T={T} contact={c} contacts={staged} onChange={(next) => setC(next)} saveOther={stageOther} />
       </>)}
       {edTab === "business" && showBusiness && (
         <OrgLinksPanel T={T} person={c} contacts={contacts} onChange={(next) => setC(next)} createOrg={onCreateOrg} />
