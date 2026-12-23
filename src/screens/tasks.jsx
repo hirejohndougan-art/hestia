@@ -73,7 +73,8 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
   const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
 
   if (editing) {
-    const t = editing; const set = (k, v) => setEditing({ ...t, [k]: v });
+    // a task Claude or an older version made may have no repeat setting (this page then went blank)
+    const t = { ...editing, recurrence: editing.recurrence || { type: "none" } }; const set = (k, v) => setEditing({ ...t, [k]: v });
     const setRec = (k, v) => setEditing({ ...t, recurrence: { ...t.recurrence, [k]: v } });
     return (
       <Page T={T} title={tasks.some((x) => x.id === t.id) ? "Edit task" : "New task"} back={() => setEditing(null)}

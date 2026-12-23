@@ -30,4 +30,9 @@ suite('review3-desk', [
   ['a yearly task from February 29 comes back on February 28', null, async ({ ok, libs }) => {
     const { calendar } = libs(); const n = calendar.nextOccurrence('2028-02-29', { type: 'yearly' }); ok(n === '2029-02-28', 'next: ' + n); ok(calendar.nextOccurrence('2026-05-10', { type: 'yearly' }) === '2027-05-10', 'other dates unchanged');
   }],
+  ['a task without a repeat setting opens for editing', { data: { tasks: [{ id: 't1', title: 'Call the printer', due: '2027-01-05', priority: 'High', done: false }] } }, async ({ p, ok, nav, btn, wait, body, errs, saved }) => {
+    await nav('Tasks'); await p.locator('tr', { hasText: 'Call the printer' }).click(); await wait(300); await btn(/^Edit$/).click(); await wait(300);
+    ok(/Edit task/.test(await body()) && errs.length === 0, 'the edit page opens (it went blank): ' + JSON.stringify(errs));
+    await p.locator('select').filter({ has: p.locator('option[value="weekly"]') }).selectOption('weekly'); await btn(/^Save task$/).click(); ok(((await saved()).tasks[0].recurrence || {}).type === 'weekly', 'and a repeat can be set');
+  }],
 ]);
