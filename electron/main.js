@@ -102,6 +102,11 @@ const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 const LOCK_STALE_MS = 2 * 60 * 1000;
 const myLockId = { host: os.hostname(), user: (() => { try { return os.userInfo().username; } catch { return ""; } })(), pid: process.pid };
 let readOnly = false;
+// Set when the data file changes under the window's feet: it now points at another folder's file, or
+// another computer had it and may have changed it. The window still holds the old data until it loads
+// again, and its save on close (sent as it reloads) used to write that old data over the file.
+// While this is set nothing is saved; hestia:load clears it.
+let mustReload = false;
 let lockInfo = null;
 let lockTimer = null;
 function lockPath() { return path.join(path.dirname(dataFile), "hestia.lock"); }
@@ -169,7 +174,7 @@ let saveSeq = 0;          // the number given to the latest save
 let committedSeq = 0;     // the number of the save now in the data file
 let inFlight = null;      // { seq, data } of the autosave being written
 function writeData(data) {
-  if (readOnly) return false; // another computer owns the data file right now
+  if (readOnly || mustReload) return false; // another computer owns the data file right now, or the window holds other data
   const seq = ++saveSeq;
   // Coalesce: if a write is already running, remember only the latest data and
   // write it once the current one finishes. Avoids piling up disk writes.
@@ -471,10 +476,11 @@ ipcMain.handle("hestia:load", () => {
     readOnly = true;
     return { readError: { file: dataFile, error: String(err && err.message || err), copy: keepUnreadableCopy() } };
   }
+  mustReload = false; // the window now gets what's in the file
   const meta = { readOnly, lockedBy: readOnly ? lockInfo : null, dataFile, shared: !!sharedDir };
   return d ? { ...d, _meta: meta } : (readOnly ? { _meta: meta } : null);
 });
-ipcMain.handle("hestia:retryLock", () => { acquireLock(); return { readOnly, lockedBy: readOnly ? lockInfo : null }; });
+ipcMain.handle("hestia:retryLock", () => { const was = readOnly; acquireLock(); if (was && !readOnly) mustReload = true; return { readOnly, lockedBy: readOnly ? lockInfo : null }; });
 ipcMain.handle("hestia:getDataLocation", () => ({ dir: path.dirname(dataFile), shared: !!sharedDir, localDir: dataDir, readOnly, lockedBy: readOnly ? lockInfo : null }));
 // Look at a folder before switching to it: does it already hold Hestia data?
 ipcMain.handle("hestia:chooseDataFolder", async () => {
@@ -525,7 +531,7 @@ ipcMain.handle("hestia:setDataFolder", (_evt, dir, mode) => {
     else { try { fs.unlinkSync(dataLocFile); } catch {} }
     sharedDir = dir || null;
     dataFile = target;
-    readOnly = false; lockInfo = null;
+    readOnly = false; lockInfo = null; mustReload = true;
     return { ok: true, docsCopied, attachmentsCopied };
   } catch (err) { return { ok: false, error: String(err) }; }
 });
@@ -590,7 +596,7 @@ ipcMain.handle("hestia:getIconDataURL", () => {
 // written is thrown away when it finishes instead of replacing this (0.9.114). Its own temp file,
 // so it never writes into the file an autosave is still writing.
 function writeDataSync(data, seq) {
-  if (readOnly) return false;
+  if (readOnly || mustReload) return false;
   const mySeq = seq || ++saveSeq;
   if (pendingWrite && pendingWrite.seq <= mySeq) pendingWrite = null;
   try {
@@ -730,7 +736,7 @@ ipcMain.handle("hestia:replaceDataFromBackup", (_evt, name) => {
     const r = readBackupFile(p); pendingRestores.clear();
     if (!r.ok) return r;
     if (fs.existsSync(dataFile)) keepUnreadableCopy();
-    readOnly = false; // this window holds the lock; hestia:load re-checks it on reload
+    readOnly = false; mustReload = false; // this window holds the lock; hestia:load re-checks it on reload
     if (!writeDataSync(r.data)) return { ok: false, error: "Couldn't write the data file." };
     try { if (p.toLowerCase().endsWith(".zip")) { const AdmZip = require("adm-zip"); restoreAttachmentsFromZip(new AdmZip(p)); } } catch {}
     return { ok: true };
