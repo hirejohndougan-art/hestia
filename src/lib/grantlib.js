@@ -161,7 +161,7 @@ const HEADER_ALIASES = { "funder name": "funder", foundation: "funder", "grant p
   fit: "fit", rating: "fit", url: "website", link: "appLink", "apply link": "appLink", "program officer": "contactName", email: "contactEmail", source: "source", "notes": "notes" };
 
 function cycleFrom(v) { const t = norm(v); if (!t) return "once"; if (/year|annual|annually/.test(t)) return "yearly"; if (/roll|any ?time|open/.test(t)) return "rolling"; return "once"; }
-function statusFrom(v) { const t = norm(v); if (!t) return "Watching"; const hit = OPP_STATUSES.find((s) => norm(s) === t); if (hit) return hit; if (/plan|apply|applying|prepar/.test(t)) return "Planning to apply"; if (/applied|submitted/.test(t)) return "Applied"; if (/not|no fit|skip|declin|pass/.test(t)) return "Not a fit"; return "Watching"; }
+function statusFrom(v) { const t = norm(v); if (!t) return "Watching"; const hit = OPP_STATUSES.find((s) => norm(s) === t); if (hit) return hit; if (/\bnot (yet|started|applied)\b/.test(t)) return "Watching"; if (/\bnot\b|no fit|won.?t|skip|declin|\bpass/.test(t)) return "Not a fit"; /* before "apply": "Not applying" came in as "Planning to apply" */ if (/plan|apply|applying|prepar/.test(t)) return "Planning to apply"; if (/applied|submitted/.test(t)) return "Applied"; return "Watching"; }
 function moneyFrom(v) { if (v === "" || v == null) return { v: 0 }; if (typeof v === "number") return { v }; const t = String(v).replace(/[$,\s]/g, ""); if (!t) return { v: 0 }; const n = Number(t); return isNaN(n) ? { v: 0, bad: true } : { v: n }; }
 function dateFrom(v) {
   if (v === "" || v == null) return { v: "" };

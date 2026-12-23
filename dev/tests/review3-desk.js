@@ -65,4 +65,8 @@ suite('review3-desk', [
     ok(due >= y && g.deadlines.loi === `${due - 1}-11-01`, `application due ${g.deadlines.fullApp}, letter ${g.deadlines.loi}`);
     const once = grantlib.oppToGrant({ id: 'o2', funder: 'F', cycle: 'once', deadline: `${y - 2}-02-01`, loiDeadline: `${y - 3}-11-01` }, cfg); ok(once.deadlines.loi === `${y - 3}-11-01`, 'one-time dates stay as entered');
   }],
+  ['importing "Not applying" doesn\'t become "Planning to apply"', null, async ({ ok, libs }) => {
+    const s = libs().grantlib.rowsToOpps([['Funder', 'Status'], ['a', 'Not applying'], ['b', "Won't apply"], ['c', 'Applying soon'], ['d', 'Applied'], ['e', 'Declined to apply'], ['f', 'Submitted']]).items.map((x) => x.opp.status);
+    ok(JSON.stringify(s) === '["Not a fit","Not a fit","Planning to apply","Applied","Not a fit","Applied"]', JSON.stringify(s));
+  }],
 ]);
