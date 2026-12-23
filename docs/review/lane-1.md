@@ -1,4 +1,4 @@
-Status: DONE
+Status: PARTIAL
 
 # Lane 1: saving, lock, backups, imports, undo, vault, Claude connector, app shell
 
@@ -71,16 +71,16 @@ Branch `fix/review-1`, from f93ba1d (0.9.118). Every bug below was reproduced wi
 | Search everything left out events, grants and documents when 40 contacts matched. | ui/shell.jsx | Low | 64a9f7c |
 | The shared-folder panel still said to set documents up separately. | settings.jsx | Low | 96a322b |
 
-## Needs John
+## Decided by John, 2026-12-22 evening (being built on this branch; the status goes back to DONE when finished)
 
-1. **Two-digit years in imports.** Excel often writes 12/31/26. Hestia now warns but still stores it as text. Choice: read it as 2026 (anything more than 10 years ahead as 19xx), or keep asking for full years. The change would be in `toISODate` (lib/format.js, lane 3).
-2. **A power cut in the middle of a save** could leave an empty or damaged data file, because Hestia doesn't wait for Windows to finish writing before swapping the files. Couldn't be reproduced here. Hestia already detects it and offers a backup (up to a day old). Choice: make each save wait for the disk (a little slower on a network folder), or leave it.
-3. **Lock after 30 minutes idle.** With the app password on, a half-typed form is lost when Hestia locks itself. Found by reading. Choice: keep the page underneath the lock screen, or leave it.
-4. **Change history has no size limit**, only 2,000 entries. A big import or restore adds more than its own size to the data file (800 contacts: 0.35 MB). Choice: cap the total size (oldest entries listed but no longer undoable), or leave it.
-5. **Importing people who have a company.** A row with a name and a company comes in as an organization called by the company name. Choice: treat it as a person when there is a first or last name, or leave it.
-6. **Exported member number, addressee, greeting, no-solicitations and custom fields can't be imported back.** Choice: add them to the import (member numbers could clash), or leave it.
-7. **Party size.** Claude can register "2 people", but the Events page counts one registration. Choice: make one registration per person, or show the party size.
-8. **Search everything** opens the right page for an event, document or shop item, but not the item itself. Needs events.jsx, documents.jsx and pos.jsx.
+1. Two-digit years in imports: read 12/31/26 as 2026; more than 10 years ahead is 19xx.
+2. Each save waits until the data is on the disk.
+3. The idle lock keeps a half-typed form.
+4. Change history is limited to about 20 MB; past it, the oldest changes stay listed but can't be undone.
+5. An imported row with a person and a company is a person, linked to the company (added if missing).
+6. The import accepts member number, addressee, greeting, no-solicitations and custom fields; a clashing member number is left blank and listed.
+7. A party registered by Claude is one entry per person.
+8. Search everything opens the exact event, document or shop item.
 
 ## For the combining chat
 
