@@ -27,5 +27,10 @@ const SEED = { orgInfo: { name: 'Test Society' }, donations: [{ id: 'g1', contac
   ok(/1 member owe dues/.test(await a.body()), 'Members who owe dues leaves out lifetime members');
   await a.report('contact', 'memroster'); await p.locator('select').filter({ has: p.locator('option', { hasText: /^lifetime$/ }) }).selectOption('lifetime'); await p.waitForTimeout(300);
   ok(/2 members/.test(await a.body()), 'Member list with status "lifetime" finds lifetime-level members');
+  // the renewal run's window can be typed
+  await a.nav('Membership'); await a.tab('Renewals'); await p.locator('button', { hasText: /^Open the renewal run$/ }).click(); await p.waitForTimeout(500);
+  const box = p.locator('input[aria-label="First notice from"]'); await box.click(); await p.keyboard.press('Control+A'); await p.keyboard.type('-45'); await p.keyboard.press('Tab'); await p.waitForTimeout(200);
+  const st = ((await a.data()).orgInfo.renewalStages || []).find((x) => x.id === 'n1') || {};
+  ok(Number(st.from) === -45 && await box.inputValue() === '-45', 'renewal run: typing -45 over -60 works (' + st.from + ')');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close(); done();
 })().catch(crash);
