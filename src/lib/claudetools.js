@@ -516,7 +516,7 @@ async function runClaudeTool(name, args, A) {
   if (name === "backup_now") return DESKTOP.backup_now(A, args);
   if (name === "undo_change") {
     let id = args.changeId;
-    if (!id) { const last = (A.changeLog || []).find((e) => e.by === "Claude" && canUndo(e)); if (!last) throw new Error("There's no change by Claude left to undo."); id = last.id; }
+    if (!id) { const last = (A.changeLog || []).find((e) => e.by === "Claude" && canUndo(e) && !e.reverts); // not an undo: asking twice undoes two changes, rather than putting the first one back if (!last) throw new Error("There's no change by Claude left to undo."); id = last.id; }
     const r = await A.undoFromLog(id, { force: !!args.force, by: "Claude" });
     if (!r.ok) throw new Error(`Not undone: ${r.conflicts.join("; ")}. Pass force: true to undo it anyway.`);
     return { undone: id, ...(r.conflicts && r.conflicts.length ? { notes: r.conflicts } : {}) };
