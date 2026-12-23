@@ -47,4 +47,8 @@ suite('review3-docs', [
     const { findDates } = require(path.join(root, 'electron/docindex/suggest.js')); const now = new Date('2026-11-15T12:00:00'); const one = (s) => (findDates(s, now)[0] || {}).iso;
     ok(one('Dated 12/25/48') === '1948-12-25', String(one('Dated 12/25/48'))); ok(one('Dated 3/4/21') === '2021-03-04' && one('Dated 3/4/75') === '1975-03-04' && one('Dated 3/4/2048') === undefined, 'others unchanged');
   }],
+  ['curly quotes and special letters in RTF files are read', null, async ({ ok, root }) => {
+    const { rtfText } = require(path.join(root, 'electron/docindex/extract.js')); const a = rtfText("{\\rtf1\\ansi don\\'92t \\'93stop\\'94 Jos\\'e9}"); ok(a === 'don\u2019t \u201cstop\u201d Jos\u00e9', JSON.stringify(a));
+    const b = rtfText("{\\rtf1\\ansi don\\u8217\\'92t D\\u345?vo\\u-10179?x}"); ok(/^don\u2019t D\u0159vo/.test(b), JSON.stringify(b));
+  }],
 ]);

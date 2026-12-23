@@ -205,21 +205,25 @@ function extractZipXml(buf, ext) {
 
 // RTF: drop the font/colour/style tables and pictures, keep the words.
 const RTF_SKIP = new Set(["fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer", "listtable", "listoverridetable", "themedata", "colorschememapping", "latentstyles", "datastore", "xmlnstbl", "rsidtbl", "generator"]);
+const CP1252 = new TextDecoder("windows-1252");
 function rtfText(s) {
   let out = ""; let i = 0; const stack = []; let skip = 0;
+  let uc = 1; let drop = 0; // \uN is followed by uc stand-in characters for old programs, which are left out
   while (i < s.length) {
     const ch = s[i];
-    if (ch === "{") { stack.push(skip); i++; const m = /^\\(\*\\)?([a-z]+)/i.exec(s.slice(i, i + 40)); if (m && (m[1] || RTF_SKIP.has(m[2]))) skip++; continue; }
-    if (ch === "}") { skip = stack.length ? stack.pop() : 0; i++; continue; }
+    if (ch === "{") { stack.push([skip, uc]); drop = 0; i++; const m = /^\\(\*\\)?([a-z]+)/i.exec(s.slice(i, i + 40)); if (m && (m[1] || RTF_SKIP.has(m[2]))) skip++; continue; }
+    if (ch === "}") { [skip, uc] = stack.length ? stack.pop() : [0, 1]; drop = 0; i++; continue; }
     if (ch === "\\") {
       const hex = /^\\'([0-9a-f]{2})/i.exec(s.slice(i, i + 4));
-      if (hex) { if (!skip) out += String.fromCharCode(parseInt(hex[1], 16)); i += 4; continue; }
+      if (hex) { if (drop) drop--; else if (!skip) out += CP1252.decode(Buffer.from(hex[1], "hex")); i += 4; continue; } // Windows characters: \'92 is a curly apostrophe
       const w = /^\\([a-z]+)(-?\d+)? ?/i.exec(s.slice(i, i + 40));
+      if (w && w[1] === "uc") { uc = Number(w[2]) || 0; i += w[0].length; continue; }
+      if (w && w[1] === "u" && w[2]) { if (!skip) out += String.fromCharCode((Number(w[2]) + 65536) % 65536); drop = uc; i += w[0].length; continue; }
       if (w) { if (!skip && (w[1] === "par" || w[1] === "line")) out += "\n"; else if (!skip && w[1] === "tab") out += "\t"; i += w[0].length; continue; }
       if (!skip && /[\\{}]/.test(s[i + 1] || "")) out += s[i + 1];
       i += 2; continue;
     }
-    if (!skip && ch !== "\r" && ch !== "\n") out += ch;
+    if (ch !== "\r" && ch !== "\n") { if (drop) drop--; else if (!skip) out += ch; }
     i++;
   }
   return out.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
