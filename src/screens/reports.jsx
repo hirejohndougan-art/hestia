@@ -1152,7 +1152,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     { id: "salestax", cat: "financial", icon: "🧾", title: "Sales tax collected", desc: "Tax collected on shop sales, for filing. Taxable vs exempt sales and tax owed.", build: () => {
       // filing needs a period: the date filters apply. A refunded sale's tax went back to the
       // customer, so refunded sales are left out of every figure here.
-      const inRange = (salesHistory || []).filter((s) => inDateRange(s.iso || s.date));
+      const inRange = (salesHistory || []).filter((s) => inDateRange(s.iso ? todayISO(new Date(s.iso)) : s.date)); // the day here, not UTC: an evening sale on Aug 31 isn't September's
       const refundedN = inRange.filter((s) => s.refunded).length;
       const sh = inRange.filter((s) => !s.refunded);
       const taxedSales = sh.filter((s) => s.taxed && (s.tax || 0) > 0);

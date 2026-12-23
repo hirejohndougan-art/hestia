@@ -35,5 +35,18 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   let t = await printed();
   ok(/Dues collected\s*\$35\.00/.test(t) && /Dues \+ donations\s*\$35\.00/.test(t), 'Annual report: dues and total revenue are the money');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs));
-  await a.close(); done();
+  await a.close();
+
+  // ── Sales tax: Texas time. A sale at 8:30 PM on Aug 31 is saved as Sept 1 01:30 UTC ──
+  const line = (name, ext, extra) => ({ id: name, name, qty: 1, price: ext, ext, ...extra });
+  const sale = (id, when, lines, tax, total, extra) => ({ id, iso: when, dateStr: '', time: '', lines, subtotal: lines.reduce((x, l) => x + l.ext, 0), discountAmt: 0, tax, total, taxed: true, tender: 'Cash', tenderId: 'cash', ...extra });
+  const tx = await app({ ...SEED, salesHistory: [
+    sale('S0050', '2026-09-01T01:30:00.000Z', [line('Mug', 10)], 0.83, 10.83),
+    sale('S0051', '2026-09-10T15:00:00.000Z', [line('Mug', 100), line('Book', 50, { taxExempt: true }), line('Dues', 35, { taxExempt: true, kind: 'nonsale', lineKind: 'dues' })], 7.43, 177.43, { discountAmt: 15 }) ] }, { timezoneId: 'America/Chicago', at: '2026-10-05T10:00:00-05:00' });
+  await tx.report('financial', 'salestax');
+  await tx.p.locator('input[type=date]').nth(0).fill('2026-09-01'); await tx.p.locator('input[type=date]').nth(1).fill('2026-09-30'); await tx.p.waitForTimeout(400);
+  const tax = async (label) => ((await tx.body()).split(label)[1] || '').trim().split('\n')[0].trim();
+  ok(/1 sale,/.test(await tx.body()), 'September sales tax leaves out the sale rung up on the evening of Aug 31');
+  ok(tx.errs.length === 0, 'no errors ' + JSON.stringify(tx.errs));
+  await tx.close(); done();
 })().catch(crash);
