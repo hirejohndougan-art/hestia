@@ -169,7 +169,7 @@ const mock = (opts) => {
   ok((await q.locator('body').innerText()).includes('isn’t right'), 'wrong password rejected');
   await q.locator('input[type=password]').fill('secret1'); await q.getByText('Unlock').click(); await q.waitForTimeout(500);
   ok((await q.locator('body').innerText()).includes('Dashboard'), 'right password unlocks');
-  ok(await q.getByText('Lock', { exact: true }).count() === 1, 'Lock button in menu');
+  ok(await q.locator('button').filter({ hasText: /^\s*Lock$/ }).count() === 1, 'Lock button in menu');
   // --- location unavailable ---
   q = await open({ locationUnavailable: true });
   ok((await q.locator('body').innerText()).includes('Can’t reach Hestia’s data folder'), 'unreachable shared folder stops with a clear screen');

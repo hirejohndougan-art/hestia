@@ -52,6 +52,9 @@ Developer tools open in development, or in the installed app when it is started 
 - **Repeating meetings:** `nextMeetingDate` in `lib/calendar.js` has a twin in `electron/main.js`; change both.
 - **The Claude extension** (`electron/claude/tools.js`): after a change, Settings > Claude says "Needs updating" until the user clicks "Update in Claude desktop". From 0.9.120 the extension asks the running Hestia for its tool list, so new tools appear without that click (after Claude desktop is restarted).
 
+- **The look (0.9.122):** `src/lib/theme.js` (colors), `src/ui/blocks.jsx` (rows, chips, bars, menus) and `src/ui/glyph.jsx` (line icons in place of emoji). Text boxes in pages are styled in `HestiaApp.jsx`; add `data-plain` to a box that sits inside its own frame. The top bar and the side menu are two separate menus: anything added to one belongs in the other.
+- **Mail:** everything printed or emailed to people starts in `src/screens/mailing.jsx`; `pastmailings.jsx` lists what went out.
+
 ## Tests
 
 - `dev/tests/*.js` run the built page in Chromium with a stand-in for the desktop side; `mainproc.js` runs the real `electron/main.js` with a stand-in for Electron. `review1-harness`, `review1-browser`, `review2-kit` and `review3-lib` are helpers, not tests.

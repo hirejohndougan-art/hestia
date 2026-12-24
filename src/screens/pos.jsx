@@ -283,9 +283,9 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
           </Panel>
           <Panel T={T} title="Open the drawer">
             <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Starting amount in the drawer</label>
-            <div style={{ display: "flex", alignItems: "center", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "0 13px", marginBottom: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, padding: "0 13px", marginBottom: 6 }}>
               <span style={{ fontFamily: T.fontDisplay, fontSize: 20, color: T.textMuted }}>$</span>
-              <input type="number" value={usingCount ? countTotal.toFixed(2) : openManual} onChange={(e) => { setOpenManual(e.target.value); setOpenCount({}); }} placeholder="0.00"
+              <input data-plain type="number" value={usingCount ? countTotal.toFixed(2) : openManual} onChange={(e) => { setOpenManual(e.target.value); setOpenCount({}); }} placeholder="0.00"
                 style={{ flex: 1, border: "none", background: "none", padding: "12px 7px", fontSize: 20, fontFamily: T.fontDisplay, fontWeight: 800, color: T.text, outline: "none", width: "100%" }} />
             </div>
             <p style={tiny(T)}>{usingCount ? "Using your counted total from the left. Edit a count to change it, or clear the counts to type an amount instead." : "Type the starting cash, or count it bill-by-bill on the left and it fills in here."}</p>

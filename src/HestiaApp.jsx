@@ -1,3 +1,4 @@
+import { Glyph } from "./ui/glyph.jsx";
 import React, { useState, useMemo } from "react";
 import DOMPurify from "dompurify";
 import qrcode from "./vendor/qrcode.mjs";
@@ -808,7 +809,7 @@ export default function HestiaApp() {
     <HestiaCtx.Provider value={ctxValue}>
     {lockScreen}
     <div style={{ display: appLocked ? "none" : "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
-      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={(p) => { setPage(p); setSel(null); }} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length /* as in the side menu; the old volunteers list is always empty */ }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} undo={undo} />}
+      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={(p) => { setPage(p); setSel(null); }} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length /* as in the side menu; the old volunteers list is always empty */ }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} undo={undo} onLock={appLockOn ? lockNow : null} />}
       <style>{`
         /* Inter and Nunito come with the app now (src/fonts.css), not from Google (0.9.114) */
         * { box-sizing: border-box; }
@@ -962,7 +963,7 @@ export default function HestiaApp() {
           </button>
           {appLockOn && <button onClick={lockNow} title="Lock Hestia (asks for the password)"
             style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: 14, width: "100%" }}>
-            {navCollapsed && !isMobile ? "🔒" : "🔒 Lock"}
+            <Glyph e="🔒" size={15} />{navCollapsed && !isMobile ? "" : " Lock"}
           </button>}
         </div>
       </nav>}

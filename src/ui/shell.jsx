@@ -78,7 +78,7 @@ function GlobalSearch({ T, search, onJump, setPage, width, full, focusReq }) {
         </div>
   );
 }
-function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, undo }) {
+function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, undo, onLock }) {
   const [openMenu, setOpenMenu] = useState(null);
   const hoverTimer = React.useRef(null);
   // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
@@ -152,6 +152,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, und
         <NotificationBell T={T} onJump={onJump} goAll={() => setPage("notifications")} />
         {[["history", "Change history", "\u{1F558}"], ["settings", "Settings", "\u2699\uFE0F"], ["help", "Help", "?"]].map(([id, label, emoji]) => (
           <button key={id} onClick={() => setPage(id)} title={label} aria-label={label} style={icon(page === id)}><NavIcon id={id} emoji={emoji} size={19} /></button>))}
+        {onLock && <button onClick={onLock} title="Lock Hestia (asks for the password)" aria-label="Lock Hestia" style={icon(false)}><Glyph e="🔒" size={19} /></button>}
       </div>
     </div>
   );

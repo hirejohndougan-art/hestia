@@ -65,6 +65,12 @@ const seed = (theme) => ({ app: 'Hestia', version: 1, data: { settings: { navMod
   await p.getByLabel('Find a report').fill('paid dues'); await p.waitForTimeout(200); await p.locator('[data-report=duespaid]').click(); await p.waitForTimeout(400); ok(/Who has paid dues/.test(await p.locator('main h2').first().innerText()), 'and finds one by part of its name');
   // nothing small, nothing wide
   for (const page of ['Dashboard', 'Contacts', 'Membership', 'Giving', 'New mailing', 'Visitor Log', 'Reports', 'Grants', 'Document Center']) { await go(p, page); const r = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('main *')].filter((e) => e.offsetParent && !e.closest('[data-noterm],svg,iframe,.letter-page') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12 && !e.getAttribute('aria-hidden')).map((e) => e.innerText.slice(0, 20)) })); ok(r.wide <= 0 && !r.small.length, `${page}: fits the window, no tiny text ${r.wide > 0 ? r.wide : ''} ${r.small.slice(0, 3)}`); }
+  // the app password: the top bar has a Lock button too
+  { const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } }); await ctx.addInitScript(mock, { seed: seed('hestia') });
+    await ctx.addInitScript(() => { window.hestia.appLockStatus = async () => ({ enabled: true }); window.hestia.appLockVerify = async () => ({ ok: true }); });
+    const q = await ctx.newPage(); q.setDefaultTimeout(6000); await q.goto(p.url()); await q.locator('[data-lockscreen] input').fill('x'); await q.getByText('Unlock').click(); await q.locator('[data-topnav] button[aria-label="Lock Hestia"]').click();
+    ok(/Hestia is locked/.test(await q.locator('body').innerText()), 'the top bar can lock Hestia'); await ctx.close(); }
+  ok(await p.locator('[data-topnav] button[aria-label="Lock Hestia"]').count() === 0, 'and has no Lock button without a password');
   ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(0);
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 500)); process.exit(1); });
