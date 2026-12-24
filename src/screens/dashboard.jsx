@@ -85,7 +85,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
       return true;
     }).length;
     if (statusDrift) items.push({ key: "statusdrift", tone: T.orange, icon: "🔁", label: `${statusDrift} member${statusDrift === 1 ? "'s status doesn't" : "s' statuses don't"} match ${statusDrift === 1 ? "their" : "their"} renewal date${statusDrift === 1 ? "" : "s"} — review`, action: () => go("reports-contact") });
-    if (noAddrHasEmail.length) items.push({ key: "noaddr", tone: T.accent, icon: "✉", label: `${noAddrHasEmail.length} member${noAddrHasEmail.length === 1 ? "" : "s"} can't get mail (no address on file) but ${noAddrHasEmail.length === 1 ? "has" : "have"} email — send them something?`, action: () => startNoAddressEmail && startNoAddressEmail(noAddrHasEmail.map((c) => c.id), `No mailing address (${noAddrHasEmail.length})`) });
+    if (noAddrHasEmail.length) items.push({ key: "noaddr", tone: T.accent, icon: "✉", label: `${noAddrHasEmail.length} member${noAddrHasEmail.length === 1 ? "" : "s"} with an email but no mailing address`, action: () => startNoAddressEmail && startNoAddressEmail(noAddrHasEmail.map((c) => c.id), `No mailing address (${noAddrHasEmail.length})`) });
     // grant deadlines + report-due dates + incomplete checklist items
     const gr = grants || [];
     const grantAlerts = [];
@@ -190,7 +190,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
         <div style={{ flex: "1 1 350px", minWidth: 0 }}>
           <Panel T={T} title="Coming up" head={<button onClick={() => go("calendar")} style={linkBtn(T)}>Calendar</button>}>
             {next.length === 0 ? <p style={{ margin: 0, color: T.textMuted, fontSize: 14.5 }}>Nothing on the calendar in the next 60 days.</p>
-              : next.map((x, i) => <div key={x.id + x.date} style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 14.5, borderBottom: i === next.length - 1 ? "none" : `1px solid ${T.border}` }}><span style={{ width: 56, flexShrink: 0, color: T.textMuted }}>{dayStart(x.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span><span>{x.title}{x.time ? `, ${x.time}` : ""}</span></div>)}
+              : next.map((x, i) => <div key={x.id + x.date} style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 14.5, borderBottom: i === next.length - 1 ? "none" : `1px solid ${T.border}` }}><span style={{ width: 56, flexShrink: 0, color: T.textMuted }}>{dayStart(x.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span><span>{String(x.title).replace(" (library)", "")}{x.time ? `, ${x.time}` : ""}</span></div>)}
           </Panel>
         </div>
       </div>

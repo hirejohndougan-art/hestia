@@ -1,4 +1,5 @@
 import { Badge, ErrorBoundary, HestiaCtx, Page, Panel, Select, Td, Th, MemberSearch, Field, Tabs } from "../ui/primitives.jsx";
+import { Chips, RowMenu } from "../ui/blocks.jsx";
 import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift, ackDues } from "./giving.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
@@ -333,6 +334,7 @@ function MoreMenu({ T, items, label }) {
 // Is this payment this person's? By the contact link when there is one (theirs, or a gift membership
 // for them), else by the name. Going by name as well showed a father's dues on the son's record.
 const paymentIsFor = (p, c) => (p.contact || p.forContact) ? p.contact === c.id || p.forContact === c.id : !!p.who && p.who === fullName(c);
+const blankContact = () => ({ id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" });
 function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
   const ctx = React.useContext(HestiaCtx);
   const [q, setQ] = useState(""); const [tag, setTag] = useState("All");
@@ -377,7 +379,11 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   const nextRenewDate = (levelName, currentRenews) => renewDateFor(levelName, { levels: LV, currentRenews }) || null;
   const proratedDues = (levelName, throughISO, fullOverride, fromISO) => proratedDuesFor(levelName, throughISO, { levels: LV, full: fullOverride, fromISO });
   const allTags = contactTags || ["Member", "Donor", "Volunteer", "Vendor"];
-  const [editing, setEditing] = useState(null); // contact object being edited (or blank new)
+  const [editing, setEditing] = useState(() => (intent && intent.add ? blankContact() : null)); // contact object being edited (or blank new)
+  const [ctab, setCtab] = useState("overview"); // the open tab on a contact's page
+  React.useEffect(() => { setCtab("overview"); }, [sel]);
+  const [ticked, setTicked] = useState(() => new Set()); // people picked in the list
+  const [printPicked, setPrintPicked] = useState(null);
   const [letterFor, setLetterFor] = useState(null); // contact we're writing a letter to
   const [donateFor, setDonateFor] = useState(null); // contact to record a donation for — from a search-result row's $ Donation button, or the detail Giving panel
   const [pledgeFor, setPledgeFor] = useState(null); // { c, p } — the pledge being added (p null) or edited
@@ -390,10 +396,10 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   const PER_PAGE = 50;
   const [show, setShow] = useState("all"); // all | connections | noconnections (0.9.108)
   const [memFilter, setMemFilter] = useState((intent && intent.member) || "all");
-  React.useEffect(() => { if (intent && intent.member) { setMemFilter(intent.member); setQ(""); setTag("All"); } }, [intent && intent.at]); // a page opened with a filter (People → Lists, 0.9.116) // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
+  React.useEffect(() => { if (intent && intent.member) { setMemFilter(intent.member); setQ(""); setTag("All"); } if (intent && intent.add) setEditing(blankContact()); }, [intent && intent.at]); // a page opened with a filter (People → Lists, 0.9.116) // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
   // one word for where someone stands; covered family members follow their primary
   const memState = (c) => !c.level ? "none" : isLifetime(c, LV) ? "lifetime" : c.status === "lapsed" ? "lapsed" : c.status === "due" ? "due" : "current";
-  const memOk = (c) => memFilter === "all" ? true : memFilter === "members" ? !!c.level : memFilter === "nonmembers" ? !c.level : memState(c) === memFilter;
+  const memOk = (c) => memFilter === "all" ? true : memFilter === "members" ? !!c.level : memFilter === "nonmembers" ? !c.level : memFilter === "current" ? ["current", "lifetime"].includes(memState(c)) : memState(c) === memFilter;
   const tags = ["All", ...Array.from(new Set([...allTags, ...contacts.flatMap((c) => c.tags || [])]))];
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
@@ -401,11 +407,12 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     return contacts.filter((c) => (tag === "All" || (c.tags || []).includes(tag)) && (show === "all" || (show === "connections") === isConnection(c)) && memOk(c) && (`${fullName(c)} ${c.preferred || ""} ${c.org || ""} ${c.email || ""} ${c.altEmail || ""} ${c.cell || ""} ${c.work || ""} ${c.landline || ""} ${c.memberNo ? "#" + c.memberNo : ""} ${(c.tags || []).join(" ")} ${c.connection ? `${c.connection.trade || ""} ${c.connection.company || ""}` : ""}`.toLowerCase().includes(ql)));
   }, [contacts, tag, q, show, memFilter]);
   // sort the filtered list by the chosen column/direction
+  const phoneOf = (c) => c.cell || c.landline || c.work || "";
   const sortVal = (c) => {
-    if (sortBy === "type") return (c.type || "").toLowerCase();
     if (sortBy === "membership") return ({ current: "1", due: "2", lapsed: "3", lifetime: "0", none: "9" })[memState(c)] + (c.renews || "");
     if (sortBy === "city") return (c.city || "").toLowerCase();
-    if (sortBy === "tags") return ((c.tags || [])[0] || "").toLowerCase();
+    if (sortBy === "phone") return phoneOf(c) || "~";
+    if (sortBy === "email") return (c.email || "~").toLowerCase();
     return fullName(c).toLowerCase(); // name (default)
   };
   const rows = useMemo(() => {
@@ -516,9 +523,16 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     return (
       <ErrorBoundary>
       <>
-      <Page T={T} title={displayName(c)} sub={`${c.type || "Individual"}${(() => { const links = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean); return links.length ? ", " + links.join("; ") : ""; })()}, member since ${fmtDate(c.joined)}`} back={() => setSel(null)}
-        action={<>{/* one main action, a few common ones, the rest (and Delete) in More (build list 57) */}<button onClick={() => setEditing(c)} style={btn(T)}>Edit</button><button onClick={() => (goLetter ? goLetter(c) : setLetterFor(c))} style={btn(T, "secondary")}>Letter</button>{c.email && <button onClick={() => { window.location.href = `mailto:${c.email}`; }} style={btn(T, "secondary")}>Email</button>}<MoreMenu T={T} items={[
-          c.addr1 && { label: "Mailing label", onClick: () => sendToLabels && sendToLabels(c) },
+      <Page T={T} title={displayName(c)} sub={(() => {
+        const st = memState(c); const orgs = orgLinksOf(c).map((l) => { const org = contacts.find((x) => x.id === l.contactId); return org ? (l.title ? l.title + " at " + fullName(org) : fullName(org)) : null; }).filter(Boolean);
+        const word = { none: isConnection(c) ? "Connection" : "Not a member", current: "Current member", due: "Renewal due", lapsed: "Lapsed member", lifetime: "Lifetime member" }[st];
+        const tone = st === "current" || st === "lifetime" ? T.green : st === "due" ? T.orange : T.textMuted;
+        return <span><span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: tone, marginRight: 8 }} />{[c.type === "Organization" ? "Organization" : null, word, st !== "none" ? c.level : null, st !== "none" && st !== "lifetime" && c.renews ? `${st === "lapsed" ? "lapsed after" : "renews"} ${fmtDate(c.renews)}` : null, ...orgs].filter(Boolean).join(" \u00b7 ")}</span>;
+      })()} back={() => setSel(null)}
+        action={<>{/* one main action, a few common ones, the rest (and Delete) in More (build list 57) */}<button onClick={() => setEditing(c)} style={btn(T, "secondary")}>Edit</button><MoreMenu T={T} label="Write to them" items={[
+          { label: "Letter", onClick: () => (goLetter ? goLetter(c) : setLetterFor(c)) },
+          c.email && { label: "Email", onClick: () => { window.location.href = `mailto:${c.email}`; } },
+          c.addr1 && { label: "Mailing label", onClick: () => sendToLabels && sendToLabels(c) }]} /><MoreMenu T={T} items={[
           c.level && !c.deceased && { label: "Membership card", onClick: () => printMembershipCard(c) },
           { label: "Print this record", onClick: printContact },
           { label: "Delete", danger: true, onClick: () => {
@@ -546,7 +560,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 trashContact(c);
                 setSel(null); } });
             } },
-        ]} /></>}>
+        ]} /><button onClick={() => setDonateFor(c)} style={btn(T)}>Record gift</button></>}>
         {c.deceased && (
           <div style={{ background: T.surfaceAlt, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 14, color: T.textMuted, marginBottom: 12, lineHeight: 1.5 }}>
             <b style={{ color: T.text }}>Deceased.</b> This record is kept for history. They are excluded from every mailing, label, envelope, postcard, batch email, and dues reminder, and they don't count toward membership totals.
@@ -557,15 +571,21 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             This contact's membership level is <b>“{c.level}”</b>, which isn't one of your configured levels. Their dues will show as $0 everywhere and they'll be missed by level-filtered reports. Edit them to pick a real level, or add “{c.level}” under Settings → Membership Levels.
           </div>
         )}
-        <div className="two-col" style={two}>
-          <Panel T={T} title="Contact detail">
+        <Tabs T={T} label="Contact" value={ctab} onChange={setCtab} tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "money", label: "Dues & gifts", count: (payments || []).filter((p) => p.src === "dues" && paymentIsFor(p, c)).length + (donations || []).filter((d) => donationBelongsTo(d, c)).length || "" },
+          { id: "family", label: c.type === "Organization" ? "People & organizations" : "Family & organizations" },
+          { id: "files", label: "Files", count: (c.attachments || []).length || "" },
+          { id: "history", label: "History" }]} />
+        <div className={ctab === "overview" ? "two-col" : undefined} style={ctab === "overview" ? two : undefined}>
+          {ctab === "overview" && <Panel T={T} title="Contact detail">
             <KV T={T} k="Email" v={c.email} />
             {c.altEmail && <KV T={T} k="Alternate email" v={c.altEmail} />}
             {c.cell && <KV T={T} k="Cell" v={c.cell} />}
             {c.work && <KV T={T} k="Work" v={c.work} />}
             {c.landline && <KV T={T} k="Landline" v={c.landline} />}
-            <KV T={T} k="Mailing address" v={<span style={{ textAlign: "right" }}>{c.addr1}{c.addr2 ? `, ${c.addr2}` : ""}<br />{c.city}, {c.state} {c.zip}</span>} />
-            {(!isConnection(c) || c.level || c.joined) && <KV T={T} k="Member since" v={fmtDate(c.joined)} />}
+            <KV T={T} k="Mailing address" v={(c.addr1 || c.city) ? <span style={{ textAlign: "right" }}>{c.addr1}{c.addr2 ? `, ${c.addr2}` : ""}<br />{[c.city, [c.state, c.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")}{c.addressBad && <strong style={{ display: "block", color: T.orange }}>Marked as a bad address</strong>}</span> : <span style={{ color: T.textMuted, fontWeight: 400 }}>None on file</span>} />
+            {!c.level && c.joined && (c.tags || []).includes("Member") && <KV T={T} k="Member since" v={fmtDate(c.joined)} />}
             {isConnection(c) && <KV T={T} k="Connection" v={<span style={{ textAlign: "right" }}>{[c.connection.trade, c.connection.company].filter(Boolean).join(" · ") || "Yes"}{c.connection.howKnown ? <><br /><span style={{ fontSize: 14, color: T.textMuted }}>{c.connection.howKnown}</span></> : null}{ctx.setPage && <><br /><button onClick={() => ctx.setPage("connections")} style={linkBtn(T)}>Open Connections</button></>}</span>} />}
             {c.giftedBy && c.giftedBy.name && <KV T={T} k="Gift membership" v={`from ${c.giftedBy.name}${c.giftedBy.date ? " · " + fmtDate(c.giftedBy.date) : ""}`} />}
             {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 14, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 14, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
@@ -574,17 +594,16 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             {(c.addressee || "").trim() && <KV T={T} k="Addressee on mail" v={c.addressee} />}
             {(c.salutation || "").trim() && <KV T={T} k="Greeting" v={`Dear ${c.salutation}`} />}
             {c.emailOptOut && <KV T={T} k="Batch email" v="Excluded from email sends" />}
-            {(!isConnection(c) || c.level) && <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />}
             <KV T={T} k="Tags" v={<span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span>} />
             {c.notes && <KV T={T} k="Notes" v={c.notes} />}
             {(ctx.customFields || []).filter((f) => customFieldValue(c, f)).map((f) => <KV key={f.id} T={T} k={f.label} v={customFieldValue(c, f)} />)}
-            {c.type === "Individual" && <OrgLinksPanel T={T} person={c} contacts={contacts} onChange={saveContact} createOrg={(o) => { saveContact(o); return o.id; }} openContact={setSel} />}
-          </Panel>
+          </Panel>}
           <div>
-            {c.level && (
+            {ctab === "family" && c.type === "Individual" && <OrgLinksPanel T={T} person={c} contacts={contacts} onChange={saveContact} createOrg={(o) => { saveContact(o); return o.id; }} openContact={setSel} />}
+            {ctab === "overview" && c.level && (
               <Panel T={T} title="Membership">
                 <KV T={T} k="Level" v={c.level ? <span>{c.level} <span style={{ color: hasDuesOverride(c) ? T.orange : T.textMuted }}>{"—"} {money(duesForContact(c, LV))}{hasDuesOverride(c) ? " (custom rate)" : ""}</span></span> : c.level} />
-                <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.orange}>{c.status}</Badge>} />
+                <KV T={T} k="Status" v={<Badge T={T} tone={c.status === "active" || c.status === "lifetime" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.textMuted : T.orange}>{isLifetime(c, LV) ? "Lifetime" : { active: "Current", due: "Renewal due", lapsed: "Lapsed" }[c.status] || c.status || "No status"}</Badge>} />
                 <KV T={T} k="Member since" v={fmtDate(c.joined)} />
                 {c.memberNo && <KV T={T} k="Member #" v={c.memberNo} />}
                 {(() => { const vs = (ctx.visitorLog || []).filter((v) => v.memberId === c.id); if (!vs.length) return null; const fy = fiscalYearRange(0); const yr = vs.filter((v) => v.date >= fy.from && v.date <= fy.to).length; const last = vs.map((v) => v.date).sort().pop(); return <KV T={T} k="Museum visits" v={`${yr} this year \u00b7 last ${fmtAnyDate(last)}`} />; })()}
@@ -600,8 +619,8 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 )}
               </Panel>
             )}
-            {c.type === "Organization" && <OrgPeoplePanel T={T} org={c} contacts={contacts} saveContact={saveContact} openContact={setSel} />}
-            {(() => {
+            {ctab === "family" && c.type === "Organization" && <OrgPeoplePanel T={T} org={c} contacts={contacts} saveContact={saveContact} openContact={setSel} />}
+            {ctab === "money" && (() => {
               const gifts = (donations || []).filter((d) => donationBelongsTo(d, c));
               const total = gifts.reduce((a, g) => a + (Number(g.amount) || 0), 0);
               const ackLetter = (g) => { if (setDonations) ackGift(g, c, ctx, setDonations); };
@@ -614,7 +633,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 });
               };
               return (
-                <Panel T={T} title="Giving" head={<span style={{ display: "flex", gap: 10, alignItems: "center" }}>{gifts.length > 0 && <Badge T={T} tone={T.accent}>{money(total)} total</Badge>}<button onClick={() => setDonateFor(c)} style={linkBtn(T)}>Record donation</button></span>}>
+                <Panel T={T} title="Giving" head={<span style={{ display: "flex", gap: 10, alignItems: "center" }}>{gifts.length > 0 && <Badge T={T} tone={T.accent}>{money(total)} total</Badge>}<button onClick={() => setDonateFor(c)} style={linkBtn(T)}>Record gift</button></span>}>
                   {gifts.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No gifts recorded for this contact.</p> : gifts.map((g) => {
                     const tributeNotice = () => printTributeNotice(g, c, (entry) => { if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, tributeNotified: entry.date } : x)); });
                     return (
@@ -642,7 +661,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 </Panel>
               );
             })()}
-            {c.level && (() => {
+            {ctab === "money" && (() => {
               const dues = (payments || []).filter((p) => p.src === "dues" && paymentIsFor(p, c));
               const delDues = (p) => {
                 appConfirm(`Delete this ${money(p.amt)} dues payment from ${fmtAnyDate(p.date)}?\n\nIt will be removed from financial reports. You can restore it from Settings → Recently deleted.`).then((ok) => {
@@ -671,7 +690,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 </Panel>
               );
             })()}
-            {(() => {
+            {ctab === "overview" && (() => {
               const mine = (ctx.tasks || []).filter((t) => t && t.contactId === c.id && !t.done).sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")));
               if (!mine.length) return null;
               return (
@@ -683,7 +702,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 </Panel>
               );
             })()}
-            {(c.terms || []).length > 0 && (
+            {ctab === "money" && (c.terms || []).length > 0 && (
               <Panel T={T} title="Membership history" head={<Badge T={T}>{c.terms.length} term{c.terms.length === 1 ? "" : "s"}</Badge>}>
                 {c.terms.slice().sort((a, b) => String(b.start || "").localeCompare(String(a.start || ""))).map((t) => (
                   <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14 }}>
@@ -694,7 +713,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 {c.lapseReason && <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0 0" }}>Lapsed {fmtAnyDate(c.lapseReason.date)}: {c.lapseReason.reason}</p>}
               </Panel>
             )}
-            {(() => {
+            {ctab === "money" && (() => {
               // Pledges: several per contact, each paid by gifts marked "toward" it
               const pls = pledgesOf(c);
               const setPledges = (list) => { const rest = { ...c }; delete rest.pledge; saveContact({ ...rest, pledges: list }); };
@@ -729,13 +748,13 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 </Panel>
               );
             })()}
-            {(c.tags || []).includes("Volunteer") && (() => {
+            {ctab === "overview" && (c.tags || []).includes("Volunteer") && (() => {
               const v = c.vol || {};
               return (
                 <Panel T={T} title="Volunteer" head={<Badge T={T} tone={v.status === "Active" ? T.green : v.status === "Prospective" ? T.orange : T.textMuted}>{v.status || "Active"}</Badge>}>
-                  <KV T={T} k="Roles" v={<span style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>{(v.roles || []).length ? v.roles.map((r) => <Badge key={r} T={T}>{r}</Badge>) : "—"}</span>} />
-                  <KV T={T} k="Skills" v={(v.skills || []).join(", ") || "—"} />
-                  <KV T={T} k="Availability" v={`${(v.days || []).join(", ") || "—"}${v.freq ? " · " + v.freq : ""}`} />
+                  {(v.roles || []).length > 0 && <KV T={T} k="Roles" v={<span style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>{(v.roles || []).length ? v.roles.map((r) => <Badge key={r} T={T}>{r}</Badge>) : "—"}</span>} />}
+                  {(v.skills || []).length > 0 && <KV T={T} k="Skills" v={v.skills.join(", ")} />}
+                  {((v.days || []).length > 0 || v.freq) && <KV T={T} k="Availability" v={`${(v.days || []).join(", ") || "—"}${v.freq ? " · " + v.freq : ""}`} />}
                   {v.startDate && <KV T={T} k="Volunteer since" v={fmtDate(v.startDate)} />}
                   {v.bgCheck && (() => { const bs = bgCheckState(v); return <KV T={T} k="Background check" v={<span>{bs.state === "expired" ? <Badge T={T} tone={T.red}>expired</Badge> : bs.state === "soon" ? <Badge T={T} tone={T.orange}>renew in {bs.days}d</Badge> : <Badge T={T} tone={T.green}>on file</Badge>}{v.bgCheckDate ? <span style={{ fontSize: 14, color: T.textMuted }}> {fmtDate(v.bgCheckDate)}{v.bgCheckExpires ? " → " + fmtDate(v.bgCheckExpires) : ""}</span> : null}</span>} />; })()}
                   {v.emergencyName && <KV T={T} k="Emergency contact" v={`${v.emergencyName}${v.emergencyPhone ? " · " + v.emergencyPhone : ""}`} />}
@@ -747,9 +766,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 </Panel>
               );
             })()}
-            {c.type === "Individual" && <SpousePanel T={T} contact={c} contacts={contacts} onChange={saveContact} saveOther={saveContact} onOpen={setSel} />}
-            {(/family/i.test(c.level || "") || (c.family || []).length > 0) && <FamilyPanel T={T} contact={c} contacts={contacts} onChange={saveContact} onOpen={setSel} />}
-            {(() => {
+            {ctab === "family" && c.type === "Individual" && <SpousePanel T={T} contact={c} contacts={contacts} onChange={saveContact} saveOther={saveContact} onOpen={setSel} />}
+            {ctab === "family" && (/family/i.test(c.level || "") || (c.family || []).length > 0) && <FamilyPanel T={T} contact={c} contacts={contacts} onChange={saveContact} onOpen={setSel} />}
+            {ctab === "family" && (() => {
               const hh = findHouseholds(contacts).find((g) => g.some((m) => m.id === c.id));
               if (!hh || hh.length < 2) return null;
               const others = hh.filter((m) => m.id !== c.id);
@@ -765,9 +784,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 </Panel>
               );
             })()}
-            <ContactAttachments T={T} contact={c} saveContact={saveContact} />
-            <CommLogPanel T={T} contact={c} saveContact={saveContact} />
-            <ContactTimeline T={T} contact={c} donations={donations} payments={payments} volHours={volHours} events={events} activityLog={activityLog} />
+            {ctab === "files" && <ContactAttachments T={T} contact={c} saveContact={saveContact} />}
+            {ctab === "history" && <CommLogPanel T={T} contact={c} saveContact={saveContact} />}
+            {(ctab === "history" || ctab === "overview") && <ContactTimeline key={ctab + c.id} T={T} contact={c} donations={donations} payments={payments} volHours={volHours} events={events} activityLog={activityLog} brief={ctab === "overview" ? () => setCtab("history") : null} />}
           </div>
         </div>
       </Page>
@@ -780,83 +799,90 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
     );
   }
 
-  const blank = { id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" };
+  const printList = (list, label) => {
+    const e = escHtml;
+    printHTML(`Contact list \u2014 ${label}`, `
+      <h1>${e(label)}</h1><div class="sub">${list.length} contact${list.length === 1 ? "" : "s"}${q ? ` matching \u201c${e(q)}\u201d` : ""} \u00b7 ${fmtDate(todayISO())}</div>
+      <table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Level</th><th>City</th></tr></thead><tbody>
+      ${list.map((c) => `<tr><td>${e(displayName(c))}${c.deceased ? " <em style=\"color:#64748b\">(deceased)</em>" : ""}</td><td>${e(c.cell || c.work || c.landline || "")}</td><td>${e(c.email || "")}</td><td>${e(c.level || "")}</td><td>${e([c.city, c.state].filter(Boolean).join(", "))}</td></tr>`).join("")}
+      </tbody></table>`);
+  };
+  const count = (fn) => contacts.reduce((a, c) => a + (fn(c) ? 1 : 0), 0);
+  const dueN = count((c) => memState(c) === "due"); const lifeN = count((c) => memState(c) === "lifetime");
+  // the everyday lists get a button of their own; every list is in the box next to the search
+  const listChips = ["Volunteer", "Speaker", "Speakers"].filter((t) => contacts.some((c) => (c.tags || []).includes(t)));
+  const chips = [{ id: "all", label: "Everyone", n: contacts.length }, { id: "current", label: "Current members", n: count((c) => ["current", "lifetime"].includes(memState(c))) },
+    ...(dueN ? [{ id: "due", label: "Renewal due", n: dueN }] : []), { id: "lapsed", label: "Lapsed", n: count((c) => memState(c) === "lapsed") }, ...(lifeN ? [{ id: "lifetime", label: "Lifetime", n: lifeN }] : []),
+    { id: "nonmembers", label: "Not members", n: count((c) => !c.level) }, ...listChips.map((t) => ({ id: "tag:" + t, label: /s$/.test(t) ? t : t + "s", n: count((c) => (c.tags || []).includes(t)) }))];
+  const chipNow = tag !== "All" ? "tag:" + tag : show !== "all" ? "" : memFilter;
+  const pickChip = (id) => { setShow("all"); if (id.startsWith("tag:")) { setTag(id.slice(4)); setMemFilter("all"); } else { setTag("All"); setMemFilter(id); } };
+  const pickedList = contacts.filter((c) => ticked.has(c.id));
+  const tick = (id) => setTicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allTicked = rows.length > 0 && rows.every((c) => ticked.has(c.id));
+  const addToList = (name) => { const t = (name || "").trim(); if (!t) return; setContacts((prev) => prev.map((c) => ticked.has(c.id) && !(c.tags || []).includes(t) ? { ...c, tags: [...(c.tags || []), t] } : c)); if (setContactTags && !allTags.includes(t)) setContactTags((prev) => [...(prev || []), t]); setPrintPicked(`Added to ${t}`); };
+  const listLabel = chipNow && chipNow !== "all" ? (chips.find((x) => x.id === chipNow) || { label: `${tag} list` }).label : tag !== "All" ? `${tag} list` : "All contacts";
+  const cleanN = dupePairs.length + flaggedCount;
   return (
-    <Page T={T} title="Contacts" help={HELP.contacts} sub="Everyone the society deals with: members, donors, volunteers, vendors, and any custom lists you create."
-      action={<><button onClick={() => {
-        const e = escHtml;
-        const list = rows || filtered || [];
-        const label = tag !== "All" ? `${tag} list` : "All contacts";
-        printHTML(`Contact list \u2014 ${label}`, `
-          <h1>${e(label)}</h1><div class="sub">${list.length} contact${list.length === 1 ? "" : "s"}${q ? ` matching \u201c${e(q)}\u201d` : ""} \u00b7 ${fmtDate(todayISO())}</div>
-          <table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Level</th><th>City</th></tr></thead><tbody>
-          ${list.map((c) => `<tr><td>${e(displayName(c))}${c.deceased ? " <em style=\"color:#64748b\">(deceased)</em>" : ""}</td><td>${e(c.cell || c.work || c.landline || "")}</td><td>${e(c.email || "")}</td><td>${e(c.level || "")}</td><td>${e([c.city, c.state].filter(Boolean).join(", "))}</td></tr>`).join("")}
-          </tbody></table>`);
-      }} style={btn(T, "secondary")} title="Print the list exactly as filtered and sorted right now — a call sheet or sign-in list">Print list</button><button onClick={() => setManageLists(true)} style={btn(T, "secondary")}>Manage lists</button><button onClick={() => setCleanup(true)} style={btn(T, "secondary")}>Clean up contacts{dupePairs.length || flaggedCount ? ` (${dupePairs.length + flaggedCount})` : ""}</button><button onClick={() => setEditing(blank)} style={btn(T)}>+ New contact</button></>}>
-      <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "flex-end", position: "relative", zIndex: 2 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, nickname, email, phone, or tag" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 15, color: T.text, outline: "none", boxSizing: "border-box" }} />
-        <div style={{ width: 200 }}>
-          <Select T={T} label="List / tag" value={tag} onChange={setTag} options={tags} />
-        </div>
-        <div style={{ width: 170 }} data-contacts-membership>
-          <Select T={T} label="Membership" value={memFilter} onChange={setMemFilter} options={[{ value: "all", label: "Anyone" }, { value: "members", label: "Members" }, { value: "nonmembers", label: "Non-members" }, { value: "current", label: "Current" }, { value: "due", label: "Renewal due" }, { value: "lapsed", label: "Lapsed" }, { value: "lifetime", label: "Lifetime" }]} />
-        </div>
-        <div style={{ width: 190 }} data-contacts-show>
-          <Select T={T} label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everyone" }, { value: "connections", label: "Connections only" }, { value: "noconnections", label: "Leave out connections" }]} />
-        </div>
+    <Page T={T} title="Contacts" help={HELP.contacts}
+      action={<><MoreMenu T={T} items={[{ label: "Print this list", onClick: () => printList(rows, listLabel) }, { label: "Manage lists", onClick: () => setManageLists(true) }, { label: `Clean up contacts${cleanN ? ` (${cleanN})` : ""}`, onClick: () => setCleanup(true) }]} /><button onClick={() => setEditing(blankContact())} style={btn(T)}>New contact</button></>}>
+      <div style={{ display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, nickname, email, phone, or tag" aria-label="Search contacts" style={{ flex: "1 1 320px", minWidth: 220, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, padding: "10px 14px", fontSize: 15, color: T.text }} />
+        <select aria-label="List" value={show !== "all" ? "show:" + show : tag} onChange={(e) => { const v = e.target.value; if (v.startsWith("show:")) { setShow(v.slice(5)); setTag("All"); } else { setShow("all"); setTag(v); } }}
+          style={{ flex: "0 1 230px", border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, padding: "8px 12px", fontSize: 14.5, color: T.text }}>
+          <option value="All">Any list</option>
+          {tags.filter((t) => t !== "All").map((t) => <option key={t} value={t}>{t}</option>)}
+          <option value="show:connections">Connections only</option><option value="show:noconnections">Leave out connections</option>
+        </select>
       </div>
-      {(recentContacts || []).length > 0 && !q && (
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-          <span style={{ fontSize: 14, color: T.textDim, marginRight: 4 }}>Recent:</span>
+      <div style={{ marginBottom: 14 }} data-contact-chips><Chips T={T} label="Show" value={chipNow} onChange={pickChip} options={chips} /></div>
+      {pickedList.length > 0 && (
+        <div role="region" aria-label="Picked contacts" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "10px 16px", marginBottom: 14, background: T.accentSoft, border: `1px solid ${T.accent}`, borderRadius: T.radiusLg }}>
+          <strong style={{ fontSize: 15 }}>{pickedList.length} picked</strong>
+          <button onClick={() => ctx.goWith && ctx.goWith("mailing", { ids: pickedList.map((c) => c.id), label: `${pickedList.length} picked contact${pickedList.length === 1 ? "" : "s"}` })} style={btn(T)}>Send a mailing</button>
+          <select aria-label="Add to list" value="" onChange={(e) => addToList(e.target.value)} style={{ minHeight: 40, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, padding: "0 10px", fontSize: 14.5, color: T.text }}>
+            <option value="">Add to list{"\u2026"}</option>{tags.filter((t) => t !== "All").map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <button onClick={() => printList(pickedList, "Picked contacts")} style={btn(T, "secondary")}>Print</button>
+          <button onClick={() => { setTicked(new Set()); setPrintPicked(null); }} style={linkBtn(T)}>Clear</button>
+          {printPicked && <span role="status" style={{ fontSize: 14, color: T.textMuted }}>{printPicked}</span>}
+        </div>)}
+      {(recentContacts || []).length > 0 && !q && !pickedList.length && (
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 12, fontSize: 14 }}>
+          <span style={{ color: T.textMuted, marginRight: 4 }}>Recent:</span>
           {recentContacts.map((id) => contacts.find((x) => x.id === id)).filter(Boolean).map((rc) => (
-            <button key={rc.id} onClick={() => setSel(rc.id)} style={{ border: `1px solid ${T.border}`, background: T.surface, color: T.text, borderRadius: 99, padding: "3px 10px", fontSize: 14, cursor: "pointer" }}>{displayName(rc)}</button>
+            <button key={rc.id} onClick={() => setSel(rc.id)} style={linkBtn(T)}>{displayName(rc)}</button>
           ))}
         </div>
       )}
       <Panel T={T} pad={6}>
-          {/* row buttons show on hover or keyboard focus (0.9.118, build list 57); a flagged bad address stays visible */}
-          <style>{`.hrow .row-act{opacity:0;transition:opacity .12s}.hrow:hover .row-act,.hrow:focus-within .row-act,.row-act:focus-visible{opacity:1}@media (hover:none){.hrow .row-act{opacity:1}}`}</style>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
           <thead><tr>
-            {[["name", "Name"], ["membership", "Membership"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
+            <th style={{ width: 40, textAlign: "left", paddingLeft: 10 }}><input type="checkbox" checked={allTicked} onChange={() => setTicked(allTicked ? new Set() : new Set(rows.map((c) => c.id)))} aria-label={`Pick all ${rows.length}`} title={`Pick all ${rows.length}`} /></th>
+            {[["name", "Name"], ["membership", "Membership"], ["phone", "Phone"], ["email", "Email"], ["city", "Town"]].map(([col, label]) => (
               <Th key={col} T={T}>
-                <button onClick={() => toggleSort(col)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: sortBy === col ? T.accent : T.textMuted, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, textTransform: "uppercase", letterSpacing: ".5px", fontSize: 14 }}>
-                  {label}<span style={{ fontSize: 12.5, opacity: sortBy === col ? 1 : 0.35 }}>{sortBy === col ? (sortDir === "asc" ? "▲" : "▼") : "▲"}</span>
+                <button onClick={() => toggleSort(col)} aria-label={`Sort by ${label}`} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: sortBy === col ? T.text : T.textMuted, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 5, textTransform: "inherit", letterSpacing: "inherit" }}>
+                  {label}<span aria-hidden="true" style={{ fontSize: 11, visibility: sortBy === col ? "visible" : "hidden" }}>{sortDir === "asc" ? "\u25b2" : "\u25bc"}</span>
                 </button>
               </Th>
             ))}
-            <Th T={T}>Actions</Th>
             <Th T={T}>{""}</Th>
           </tr></thead>
           <tbody>
-            {pagedRows.map((c) => (
+            {pagedRows.map((c) => { const st = memState(c); const word = { current: "Current", due: "Renewal due", lapsed: "Lapsed", lifetime: "Lifetime", none: "Not a member" }[st]; const dot = st === "current" || st === "lifetime" ? T.green : st === "due" ? T.orange : T.textDim; return (
               <tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => setSel(c.id)}>
-                <Td T={T} name>{displayName(c)}{c.type === "Organization" && <span style={{ fontSize: 14, color: T.textDim, fontWeight: 400 }}> · organization</span>}{c.deceased && <span style={{ fontSize: 14, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td>
-                <Td T={T}>{(() => { const st = memState(c); if (st === "none") return <span style={{ color: T.textDim }}>{"\u2014"}</span>;
-                  const tone = st === "current" || st === "lifetime" ? T.green : st === "due" ? T.orange : T.red;
-                  const word = { current: "Current", due: "Renewal due", lapsed: "Lapsed", lifetime: "Lifetime" }[st];
-                  return <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span><Badge T={T} tone={tone}>{word}</Badge> <span style={{ fontSize: 14, color: T.textMuted }}>{c.level}</span></span>{st !== "lifetime" && c.renews ? <span style={{ fontSize: 14, color: T.textDim }}>renews {fmtDate(c.renews)}</span> : null}</span>; })()}</Td>
-<Td T={T}>{[c.city, c.state].filter(Boolean).join(", ")}</Td>
-                <Td T={T}><span style={{ display: "flex", gap: 5 }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span></Td>
-                <Td T={T}>
-                  <span style={{ display: "flex", gap: 6 }}>
-                    <button className="row-act"
-                      onClick={(e) => { e.stopPropagation(); setDonateFor(c); }}
-                      title={`Record a donation from ${fullName(c)}`} aria-label={`Record a donation from ${fullName(c)}`}
-                      style={{ border: `1px solid ${T.accent}55`, background: "transparent", color: T.accent, borderRadius: 6, padding: "3px 8px", fontSize: 14, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
-                      $ Donation
-                    </button>
-                    <button className={c.addressBad ? undefined : "row-act"}
-                      onClick={(e) => { e.stopPropagation(); saveContact({ ...c, addressBad: !c.addressBad }); }}
-                      title={c.addressBad ? "Address flagged bad — click to clear" : "Mark this address as bad (removes from mailing lists until fixed)"}
-                      style={{ border: `1px solid ${c.addressBad ? (T.red || "#dc2626") : T.border}`, background: c.addressBad ? (T.red || "#dc2626") : "transparent", color: c.addressBad ? "#fff" : T.textMuted, borderRadius: 6, padding: "3px 8px", fontSize: 14, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
-                      {c.addressBad ? "✉ Bad address" : "✉"}
-                    </button>
-                  </span>
-                </Td>
-                <Td T={T}><span style={{ color: T.textDim, fontSize: 18 }}>›</span></Td>
+                <td onClick={(e) => e.stopPropagation()} style={{ paddingLeft: 10 }}><input type="checkbox" checked={ticked.has(c.id)} onChange={() => tick(c.id)} aria-label={`Pick ${fullName(c)}`} /></td>
+                <Td T={T} name>{displayName(c)}{c.type === "Organization" && <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 400 }}> · organization</span>}{c.deceased && <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 400 }}> · deceased</span>}</Td>
+                <Td T={T}><span style={{ display: "flex", gap: 9, alignItems: "baseline" }}><span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 5, flexShrink: 0, ...(st === "none" ? { border: `1.5px solid ${T.textDim}`, boxSizing: "border-box" } : { background: dot }) }} /><span><span style={{ color: st === "none" ? T.textMuted : T.text }}>{word}</span>{st !== "none" && <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{c.level}{st !== "lifetime" && c.renews ? ` \u00b7 ${st === "lapsed" ? "since" : "renews"} ${fmtDate(c.renews)}` : ""}</span>}</span></span></Td>
+                <Td T={T}><span style={{ whiteSpace: "nowrap" }}>{phoneOf(c)}</span></Td>
+                <Td T={T}><span style={{ overflowWrap: "anywhere" }}>{c.email || ""}</span></Td>
+                <Td T={T}>{c.city || ""}{c.addressBad && <strong style={{ display: "block", fontSize: 14, color: T.orange }}>Bad address</strong>}</Td>
+                <Td T={T}><RowMenu T={T} label={`More for ${fullName(c)}`} items={[
+                  { label: "Record gift", onClick: () => setDonateFor(c) },
+                  { label: "Write a letter", onClick: () => (goLetter ? goLetter(c) : setLetterFor(c)) },
+                  { label: "Edit", onClick: () => setEditing(c) },
+                  { label: c.addressBad ? "Address is good again" : "Mark address as bad", onClick: () => saveContact({ ...c, addressBad: !c.addressBad }) }]} /></Td>
               </tr>
-            ))}
+            ); })}
           </tbody>
         </table>
         {rows.length === 0 && <div style={{ padding: "22px 10px", textAlign: "center", color: T.textMuted, fontSize: 14 }}>No contacts match.</div>}
@@ -884,7 +910,7 @@ const ACTIVITY_LABELS = {
   data_fixup: "Data corrected", merge: "Records merged", undo: "Change undone", letter: "Letter", email: "Email", ack: "Thank-you",
 };
 const activityLabel = (k) => ACTIVITY_LABELS[k] || (k ? String(k).replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()) : "Activity");
-function ContactTimeline({ T, contact, donations, payments, volHours, events, activityLog }) {
+function ContactTimeline({ T, contact, donations, payments, volHours, events, activityLog, brief }) { // brief: the last three, on the Overview tab
   const [expanded, setExpanded] = useState(false);
   const { mailLog, visitorLog } = React.useContext(HestiaCtx) || {};
   const c = contact;
@@ -938,10 +964,10 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     list.sort((a, b) => (toISODate(b.date) || b.date || "").localeCompare(toISODate(a.date) || a.date || ""));
     return list;
   }, [c, donations, payments, volHours, events, activityLog, mailLog, visitorLog]);
-  const shown = expanded ? items : items.slice(0, 8);
-  if (items.length === 0) return null;
+  const shown = brief ? items.slice(0, 3) : expanded ? items : items.slice(0, 20);
+  if (items.length === 0) return brief ? null : <Panel T={T} title="Timeline"><p style={{ margin: 0, color: T.textMuted, fontSize: 14.5 }}>Payments, gifts, mailings, visits and changes show up here as they happen.</p></Panel>;
   return (
-    <Panel T={T} title="Timeline" head={<Badge T={T}>{items.length}</Badge>}>
+    <Panel T={T} title={brief ? "Latest" : "Timeline"} head={brief ? <button onClick={brief} style={linkBtn(T)}>All history</button> : <Badge T={T}>{items.length}</Badge>}>
       {shown.map((it) => (
         <div key={it.id} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
           <span style={{ flexShrink: 0, fontSize: 15 }}>{it.icon}</span>
@@ -952,7 +978,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
           <span style={{ flexShrink: 0, fontSize: 14, color: T.textDim, whiteSpace: "nowrap" }}>{fmtAnyDate(it.date)}</span>
         </div>
       ))}
-      {items.length > 8 && !expanded && <button onClick={() => setExpanded(true)} style={linkBtn(T)}>Show all {items.length} entries</button>}
+      {!brief && items.length > 20 && !expanded && <button onClick={() => setExpanded(true)} style={linkBtn(T)}>Show all {items.length} entries</button>}
     </Panel>
   );
 }
