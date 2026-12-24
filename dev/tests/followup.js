@@ -29,7 +29,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // ── 75: the two new merge fields (pure library, no browser) ──
   const os = require('os'), path = require('path'), fs = require('fs');
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hx-')), 'letters.cjs');
-  require('child_process').execFileSync(path.resolve(__dirname, '../../node_modules/.bin/esbuild'), [path.resolve(__dirname, '../../src/lib/letters.js'), '--bundle', '--platform=node', '--format=cjs', '--outfile=' + out, '--loader:.woff2=file', '--log-level=error']);
+  require('child_process').execFileSync(path.resolve(__dirname, '../../node_modules/.bin/esbuild'), [path.resolve(__dirname, '../../src/lib/letters.js'), '--bundle', '--platform=node', '--format=cjs', '--outfile=' + out, '--loader:.woff2=file', '--loader:.webp=dataurl', '--log-level=error']);
   const L = require(out);
   const f = (k) => L.LETTER_FIELDS.find((x) => x.key === k);
   ok(!!f('member_no') && f('member_no').get({ memberNo: '1042' }) === '1042', '75 {member_no} gives the member number');

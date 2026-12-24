@@ -15,7 +15,7 @@ The browser tests find Playwright and Chromium through `dev/tests/pw.js` (overri
 Quick checks before and after an edit:
 
 ```bash
-./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/dev/null --loader:.jsx=jsx --jsx=automatic --loader:.woff2=dataurl
+./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/dev/null --loader:.jsx=jsx --jsx=automatic --loader:.woff2=dataurl --loader:.webp=dataurl
 ./node_modules/.bin/eslint --config eslint.audit.mjs src | tail -1     # 0 errors (6 known warnings)
 node --check electron/main.js && node --check electron/preload.js
 ```
@@ -53,6 +53,8 @@ Developer tools open in development, or in the installed app when it is started 
 - **The Claude extension** (`electron/claude/tools.js`): after a change, Settings > Claude says "Needs updating" until the user clicks "Update in Claude desktop". From 0.9.120 the extension asks the running Hestia for its tool list, so new tools appear without that click (after Claude desktop is restarted).
 
 - **The look (0.9.122):** `src/lib/theme.js` (colors), `src/ui/blocks.jsx` (rows, chips, bars, menus) and `src/ui/glyph.jsx` (line icons in place of emoji). Text boxes in pages are styled in `HestiaApp.jsx`; add `data-plain` to a box that sits inside its own frame. The top bar and the side menu are two separate menus: anything added to one belongs in the other.
+- **Help (0.9.123):** the text is in `src/lib/helptext.js` (`HELP` by page, `HOWTO` for "How do I…"). Bold means "this is on the screen", and `dev/tests/help.js` fails when it isn't. After changing a screen, remake its picture: `bash dev/build-test.sh && node dev/help-shots.js mailing labels` (no names = all).
+- **`joined`** is the day someone became a member, blank until then: set it with `memberSince()` in `lib/terms.js`.
 - **Mail:** everything printed or emailed to people starts in `src/screens/mailing.jsx`; `pastmailings.jsx` lists what went out.
 
 ## Tests

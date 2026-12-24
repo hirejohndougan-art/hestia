@@ -506,7 +506,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       {!remit && (
         <label style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 10, cursor: logo ? "pointer" : "not-allowed", opacity: logo ? 1 : 0.55 }}>
           <input type="checkbox" disabled={!logo} checked={logoOn} onChange={(e2) => setShowLogo(e2.target.checked)} style={{ width: 17, height: 17, accentColor: T.accent }} />
-          <span style={{ fontSize: 14.5, color: T.text }}>Include the society logo in the return corner{logo ? "" : " (upload one under Letters → Headers)"}</span>
+          <span style={{ fontSize: 14.5, color: T.text }}>Include the society logo in the return corner{logo ? "" : " (add one under Templates and letterheads, Letterheads)"}</span>
         </label>
       )}
       <label style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 14, cursor: "pointer" }}>

@@ -17,7 +17,7 @@ function libs() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r3-')); const out = path.join(dir, 'libs.cjs'); const entry = path.join(dir, 'entry.js');
   const names = ['print', 'letters', 'calendar', 'grantlib', 'format', 'wording'];
   fs.writeFileSync(entry, names.map((n) => `export * as ${n} from ${JSON.stringify(path.join(root, 'src/lib', n + '.js'))};`).join('\n'));
-  execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [entry, '--bundle', '--platform=node', '--format=cjs', '--loader:.woff2=dataurl', '--outfile=' + out, '--log-level=error'], { cwd: root });
+  execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [entry, '--bundle', '--platform=node', '--format=cjs', '--loader:.woff2=dataurl', '--loader:.webp=dataurl', '--outfile=' + out, '--log-level=error'], { cwd: root });
   bundled = require(out); return bundled;
 }
 

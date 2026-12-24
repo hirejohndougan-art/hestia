@@ -120,7 +120,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       // "Aug 12, 2026"; stored raw, dayStart() can't parse them and the contact
       // silently behaves as if they had no renewal date at all — no reminders,
       // missing from Members Due, skipped by the status review.
-      status, joined: importDate(r.joined) || (r.joined ? r.joined : todayISO()),
+      status, joined: importDate(r.joined) || (r.joined ? r.joined : r.level ? todayISO() : ""),
       renews: importDate(r.renews) || r.renews || "",
       commPref: r.commPref || "Email",
       emailOptOut: "emailOptOut" in r ? parseBool(r.emailOptOut) : false,
@@ -389,7 +389,7 @@ function OrgInfoEditor({ T, orgInfo, setOrgInfo }) {
           <Field T={T} label="Instagram" value={o.instagram || ""} onChange={(v) => set("instagram", v)} w={1} />
           <Field T={T} label="Other" value={o.other || ""} onChange={(v) => set("other", v)} w={1} />
         </div>
-        <p style={tiny(T)}>Saved automatically as you type. Use Letters → Headers to choose which of these lines appear on each letterhead.</p>
+        <p style={tiny(T)}>Saved automatically as you type. Use Mail & print › Templates and letterheads to choose which of these lines appear on each letterhead.</p>
       </Panel>
     </>
   );
@@ -604,7 +604,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
       {tab === "letterheads" && (
         <>
           <Panel T={T} title="Letterheads">
-            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>The header block printed at the top of letters, invoices, and giving statements. Details come from Settings → Organization; each letterhead chooses which of them to show. The same editor is also on the Letters page under “Headers”.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>The header block printed at the top of letters, invoices, and giving statements. Details come from Settings → Organization; each letterhead chooses which of them to show. They are also under Mail & print › Templates and letterheads.</p>
           </Panel>
           <LetterheadManager T={T} heads={letterheads || []} setLetterheads={setLetterheads} orgInfo={orgInfo} logo={letterLogo} setLogo={setLetterLogo} />
         </>
@@ -973,7 +973,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
         <p style={tiny(T)}>{k.note}</p>
       </Panel>
       <Panel T={T} title="About these files">
-        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>Exports here are plain CSV you can open in any spreadsheet: contacts, memberships, catalog, and inventory. For donations and payments, use Reports → Financial → Accounting export, or Export CSV in any report's print preview. Settings → Backup & Restore makes a complete copy of everything.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>Exports here are plain CSV you can open in any spreadsheet: contacts, memberships, catalog, and inventory. For donations and payments, use Reports › Export for QuickBooks (CSV), or Export CSV in any report's print preview. Settings → Backup & Restore makes a complete copy of everything.</p>
       </Panel>
     </>
   );

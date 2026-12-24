@@ -40,7 +40,7 @@ function TagPicker({ T, value, onChange, allTags, placeholder, suggestMax = 40 }
             <button type="button" onClick={() => remove(t)} aria-label={`Remove tag ${t}`} title="Remove this tag" style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 15, lineHeight: 1 }}>×</button>
           </span>
         ))}
-        <input data-tag-input value={draft} placeholder={tags.length ? "Add another tag…" : (placeholder || "Type a tag and press Enter")}
+        <input data-tag-input data-plain value={draft} placeholder={tags.length ? "Add another tag…" : (placeholder || "Type a tag and press Enter")}
           onChange={(e) => { const v = e.target.value; if (v.includes(",")) { addAll(v.split(",").slice(0, -1)); setDraft(v.split(",").pop()); } else setDraft(v); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") { e.preventDefault(); add(draft); }

@@ -26,7 +26,7 @@ writeFileSync(entry, mods.map((m, i) => `import * as m${i} from ${JSON.stringify
   `\nmodule.exports = {${mods.map((m, i) => `${JSON.stringify(m)}: m${i}`).join(",")}};\n`);
 const out = join(dir, "bundle.cjs");
 execFileSync(join(root, "node_modules/.bin/esbuild"), [entry, "--bundle", "--platform=node", "--format=cjs", "--outfile=" + out,
-  "--loader:.jsx=jsx", "--jsx=automatic", "--loader:.woff2=file", "--log-level=error"], { cwd: root });
+  "--loader:.jsx=jsx", "--jsx=automatic", "--loader:.woff2=file", "--loader:.webp=dataurl", "--log-level=error"], { cwd: root });
 
 // Freeze the clock and randomness so outputs are stable.
 const FIXED = Date.UTC(2026, 5, 15, 16, 30, 0);

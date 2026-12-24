@@ -3,7 +3,8 @@ import React, { useState } from "react";
 import { ChevronDown, Undo2, Redo2 } from "lucide-react";
 import { tiny, lblS, btn, useViewport } from "./style.jsx";
 import { Panel } from "./primitives.jsx";
-import { HELP } from "../lib/help.js";
+import { HelpBody, HowSteps, searchHelp, pageOf } from "./helpbody.jsx";
+import { HELP, HOWTO, NAV_GROUPS } from "../lib/help.js";
 import { NotificationBell } from "../screens/notifications.jsx";
 import { NavIcon } from "./icons.jsx";
 import { appAlert, appConfirm } from "../lib/runtime.js";
@@ -213,70 +214,53 @@ function AboutModal({ T, iconURL, buildInfo, onClose }) {
     </div>
   );
 }
-function HelpOverview({ T }) {
-  const order = ["dash", "calendar", "notifications", "history", "contacts", "lists", "connections", "contactlists", "cleanup", "membership", "giving", "volunteers", "committees", "tasks", "events", "grants", "boilerplate", "pos", "endofday", "catalog", "inventory", "letters", "email", "envelopes", "mailings", "postcards", "documents", "vault", "visitors", "research", "objects", "recordsreports", "settings"];
-  const [picked, setPicked] = React.useState("overview"); // default landing
+function HelpOverview({ T, goTo }) {
+  const [picked, setPicked] = React.useState(null); // { kind: "how" | "page", id }; null is the front page
   const [q, setQ] = React.useState("");
-  const query = q.trim().toLowerCase();
-
-  // flatten a help entry's searchable text
-  const matchText = (h) => [h.title, h.intro, ...(h.sections || []).flatMap((s) => [s.heading, ...(Array.isArray(s.body) ? s.body : [s.body])])].filter(Boolean).join(" ").toLowerCase();
-  const visible = order.filter((id) => HELP[id] && (!query || matchText(HELP[id]).includes(query)));
-
-  // when searching, jump to the first matching page; otherwise honor the dropdown (which can be "overview")
-  const current = query ? (visible[0] || null) : picked;
-  const h = current && current !== "overview" ? HELP[current] : null;
-
-  const inputBase = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "11px 13px", fontSize: 15, color: T.text, outline: "none", boxSizing: "border-box" };
-
-  const Landing = () => (
-    <div>
-      <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 16px" }}>
-        Welcome to Hestia's help. Pick a page from the menu above to see how it works, or search for a word like “labels,” “backup,” or “volunteer.” Every page in Hestia also has its own <strong style={{ color: T.text }}>“?”</strong> button in its header.
-      </p>
-      <div style={{ fontSize: 14, fontWeight: 800, color: T.text, marginBottom: 8 }}>How Hestia fits together</div>
-      <div style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.65 }}>
-        <p style={{ margin: "0 0 10px" }}><strong style={{ color: T.text }}>Contacts</strong> are everyone you deal with. <strong style={{ color: T.text }}>Lists</strong> (tags like Member, Donor, Volunteer) sort them; a contact can be on several.</p>
-        <p style={{ margin: "0 0 10px" }}><strong style={{ color: T.text }}>Volunteers</strong> are contacts with the Volunteer tag. Putting someone on a <strong style={{ color: T.text }}>committee</strong> or assigning them to an <strong style={{ color: T.text }}>event</strong> tags them automatically, and only volunteers can be assigned <strong style={{ color: T.text }}>tasks</strong>.</p>
-        <p style={{ margin: "0 0 10px" }}>The <strong style={{ color: T.text }}>Calendar</strong> gathers deadlines, events, renewals, and open tasks in one place. <strong style={{ color: T.text }}>Labels</strong> and <strong style={{ color: T.text }}>Letters</strong> print to a group or to one person from their page.</p>
-        <p style={{ margin: 0 }}><strong style={{ color: T.text }}>Backups</strong> are the complete, lossless copy of everything — including photos and relationships that CSV export can't hold. Back up regularly.</p>
-      </div>
-    </div>
-  );
-
+  const top = React.useRef(null);
+  const pick = (kind, id) => { setPicked({ kind, id }); setTimeout(() => { if (top.current) top.current.scrollIntoView({ block: "start" }); }, 0); };
+  const found = q.trim() ? searchHelp(q) : [];
+  const how = picked && picked.kind === "how" ? HOWTO.find((h) => h.id === picked.id) : null;
+  const page = picked && picked.kind === "page" ? HELP[picked.id] : null;
+  const line = { display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: "6px 0", fontSize: 14.5, color: T.accent, lineHeight: 1.45 };
+  const head = { fontSize: 14, fontWeight: 800, color: T.text, marginBottom: 4 };
+  const pageName = (id) => { const it = NAV_GROUPS.flatMap((g) => g.items).find((x) => x.id === id); return id === "mailing" ? "Mail & print" : it ? it.label : ""; };
+  const go = (id) => goTo && pageName(id) && <button onClick={() => goTo(id)} style={btn(T)}>Go to {pageName(id)}</button>;
+  const PAGES = [["Home", ["dash", "calendar", "tasks", "notifications", "history"]], ["People", ["contacts", "lists", "volunteers", "committees", "connections", "contactlists", "cleanup"]], ["Membership", ["membership", "renewalrun"]],
+    ["Money in", ["giving", "events", "grants", "boilerplate", "pos", "endofday", "catalog"]], ["Mail & print", ["mailing", "letters"]], ["Museum", ["visitors", "research", "objects"]], ["Reports and office", ["recordsreports", "documents", "vault", "inventory", "settings"]]];
+  const cols = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "18px 28px" };
   return (
-    <Panel T={T} title="Help">
-      <div style={{ position: "relative", marginBottom: 12 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search help… (e.g. labels, backup, volunteer)" style={inputBase} />
-        {q && <button onClick={() => setQ("")} aria-label="Clear search" style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", border: "none", background: "none", color: T.textMuted, fontSize: 16, cursor: "pointer", padding: 4, lineHeight: 1 }}>×</button>}
+    <div ref={top} style={{ scrollMarginTop: 80 }}>
+      <div style={{ position: "relative", marginBottom: 16 }}>
+        <input value={q} onChange={(e) => { setQ(e.target.value); setPicked(null); }} placeholder="What do you want to do? Try labels, renew, undo…" aria-label="Search help"
+          style={{ width: "100%", border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, padding: "12px 40px 12px 14px", fontSize: 16, color: T.text, boxSizing: "border-box" }} />
+        {q && <button onClick={() => { setQ(""); setPicked(null); }} aria-label="Clear search" style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", border: "none", background: "none", color: T.textMuted, fontSize: 18, padding: 6, lineHeight: 1 }}>×</button>}
       </div>
-
-      {query && visible.length === 0 ? (
-        <p style={{ fontSize: 14, color: T.textMuted, padding: "8px 0" }}>No help matches “{q}”. Try a simpler word.</p>
+      {picked && (how || page) ? (
+        <Panel T={T}>
+          <button onClick={() => setPicked(null)} style={{ ...btn(T, "secondary", "sm"), marginBottom: 12 }}>{q.trim() ? "‹ Search results" : "‹ All help"}</button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+            <h2 style={{ fontFamily: T.fontDisplay, fontSize: 21, fontWeight: 800, margin: 0 }}>{how ? how.q : page.title}</h2>
+            {go(how ? how.page : pageOf(picked.id))}
+          </div>
+          <div style={{ maxWidth: 860 }}>{how ? <HowSteps T={T} item={how} /> : <HelpBody key={picked.id} T={T} help={page} />}</div>
+        </Panel>
+      ) : q.trim() ? (
+        <Panel T={T}>
+          {found.length === 0 ? <p style={{ fontSize: 14.5, color: T.textMuted, margin: 0 }}>Nothing in Help matches “{q}”. Try one simpler word.</p>
+            : found.map((r) => <button key={r.kind + r.id} data-help-result={r.kind + ":" + r.id} onClick={() => pick(r.kind, r.id)} style={{ ...line, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}><span style={{ fontWeight: 700 }}>{r.title}</span><span style={{ color: T.textMuted }}> · {r.sub}</span></button>)}
+        </Panel>
       ) : (
         <>
-          <label style={lblS(T)}>{query ? `Showing the best match (${visible.length} found)` : "Choose a page"}</label>
-          <select value={current || "overview"} onChange={(e) => { setPicked(e.target.value); setQ(""); }} style={{ ...inputBase, marginBottom: 16 }}>
-            {!query && <option value="overview">Overview — start here</option>}
-            {visible.map((id) => <option key={id} value={id}>{HELP[id].title}</option>)}
-          </select>
-
-          {current === "overview" ? <Landing /> : h && (
-            <div>
-              {h.intro && <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>{h.intro}</p>}
-              {(h.sections || []).map((s, i) => (
-                <div key={i} style={{ marginBottom: 14 }}>
-                  {s.heading && <div style={{ fontSize: 14, fontWeight: 800, color: T.text, marginBottom: 6 }}>{s.heading}</div>}
-                  {Array.isArray(s.body)
-                    ? <ul style={{ margin: 0, paddingLeft: 18 }}>{s.body.map((b, j) => <li key={j} style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, marginBottom: 4 }}>{b}</li>)}</ul>
-                    : <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>{s.body}</p>}
-                </div>
-              ))}
-            </div>
-          )}
+          <Panel T={T} title="How do I…"><div style={cols}>
+            {[...new Set(HOWTO.map((h) => h.group))].map((g) => <div key={g}><div style={head}>{g}</div>{HOWTO.filter((h) => h.group === g).map((h) => <button key={h.id} onClick={() => pick("how", h.id)} style={line}>{h.q}</button>)}</div>)}
+          </div></Panel>
+          <Panel T={T} title="Page by page"><div style={cols}>
+            {PAGES.map(([g, ids]) => <div key={g}><div style={head}>{g}</div>{ids.map((id) => <button key={id} onClick={() => pick("page", id)} style={line}>{HELP[id].title}</button>)}</div>)}
+          </div></Panel>
         </>
       )}
-    </Panel>
+    </div>
   );
 }
 // full-system backup and restore (replace-everything + confirm)

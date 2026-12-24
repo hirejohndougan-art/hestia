@@ -953,7 +953,7 @@ function LetterTemplates({ T, templates, setTemplates }) {
   if (editing) return <LetterEditor T={T} initial={editing.id ? editing : null} onSave={save} onCancel={() => setEditing(null)} />;
   return (
     <Panel T={T} title="Letter templates" head={<button onClick={() => setEditing({})} style={btn(T)}>+ New template</button>}>
-      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>Write reusable letters with fields like the recipient's name that fill in automatically. These are available in Mailings (mail-merge to a group) and on each contact (print one letter for that person).</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>Write reusable letters with fields like the recipient's name that fill in automatically. Use them in Mail & print for a group, or on a contact’s page for one person.</p>
       {(templates || []).length === 0 ? (
         <div style={{ fontSize: 14.5, color: T.textMuted, padding: "10px 0" }}>No templates yet. Create one to get started.</div>
       ) : (

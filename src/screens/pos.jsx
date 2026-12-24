@@ -56,7 +56,7 @@ function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose, drawer
 
   // ── drawer open: show the day so far + close button ──
   return (
-    <Page T={T} title="Start & End Day" help={HELP.endofday} sub="The drawer is open. Ring up sales on Point of Sale; come back here to close out and count."
+    <Page T={T} title="Start & End Day" help={HELP.endofday} sub="The drawer is open. Ring up sales on the Register; come back here to close out and count."
       action={<Badge T={T} tone={T.green}>Drawer open · {money(expectedDrawer)}</Badge>}>
       <div className="stat-row" style={statRow}>
         <Stat T={T} n={money(till)} l="Opening till" />
@@ -366,7 +366,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                 <Field T={T} label="Amount" value={custom.amt} onChange={(v) => setCustom({ ...custom, amt: v })} placeholder="0.00" type="number" w={1} />
                 <button onClick={addCustom} style={btn(T)}>Add</button>
               </div>
-              <p style={tiny(T)}>For a shop item that isn't in the catalog. Membership dues go under Memberships and donations under Donors & Giving, so they're tracked properly.</p>
+              <p style={tiny(T)}>For a shop item that isn't in the catalog. For dues or a donation use the Membership and Donation buttons, so they're tracked properly.</p>
             </Panel>
           )}
           <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 18, boxShadow: T.shadow }}>

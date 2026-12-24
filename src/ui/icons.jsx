@@ -6,7 +6,7 @@ import React from "react";
 import {
   Landmark, CalendarDays, SquareCheck, BookUser, List, HandHeart, UsersRound, Handshake, Ticket, Gift,
   CalendarRange, ScrollText, Receipt, Tag, PenLine, Mail, Tags, Mailbox, Send, DoorOpen, Search, Amphora,
-  ChartColumn, FileText, LockKeyhole, Package, MailPlus, Bell, History, Settings, CircleHelp,
+  ChartColumn, FileText, LockKeyhole, Package, MailPlus, MailCheck, Bell, History, Settings, CircleHelp,
 } from "lucide-react";
 
 const NAV_ICONS = {
@@ -15,7 +15,7 @@ const NAV_ICONS = {
   membership: Ticket,
   giving: Gift, events: CalendarRange, grants: ScrollText, pos: Receipt, catalog: Tag,
   letters: PenLine, envelopes: Mail, mailings: Tags, postcards: Mailbox, batchemail: Send,
-  mailing: MailPlus, visitors: DoorOpen, research: Search, objects: Amphora,
+  mailing: MailPlus, pastmailings: MailCheck, visitors: DoorOpen, research: Search, objects: Amphora,
   reports: ChartColumn,
   documents: FileText, vault: LockKeyhole, inventory: Package,
   notifications: Bell, history: History, settings: Settings, help: CircleHelp,

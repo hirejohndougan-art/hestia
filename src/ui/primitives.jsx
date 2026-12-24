@@ -1,4 +1,5 @@
 import { Glyph } from "./glyph.jsx";
+import { HelpBody } from "./helpbody.jsx";
 import React, { useState } from "react";
 import { code128, PRINT_CSS, buildDoc, printNow, downloadText } from "../lib/print.js";
 import { btn, linkBtn } from "./style.jsx";
@@ -114,20 +115,12 @@ function HelpModal({ T, title, help, onClose }) {
   }, [onClose]);
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 26 }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 720, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 26 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
           <span style={{ fontSize: 20 }}><Glyph e="💡" size={20} /></span>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800 }}>{help.title || title}</div>
         </div>
-        {help.intro && <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 16px" }}>{help.intro}</p>}
-        {(help.sections || []).map((s, i) => (
-          <div key={i} style={{ marginBottom: 16 }}>
-            {s.heading && <div style={{ fontSize: 14, fontWeight: 800, color: T.text, marginBottom: 6 }}>{s.heading}</div>}
-            {Array.isArray(s.body) ? (
-              <ul style={{ margin: 0, paddingLeft: 18 }}>{s.body.map((b, j) => <li key={j} style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, marginBottom: 4 }}>{b}</li>)}</ul>
-            ) : <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>{s.body}</p>}
-          </div>
-        ))}
+        <HelpBody T={T} help={help} />
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
           <button onClick={onClose} style={btn(T)}>Got it</button>
         </div>

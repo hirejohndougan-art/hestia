@@ -1050,7 +1050,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       ${missed.length ? `<h2 style="font-size:15px;margin-top:18px">Didn\u2019t renew</h2><table><thead><tr><th>Member</th><th>Level</th><th>Renewal date</th><th>First year?</th><th>Reason</th></tr></thead><tbody>${missed.map(({ c, t, f }) => `<tr><td>${E(fullName(c))}</td><td>${E(t.level || "")}</td><td>${fmtAnyDate(t.end)}</td><td>${f ? "Yes" : "No"}</td><td>${E(c.lapseReason ? c.lapseReason.reason : "")}</td></tr>`).join("")}</tbody></table>
       <h2 style="font-size:15px;margin-top:18px">Reasons given</h2><table><thead><tr><th>Reason</th><th>Members</th></tr></thead><tbody>${Object.entries(reasons).map(([k, n]) => `<tr><td>${E(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : ""}
       <p style="font-size:12px;color:#64748b;margin-top:12px">Renewed = paid again by the end of the grace period (Settings \u2192 Membership Levels). Only memberships with a recorded or rebuilt history are counted; a first-year rate needs the member\u2019s joining term on record.</p>`; } },
-    { id: "pledges", cat: "contact", icon: "\u{1F91D}", title: "Pledges", desc: "Every pledge with what\u2019s been paid, the balance and the next payment date \u2014 open pledges first. Print it, or use Letters \u2192 \u201cPledge payments due\u201d for reminders.", build: () => {
+    { id: "pledges", cat: "contact", icon: "\u{1F91D}", title: "Pledges", desc: "Every pledge with what\u2019s been paid, the balance and the next payment date \u2014 open pledges first. Print it, or use Mail & print, \u201cPledge payments due\u201d, for reminders.", build: () => {
       const rows = []; cs.forEach((c) => pledgesOf(c).forEach((p) => rows.push({ c, p, st: pledgeStatus(p, c, ds, donationBelongsTo) })));
       const open = rows.filter((x) => isOpen(x.p)); const closed = rows.filter((x) => !isOpen(x.p));
       const tot = (list, k) => list.reduce((a, x) => a + (Number(k === "total" ? x.p.total : k === "paid" ? x.st.paid : x.st.balance) || 0), 0);
@@ -1665,7 +1665,7 @@ function RetentionReport({ T, contacts, donations }) {
     const name = (listLabel || `${kind} ${label(year)}`).trim();
     const ids = rows.map(contactFor).filter(Boolean).map((c) => c.id);
     if (!ids.length) { appAlert("None of these donors are linked to a contact record."); return; }
-    if (!await appConfirm(`Add ${ids.length} contact(s) to the list “${name}”?\n\nUse it in Letters to send a renewal appeal. Nothing else about them changes.`)) return;
+    if (!await appConfirm(`Add ${ids.length} contact(s) to the list “${name}”?\n\nUse it in Mail & print to send a renewal appeal. Nothing else about them changes.`)) return;
     ctx.setContacts((prev) => prev.map((c) => ids.includes(c.id) && !(c.tags || []).includes(name) ? { ...c, tags: [...(c.tags || []), name] } : c));
     if (ctx.setContactTags) ctx.setContactTags((prev) => (prev || []).includes(name) ? prev : [...(prev || []), name]);
     appAlert(`Added ${ids.length} contact(s) to “${name}”.`);

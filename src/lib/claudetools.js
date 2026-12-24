@@ -13,7 +13,7 @@
 import { fullName, nextMemberNo } from "./contacts.js";
 import { todayISO, toISODate, money, fmtPhone } from "./format.js";
 import { renewDateFor, duesForContact, isLifetime } from "./dues.js";
-import { addTerm } from "./terms.js";
+import { addTerm, memberSince } from "./terms.js";
 import { mergeLetter } from "./letters.js";
 import { extractFloatingImgs, letterBodyPlainText } from "./print.js";
 import { buildCalItems } from "./calendar.js";
@@ -303,7 +303,7 @@ function prepNew(col, record, A) {
   if (col.key === "contacts") phoneToCell(r);
   if (col.key === "contacts") delete r.name; // computed for contacts (it used to go from every record: an event Claude added had no name); real names are first / last / org
   if (col.key === "contacts") { if (record.name && !r.first && !r.last && !r.org) { const parts = String(record.name).trim().split(/\s+/); r.last = parts.pop(); r.first = parts.join(" "); } if (!r.first && !r.last && !r.org) throw new Error("A contact needs first and last (or org for an organization)."); }
-  if (col.key === "contacts") for (const [k, v] of Object.entries({ type: r.org ? "Organization" : "Individual", tags: [], family: [], level: "", status: "", joined: todayISO(), commPref: "Email", emailOptOut: false })) if (r[k] === undefined || r[k] === null) r[k] = v; // what the New contact form fills in; without a type the page said "undefined"
+  if (col.key === "contacts") for (const [k, v] of Object.entries({ type: r.org ? "Organization" : "Individual", tags: [], family: [], level: "", status: "", joined: r.level ? todayISO() : "", commPref: "Email", emailOptOut: false })) if (r[k] === undefined || r[k] === null) r[k] = v; // what the New contact form fills in; without a type the page said "undefined"
   if (col.key === "documents") throw new Error("Add a document with add_document (it needs the file).");
   for (const k of ["date", "renews", "due", "docDate", "deadline", "expiry"]) if (r[k]) r[k] = isoDate(r[k]);
   if (col.key === "donations") { r.amount = Number(r.amount); if (!(r.amount > 0)) throw new Error("A gift needs an amount above 0."); if (!r.date) r.date = todayISO(); if (r.contactId) r.contact = fullName(contactRef(A, r.contactId)); }
@@ -388,6 +388,7 @@ function checkChanges(col, changes) {
 function nextRecord(A, col, was, set) {
   const next = { ...was };
   for (const [k, v] of Object.entries(set)) { if (k === "id" || (k === "name" && col.key === "contacts")) continue; if (v === null) delete next[k]; else next[k] = DATE_FIELDS.has(k) && v ? isoDate(v) : v; }
+  if (col.key === "contacts" && next.level && !was.level && !("joined" in set)) next.joined = memberSince(was, todayISO()); // the day they joined, as in the edit form
   if (col.key === "donations" && "contactId" in set && next.contactId) next.contact = fullName(contactRef(A, next.contactId));
   if ((col.key === "levels" || col.key === "givingTiers") && next.name !== was.name) {
     const what = col.key === "levels" ? "level" : "tier";
@@ -578,7 +579,7 @@ const WRITES = {
     const end = isoDate(renews) || renewDateFor(lvl, { levels: A.levels, currentRenews: c.renews, fromISO: paid }) || c.renews || "";
     const start = c.renews && c.renews > paid ? c.renews : paid;
     const tender = method || "Cash";
-    A.saveContact({ ...base, status: "active", renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });
+    A.saveContact({ ...base, status: "active", joined: memberSince(c, paid), renews: end, terms: addTerm(c, { level: lvl, start, end, paidISO: paid, amount: amt, tender }), cardDue: true, ...(c.memberNo ? {} : { memberNo: nextMemberNo(A.contacts) }) });
     // with a receipt number and waiting under "Dues to thank", like the Renew button's (0.9.115)
     A.S.payments((prev) => [withDuesReceipt({ id: newId("pay"), who: fullName(c), contact: c.id, what: `${lvl} membership dues`, amt, type: tender, date: paid, src: "dues", ...(tender === "In-kind" ? { noncash: true } : {}), ...(checkNumber ? { checkNumber: String(checkNumber) } : {}), ...(note ? { note } : {}) }, prev || [], A.deletedBin), ...(prev || [])]);
     return { renewed: fullName(c), level: lvl, paid: money(amt), method: tender, date: paid, renewsNow: end, memberCard: "A new member card is marked to print." };

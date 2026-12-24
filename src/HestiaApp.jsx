@@ -813,7 +813,7 @@ export default function HestiaApp() {
       <style>{`
         /* Inter and Nunito come with the app now (src/fonts.css), not from Google (0.9.114) */
         * { box-sizing: border-box; }
-        button { font-family: inherit; cursor: pointer; }
+        button { font-family: inherit; color: inherit; cursor: pointer; } /* without this a button is black, also in the dark look (0.9.123) */
         button:disabled { cursor: default; opacity: .5; }
         input::placeholder, textarea::placeholder { color: ${T.textDim}; }
         /* boxes to type in are darker than the panel and have a clear edge (0.9.122) */
@@ -1010,9 +1010,9 @@ export default function HestiaApp() {
         {page === "documents" && <Documents T={T} openId={sel} onOpened={() => setSel(null)} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && !appLocked /* never kept behind the lock: a password may be showing */ && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
-        {page === "history" && <Page T={T} title="Change history"><Tabs T={T} label="Change history" value={histTab} onChange={setHistTab} tabs={[{ id: "changes", label: "Changes you can undo" }, { id: "activity", label: "Activity" }]} />{histTab === "activity" ? <ActivityLog T={T} log={activityLog} /> : <ChangeHistory T={T} />}</Page>}
+        {page === "history" && <Page T={T} title="Change history" help={HELP.history}><Tabs T={T} label="Change history" value={histTab} onChange={setHistTab} tabs={[{ id: "changes", label: "Changes you can undo" }, { id: "activity", label: "Activity" }]} />{histTab === "activity" ? <ActivityLog T={T} log={activityLog} /> : <ChangeHistory T={T} />}</Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
-        {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
+        {page === "help" && <Page T={T} title="Help" sub="Every page also has its own ? beside its title."><HelpOverview T={T} goTo={(p) => { setPage(p); setSel(null); }} /></Page>}
         </ErrorBoundary>
       </main>
       <UndoNote T={T} u={undo} />

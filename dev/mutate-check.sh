@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 2
 f="$1"; cp "$f" /tmp/mutate.bak
 python3 -c "import sys; s=open(sys.argv[1],encoding='utf-8').read(); assert s.count(sys.argv[2])>=1, 'pattern not found'; open(sys.argv[1],'w',encoding='utf-8').write(s.replace(sys.argv[2],sys.argv[3],1))" "$f" "$2" "$3" || { cp /tmp/mutate.bak "$f"; exit 2; }
-./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/tmp/hb.js --loader:.jsx=jsx --jsx=automatic --loader:.woff2=file --minify --define:process.env.NODE_ENV='"production"' --log-level=error
+./node_modules/.bin/esbuild src/main.jsx --bundle --outfile=/tmp/hb.js --loader:.jsx=jsx --jsx=automatic --loader:.woff2=file --loader:.webp=dataurl --minify --define:process.env.NODE_ENV='"production"' --log-level=error
 python3 -c "
 html=open('index.html',encoding='utf-8').read(); b=open('/tmp/hb.js',encoding='utf-8').read()
 open('dev/tests/test.html','w',encoding='utf-8').write(html.replace('<script type=\"module\" src=\"/src/main.jsx\"></script>','<script>\n'+b+'\n</script>'))"

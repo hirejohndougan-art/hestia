@@ -6,6 +6,7 @@ import React, { useState } from "react";
 import { Page, Panel, Badge, HestiaCtx, Td, Th } from "../ui/primitives.jsx";
 import { btn, linkBtn, tiny } from "../ui/style.jsx";
 import { fmtAnyDate } from "../lib/format.js";
+import { HELP } from "../lib/help.js";
 import { hasMailingAddress, byLastName } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { letterDocHTML } from "../lib/letters.js";
@@ -52,7 +53,7 @@ function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, 
   };
 
   return (
-    <Page T={T} title="Renewal run" back={onBack} sub="Send each renewal notice once, to the members who still need it.">
+    <Page T={T} title="Renewal run" back={onBack} help={HELP.renewalrun} sub="Send each renewal notice once, to the members who still need it.">
       <Panel T={T} title="How it works">
         <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>
           Each stage lists members whose renewal date falls in its window and who haven{"’"}t been sent that notice yet for this renewal. Print the letters, then choose <strong>Mark as sent</strong> {"—"} that{"’"}s what keeps them off the list next time. Anyone who renews drops off every list on their own. Covered family members, lifetime members, and anyone marked {"“"}No contact{"”"}, {"“"}No solicitations{"”"} or deceased are never included. Nothing here changes a status.

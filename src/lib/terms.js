@@ -38,6 +38,13 @@ function classifyTerm(before, level, paidISO, { levels, orgInfo } = {}) {
 
 // the contact with a new term appended (call with the contact as it is BEFORE the change and
 // the new values; returns only the terms array to merge into whatever is being saved)
+// "Member since" is the day someone joined, not the day they were added to Contacts (0.9.123). Until then
+// every new contact got the day it was typed in, so someone who had never been a member takes the real day.
+function memberSince(c, dateISO) {
+  const was = !!c && (!!c.level || (c.terms || []).length > 0 || (c.tags || []).includes("Member"));
+  return (was && c.joined) || dateISO;
+}
+
 function addTerm(before, { level, start, end, paidISO, amount, tender, gift }, opts) {
   const kind = classifyTerm(before, level, paidISO, opts || {});
   const t = { id: termId(), start: start || paidISO || todayISO(), end: end || "", level: level || "", kind, recorded: todayISO(), amount: Number(amount) || 0, tender: tender || "" };
@@ -121,7 +128,7 @@ function renewalRates(contacts, from, to, { orgInfo } = {}) {
 
 const LAPSE_REASONS = ["Cost", "Didn’t use it enough", "Moved away", "Didn’t realize it had lapsed", "Health or age", "Unhappy with the society", "Other"];
 
-export { graceDays, classifyTerm, addTerm, rebuildTerms, membershipActivity, renewalRates, isCompTerm, LAPSE_REASONS };
+export { graceDays, classifyTerm, addTerm, rebuildTerms, membershipActivity, renewalRates, isCompTerm, LAPSE_REASONS, memberSince };
 
 // ── Welcome calls (0.9.99): first-time donors and new members who haven't been welcomed ──
 // A person is listed for `days` after their first gift or their joining term until someone logs

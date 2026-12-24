@@ -6,6 +6,7 @@ import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
 import { LEVELS, ORG_NAME, appConfirm, appAlert } from "../lib/runtime.js";
 import { unpackAck } from "../lib/ackcopy.js";
+import { memberSince } from "../lib/terms.js";
 import React, { useMemo, useState } from "react";
 import { byLastName, isFamilyLevel, bgCheckState, contactIssues, displayName, donationBelongsTo, findHouseholds, fullName, greetName, orgLinksOf, householdName, householdSalutation, spouseOf, VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrLine1 } from "../lib/contacts.js";
 import { dayStart, escHtml, fmtAnyDate, fmtDate, money, toISODate, todayISO, fmtPhone, phoneNormalizable } from "../lib/format.js";
@@ -312,7 +313,7 @@ function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePai
 // Is this payment this person's? By the contact link when there is one (theirs, or a gift membership
 // for them), else by the name. Going by name as well showed a father's dues on the son's record.
 const paymentIsFor = (p, c) => (p.contact || p.forContact) ? p.contact === c.id || p.forContact === c.id : !!p.who && p.who === fullName(c);
-const blankContact = () => ({ id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" });
+const blankContact = () => ({ id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "", joined: "", renews: "", commPref: "Email", emailOptOut: false, notes: "" });
 function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
   const ctx = React.useContext(HestiaCtx);
   const [q, setQ] = useState(""); const [tag, setTag] = useState((intent && intent.list) || "All");
@@ -572,7 +573,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             {c.noSolicit && <KV T={T} k="Solicitations" v="No appeals or renewal requests" />}
             {(c.addressee || "").trim() && <KV T={T} k="Addressee on mail" v={c.addressee} />}
             {(c.salutation || "").trim() && <KV T={T} k="Greeting" v={`Dear ${c.salutation}`} />}
-            {c.emailOptOut && <KV T={T} k="Batch email" v="Excluded from email sends" />}
+            {c.emailOptOut && <KV T={T} k="Group email" v="Left out" />}
             <KV T={T} k="Tags" v={<span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span>} />
             {c.notes && <KV T={T} k="Notes" v={c.notes} />}
             {(ctx.customFields || []).filter((f) => customFieldValue(c, f)).map((f) => <KV key={f.id} T={T} k={f.label} v={customFieldValue(c, f)} />)}
@@ -1051,7 +1052,7 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
   // Connecting a record that isn't typed as an Organization marks it as one,
   // so it behaves like an organization everywhere else from then on.
   const connectAny = (o) => { if (!isOrg(o) && createOrg) createOrg({ ...o, type: "Organization" }); connect(o.id); };
-  const createAndConnect = () => { const id = createOrg({ id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), type: "Organization", org: q.trim(), first: "", last: "", email: "", cell: "", work: "", landline: "", addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], family: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" }); if (id) connect(id); };
+  const createAndConnect = () => { const id = createOrg({ id: "c" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), type: "Organization", org: q.trim(), first: "", last: "", email: "", cell: "", work: "", landline: "", addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], family: [], level: "", status: "", joined: "", renews: "", commPref: "Email", emailOptOut: false, notes: "" }); if (id) connect(id); };
   const remove = (orgId) => {
     const org = (contacts || []).find((x) => x.id === orgId);
     appConfirm(`Disconnect ${fullName(person) || "this contact"} from ${org ? fullName(org) : "this organization"}?\n\nNeither record is deleted \u2014 only the connection.`).then((ok) => {
@@ -1477,11 +1478,11 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               select falls back to the first option, so opening and saving a
               contact whose level isn't configured (e.g. an imported "Senior
               Citizen") would silently rewrite it to something else. */}
-          <Select T={T} label="Level" value={c.level || "None"} onChange={(v) => { const lv = v === "None" ? "" : v; setC({ ...c, level: lv, status: lv ? (c.status || "active") : "" }); }} options={["None", ...LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) })), ...((c.level && !LEVELS.some((l) => l.name === c.level)) ? [{ value: c.level, label: `${c.level} (not a configured level)` }] : [])]} w={1.4} />
+          <Select T={T} label="Level" value={c.level || "None"} onChange={(v) => { const lv = v === "None" ? "" : v; setC({ ...c, level: lv, status: lv ? (c.status || "active") : "", joined: lv ? (init.level && c.joined) || memberSince(c, todayISO()) : c.joined }); }} options={["None", ...LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) })), ...((c.level && !LEVELS.some((l) => l.name === c.level)) ? [{ value: c.level, label: `${c.level} (not a configured level)` }] : [])]} w={1.4} />
           {c.level ? <Select T={T} label="Status" value={c.status || "active"} onChange={(v) => set("status", v)} options={Array.from(new Set(["active", "due", "lapsed", "pending", "lifetime", ...(c.status ? [c.status] : [])]))} w={1} /> : <div style={{ flex: 1, fontSize: 14, color: T.textMuted, alignSelf: "flex-end", paddingBottom: 10 }}>Status: not a member (pick a level)</div>}
-          <Field T={T} label="Member since" value={c.joined} onChange={(v) => set("joined", v)} type="date" w={1} />
-          <Field T={T} label="Renews on" value={c.renews} onChange={(v) => set("renews", v)} type="date" w={1} />
-          <Field T={T} label="Member #" value={c.memberNo || ""} onChange={(v) => set("memberNo", v.trim())} w={0.7} placeholder="auto" />
+          {c.level && <Field T={T} label="Member since" value={c.joined} onChange={(v) => set("joined", v)} type="date" w={1} />}
+          {c.level && <Field T={T} label="Renews on" value={c.renews} onChange={(v) => set("renews", v)} type="date" w={1} />}
+          {c.level && <Field T={T} label="Member #" value={c.memberNo || ""} onChange={(v) => set("memberNo", v.trim())} w={0.7} placeholder="auto" />}
         </div>
         {c.level && (() => {
           const lvl = LEVELS.find((l) => l.name === c.level);
@@ -1553,7 +1554,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
         <div style={{ marginBottom: 14, padding: "11px 13px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
           <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, color: T.text, cursor: "pointer" }}>
             <input type="checkbox" checked={!!c.emailOptOut} onChange={(e) => set("emailOptOut", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
-            <span>Exclude from email sends (Email in batches / Batch Email)</span>
+            <span>Exclude from email sends</span>
           </label>
           <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>When checked, Hestia leaves this contact out of every batch email run, including emailed invoices. They can still receive printed mail.</p>
           <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, color: T.text, cursor: "pointer", marginTop: 12 }}>

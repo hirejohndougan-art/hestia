@@ -232,7 +232,7 @@ function VisitorLog({ T }) {
           <button onClick={addFromSheet} style={{ ...btn(T), marginLeft: "auto" }}>Add this line</button>
         </div>
         {entered.length > 0 && <ul style={{ margin: "12px 0 0", paddingLeft: 18, fontSize: 14, color: T.textMuted, lineHeight: 1.6 }}>{entered.map((x) => <li key={x.key}>{x.text}</li>)}</ul>}
-        <p style={tiny(T)}>Ticked boxes put people on lists you can mail: “{PROSPECT}” (send them a membership letter from Letters, choosing that list), “Newsletter”, and “Volunteer” (they appear as prospective volunteers on the Volunteers page). Anyone already a member is recorded as a member visit.</p>
+        <p style={tiny(T)}>Ticked boxes put people on lists you can mail: “{PROSPECT}” (send them a membership letter from Mail & print, choosing that list), “Newsletter”, and “Volunteer” (they appear as prospective volunteers on the Volunteers page). Anyone already a member is recorded as a member visit.</p>
       </Panel>
 
       </>}

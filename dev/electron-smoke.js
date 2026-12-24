@@ -34,6 +34,8 @@ const EXE = process.env.HESTIA_ELECTRON || require(path.join(root, 'node_modules
       await require('./tests/pw').go(p, it); await p.waitForTimeout(200); visited++;
     } catch {}
   }
+  await require('./tests/pw').go(p, 'Help'); await p.locator('main button').filter({ hasText: /^Record a gift$/ }).click(); await p.waitForTimeout(300);
+  ok(await p.locator('[data-shot] img').first().evaluate(async (i) => { try { await i.decode(); } catch {} return i.naturalWidth > 900; }), 'a picture in Help shows in the installed app');
   ok(visited >= 28, `opened ${visited} of 31 pages`);
   // the vault, through the real preload and main process
   const vdir = path.join(versions.ud, 'Vault'); fs.mkdirSync(vdir, { recursive: true });

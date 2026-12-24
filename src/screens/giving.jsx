@@ -11,7 +11,7 @@ import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th, Tab
 import { HELP } from "../lib/help.js";
 import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, giftAckHTML, inkindReceiptHTML, printTributeNotice, printDuesAck } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy, isLifetime } from "../lib/dues.js";
-import { addTerm, graceDays } from "../lib/terms.js";
+import { addTerm, graceDays, memberSince } from "../lib/terms.js";
 import { membershipIssues } from "../lib/memberchecks.js";
 import { renewalStages, stageMembers } from "../lib/renewals.js";
 import { MembershipChecks } from "./memberchecks.jsx";
@@ -306,7 +306,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
       delete c.familyOf;
       who = fullName(c); whoId = c.id;
       const termArgs = { level, start: c.renews && c.level && c.renews > today ? c.renews : today, end: renew, paidISO: today, amount: isCash ? dues : tender === "In-kind" ? Number(inkindValue) || 0 : 0, tender, gift: !!giver };
-      doSave({ ...c, terms: addTerm(c, termArgs), cardDue: true, memberNo: c.memberNo || nextMemberNo(contacts), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: c.joined || today, renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
+      doSave({ ...c, terms: addTerm(c, termArgs), cardDue: true, memberNo: c.memberNo || nextMemberNo(contacts), ...(giver ? { giftedBy: { contactId: giver.id, name: fullName(giver), date: today } } : {}), level, status: memberStatus, joined: memberSince(c, today), renews: renew, tags: (c.tags || []).includes("Member") ? c.tags : [...(c.tags || []), "Member"], notes: memberNote ? (c.notes ? c.notes + " " + memberNote : memberNote) : c.notes });
     } else if (mode === "new" && newName.trim()) {
       const [first, ...rest] = newName.trim().split(" ");
       const nid = "c" + Date.now(); whoId = nid;
@@ -1023,7 +1023,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose, canThank })
             </div>
             <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 14, marginTop: 10, cursor: "pointer" }}>
               <input type="checkbox" checked={isObject} onChange={(e) => setIsObject(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent, marginTop: 2 }} />
-              <span>A museum object <span style={{ color: T.textMuted }}>{"\u2014"} for the collection (photographs, documents, artifacts); listed under Museum {"\u2192"} Object donations</span></span>
+              <span>A museum object <span style={{ color: T.textMuted }}>{"\u2014"} for the collection (photographs, documents, artifacts); listed under Museum {"\u2192"} Donated objects</span></span>
             </label>
             {isObject && (
               <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
@@ -1087,7 +1087,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose, canThank })
             <input value={newAppeal} onChange={(e) => setNewAppeal(e.target.value)} placeholder="or new appeal name" style={{ ...fs, flex: 1 }} />
             <button type="button" disabled={!newAppeal.trim()} onClick={() => { const ap = { id: "ap" + Date.now(), name: newAppeal.trim(), date: todayISO(), cost: "" }; ctx.setAppeals((prev) => [...(prev || []), ap]); setAppealId(ap.id); setNewAppeal(""); }} style={btn(T, "secondary", "sm")}>Add</button>
           </div>
-          <p style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0" }}>Which letter, event, or campaign brought this gift in — see Reports → Giving by appeal.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0" }}>Which letter, event, or campaign brought this gift in — see Reports › Giving by appeal.</p>
         </div>
 
         {/* Soft credit */}
@@ -1205,7 +1205,7 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
-        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add donation to sale" : "Record donation"}</div>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add donation to sale" : "Record a gift"}</div>
         <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "A one-time gift, added to the current sale and paid at the register." : "A one-time gift, separate from membership dues."}</div>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
           <button onClick={() => setMode("existing")} style={{ ...btn(T, mode === "existing" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
@@ -1381,7 +1381,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   // renewals by month, this month and the next 11, from the first month that has any to the last
   const renewMonths = (() => {
     const cols = Array.from({ length: 12 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); const key = todayISO(d).slice(0, 7);
-      return { label: d.toLocaleDateString("en-US", { month: "short" }) + (i === 0 || d.getMonth() === 0 ? ` ${d.getFullYear()}` : ""), parts: [{ n: payers.filter((c) => c.status !== "lapsed" && String(c.renews || "").startsWith(key)).length, color: T.accentFill }] }; });
+      return { label: d.toLocaleDateString("en-US", { month: "short" }) + (i === 0 || d.getMonth() === 0 ? ` ’${String(d.getFullYear()).slice(2)}` : ""), parts: [{ n: payers.filter((c) => c.status !== "lapsed" && String(c.renews || "").startsWith(key)).length, color: T.accentFill }] }; });
     const has = cols.map((c) => c.parts[0].n > 0); const a = has.indexOf(true); return a < 0 ? [] : cols.slice(a, has.lastIndexOf(true) + 1);
   })();
   const nextRenewal = payers.filter((c) => c.status !== "lapsed" && dayStart(c.renews) && dayStart(c.renews) >= today0).map((c) => c.renews).sort()[0];

@@ -3,7 +3,7 @@ import { ActionRow, VBars } from "../ui/blocks.jsx";
 import { buildCalItems } from "../lib/calendar.js";
 import { nextDeadline } from "../lib/grantlib.js";
 import { Panel, HestiaCtx, Page } from "../ui/primitives.jsx";
-import { money, dayStart, toISODate, todayISO, fmtDate } from "../lib/format.js";
+import { money, dayStart, toISODate, todayISO, fmtDate, fmtTime12 } from "../lib/format.js";
 import React, { useMemo } from "react";
 import { HELP } from "../lib/help.js";
 import { btn, linkBtn } from "../ui/style.jsx";
@@ -190,7 +190,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
         <div style={{ flex: "1 1 350px", minWidth: 0 }}>
           <Panel T={T} title="Coming up" head={<button onClick={() => go("calendar")} style={linkBtn(T)}>Calendar</button>}>
             {next.length === 0 ? <p style={{ margin: 0, color: T.textMuted, fontSize: 14.5 }}>Nothing on the calendar in the next 60 days.</p>
-              : next.map((x, i) => <div key={x.id + x.date} style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 14.5, borderBottom: i === next.length - 1 ? "none" : `1px solid ${T.border}` }}><span style={{ width: 56, flexShrink: 0, color: T.textMuted }}>{dayStart(x.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span><span>{x.title}{x.time ? `, ${x.time}` : ""}</span></div>)}
+              : next.map((x, i) => <div key={x.id + x.date} style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 14.5, borderBottom: i === next.length - 1 ? "none" : `1px solid ${T.border}` }}><span style={{ width: 56, flexShrink: 0, color: T.textMuted }}>{dayStart(x.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span><span>{x.title}{x.time ? `, ${fmtTime12(x.time) || x.time}` : ""}</span></div>)}
           </Panel>
         </div>
       </div>

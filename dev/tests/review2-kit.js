@@ -16,7 +16,7 @@ function lib() {
   const mods = fs.readdirSync(src).filter((f) => /\.js$/.test(f));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hreview2-')); const entry = path.join(dir, 'e.js'), out = path.join(dir, 'o.cjs');
   fs.writeFileSync(entry, mods.map((m, i) => `import * as m${i} from ${JSON.stringify(path.join(src, m))};`).join('\n') + `\nmodule.exports = {${mods.map((m, i) => `${JSON.stringify(m.replace(/\.js$/, ''))}: m${i}`).join(',')}};\n`);
-  execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [entry, '--bundle', '--platform=node', '--format=cjs', '--outfile=' + out, '--loader:.woff2=file', '--log-level=error'], { cwd: root });
+  execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [entry, '--bundle', '--platform=node', '--format=cjs', '--outfile=' + out, '--loader:.woff2=file', '--loader:.webp=dataurl', '--log-level=error'], { cwd: root });
   const { JSDOM } = require(path.join(root, 'node_modules/jsdom')); global.window = new JSDOM('<!doctype html><body></body>').window;
   const m = require(out); fs.rmSync(dir, { recursive: true, force: true }); return m;
 }
