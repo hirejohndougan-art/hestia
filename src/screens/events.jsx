@@ -8,8 +8,7 @@ import { dayStart, escHtml, fmtDate, money, todayISO, fmtAnyDate } from "../lib/
 import { fullName, addrLine1, addrLine2, byLastName, hasMailingAddress } from "../lib/contacts.js";
 import { printHTML, printTicketReceipt } from "../lib/receipts.js";
 import { useState, useContext } from "react";
-import { mailList, cityLine, isActiveMember, HouseholdToggle, SolicitToggle } from "./mailings.jsx";
-import { extraGroups, solicitOk } from "../lib/groups.js";
+import { cityLine } from "./mailings.jsx";
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 // ════ EVENT CHECK-IN (tablet-friendly tap screen) ════
@@ -105,72 +104,25 @@ function EventAssignments({ T, ev, update, contacts, setContacts, contactTags, s
     </Panel>
   );
 }
-// ── Postcard printing: 4x6 or 5x7, front + back ──
-function PostcardPrinter({ T, contacts, orgInfo }) {
-  const ctx = useContext(HestiaCtx) || {};
-  const [size, setSize] = useState("4x6");
-  // Who gets a card: a group (same groups and rules as Labels and Envelopes) — never anyone marked
-  // "No contact", never a bad or missing address, and one card per household unless unticked.
-  const [seg, setSeg] = useState("all");
-  const [perHousehold, setPerHousehold] = useState(true);
-  const segs = [
-    { id: "all", label: "All contacts", filter: () => true },
-    { id: "active", label: "Active members", filter: isActiveMember },
-    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf && !isLifetime(c) },
-    { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
-    ...extraGroups(ctx),
-  ];
-  const cur = segs.find((x) => x.id === seg) || segs[0];
-  const inGroup = contacts.filter(cur.filter);
-  const [isAsk, setIsAsk] = useState(false);
-  const recipients = inGroup.filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
-  const askLeft = isAsk ? inGroup.filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold);
-  const [msg, setMsg] = useState("You are invited to our upcoming event!");
-  const [heading, setHeading] = useState((orgInfo || {}).name || "");
-  const printCards = () => {
-    const w = size === "4x6" ? "6in" : "7in";
-    const h = size === "4x6" ? "4in" : "5in";
-    const cards = mailable.map((c) => {
-      const front = '<div class="pc-front" data-noterm><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
-      const back = '<div class="pc-back" data-noterm><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c)) + (addrLine2(c) ? '<br>' + escHtml(addrLine2(c)) : '') + '</div><div>' + escHtml(cityLine(c)) + '</div></div></div>';
-      return front + back;
-    });
-    const css = '<style>' +
-      '@page{size:' + w + ' ' + h + ';margin:0}html,body{margin:0;padding:0}' +
-      '.pc-front,.pc-back{width:' + w + ';height:calc(' + h + ' - 0.04in);box-sizing:border-box;break-after:page;page-break-after:always;break-inside:avoid;font-family:Inter,system-ui,sans-serif;}' +
-      '.pc-front{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0.5in;text-align:center;}' +
-      '.pc-heading{font-size:18px;font-weight:800;margin-bottom:12px;color:#0f172a;}' +
-      '.pc-msg{font-size:14px;line-height:1.6;color:#334155;}' +
-      '.pc-back{display:flex;justify-content:flex-end;align-items:flex-end;padding:0.4in;}' +
-      '.pc-addr{text-align:right;font-size:13px;line-height:1.5;color:#0f172a;}' +
-      '</style>';
-    printHTML("Postcards (" + mailable.length + ")", css + cards.join(""), undefined, { kind: "postcards", name: `${heading || "Postcard"} \u2014 ${cur.label}, ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, ids: recipients.filter(hasMailingAddress).map((c) => c.id) });
-  };
-  return (
-    <Page T={T} title="Postcards" help={HELP.postcards} sub="Print a postcard for a group of contacts — your message on the front, their address on the back.">
-    <Panel T={T} title="Print postcards">
-      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>Each side prints on a separate page, so you can print double-sided or run the fronts and then the backs.</p>
-      <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
-        <Select T={T} label="Size" value={size} onChange={setSize} options={[{ value: "4x6", label: '4×6"' }, { value: "5x7", label: '5×7"' }]} w={1} />
-        <Field T={T} label="Heading" value={heading} onChange={setHeading} w={2} />
-      </div>
-      <div style={{ marginBottom: 12 }}>
-        <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
-        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, resize: "vertical", boxSizing: "border-box" }} />
-      </div>
-      <div style={{ marginBottom: 12, maxWidth: 360 }}>
-        <Select T={T} label="Send to" value={seg} onChange={setSeg} options={segs.map((x) => ({ value: x.id, label: `${x.label} (${contacts.filter(x.filter).length})` }))} />
-        <HouseholdToggle T={T} on={perHousehold} set={setPerHousehold} merged={merged} />
-        <SolicitToggle T={T} on={isAsk} set={setIsAsk} left={askLeft} />
-      </div>
-      <button onClick={printCards} disabled={!mailable.length} style={{ ...btn(T), opacity: mailable.length ? 1 : 0.5 }}>Print {mailable.length} postcard{mailable.length === 1 ? "" : "s"}</button>
-      {(() => { const noContact = inGroup.filter((c) => c.commPref === "No contact").length; const noAddr = recipients.filter((c) => !hasMailingAddress(c)).length;
-        const parts = [noAddr ? `${noAddr} with no usable mailing address (missing, flagged bad, or deceased)` : "", noContact ? `${noContact} marked \u201cNo contact\u201d` : "", perHousehold && merged ? `${merged} sharing a card with their household` : ""].filter(Boolean);
-        return parts.length ? <p style={{ ...tiny(T) }}>Skipped: {parts.join("; ")}.</p> : null; })()}
-    </Panel>
-    </Page>
-  );
+// ── Postcard printing: 4x6 or 5x7, front + back (the New mailing page) ──
+function postcardHTML({ list, nameFor, size, heading, msg }) {
+  const w = size === "4x6" ? "6in" : "7in";
+  const h = size === "4x6" ? "4in" : "5in";
+  const cards = list.map((c) => {
+    const front = '<div class="pc-front" data-noterm><div class="pc-heading">' + escHtml(heading || "") + '</div><div class="pc-msg">' + escHtml(msg || "").replace(/\n/g, "<br>") + '</div></div>';
+    const back = '<div class="pc-back" data-noterm><div class="pc-addr"><div>' + escHtml(nameFor(c)) + '</div><div>' + escHtml(addrLine1(c)) + (addrLine2(c) ? '<br>' + escHtml(addrLine2(c)) : '') + '</div><div>' + escHtml(cityLine(c)) + '</div></div></div>';
+    return front + back;
+  });
+  const css = '<style>' +
+    '@page{size:' + w + ' ' + h + ';margin:0}html,body{margin:0;padding:0}' +
+    '.pc-front,.pc-back{width:' + w + ';height:calc(' + h + ' - 0.04in);box-sizing:border-box;break-after:page;page-break-after:always;break-inside:avoid;font-family:Inter,system-ui,sans-serif;}' +
+    '.pc-front{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0.5in;text-align:center;}' +
+    '.pc-heading{font-size:18px;font-weight:800;margin-bottom:12px;color:#0f172a;}' +
+    '.pc-msg{font-size:14px;line-height:1.6;color:#334155;}' +
+    '.pc-back{display:flex;justify-content:flex-end;align-items:flex-end;padding:0.4in;}' +
+    '.pc-addr{text-align:right;font-size:13px;line-height:1.5;color:#0f172a;}' +
+    '</style>';
+  return css + cards.join("");
 }
 function Events({ T, events, setEvents, contacts, setContacts, contactTags, setContactTags, committees, addPayment, openId, onOpened }) {
   const ctx = useContext(HestiaCtx) || {};
@@ -446,4 +398,4 @@ function EventEdit({ T, init, onSave, onCancel }) {
 }
 
 // ── exports ──
-export { Events, EventCheckIn, EventAssignments, EventRegister, EventEdit, PostcardPrinter };
+export { Events, EventCheckIn, EventAssignments, EventRegister, EventEdit, postcardHTML };

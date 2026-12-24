@@ -40,93 +40,11 @@ const HouseholdToggle = ({ T, on, set, merged }) => (
     <span>One per household (couples get a single piece addressed to both){on && merged > 0 ? <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{merged} partner{merged === 1 ? "" : "s"} merged into a household</span> : null}</span>
   </label>
 );
-function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clearLabelGroup, labelSettings, setLabelSettings }) {
-  const printRef = React.useRef(null);          // LabelPicker hands its print() up here
-  const [canPrint, setCanPrint] = useState(0);  // recipient count, to enable/disable the top button
-  // when arriving from a contact's page, default to that one contact; otherwise the usual group
-  // when arriving from Letters with a group, default to the "from letters" segment
-  const [seg, setSeg] = useState(labelGroup ? "fromLetters" : labelTarget ? "one" : "active");
-  // if a target arrives after mount, switch to it
-  React.useEffect(() => { if (labelTarget) setSeg("one"); }, [labelTarget]);
-  React.useEffect(() => { if (labelGroup) setSeg("fromLetters"); }, [labelGroup]);
-
-  const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
-  const baseSegs = [
-    { id: "active", label: "Active members", filter: isActiveMember },
-    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf && !isLifetime(c) }, // the primary is mailed for a family membership
-    { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
-    { id: "all", label: "All contacts", filter: () => true },
-    ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
-  ];
-  // synthetic segments: single contact from detail page, or letter recipients
-  let segs = baseSegs;
-  if (labelGroup) segs = [{ id: "fromLetters", label: labelGroup.label || "From letters", filter: (c) => fromLettersIds.has(c.id) }, ...segs];
-  if (labelTarget) segs = [{ id: "one", label: `Just ${fullName(labelTarget)}`, filter: (c) => c.id === labelTarget.id }, ...segs];
-  const cur = segs.find((s) => s.id === seg) || segs[0];
-  const [isAsk, setIsAsk] = useState(false);
-  const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
-  const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const [perHouseholdPick, setPerHousehold] = useState(null); // null until the person ticks or unticks the box
-  const perHousehold = perHouseholdPick !== null ? perHouseholdPick : !(seg === "fromLetters" && hasBothPartners(recipients));
-  const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
-
-  const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
-
-  return (
-    <Page T={T} title="Labels" help={HELP.mailings} sub="Print address labels for a group of contacts on Avery, Office Depot, or custom label sheets."
-      action={<button onClick={() => printRef.current && printRef.current()} disabled={!canPrint} style={{ ...btn(T), opacity: canPrint ? 1 : 0.5, cursor: canPrint ? "pointer" : "not-allowed" }}>Print labels{canPrint ? ` (${canPrint})` : ""}</button>}>
-      {labelTarget && seg === "one" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 14.5, color: T.text }}>Printing a label for <strong>{fullName(labelTarget)}</strong>. Pick a template on the right, then Print labels.</span>
-          <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
-        </div>
-      )}
-      {labelGroup && seg === "fromLetters" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 14.5, color: T.text }}>Printing labels for the <strong>{mailable.length}</strong> recipients from your letter run — same people, same order. Pick a template on the right, then Print labels.</span>
-          <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
-        </div>
-      )}
-      <div className="two-col" style={two}>
-        <Panel T={T} title="Choose a group">
-          {segs.map((s) => {
-            const n = contacts.filter(s.filter).length;
-            return (
-              <button key={s.id} onClick={() => pickGroup(s.id)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 13px", border: `1px solid ${seg === s.id ? T.accent : T.border}`, borderRadius: T.radiusMd, background: seg === s.id ? T.accentSoft : T.surfaceAlt, marginBottom: 8, fontSize: 14.5, color: T.text, fontWeight: 500 }}>
-                <span>{s.label}</span><Badge T={T} tone={seg === s.id ? T.accent : undefined}>{n}</Badge>
-              </button>
-            );
-          })}
-          {seg !== "one" && <HouseholdToggle T={T} on={perHousehold} set={setPerHousehold} merged={merged} />}
-          {seg !== "one" && <SolicitToggle T={T} on={isAsk} set={setIsAsk} left={askLeft} />}
-          <p style={tiny(T)}>Contacts with no mailing address are excluded from labels. To mail-merge personalized letters or invoices, use the Letters page.</p>
-          {(() => {
-            // same rules as every other email list: no deceased, no opted-out, one per address
-            const seen = new Set();
-            const emails = recipients.filter((c) => c.email && c.commPref !== "Print only" && !c.deceased && !c.emailOptOut).map((c) => c.email.trim()).filter((e) => { const k = e.toLowerCase(); if (!e || seen.has(k)) return false; seen.add(k); return true; });
-            const openBcc = () => {
-              const url = `mailto:?bcc=${encodeURIComponent(emails.join(","))}`;
-              const go = () => { window.location.href = url; };
-              if (url.length > 2000) appConfirm(`That's ${emails.length} addresses — longer than many email programs (Outlook especially) accept in one link, so some addresses may be silently dropped. Batch Email (Letters → Batch email) opens them in smaller groups. Open it anyway?`).then((ok) => { if (ok) go(); });
-              else go();
-            };
-            return emails.length > 0 ? (
-              <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
-                <button onClick={openBcc} style={btn(T, "secondary", "sm")}>Email this group ({emails.length})</button>
-                <p style={tiny(T)}>Opens your email program with everyone on BCC. Hestia doesn't send email itself; your mail client does.</p>
-              </div>
-            ) : null;
-          })()}
-        </Panel>
-        <LabelPicker T={T} mailing={seg === "one" || seg === "fromLetters" ? null : { kind: "labels", name: `${cur.label} \u2014 labels, ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, ids: recipients.filter(hasMailingAddress).map((c) => c.id) }} recipients={mailable} nameFor={nameFor} segLabel={cur.label} totalRecip={recipients.length} printRef={printRef} onCountChange={setCanPrint} labelSettings={labelSettings} setLabelSettings={setLabelSettings} />
-      </div>
-    </Page>
-  );
-}
 // ── Label template picker with visual preview ──
 function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, printRef, onCountChange, labelSettings, setLabelSettings, mailing }) {
   const [tplId, setTplId] = useState("5160");
   const [brand, setBrand] = useState("Avery");
+  const [showAlign, setShowAlign] = useState(false);
   const [skip, setSkip] = useState(0); // number of label positions to skip at the start (already-used labels)
   const [custom, setCustom] = useState({ cols: 3, rows: 10, w: 2.625, h: 1, mT: 0.5, mB: 0.5, mL: 0.21975, mR: 0.21975, gx: 0.125, gy: 0 });
   const bump2 = (v, d) => Math.round(((Number(v) || 0) + d) * 100) / 100;
@@ -329,8 +247,9 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
         </div>
       </div>
 
-      {/* printer alignment: whole-sheet nudge + per-column adjust + test print */}
-      <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 14 }}>
+      {/* printer alignment: whole-sheet nudge + per-column adjust + test print, behind a button (0.9.122) */}
+      <button type="button" aria-expanded={showAlign} onClick={() => setShowAlign(!showAlign)} style={{ ...btn(T, "secondary"), marginBottom: 14 }}>{showAlign ? "\u25be" : "\u25b8"} Labels printing off center?</button>
+      <div hidden={!showAlign} style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 240px" }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Printer alignment <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 500 }}>· saved for {tpl.name}</span></div>
@@ -438,68 +357,6 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
 // ════ ENVELOPES ════
 // Modeled on the Labels feature: pick a group of contacts, pick an envelope size (or custom),
 // and print one envelope per page with the org return address (top-left) and the contact address (centered).
-function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTarget, labelGroup, clearLabelGroup, envSettings, setEnvSettings }) {
-  const printRef = React.useRef(null);
-  const [canPrint, setCanPrint] = useState(0);
-  const [seg, setSeg] = useState(labelGroup ? "fromLetters" : labelTarget ? "one" : "active");
-  React.useEffect(() => { if (labelTarget) setSeg("one"); }, [labelTarget]);
-  React.useEffect(() => { if (labelGroup) setSeg("fromLetters"); }, [labelGroup]);
-
-  const fromLettersIds = labelGroup ? new Set(labelGroup.ids) : null;
-  const baseSegs = [
-    { id: "active", label: "Active members", filter: isActiveMember },
-    { id: "lapsed", label: "Lapsed members", filter: (c) => c.status === "lapsed" && !c.familyOf && !isLifetime(c) }, // the primary is mailed for a family membership
-    { id: "donors", label: "Donors", filter: (c) => (c.tags || []).includes("Donor") },
-    { id: "all", label: "All contacts", filter: () => true },
-    ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
-  ];
-  let segs = baseSegs;
-  if (labelGroup) segs = [{ id: "fromLetters", label: labelGroup.label || "From letters", filter: (c) => fromLettersIds.has(c.id) }, ...segs];
-  if (labelTarget) segs = [{ id: "one", label: `Just ${fullName(labelTarget)}`, filter: (c) => c.id === labelTarget.id }, ...segs];
-  const cur = segs.find((s) => s.id === seg) || segs[0];
-  const [isAsk, setIsAsk] = useState(false);
-  const recipients = contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact").filter(solicitOk(isAsk));
-  const askLeft = isAsk ? contacts.filter(cur.filter).filter((c) => c.commPref !== "No contact" && c.noSolicit).length : 0;
-  const [perHouseholdPick, setPerHousehold] = useState(null); // null until the person ticks or unticks the box
-  const perHousehold = perHouseholdPick !== null ? perHouseholdPick : !(seg === "fromLetters" && hasBothPartners(recipients));
-  const { list: mailable, nameFor, merged } = mailList(recipients, contacts, perHousehold && seg !== "one");
-  const pickGroup = (id) => { setSeg(id); if (id !== "one" && clearLabelTarget) clearLabelTarget(); if (id !== "fromLetters" && clearLabelGroup) clearLabelGroup(); };
-
-  return (
-    <Page T={T} title="Envelopes" help={HELP.envelopes} sub="Print envelopes for a group of contacts in standard sizes or a custom size — your return address and each contact's mailing address."
-      action={<button onClick={() => printRef.current && printRef.current()} disabled={!canPrint} style={{ ...btn(T), opacity: canPrint ? 1 : 0.5, cursor: canPrint ? "pointer" : "not-allowed" }}>Print envelopes{canPrint ? ` (${canPrint})` : ""}</button>}>
-      {labelTarget && seg === "one" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 14.5, color: T.text }}>Printing an envelope for <strong>{fullName(labelTarget)}</strong>. Pick a size on the right, then Print envelopes.</span>
-          <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
-        </div>
-      )}
-      {labelGroup && seg === "fromLetters" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 14.5, color: T.text }}>Printing envelopes for the <strong>{mailable.length}</strong> recipients from your letter run — same people, same order. Pick a size on the right, then Print envelopes.</span>
-          <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
-        </div>
-      )}
-      <div className="two-col" style={two}>
-        <Panel T={T} title="Choose a group">
-          {segs.map((s) => {
-            const n = contacts.filter(s.filter).length;
-            return (
-              <button key={s.id} onClick={() => pickGroup(s.id)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 13px", border: `1px solid ${seg === s.id ? T.accent : T.border}`, borderRadius: T.radiusMd, background: seg === s.id ? T.accentSoft : T.surfaceAlt, marginBottom: 8, fontSize: 14.5, color: T.text, fontWeight: 500 }}>
-                <span>{s.label}</span><Badge T={T} tone={seg === s.id ? T.accent : undefined}>{n}</Badge>
-              </button>
-            );
-          })}
-          {seg !== "one" && <HouseholdToggle T={T} on={perHousehold} set={setPerHousehold} merged={merged} />}
-          {seg !== "one" && <SolicitToggle T={T} on={isAsk} set={setIsAsk} left={askLeft} />}
-          <p style={tiny(T)}>Contacts with no mailing address are excluded. Your return address comes from Settings → Organization.</p>
-          {(!orgInfo || !orgInfo.addr1) && <p style={{ ...tiny(T), color: T.orange }}>Tip: fill in your organization's address under Settings → Organization so envelopes show a return address.</p>}
-        </Panel>
-        <EnvelopePicker T={T} mailing={seg === "one" || seg === "fromLetters" ? null : { kind: "envelopes", name: `${cur.label} \u2014 envelopes, ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, ids: recipients.filter(hasMailingAddress).map((c) => c.id) }} recipients={mailable} nameFor={nameFor} orgInfo={orgInfo} logo={letterLogo} totalRecip={recipients.length} printRef={printRef} onCountChange={setCanPrint} env={envSettings || DEFAULT_ENV_SETTINGS} setEnv={setEnvSettings} />
-      </div>
-    </Page>
-  );
-}
 // ── Envelope size picker with visual preview + per-printer alignment ──
 function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, totalRecip, printRef, onCountChange, env, setEnv, mailing }) {
   // mode: "out" = mail to members (return corner = society) · "remit" = envelopes
@@ -701,4 +558,4 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
 }
 
 // ── exports ──
-export { Mailings, LabelPicker, Envelopes, EnvelopePicker, mailList, cityLine, isActiveMember, HouseholdToggle, SolicitToggle };
+export { mailList, hasBothPartners, isActiveMember, cityLine, HouseholdToggle, SolicitToggle, LabelPicker, EnvelopePicker };

@@ -28,7 +28,8 @@ const NAV_GROUPS = [
   ] },
   { id: "mail", label: "Mail & print", landing: "mailing", items: [ // landing: the top menu goes straight there, and that page reaches the rest
     { id: "mailing", label: "New mailing", icon: "📮" },
-    { id: "letters", label: "Letters", icon: "📝" },
+    { id: "pastmailings", label: "Past mailings", icon: "📮" },
+    { id: "letters", label: "Templates and letterheads", icon: "📝" },
     { id: "envelopes", label: "Envelopes", icon: "✉️" },
     { id: "mailings", label: "Labels", icon: "🏷️" },
     { id: "postcards", label: "Postcards", icon: "📬" },

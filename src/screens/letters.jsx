@@ -2,7 +2,7 @@ import { isLifetime } from "../lib/dues.js";
 import { HELP } from "../lib/help.js";
 import { LEVELS, appAlert, appConfirm } from "../lib/runtime.js";
 import { Page, Panel, Badge, Field, Select, MemberSearch, Td, Th, HestiaCtx, Tabs } from "../ui/primitives.jsx";
-import { extraGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
+
 import { mailEntry } from "../lib/maillog.js";
 import { pledgesDue } from "../lib/pledges.js";
 import { RenewalRun } from "./renewals.jsx";
@@ -26,29 +26,16 @@ const bodySnippet = (body, n) => { const t = decodeEntities(extractFloatingImgs(
 // would otherwise get the same email twice
 const onePerEmail = (list) => { const seen = new Set(); return list.filter((c) => { const k = (c.email || "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
 // ════ LETTERS (mail-merge templates: build, edit, delete, generate, print) ════
-function Letters({ T, contacts, donations, templates, setTemplates, logo, setLogo, orgInfo, levels, letterheads, setLetterheads, intent, clearIntent, goLabels, goEnvelopes, goBatchEmail }) {
+function Letters({ T, contacts, donations, templates, setTemplates, logo, setLogo, orgInfo, levels, letterheads, setLetterheads, intent, clearIntent, goLabels, goEnvelopes, goBatchEmail, onBack }) {
   const lctx = React.useContext(HestiaCtx) || {};
   const mergeOpts = { orgInfo, levels: (levels && levels.length ? levels : LEVELS), contacts, customFields: lctx.customFields || [], donations: donations || lctx.donations || [] };
   const [view, setView] = useState("list");     // list | edit | generate
   const [tab, setTab] = useState("letters");    // letters | invoices | headers
   const [editing, setEditing] = useState(null);  // template being edited
-  const [genFor, setGenFor] = useState(null);    // template being generated
-  const [genGroup, setGenGroup] = useState(null); // pre-selected recipient group (from an intent)
-  const [genContact, setGenContact] = useState(null); // pre-selected contact (from a contact-detail "Letter" jump)
-  // When arriving with a renewal intent, jump straight to Generate with a
-  // renewal-ish template pre-picked and the lapsing group selected.
+  // Opened on the renewal run, or on one template
   React.useEffect(() => {
     if (intent && intent.view === "renewals") { setView("renewals"); if (clearIntent) clearIntent(); return; }
-    if (intent && intent.group) {
-      const renewalTpl = (templates || []).find((t) => /renew/i.test(t.name)) || (templates || []).find((t) => t.kind !== "invoice") || (templates || [])[0];
-      if (renewalTpl) { setGenFor(renewalTpl); setGenGroup(intent.group); setView("generate"); }
-      if (clearIntent) clearIntent();
-    }
-    // eslint-disable-next-line
-    if (intent && intent.contactId) {
-      setGenContact(intent.contactId);
-      clearIntent && clearIntent();
-    }
+    if (intent && intent.editId) { const t = (templates || []).find((x) => x.id === intent.editId); if (t) { setEditing(t); setView("edit"); } if (clearIntent) clearIntent(); }
   }, [intent]);
   const heads = letterheads || [];
   const defaultHead = heads.find((h) => h.isDefault) || heads[0] || null;
@@ -149,18 +136,17 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   if (view === "edit" && editing) return <LetterEditor T={T} initial={editing} mergeOpts={mergeOpts} headers={heads} headerHTMLFor={headerHTMLFor} onSave={saveTemplate} onCancel={() => { setEditing(null); setView("list"); }} />;
   if (view === "selections") return <SavedSelections T={T} contacts={contacts} levels={mergeOpts.levels} onBack={() => setView("list")} />;
   if (view === "renewals") return <RenewalRun T={T} contacts={contacts} templates={templates} mergeOpts={mergeOpts} headerHTMLFor={headerHTMLFor} onBack={() => setView("list")} goLabels={goLabels} goEnvelopes={goEnvelopes} goBatchEmail={goBatchEmail} />;
-  if (view === "generate" && genFor) return <LetterGenerate T={T} template={genFor} mergeOpts={mergeOpts} contacts={contacts} initialGroup={genGroup} initialContactId={genContact} headerHTML={headerHTMLFor(genFor)} orgName={(orgInfo && orgInfo.name) || ""} onBack={() => { setGenFor(null); setGenGroup(null); setView("list"); }} goLabels={goLabels} goEnvelopes={goEnvelopes} goBatchEmail={goBatchEmail} />;
 
+  const pickTemplate = (t) => lctx.goWith && lctx.goWith("mailing", { kind: "letter", templateId: t.id });
   const letters = templates.filter((t) => (t.kind || "letter") !== "invoice");
   const invoices = templates.filter((t) => t.kind === "invoice");
   const card = (t) => (
     <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 8, background: T.surface }}>
-      <span style={{ fontSize: 20 }}>{t.kind === "invoice" ? "🧾" : "📝"}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 15, fontWeight: 700 }}>{t.name}</div>
         <div style={{ fontSize: 14, color: T.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bodySnippet(t.body, 70)}</div>
       </div>
-      <button onClick={() => { setGenFor(t); setView("generate"); }} style={btn(T, "primary", "sm")}>Generate</button>
+      <button onClick={() => pickTemplate(t)} style={btn(T, "primary", "sm")}>Use</button>
       <button onClick={() => { setEditing(t); setView("edit"); }} style={btn(T, "secondary", "sm")}>Edit</button>
       <button onClick={() => duplicateTemplate(t)} style={linkBtn(T)}>Duplicate</button>
       <button onClick={() => removeTemplate(t.id)} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
@@ -168,12 +154,12 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
   );
 
   return (
-    <Page T={T} title="Letters" help={HELP.letters} sub="Build mail-merge letters and membership invoices. Click fields to drop in contact information, then generate and print for one person or a whole group."
-      action={<><button onClick={() => setView("renewals")} style={btn(T, "secondary")}>Renewal run</button><button onClick={() => (lctx.setPage ? lctx.setPage("lists") : setView("selections"))} title="Saved selections now live under People → Lists" style={btn(T, "secondary")}>Saved selections</button>{goBatchEmail && <button onClick={goBatchEmail} style={btn(T, "secondary")}>Batch email</button>}<button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>+ Invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>+ Letter</button></>}>
-      <Tabs T={T} label="Letters" value={tab} onChange={setTab} tabs={[{ id: "letters", label: "Letter templates", count: letters.length }, { id: "invoices", label: "Invoice templates", count: invoices.length }, { id: "headers", label: "Headers", count: heads.length }]} />
+    <Page T={T} title="Templates and letterheads" help={HELP.letters} back={onBack}
+      action={<><button onClick={yearEndStatements} style={btn(T, "secondary")}>Year-end statements</button><button onClick={() => newTemplate("invoice")} style={btn(T, "secondary")}>New invoice</button><button onClick={() => newTemplate("letter")} style={btn(T)}>New letter</button></>}>
+      <Tabs T={T} label="Letters" value={tab} onChange={setTab} tabs={[{ id: "letters", label: "Letters", count: letters.length }, { id: "invoices", label: "Invoices", count: invoices.length }, { id: "headers", label: "Letterheads", count: heads.length }]} />
       {tab === "letters" && (
-        <Panel T={T} title="Letter templates">
-          {letters.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No letter templates yet. Use “+ Letter” above to add one.</div> : letters.map(card)}
+        <Panel T={T}>
+          {letters.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No letter templates yet. Use “New letter” above to add one.</div> : letters.map(card)}
         </Panel>
       )}
       {stmtYearDlg && (
@@ -200,14 +186,14 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
         </div>
       )}
       {tab === "invoices" && (
-        <Panel T={T} title="Invoice templates">
-          {invoices.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No invoice templates yet. Use “+ Invoice” above to add one for membership dues.</div> : invoices.map(card)}
+        <Panel T={T}>
+          {invoices.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No invoice templates yet. Use “New invoice” above to add one for membership dues.</div> : invoices.map(card)}
         </Panel>
       )}
       {tab === "headers" && (
         <LetterheadManager T={T} heads={heads} setLetterheads={setLetterheads} orgInfo={orgInfo} logo={logo} setLogo={setLogo} onLogoFile={onLogoFile} />
       )}
-      {tab !== "headers" && <p style={tiny(T)}>Templates are shared with the per-contact letter tool and Settings. Deleting a template here removes it everywhere.</p>}
+      {tab !== "headers" && <p style={tiny(T)}>“Use” opens a new mailing with that letter. Deleting one here removes it everywhere.</p>}
     </Page>
   );
 }
@@ -252,7 +238,7 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
       </Panel>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "4px 0 10px" }}>
         <div style={{ fontSize: 14, color: T.textMuted }}>Compose one or more letterheads. The default is used by any template that doesn't pick its own.</div>
-        <button onClick={addHead} style={btn(T)}>+ New letterhead</button>
+        <button onClick={addHead} style={btn(T)}>New letterhead</button>
       </div>
       {(!orgInfo || !orgInfo.addr1) && <p style={{ ...tiny(T), color: T.orange }}>Tip: fill in your organization's address and contact info under Settings → Organization so letterheads have something to show.</p>}
       {heads.map((h) => (
@@ -292,93 +278,6 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
 }
 // ── generate a template for one contact or a batch, preview + print ──
 // ── Progress dialog shown while Mail Merge sends ──
-// ── Batch Email: compose and send a plain email to a group of contacts ──
-// ── Batch Email: compose one message for a group, then hand each copy to the
-// computer's own default email program one at a time (same mechanism as
-// Letters' "Email one at a time" — see EmailStepper below). Hestia never sends
-// anything itself; this only prepares messages and opens them for you to send.
-function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
-  const [subject, setSubject] = useState((intent && intent.subject) || "");
-  const [body, setBody] = useState((intent && intent.body) || "");
-  const [presetIds, setPresetIds] = useState((intent && intent.ids) || null);
-  const [presetLabel, setPresetLabel] = useState((intent && intent.label) || "");
-  const [group, setGroup] = useState(intent && intent.ids ? "custom" : "all");
-  const [step, setStep] = useState(null); // set to start the one-at-a-time stepper
-  const [isAsk, setIsAsk] = useState(false); // leave out "No solicitations" contacts
-  // Consume the intent once on arrival so a later visit without one doesn't reuse stale data.
-  React.useEffect(() => {
-    if (intent && intent.ids) {
-      setPresetIds(intent.ids); setPresetLabel(intent.label || ""); setGroup("custom");
-      if (intent.subject) setSubject(intent.subject);
-      if (intent.body) setBody(intent.body);
-      clearIntent && clearIntent();
-    }
-  }, [intent]);
-  const lists = extraGroups(React.useContext(HestiaCtx)); // contact lists and saved selections
-  const groups = [
-    ...(presetIds ? [{ value: "custom", label: presetLabel || `This list (${presetIds.length})` }] : []),
-    { value: "all", label: "All with email" },
-    { value: "members", label: "Members" },
-    { value: "donors", label: "Donors" },
-    { value: "volunteers", label: "Volunteers" },
-    { value: "active", label: "Active members" },
-    ...lists.map((g) => ({ value: g.id, label: g.label })),
-  ];
-  const recipients = useMemo(() => {
-    if (group === "custom" && presetIds) {
-      const idSet = new Set(presetIds);
-      return onePerEmail(contacts.filter((c) => idSet.has(c.id) && c.email && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
-    }
-    let list = contacts.filter((c) => c.email && !c.emailOptOut && !c.deceased);
-    if (group === "members") list = list.filter((c) => c.level);
-    else if (group === "donors") list = list.filter((c) => (c.tags || []).includes("Donor"));
-    else if (group === "volunteers") list = list.filter((c) => (c.tags || []).includes("Volunteer"));
-    else if (group === "active") list = list.filter((c) => c.level && (c.status === "active" || isLifetime(c)));
-    else { const g = lists.find((x) => x.id === group); if (g) list = list.filter(g.filter); }
-    return onePerEmail(list.filter((c) => c.commPref !== "No contact" && c.commPref !== "Print only").filter(solicitOk(isAsk)).sort(byLastName));
-  }, [contacts, group, presetIds, lists.map((g) => g.id).join("|"), isAsk]);
-
-  return (
-    <Page T={T} title="Batch Email" help={HELP.email} sub="Compose a message once, then open it in your email program for a batch of recipients at a time." back={onBack}>
-      {/* the message box is plain text: escaped so "<jo@example.org>" isn't taken for formatting and dropped */}
-      {step && <EmailStepper T={T} recipients={recipients} contacts={contacts} template={{ name: subject || "Message", body: escHtml(body) }} orgInfo={orgInfo} step={step} setStep={setStep} onClose={() => setStep(null)} />}
-      <div className="two-col" style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <div style={{ flex: "1 1 400px", minWidth: 0 }}>
-          <Panel T={T} title="Compose">
-            <div style={{ marginBottom: 12 }}>
-              <Select T={T} label="Send to" value={group} onChange={setGroup} options={groups} />
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
-                <input type="checkbox" checked={isAsk} onChange={(e) => setIsAsk(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
-                This email asks for money {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}
-              </label>
-            </div>
-            <div style={{ marginBottom: 12 }}>
-              <Field T={T} label="Subject" value={subject} onChange={setSubject} />
-            </div>
-            <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder="Write your message here. Use {first_name}, {full_name}, or {org_name} for simple merge fields." style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 15, color: T.text, resize: "vertical", fontFamily: T.fontBody, lineHeight: 1.6, boxSizing: "border-box" }} />
-            </div>
-            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>This hands each message to your computer's own email program, plain text, a batch at a time — you review and press send yourself over there.</p>
-            <button onClick={() => setStep({ start: 0, batchSize: 10, subject, opened: new Set() })} disabled={!subject.trim() || !body.trim() || !recipients.length} style={{ ...btn(T), opacity: subject.trim() && body.trim() && recipients.length ? 1 : 0.5 }}>Start — {recipients.length} recipient{recipients.length === 1 ? "" : "s"}</button>
-          </Panel>
-        </div>
-        <div style={{ flex: "0 0 260px", minWidth: 220 }}>
-          <Panel T={T} title={"Recipients (" + recipients.length + ")"}>
-            {recipients.slice(0, 20).map((c) => (
-              <div key={c.id} style={{ padding: "5px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
-                <div style={{ fontWeight: 600 }}>{fullName(c)}</div>
-                <div style={{ color: T.textMuted, fontSize: 14 }}>{c.email}</div>
-              </div>
-            ))}
-            {recipients.length > 20 && <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0 0" }}>… and {recipients.length - 20} more</p>}
-            {recipients.length === 0 && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No contacts with email in this group.</p>}
-          </Panel>
-        </div>
-      </div>
-    </Page>
-  );
-}
 // ── Email one at a time: opens each recipient's message in the computer's own
 // email program (Outlook, Mail, Thunderbird, whatever is set as default) via
 // mailto:, instead of Hestia sending it directly through its own SMTP config.
@@ -522,228 +421,6 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
         </div>
       </div>
     </div>
-  );
-}
-function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initialContactId, headerHTML, orgName, onBack, goLabels, goEnvelopes, goBatchEmail }) {
-  const cs = contacts || [];
-  const lh = headerHTML || "";
-  const orgInfoName = orgName || "our organization";
-  const [scope, setScope] = useState(initialGroup ? "group" : "one"); // one | group
-  const [contactId, setContactId] = useState(initialContactId || "");
-  const [group, setGroup] = useState(initialGroup || "members_due");
-  // Batch queue: type names, check them off, print the checked set in one run
-  const [queue, setQueue] = useState([]); // [{id, checked}]
-  const queueAdd = (id) => { if (!id) return; setQueue((prev) => prev.some((x) => x.id === id) ? prev : [...prev, { id, checked: true }]); };
-  const queueToggle = (id) => setQueue((prev) => prev.map((x) => x.id === id ? { ...x, checked: !x.checked } : x));
-  const queueRemove = (id) => setQueue((prev) => prev.filter((x) => x.id !== id));
-  const [excludeNoAddr, setExcludeNoAddr] = useState(true); // skip contacts with no street address when printing a group
-  // When two linked spouses are both in the group, send the household ONE
-  // letter instead of two to the same address. On by default: a couple getting
-  // duplicate mail is the more embarrassing and more expensive mistake.
-  const [onePerHousehold, setOnePerHousehold] = useState(true);
-  const [isAsk, setIsAsk] = useState(() => looksLikeAsk(template)); // leave out "No solicitations" contacts
-  // Was a LOCAL check that only looked at addr1 — meaning a contact flagged
-  // "bad address" (but with some addr1 text still on file) could still get
-  // printed and mailed here, even though every other mailing surface
-  // (Envelopes, Labels, Postcards) already excludes them via the shared
-  // hasMailingAddress(). Fixed to use the same single choke point.
-  const hasAddr = hasMailingAddress;
-  const groups = [
-    { id: "members_due", label: "Members with dues due", filter: (c) => c.level && !c.deceased && !c.familyOf && !isLifetime(c, mergeOpts.levels) && (c.status === "due" || c.status === "lapsed") }, // covered family members: the primary gets the letter
-    { id: "all_members", label: "All members", filter: (c) => !!c.level },
-    { id: "lapsing", label: "Members lapsing within 30 days", filter: (c) => { if (c.familyOf || isLifetime(c, mergeOpts.levels)) return false; const r = dayStart(c.renews); if (!r) return false; const t0 = new Date(); t0.setHours(0, 0, 0, 0); const in30 = new Date(t0.getTime() + 30 * 864e5); return r >= t0 && r <= in30; } },
-    { id: "donors", label: "All donors", filter: (c) => (c.tags || []).includes("Donor") },
-    { id: "pledges_due", label: "Pledge payments due (next 14 days or overdue)", filter: (c) => pledgesDue([c], mergeOpts.donations, donationBelongsTo).length > 0 },
-    { id: "all", label: "All contacts", filter: () => true },
-    ...extraGroups(React.useContext(HestiaCtx)), // contact lists and saved selections
-  ];
-  const selectedGroup = groups.find((g) => g.id === group) || groups[0];
-  // everyone in the chosen group, before the address filter
-  // Honor a contact's "No contact" preference here too, matching Envelopes and
-  // Labels. Was omitted before, so a "No contact" person got letters/emails
-  // despite the setting.
-  const groupMatches = (scope === "one" ? cs.filter((c) => c.id === contactId) : scope === "queue" ? queue.filter((x) => x.checked).map((x) => cs.find((c) => c.id === x.id)).filter(Boolean) : cs.filter(selectedGroup.filter)).filter((c) => c.commPref !== "No contact").filter(scope === "group" ? solicitOk(isAsk) : () => true);
-  const noContactExcluded = scope === "group" ? cs.filter(selectedGroup.filter).filter((c) => c.commPref === "No contact").length : 0;
-  // for a group, optionally drop anyone without a street address (single-contact prints are never filtered)
-  const addrFiltered = scope === "group" && excludeNoAddr ? groupMatches.filter(hasAddr) : groupMatches;
-  // When only one partner can get mail (the other has no address, a bad one, or has died), that
-  // partner keeps the household's letter; it used to go to whoever came first, and then to nobody.
-  const mailableFirst = [...addrFiltered.filter(hasAddr), ...addrFiltered.filter((c) => !hasAddr(c))];
-  const recipients = scope === "group" && onePerHousehold ? dedupeHouseholds(mailableFirst) : addrFiltered;
-  const excludedCount = scope === "group" && excludeNoAddr ? groupMatches.length - addrFiltered.length : 0;
-  const householdMerged = scope === "group" && onePerHousehold ? addrFiltered.length - recipients.length : 0;
-  // Of those excluded for lack of a mailing address, who can still be reached by email —
-  // the exact "send these people an email instead" follow-up.
-  const excludedWithEmail = (scope === "group" && excludeNoAddr)
-    ? groupMatches.filter((c) => !hasAddr(c) && !!(c.email || "").trim())
-    : [];
-  // Everyone in the current group/queue/one selection who has an email — a
-  // street address isn't relevant here, so this is computed from groupMatches
-  // (before the mailing address filter), same population BatchEmail would use.
-  const emailRecipients = onePerEmail(groupMatches.filter((c) => !!(c.email || "").trim() && !c.emailOptOut && !c.deceased && c.commPref !== "No contact" && !(scope === "group" && c.commPref === "Print only"))); // "Print only": a group email leaves them out, as Batch email does
-  // One-at-a-time email stepper: opens each message in the OS default mail app
-  // (Outlook, Mail, Thunderbird, etc.) via mailto:, instead of sending through
-  // Hestia's own SMTP config. Session-only progress — not persisted, so leaving
-  // this page resets where you were.
-  const [emailStep, setEmailStep] = useState(null); // { i, subject, opened: Set<id> }
-
-  // Full recipient breakdown — surfaced BEFORE the user commits to Print or Mail
-  // Merge, so they know exactly how many will go each way and who's being left out
-  // and why. Uses the same filters the send/print paths use so the numbers match.
-  const breakdown = useMemo(() => {
-    if (scope !== "group") return null;
-    const optsOut = (c) => c.emailOptOut || c.commPref === "Print only";
-    const mailMergeable = recipients.filter((c) => c.email && !optsOut(c));
-    const noEmail = recipients.filter((c) => !c.email);
-    const optedOut = recipients.filter((c) => c.email && optsOut(c));
-    return {
-      total: recipients.length,
-      groupTotal: groupMatches.length + noContactExcluded, // people the group filter picked, before ANY exclusion
-      mailMergeable: mailMergeable.length,           // will go via Mail Merge
-      noEmailWillPrint: noEmail.length,              // in recipients but no email → must be printed
-      optedOut: optedOut.length,                     // have email but on do-not-mail-merge → must be printed
-      noAddrSkipped: excludedCount,                  // no street address (only if the checkbox is on)
-      noContactExcluded,                             // "No contact" preference — always excluded
-    };
-  }, [scope, recipients, groupMatches, excludedCount, noContactExcluded]);
-
-  const docFor = (c) => letterDocHTML(template.body, c, mergeOpts, lh); // .letter-page breaks after itself
-  const printList = (list) => {
-    if (!list || list.length === 0) return;
-    // for the mailing history: everyone this run reached, including a spouse who shared the
-    // household's single letter
-    const printed = new Set(list.map((c) => c.id));
-    const ids = [...printed, ...addrFiltered.filter((c) => !c.deceased && !printed.has(c.id) && c.spouseId && printed.has(c.spouseId)).map((c) => c.id)];
-    const when = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    printHTML(template.name, list.map(docFor).join(""), undefined, { kind: "letter", name: `${template.name} \u2014 ${scope === "group" ? selectedGroup.label + ", " : ""}${when}`, template: template.name, templateId: template.id, ids });
-  };
-  // "Print all" = a paper copy for everyone with a mailing address (email is
-  // irrelevant here), sorted alphabetically so the stack matches the labels.
-  const printAllMailable = recipients.filter(hasMailingAddress).slice().sort(byLastName);
-  // A group prints only people with a usable mailing address. A single contact or a
-  // hand-picked batch prints exactly who you chose (was: Print stayed at 0 for anyone
-  // without an address, e.g. a letter to hand over in person).
-  const printTargets = scope === "group" ? printAllMailable : recipients;
-  const printAll = () => printList(printTargets);
-
-  return (
-    <Page T={T} title={`Generate: ${template.name}`} sub="Choose one contact or a group. Each copy fills in that person's details, then prints or emails." back={onBack}
-      action={<div style={{ display: "flex", gap: 8 }}>
-        {goLabels && <button onClick={() => goLabels(printAllMailable.map((c) => c.id), `From letters: ${template.name} (${printAllMailable.length})`)} disabled={!printAllMailable.length} style={{ ...btn(T, "secondary"), opacity: printAllMailable.length ? 1 : 0.5 }}>Labels</button>}
-        {goEnvelopes && <button onClick={() => goEnvelopes(printAllMailable.map((c) => c.id), `From letters: ${template.name} (${printAllMailable.length})`)} disabled={!printAllMailable.length} style={{ ...btn(T, "secondary"), opacity: printAllMailable.length ? 1 : 0.5 }}>Envelopes</button>}
-        <button onClick={() => setEmailStep({ start: 0, batchSize: 10, subject: template.name, opened: new Set() })} disabled={!emailRecipients.length} title="Opens messages in your computer's default email program in batches, so you review and send each yourself" style={{ ...btn(T, "secondary"), opacity: emailRecipients.length ? 1 : 0.5 }}>Email in batches ({emailRecipients.length})</button>
-        <button onClick={printAll} disabled={!printTargets.length} title={scope === "group" ? "Print a letter for everyone with a mailing address, in alphabetical order" : "Print a letter for the contact(s) you picked"} style={{ ...btn(T), opacity: printTargets.length ? 1 : 0.5 }}>Print {printTargets.length}{printAllMailable.length === 1 ? " letter" : " letters"}</button>
-      </div>}>
-      {emailStep && <EmailStepper T={T} recipients={emailRecipients} contacts={contacts} template={template} orgInfo={{ name: orgInfoName }} step={emailStep} setStep={setEmailStep} onClose={() => setEmailStep(null)} />}
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-        {/* Who panel — fixed narrow width */}
-        <div style={{ width: 260, flexShrink: 0 }}>
-        <Panel T={T} title="Who">
-          <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-            <button onClick={() => setScope("one")} style={{ ...btn(T, scope === "one" ? "primary" : "secondary", "sm"), flex: 1 }}>One contact</button>
-            <button onClick={() => setScope("group")} style={{ ...btn(T, scope === "group" ? "primary" : "secondary", "sm"), flex: 1 }}>A group</button>
-            <button onClick={() => setScope("queue")} style={{ ...btn(T, scope === "queue" ? "primary" : "secondary", "sm"), flex: 1 }}>A batch</button>
-          </div>
-          {scope === "one" ? (
-            <>
-              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Choose a contact</label>
-              <MemberSearch T={T} contacts={cs} value={contactId} onPick={setContactId} />
-            </>
-          ) : scope === "queue" ? (
-            <>
-              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Add contacts to the batch</label>
-              <MemberSearch T={T} contacts={cs.filter((c) => !queue.some((x) => x.id === c.id))} value="" onPick={queueAdd} />
-              {queue.length === 0 ? (
-                <p style={{ fontSize: 14, color: T.textDim, margin: "10px 0 0" }}>Type a name above and pick people — they collect here. Checked names print together in one batch.</p>
-              ) : (
-                <div style={{ marginTop: 12, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, overflow: "hidden" }}>
-                  {queue.map((x) => { const qc = cs.find((c) => c.id === x.id); if (!qc) return null; return (
-                    <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderBottom: `1px solid ${T.border}`, background: x.checked ? T.surface : T.surfaceAlt }}>
-                      <input type="checkbox" checked={x.checked} onChange={() => queueToggle(x.id)} style={{ width: 16, height: 16, accentColor: T.accent, flexShrink: 0 }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: x.checked ? T.text : T.textDim }}>{fullName(qc)}</div>
-                        <div style={{ fontSize: 14, color: T.textDim }}>{[qc.level, hasMailingAddress(qc) ? null : "no usable mailing address"].filter(Boolean).join(" · ")}</div>
-                      </div>
-                      <button onClick={() => queueRemove(x.id)} style={{ ...linkBtn(T), color: T.red, fontSize: 14, flexShrink: 0 }}>Remove</button>
-                    </div>
-                  ); })}
-                  <div style={{ padding: "7px 12px", fontSize: 14, color: T.textMuted }}>{queue.filter((x) => x.checked).length} of {queue.length} checked will print</div>
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <Select T={T} label="Send to" value={group} onChange={setGroup} options={groups.map((g) => ({ value: g.id, label: g.label }))} />
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 14, color: T.text, cursor: "pointer" }}>
-                <input type="checkbox" checked={excludeNoAddr} onChange={(e) => setExcludeNoAddr(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
-                Skip contacts with no street address
-              </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
-                <input type="checkbox" checked={onePerHousehold} onChange={(e) => setOnePerHousehold(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
-                One letter per household (couples get a single copy)
-              </label>
-              <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
-                <input type="checkbox" checked={isAsk} onChange={(e) => setIsAsk(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
-                <span>This letter asks for money (a renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{(() => { const n = cs.filter(selectedGroup.filter).filter((c) => c.noSolicit && c.commPref !== "No contact").length; return isAsk && n ? <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{n} left out</span> : null; })()}</span>
-              </label>
-              {householdMerged > 0 && <div style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0 25px" }}>{householdMerged} partner{householdMerged === 1 ? "" : "s"} merged into {householdMerged === 1 ? "their household\u2019s" : "their households\u2019"} letter. Use {"{household_name}"} in the template to address both.</div>}
-              {breakdown && (
-                <div style={{ marginTop: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "11px 13px" }}>
-                  <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>Who this reaches</div>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontFamily: T.fontDisplay, fontSize: 24, fontWeight: 800, color: T.text }}>{breakdown.mailMergeable}</span>
-                    <span style={{ fontSize: 14, color: T.textMuted }}>have an <strong style={{ color: T.text }}>email on file</strong> (not opted out) — usable with Email in batches</span>
-                  </div>
-                  {(breakdown.noEmailWillPrint > 0 || breakdown.optedOut > 0) && (
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
-                      <span style={{ fontFamily: T.fontDisplay, fontSize: 24, fontWeight: 800, color: T.text }}>{breakdown.noEmailWillPrint + breakdown.optedOut}</span>
-                      <span style={{ fontSize: 14, color: T.textMuted }}>need to be <strong style={{ color: T.text }}>printed</strong>{breakdown.optedOut > 0 ? ` (incl. ${breakdown.optedOut} excluded from email sends)` : ""}</span>
-                    </div>
-                  )}
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, borderTop: `1px solid ${T.border}`, paddingTop: 8, marginTop: 8 }}>
-                    <span style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 700, color: T.text }}>{breakdown.total}</span>
-                    <span style={{ fontSize: 14, color: T.textMuted }}>total in this send{breakdown.total !== breakdown.groupTotal ? ` · ${breakdown.groupTotal - breakdown.total} more matched the group but were excluded below` : ""}</span>
-                  </div>
-                  {(breakdown.noAddrSkipped > 0 || breakdown.noContactExcluded > 0) && (
-                    <div style={{ marginTop: 8, fontSize: 14, color: T.orange, lineHeight: 1.55 }}>
-                      Excluded: {[
-                        breakdown.noAddrSkipped > 0 ? `${breakdown.noAddrSkipped} with no street address` : null,
-                        breakdown.noContactExcluded > 0 ? `${breakdown.noContactExcluded} on "No contact" preference` : null,
-                      ].filter(Boolean).join(" · ")}
-                    </div>
-                  )}
-                  {excludedWithEmail.length > 0 && goBatchEmail && (
-                    <div style={{ marginTop: 10, padding: "10px 12px", background: T.accentSoft, border: `1px solid ${T.accentBorder}`, borderRadius: T.radiusSm, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 14, color: T.text }}>{excludedWithEmail.length} of those excluded {excludedWithEmail.length === 1 ? "has" : "have"} an email on file.</span>
-                      <button onClick={() => goBatchEmail(excludedWithEmail.map((c) => c.id), `Couldn't mail — ${selectedGroup.label} (${excludedWithEmail.length})`)} style={btn(T, "secondary", "sm")}>Email them instead</button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </Panel>
-        </div>
-
-        {/* Preview panel — fills remaining width */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-        <Panel T={T} title="Preview">
-          {recipients.length === 0 ? (
-            <div style={{ fontSize: 14, color: T.textMuted, padding: "20px 0", textAlign: "center" }}>{scope === "one" ? "Pick a contact to preview." : scope === "queue" ? "Add and check at least one contact above." : "No one matches this group right now."}</div>
-          ) : (
-            <>
-              {/* Render the merged letter as an actual page, not raw text */}
-              <div style={{ background: "#cbd5e1", padding: 16, borderRadius: T.radiusMd, overflowY: "auto", maxHeight: "60vh" }}>
-                <div style={{ width: 816, margin: "0 auto", zoom: 0.72, boxShadow: "0 1px 4px rgba(0,0,0,.15)", borderRadius: 4, overflow: "hidden" }}
-                  dangerouslySetInnerHTML={{ __html: safeHTML(letterDocHTML(template.body, recipients[0], mergeOpts, lh)) }} />
-              </div>
-              {scope !== "one" && recipients.length > 1 && <p style={tiny(T)}>Showing the first of {recipients.length}. Printing produces one per recipient, each on its own page.</p>}
-            </>
-          )}
-        </Panel>
-        </div>
-      </div>
-    </Page>
   );
 }
 // ── reusable letter editor: write a template, insert {fields}, see a live preview ──
@@ -1302,4 +979,4 @@ function LetterTemplates({ T, templates, setTemplates }) {
 }
 
 // ── exports ──
-export { Letters, LetterheadManager, BatchEmail, EmailStepper, LetterGenerate, LetterEditor, LetterTemplates };
+export { Letters, LetterheadManager, EmailStepper, onePerEmail, LetterEditor, LetterTemplates };
