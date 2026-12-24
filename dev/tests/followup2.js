@@ -31,7 +31,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const body = async () => p.locator('body').innerText();
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&()]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const tab = async (name) => { await p.locator('[role=tab]').filter({ hasText: new RegExp('^' + name) }).first().click(); await p.waitForTimeout(400); };
   const selectedTab = async () => (await p.locator('[role=tab][aria-selected=true]').first().innerText()).trim();
 
@@ -39,7 +39,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Fundraising', 'Membership');
   const tabs = (await p.locator('[role=tab]').allInnerTexts()).map((s) => s.replace(/\d+/g, '').trim());
   ok(JSON.stringify(tabs) === JSON.stringify(['Overview', 'Members', 'Renewals', 'Lapsed', 'Thank-yous', 'Cards', 'Checks']), '79 seven tabs: ' + JSON.stringify(tabs));
-  ok(/^Overview/.test(await selectedTab()) && /Membership status/.test(await body()) && !/Find members/.test(await body()), '79 opens on Overview; the member search is on its own tab');
+  ok(/^Overview/.test(await selectedTab()) && /Current members by level/.test(await body()) && !/Find members/.test(await body()), '79 opens on Overview; the member search is on its own tab');
   await tab('Members'); ok(/Find members/.test(await body()), '79 Members tab has the search');
   await tab('Renewals'); let t = await body();
   ok(/Renewal run this month/.test(t) && /First notice[\s\S]{0,90}?1 ready/.test(t) && /Renew in the next 30 days \(1\)/.test(t), '79 Renewals tab: stage counts and the next 30 days');
@@ -52,27 +52,25 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/Family level, nobody covered \(1\)/.test(t) && /Fay Family/.test(t), '79 Checks tab shows the membership checks');
   // a Dashboard jump with a status filter lands on Members
   await nav('', 'Dashboard');
-  const lapsedStat = p.locator('button').filter({ has: p.locator('div', { hasText: /^Lapsed$/ }) }).first();
-  if (await lapsedStat.count()) { await lapsedStat.click(); await p.waitForTimeout(600); ok(/^Members/.test(await selectedTab()) && /Find members/.test(await body()), '79 Dashboard → Lapsed opens Membership → Members, filtered'); }
-  else ok(false, '79 Dashboard Lapsed stat found');
+  await p.locator('main button').filter({ hasText: /current members$/ }).first().click(); await p.waitForTimeout(600); ok(/^Members/.test(await selectedTab()) && /Find members/.test(await body()), '79 Dashboard → current members opens Membership → Members, filtered');
 
   // ── 78: object donations ──
   await nav('Museum', 'Object donations');
   t = await body();
-  ok(/Object donations/.test(await p.locator('h1').first().innerText()), '78 Museum → Object donations opens');
+  ok(/Donated objects/.test(await selectedTab()), '78 Museum → Donated objects opens');
   ok(/Photograph album/.test(t) && /Railroad lantern/.test(t) && !/Oak filing cabinet/.test(t), '78 lists only gifts marked as museum objects');
   ok(/2026\.003/.test(t) && /not signed/.test(t) && /none yet/.test(t), '78 shows accession numbers and what is missing');
-  await p.locator('button').filter({ has: p.locator('div', { hasText: /^No signed deed of gift$/ }) }).first().click(); await p.waitForTimeout(300);
+  await p.locator('button').filter({ hasText: /^No signed deed/ }).first().click(); await p.waitForTimeout(300);
   t = await body(); ok(/Waiting for a signed deed of gift/.test(t) && /Photograph album/.test(t) && !/Railroad lantern/.test(t), '78 the count filters to gifts with no deed');
   // recording one from the gift form
   await nav('Fundraising', 'Giving');
-  await p.locator('button').filter({ hasText: /^\s*\+?\s*Record donation\s*$/ }).first().click(); await p.waitForTimeout(400);
-  await p.getByText('Donated items (in-kind)', { exact: true }).click(); await p.waitForTimeout(200);
+  await p.locator('button').filter({ hasText: /^\s*Record gift\s*$/ }).first().click(); await p.waitForTimeout(400);
+  await p.getByText('Donated items', { exact: true }).click(); await p.waitForTimeout(200);
   await p.locator('input[placeholder="Type a name or email…"]').last().fill('Dee'); await p.waitForTimeout(200); await p.locator('button:has-text("Dee Donor")').last().click(); await p.waitForTimeout(200);
   await p.locator('textarea').last().fill('Church bell, 1902');
   await p.getByText('A museum object', { exact: false }).click(); await p.waitForTimeout(200);
   await p.locator('input[aria-label="Accession number"]').fill('2026.020');
-  await p.locator('button').filter({ hasText: /^\s*Record in-kind gift\s*$/ }).click(); await p.waitForTimeout(1800);
+  await p.locator('button').filter({ hasText: /^\s*Save only\s*$/ }).click(); await p.waitForTimeout(1800);
   let saved = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')));
   const bell = (saved.data.donations || []).find((d) => /Church bell/.test(d.desc || ''));
   ok(!!bell && bell.museumObject === true && bell.accession === '2026.020' && !bell.deedDate, '78 the gift form saves a museum object with its accession number');
@@ -81,7 +79,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Correspondence', 'Letters');
   ok(await p.locator('[role=tablist][aria-label=Letters] [role=tab]').count() === 3, '61 Letters uses tabs for templates / invoices / headers');
   await nav('People', 'Contacts');
-  await p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await p.waitForTimeout(400);
+  await require('./pw').more(p, /^Clean up contacts/); await p.waitForTimeout(400);
   ok(await p.locator('[role=tablist] [role=tab]').count() === 3, '61 Clean up contacts uses tabs');
   await p.locator('button').filter({ hasText: /^\W*Back\s*$/ }).first().click().catch(() => {}); await p.waitForTimeout(300);
 
@@ -90,10 +88,10 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.locator('tr.hrow').filter({ hasText: 'Ida Individual' }).click(); await p.waitForTimeout(500);
   const header = await p.locator('main, body').first().innerText();
   ok(await p.evaluate(() => [...document.querySelectorAll('button')].filter((x) => x.innerText.trim() === 'Delete' && getComputedStyle(x).borderTopStyle === 'solid' && !x.closest('[role=menu]')).length) === 0, '57 the outlined Delete button is gone from the contact header (row Delete links remain)');
-  ok(await p.locator('button').filter({ hasText: /^Edit$/ }).count() >= 1 && await p.locator('button').filter({ hasText: /^Letter$/ }).count() >= 1, '57 Edit and Letter stay on the header');
+  ok(await p.locator('button').filter({ hasText: /^Edit$/ }).count() >= 1 && await p.locator('button').filter({ hasText: /^Write to them/ }).count() >= 1, '57 Edit and Write to them stay on the header');
   await p.locator('button[aria-haspopup=menu]').filter({ hasText: /^More/ }).first().click(); await p.waitForTimeout(200);
   const items = (await p.locator('[role=menuitem]').allInnerTexts()).map((s) => s.trim());
-  ok(JSON.stringify(items) === JSON.stringify(['Mailing label', 'Membership card', 'Print this record', 'Delete']), '57 More menu: ' + JSON.stringify(items));
+  ok(JSON.stringify(items) === JSON.stringify(['Membership card', 'Print this record', 'Delete']), '57 More menu: ' + JSON.stringify(items));
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   ok(await p.locator('[role=menu]').count() === 0, '57 Escape closes the menu');
   void header;
@@ -101,10 +99,10 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // ── 60: Settings side list ──
   await nav('', 'Settings');
   const groups = (await p.locator('[data-settings-nav] > div > div:first-child').allInnerTexts()).map((s) => s.trim().toLowerCase());
-  ok(groups.length === 7 && groups[0] === 'organization' && groups.includes('data & backup'), '60 Settings has a grouped side list: ' + JSON.stringify(groups));
+  ok(groups.length === 6 && groups[0] === 'organization' && groups.includes('data & backup'), '60 Settings has a grouped side list: ' + JSON.stringify(groups));
   await p.locator('[data-settings-nav] button').filter({ hasText: /^Membership Levels$/ }).click(); await p.waitForTimeout(300);
   ok(/Renewal dates/.test(await body()), '60 picking a section shows it');
-  ok(await p.locator('[data-settings-nav] button').count() === 14, '60 all 14 sections are reachable');
+  ok(await p.locator('[data-settings-nav] button').count() === 12, '60 all 12 sections are reachable');
 
   ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

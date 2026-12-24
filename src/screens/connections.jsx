@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import React, { useMemo, useState } from "react";
 import { Badge, HestiaCtx, Page, Panel, Select, Field, MemberSearch } from "../ui/primitives.jsx";
 import { TagPicker, TagFilter, tagCounts, mergeTagList } from "../ui/tagpicker.jsx";
@@ -78,7 +79,7 @@ function Connections({ T }) {
       </Panel>
       {conns.length === 0 ? (
         <Panel T={T}><div style={{ textAlign: "center", padding: "28px 10px", color: T.textMuted }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>🤝</div>
+          <div style={{ fontSize: 32, marginBottom: 8 }}><Glyph e="🤝" size={20} /></div>
           <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No connections yet</div>
           <div style={{ fontSize: 14, marginTop: 4 }}>Add the electrician you trust, the county records clerk, the printer who does your newsletter. Tag them so you can find them later.</div>
         </div></Panel>

@@ -20,14 +20,14 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
   const closePreview = async () => { await p.keyboard.press('Escape'); await p.waitForTimeout(300); };
   await nav('Correspondence', 'Labels');
   // 1. one label per household, widow(er) not addressed with the late spouse, text escaped, no ", TX"
-  await btnT(/^Print labels \(3\)$/).click(); await p.waitForTimeout(600);
+  await btnT(/^Print 3 labels$/).click(); await p.waitForTimeout(600);
   let doc = await lastDoc();
   ok(/John and Mary Smith/.test(doc) && !/>Mary Smith</.test(doc), 'couple gets one label addressed to both');
   ok(/>Pete Jones</.test(doc) && !/Rita/.test(doc), 'widower\'s label does not name the late spouse');
@@ -35,18 +35,19 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await closePreview();
   // 2. household toggle off -> one each
   await p.getByText('One per household (couples get a single piece addressed to both)').click(); await p.waitForTimeout(300);
-  ok(await btnT(/^Print labels \(4\)$/).count() === 1, 'household toggle off prints one label per person');
+  ok(await btnT(/^Print 4 labels$/).count() === 1, 'household toggle off prints one label per person');
   // 3. Email this group skips opted-out and deceased, one per inbox
-  ok(/Email this group \(2\)/.test(await body()), 'email group: John/Mary share one inbox, Ann opted out, Rita deceased -> 2: ' + ((await body()).match(/Email this group \(\d+\)/) || [''])[0]);
+  await btnT(/^Email$/).first().click(); await p.waitForTimeout(300); ok(/2 emails to send/.test(await body()) && /all 2 on BCC/.test(await body()), 'email group: John/Mary share one inbox, Ann opted out, Rita deceased -> 2: ' + ((await body()).match(/\d+ emails? to send/) || [''])[0]);
+  await btnT(/^Labels$/).first().click(); await p.waitForTimeout(300); await btnT(/Labels printing off center/).click(); await p.waitForTimeout(200);
   // 4. all columns off -> print refuses with a message instead of misplacing labels
   const boxes = p.locator('label').filter({ hasText: /^\s*Print\s*$/ }).locator('input[type=checkbox]');
   const n = await boxes.count(); for (let i = 0; i < n; i++) { await boxes.nth(i).uncheck(); await p.waitForTimeout(150); }
-  await btnT(/^Print labels/).first().click(); await p.waitForTimeout(400);
+  await btnT(/^Print \d+ labels/).first().click(); await p.waitForTimeout(400);
   ok(n === 3 && /All label columns are turned off/.test(await body()), 'all columns off: print explains instead of misplacing labels (' + n + ' columns)');
   await btnT(/^OK$/).first().click().catch(() => {}); await p.waitForTimeout(200);
   // 5. envelopes: escaped, household, and the reset dot clears BOTH offsets
   await nav('Correspondence', 'Envelopes');
-  await btnT(/^Print envelopes \(3\)$/).click(); await p.waitForTimeout(600);
+  await p.getByText('One per household (couples get a single piece addressed to both)').click(); await p.waitForTimeout(300); await btnT(/^Print 3 envelopes$/).click(); await p.waitForTimeout(600);
   doc = await lastDoc();
   ok(/John and Mary Smith/.test(doc) && /Ann &lt;Hara &amp; Co&gt;/.test(doc), 'envelopes: one per household and escaped');
   await closePreview();

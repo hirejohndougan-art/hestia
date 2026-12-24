@@ -107,7 +107,7 @@ function buildCalItems(from, to, { calEvents, events, grants, contacts, grantDea
   });
   (grantOpps || []).forEach((o) => {
     if (!(o.status === "Watching" || o.status === "Planning to apply") || o.cycle === "rolling") return;
-    const add = (v, what) => { if (inWin(v)) list.push({ id: `op-${o.id}-${what}-${v}`, title: `${what} deadline (library): ${o.funder}`, date: v, allDay: true, source: "grant", refId: o.id, color: CAL_COLORS.grant, notes: o.program || "" }); };
+    const add = (v, what) => { if (inWin(v)) list.push({ id: `op-${o.id}-${what}-${v}`, title: `${o.funder}: ${what === "LOI" ? "letter of inquiry" : "application"} due`, date: v, allDay: true, source: "grant", refId: o.id, color: CAL_COLORS.grant, notes: o.program || "" }); };
     const each = (iso, what) => {
       if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return;
       if (o.cycle !== "yearly") { add(iso.slice(0, 10), what); return; }

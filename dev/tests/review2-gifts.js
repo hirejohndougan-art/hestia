@@ -15,7 +15,7 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
     { id: 'g3', contact: 'Bob Beta', contactId: 'bob', amount: 12, fund: 'General', method: 'Register', date: iso(-10), receiptNo: '2026-0003', ack: true } ] };
 (async () => {
   const a = await app(SEED); const { p } = a;
-  const editRow = async (text) => { await p.locator('div').filter({ hasText: text }).filter({ has: p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await p.waitForTimeout(400); };
+  const editRow = async (text) => { await require('./pw').rowMenu(p, p.locator('tr[data-gift]').filter({ hasText: text }), /^Edit$/); await p.waitForTimeout(400); };
   const saveGift = async () => { await p.locator('button', { hasText: /^Save changes$/ }).click(); await p.waitForTimeout(300); };
   const gift = async (id) => (await a.data()).donations.find((d) => d.id === id);
   await a.nav('Giving');
@@ -23,13 +23,13 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   const method = p.locator('select').filter({ has: p.locator('option', { hasText: /^Credit card$/ }) }).last();
   ok(await method.locator('option:checked').innerText() === 'Register', 'a gift rung up at the register shows "Register" as its method, not Cash');
   await p.locator('button', { hasText: /^Cancel$/ }).last().click();
-  await a.openContact('Bob');
+  await a.openContact('Bob'); await a.tab('Dues & gifts');
   await p.locator('div').filter({ hasText: 'Register' }).filter({ has: p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await p.waitForTimeout(300);
   ok(await p.locator('select').filter({ has: p.locator('option', { hasText: /^Credit card$/ }) }).last().locator('option:checked').innerText() === 'Register', 'the same on the contact page');
   await p.locator('button', { hasText: /^Cancel$/ }).last().click();
   await a.nav('Giving');
   await editRow('#2026-0001');
-  await p.locator('input[placeholder^="Check #1234"]').fill('Check #1234, corrected'); await saveGift();
+  await p.locator('input[placeholder^="Anything to remember"]').fill('Check #1234, corrected'); await saveGift();
   let g = await gift('g1');
   ok(g.note === 'Check #1234, corrected', 'the edit itself is saved');
   ok(g.ack === true && g.ackDate === iso(-25) && g.ackTemplate === 'Built-in thank-you' && g.ackCopy === '<p>the letter we sent</p>', 'thank-you date, letter name and stored letter survive an edit');
@@ -46,11 +46,11 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   g = await gift('g1');
   ok(!g.tribute && !g.honoree && !g.tributeNotified, 'choosing "Not a tribute gift" removes the tribute');
   // a deleted gift's receipt number isn't given to the next donor
-  await a.p.locator('div').filter({ hasText: '#2026-0003' }).filter({ has: p.locator('button', { hasText: /^Delete$/ }) }).last().locator('button', { hasText: /^Delete$/ }).click(); await p.waitForTimeout(200);
+  await require('./pw').rowMenu(p, p.locator('tr[data-gift]').filter({ hasText: '#2026-0003' }), /^Delete$/); await p.waitForTimeout(200);
   await p.locator('button', { hasText: /^OK$|^Yes|^Confirm$/ }).first().click(); await p.waitForTimeout(300);
-  await p.locator('button', { hasText: /Record donation$/ }).first().click(); await p.locator('button', { hasText: /^Enter name$/ }).click();
+  await p.locator('button', { hasText: /^Record gift$/ }).first().click(); await p.locator('button', { hasText: /Type a name$/ }).click();
   await p.locator('input[placeholder="First Last or organization name"]').fill('Nina Next'); await p.locator('input[type=number]').last().fill('20'); await p.locator('input[type=date]').last().fill('2026-06-01');
-  await p.locator('button', { hasText: /^Record \$20\.00$/ }).click();
+  await p.locator('button', { hasText: /^Save only$/ }).click();
   const nina = (await a.data()).donations.find((x) => x.contact === 'Nina Next');
   ok(nina.receiptNo === '2026-0004', 'the next gift gets a new receipt number, not the deleted one\'s (' + nina.receiptNo + ')');
   // a cleared date can't be saved
@@ -60,18 +60,18 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await p.locator('button', { hasText: /^Cancel$/ }).last().click();
   // a gift recorded for the wrong person, corrected by typing the right name
   await editRow('#2026-0001');
-  await p.locator('button', { hasText: /^Enter name$/ }).click();
+  await p.locator('button', { hasText: /Type a name$/ }).click();
   await p.locator('input[placeholder="First Last or organization name"]').fill('Carl Gamma'); await saveGift();
   g = await gift('g1');
   ok(g.contact === 'Carl Gamma' && !g.contactId, 'retyping the donor unlinks the gift from the old donor');
-  await a.openContact('Dot');
+  await a.openContact('Dot'); await a.tab('Dues & gifts');
   await p.locator('div').filter({ hasText: 'Stock' }).filter({ has: p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await p.waitForTimeout(300);
   await p.locator('input[type=date]').last().fill(''); await saveGift();
   g = await gift('g0');
   ok(g.date === iso(-12) && /Enter the date before saving/.test(await a.body()), 'the same on the contact page: it asks for the date');
   for (const t of [/^OK$/, /^Cancel$/]) { const x = p.locator('button', { hasText: t }).last(); if (await x.count()) await x.click(); }
   // a pledge typed with a comma
-  await a.openContact('Dot'); await p.locator('button', { hasText: /Add pledge$/ }).first().click(); await p.waitForTimeout(300);
+  await a.openContact('Dot'); await a.tab('Dues & gifts'); await p.locator('button', { hasText: /Add pledge$/ }).first().click(); await p.waitForTimeout(300);
   await p.locator('input[aria-label="Pledge amount"]').fill('100'); await p.locator('input[aria-label="Pledge total"]').fill('$1,200'); await p.locator('.modal-card button', { hasText: /^Add pledge$/ }).click();
   const dot = (await a.data()).contacts.find((c) => c.id === 'dot');
   ok((dot.pledges || []).length === 1 && dot.pledges[0].total === 1200, 'a pledge total typed as "$1,200" is saved as 1200, not as open-ended (' + JSON.stringify((dot.pledges || []).map((x) => x.total)) + ')');

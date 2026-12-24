@@ -32,7 +32,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1800);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   // 0. start-up: inline photo + receipt moved out of the data file
@@ -54,7 +54,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(pay && pay.type === 'Check' && pay.checkNumber === '2207' && pay.src === 'event', 'waitlist promotion records the chosen method and check number (' + (pay && pay.type) + ')');
   // 2. Grants pending counts every "with the funder" stage
   await nav('Fundraising', 'Grants');
-  ok(/\$6,?000(\.00)?\s*Pending/.test(await body()), 'Pending counts "Under review" and "Submitted" ($6,000)');
+  ok(/\$6,?000(\.00)?\s*waiting on funders/.test(await body()), 'Pending counts "Under review" and "Submitted" ($6,000)');
   // 3. per-grant Customize: edit/remove the template item, and the grant's matching entry follows
   await p.locator('.hrow').filter({ hasText: 'Review Fund' }).first().click(); await p.waitForTimeout(400);
   await btnT(/Customize/).first().click(); await p.waitForTimeout(400);
@@ -79,7 +79,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('Store', 'Register');
   await p.locator('input[placeholder="0.00"]').first().fill('100'); await btnT(/^Open drawer/).first().click(); await p.waitForTimeout(400);
   await p.locator('button.hrow:has-text("History mug")').click(); await p.waitForTimeout(150);
-  await btnT(/^🎟️ Membership$/).click(); await p.waitForTimeout(400);
+  await p.locator('main button').filter({ hasText: /^Membership$/ }).click(); await p.waitForTimeout(400);
   await p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await p.waitForTimeout(200); await p.locator('button:has-text("Ann Alpha")').first().click();
   await btnT(/^Add \$35\.00 to sale$/).click(); await p.waitForTimeout(400);
   const donBtn = btnT(/Donation$/).first(); await donBtn.click(); await p.waitForTimeout(400);
@@ -104,7 +104,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(gift && gift.amount === 20 && gift.method === 'Cash' && gift.contactId === 'c1', 'gift recorded at completion, paid by Cash');
   // 6. refunding that cash sale takes the cash out of the open drawer, and reverses each part
   await btnT(/New sale|Next sale|Done/i).first().click().catch(() => {});
-  await nav('', 'Reports'); await p.locator('[data-report-cat="pos"]').click(); await p.waitForTimeout(400); await p.waitForTimeout(300);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'pos'); await p.waitForTimeout(400); await p.waitForTimeout(300);
   const sid = d.salesHistory[0].id;
   await p.locator(`tr.hrow:has-text("${sid}")`).first().click(); await p.waitForTimeout(300);
   await p.getByText('Refund / void').click(); await p.waitForTimeout(200); await btnT(/^Refund \$/).click(); await p.waitForTimeout(1300);

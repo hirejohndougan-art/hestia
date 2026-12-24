@@ -10,12 +10,12 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
   await p.locator('button').filter({ hasText: /^\W*Settings\s*$/ }).first().click(); await p.waitForTimeout(500);
   ok(!(await p.locator('select optgroup[label^="Dark themes"]').count()) && !/Color theme/.test(await p.locator('body').innerText()), 'Organization tab no longer has the theme dropdown');
   await tab('Theme');
-  ok(await p.locator('[data-testid=theme-grid] [data-theme^="dark:"]').count() === 40, '40 dark theme cards');
+  ok(await p.locator('[data-testid=theme-grid] [data-theme^="dark:"]').count() === 41, '41 dark theme cards');
   ok(await p.locator('[aria-pressed=true]').count() === 1, 'exactly one card marked in use');
   await p.locator('button').filter({ hasText: /^Dimmed$/ }).click(); await p.waitForTimeout(200);
   ok(await p.locator('[data-testid=theme-grid] [data-theme]').count() === 8, 'background filter "Dimmed" shows its 8 themes');
   await p.locator('button').filter({ hasText: /Light themes/ }).click(); await p.waitForTimeout(200);
-  ok(await p.locator('[data-testid=theme-grid] [data-theme^="light:"]').count() === 40, 'Light themes shows 40 light cards (filter reset)');
+  ok(await p.locator('[data-testid=theme-grid] [data-theme^="light:"]').count() === 41, 'Light themes shows 41 light cards (filter reset)');
   const bgBefore = await p.evaluate(() => getComputedStyle(document.querySelector('[data-testid=theme-grid]').closest('div[style]').parentElement).backgroundColor);
   ok(await p.locator('[aria-pressed=true]').count() === 0, 'switching the view to light changes nothing yet (no light card in use)');
   await p.locator('[data-theme="light:sky"]').click(); await p.waitForTimeout(500);

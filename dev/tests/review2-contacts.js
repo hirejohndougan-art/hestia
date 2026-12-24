@@ -7,9 +7,10 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   // ── two people with one name ──
   let a = await app({ ...BASE, contacts: [P('sr', 'John', 'Smith', { city: 'Oldtown' }), P('jr', 'John', 'Smith', { city: 'Newtown' })],
     payments: [pay('p1', 'John Smith', 'sr', 37), pay('p2', 'John Smith', 'jr', 20), pay('p3', 'John Smith', undefined, 12, { src: 'sale', what: 'Shop sale S0044' })] });
-  await a.nav('Contacts'); await a.p.locator('tr.hrow', { hasText: 'Newtown' }).click(); await a.p.waitForTimeout(400);
+  await a.nav('Contacts'); await a.p.locator('tr.hrow', { hasText: 'Newtown' }).click(); await a.p.waitForTimeout(400); await a.tab('Dues & gifts');
   let t = await a.body();
   ok(/\$20\.00 total/.test(t) && !/\$37\.00/.test(t), "the dues history of one John Smith doesn't include the other's payment");
+  await a.tab('History'); t = await a.body();
   ok(/Shop sale\s*\$12\.00 by Check/.test(t), 'a shop sale on the timeline is called a shop sale, not a dues payment');
   ok(a.errs.length === 0, 'no errors ' + JSON.stringify(a.errs)); await a.close();
 
@@ -22,7 +23,7 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   // ── merging: the duplicate (d1) goes into the kept record (k1) ──
   const merge = async (k, d, more) => {
     const m = await app({ ...BASE, ...more, contacts: [P('k1', 'Ann', 'Alpha', { email: 'same@x.org', ...k }), P('d1', 'Annie', 'Alpha', { email: 'same@x.org', level: '', status: '', renews: '', tags: [], ...d }), ...((more || {}).contacts || [])] });
-    await m.nav('Contacts'); await m.p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await m.p.waitForTimeout(300);
+    await m.nav('Contacts'); await require('./pw').more(m.p, /^Clean up contacts/); await m.p.waitForTimeout(300);
     await m.tab('Duplicates'); await m.p.getByText('Compare', { exact: true }).first().click(); await m.p.waitForTimeout(300);
     await m.p.getByText('Save merged').click(); const out = await m.data(); ok(m.errs.length === 0, 'merge: no errors ' + JSON.stringify(m.errs)); await m.close();
     return { out, kept: out.contacts.find((c) => c.id === 'k1') };
@@ -54,7 +55,7 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   // ── "Delete duplicate" cleans up and can be restored, as Delete on a contact's own page does ──
   a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha', { email: 'same@x.org' }), P('d1', 'Ann', 'Alpha', { email: 'same@x.org', level: 'Family', family: ['kid'] }), P('kid', 'Kid', 'Alpha', { level: 'Family', familyOf: 'd1' })],
     volHours: [{ id: 'h1', volId: 'd1', date: '2026-02-01', hours: 2 }], events: [{ id: 'e1', name: 'Talk', date: '2026-03-01', ticket: 0, regs: [{ id: 'r1', name: 'Ann Alpha', contactId: 'd1' }], waitlist: [] }] });
-  await a.nav('Contacts'); await a.p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await a.p.waitForTimeout(300);
+  await a.nav('Contacts'); await require('./pw').more(a.p, /^Clean up contacts/); await a.p.waitForTimeout(300);
   await a.tab('Duplicates'); await a.p.getByText('Compare', { exact: true }).first().click(); await a.p.waitForTimeout(300);
   await a.p.locator('button', { hasText: /^Delete duplicate$/ }).click(); await a.p.waitForTimeout(200); await a.p.locator('button', { hasText: /^(OK|Yes|Confirm|Delete)$/ }).last().click();
   let d = await a.data(); const kid = d.contacts.find((c) => c.id === 'kid');
@@ -64,7 +65,7 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
 
   // ── an organization created from a person's record isn't a member ──
   a = await app({ ...BASE, contacts: [P('k1', 'Ann', 'Alpha')] });
-  await a.openContact('Ann'); await a.p.locator('input[placeholder^="Search organizations"]').fill('Rotary Club'); await a.p.waitForTimeout(200);
+  await a.openContact('Ann'); await a.tab('Family & organizations'); await a.p.locator('input[placeholder^="Search organizations"]').fill('Rotary Club'); await a.p.waitForTimeout(200);
   await a.p.locator('button', { hasText: /as a new organization$/ }).dispatchEvent('mousedown'); d = await a.data();
   const org = d.contacts.find((c) => c.org === 'Rotary Club');
   ok(org && org.status === '' && d.contacts[0].orgLinks.length === 1, 'an organization created from a person\'s record has no membership status');

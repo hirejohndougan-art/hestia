@@ -1,5 +1,6 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { Badge, ErrorBoundary, HestiaCtx, Page, Panel, Select, Td, Th, MemberSearch, Field, Tabs } from "../ui/primitives.jsx";
-import { Chips, RowMenu } from "../ui/blocks.jsx";
+import { Chips, RowMenu, MoreMenu } from "../ui/blocks.jsx";
 import { DonationEntryModal, PledgeModal, RenewModal, TxnEditModal, ackGift, ackDues } from "./giving.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, linkBtn, muted2, tiny, two, lblS } from "../ui/style.jsx";
@@ -308,36 +309,13 @@ function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePai
   );
 }
 // "More ▾" menu for rare actions (build list 57): closes on a pick, a click elsewhere, or Escape.
-function MoreMenu({ T, items, label }) {
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef(null);
-  React.useEffect(() => {
-    if (!open) return undefined;
-    const off = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  const list = (items || []).filter(Boolean);
-  return (
-    <span ref={ref} style={{ position: "relative", display: "inline-block" }}>
-      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} style={btn(T, "secondary")}>{label || "More"} {"\u25be"}</button>
-      {open && (
-        <div role="menu" style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, minWidth: 190, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, padding: 4, zIndex: 50 }}>
-          {list.map((it, n) => (
-            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick && it.onClick(); }}
-              style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderTop: it.danger && n > 0 ? `1px solid ${T.border}` : "none", background: "transparent", padding: "8px 10px", fontSize: 14.5, color: it.danger ? T.red : T.text, cursor: "pointer", borderRadius: T.radiusSm, fontFamily: "inherit" }}>{it.label}</button>))}
-        </div>)}
-    </span>
-  );
-}
 // Is this payment this person's? By the contact link when there is one (theirs, or a gift membership
 // for them), else by the name. Going by name as well showed a father's dues on the son's record.
 const paymentIsFor = (p, c) => (p.contact || p.forContact) ? p.contact === c.id || p.forContact === c.id : !!p.who && p.who === fullName(c);
 const blankContact = () => ({ id: "c" + Date.now(), first: "", last: "", org: "", type: "Individual", email: "", altEmail: "", cell: "", work: "", landline: "", family: [], addr1: "", addr2: "", city: "", state: "TX", zip: "", tags: [], level: "", status: "", joined: todayISO(), renews: "", commPref: "Email", emailOptOut: false, notes: "" });
 function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, letterTemplates, donations, setDonations, payments, setPayments, addActivity, contactTags, setContactTags, letterLogo, orgInfo, levels, letterheads, sel, setSel, recentContacts, go, sendToLabels, volHours, setVolHours, shifts, setShifts, events, setEvents, activityLog, customFields, fromReport }) {
   const ctx = React.useContext(HestiaCtx);
-  const [q, setQ] = useState(""); const [tag, setTag] = useState("All");
+  const [q, setQ] = useState(""); const [tag, setTag] = useState((intent && intent.list) || "All");
   const [manageLists, setManageLists] = useState(false);
   const [renewDialog, setRenewDialog] = useState(null); // { contact }
   const [txnEdit, setTxnEdit] = useState(null); // { kind:'donation'|'payment', rec } being edited
@@ -396,7 +374,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   const PER_PAGE = 50;
   const [show, setShow] = useState("all"); // all | connections | noconnections (0.9.108)
   const [memFilter, setMemFilter] = useState((intent && intent.member) || "all");
-  React.useEffect(() => { if (intent && intent.member) { setMemFilter(intent.member); setQ(""); setTag("All"); } if (intent && intent.add) setEditing(blankContact()); }, [intent && intent.at]); // a page opened with a filter (People → Lists, 0.9.116) // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
+  React.useEffect(() => { if (intent && intent.member) { setMemFilter(intent.member); setQ(""); setTag("All"); } if (intent && intent.list) { setTag(intent.list); setMemFilter("all"); setQ(""); } if (intent && intent.add) setEditing(blankContact()); }, [intent && intent.at]); // a page opened with a filter (People → Lists, 0.9.116) // membership filter (0.9.115): all | members | nonmembers | current | due | lapsed | lifetime
   // one word for where someone stands; covered family members follow their primary
   const memState = (c) => !c.level ? "none" : isLifetime(c, LV) ? "lifetime" : c.status === "lapsed" ? "lapsed" : c.status === "due" ? "due" : "current";
   const memOk = (c) => memFilter === "all" ? true : memFilter === "members" ? !!c.level : memFilter === "nonmembers" ? !c.level : memFilter === "current" ? ["current", "lifetime"].includes(memState(c)) : memState(c) === memFilter;
@@ -451,6 +429,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
   const flaggedCount = useMemo(() => contacts.filter((c) => contactIssues(c).length > 0).length, [contacts]);
   // commit a resolved merge: `keep` is the final record (keepId = which original to overwrite), drop the other
   const commitMerge = (resolved, keepId, dropId) => {
+    const gone = contacts.find((c) => c.id === dropId); if (ctx.nameChange) ctx.nameChange(`Merged ${gone ? fullName(gone) || "a contact" : "a contact"} into ${fullName(resolved)}`);
     applyMerge({ contacts, donations, S: { contacts: setContacts, donations: setDonations, payments: setPayments, volHours: setVolHours, shifts: setShifts, events: setEvents, researchRequests: ctx.setResearchRequests, tasks: ctx.setTasks, committees: ctx.setCommittees, mainTeamUser: ctx.setMainTeamUser, documents: ctx.setDocuments, mailLog: ctx.setMailLog, visitorLog: ctx.setVisitorLog } }, resolved, keepId, dropId);
     setComparePair(null);
   };
@@ -970,7 +949,7 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
     <Panel T={T} title={brief ? "Latest" : "Timeline"} head={brief ? <button onClick={brief} style={linkBtn(T)}>All history</button> : <Badge T={T}>{items.length}</Badge>}>
       {shown.map((it) => (
         <div key={it.id} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
-          <span style={{ flexShrink: 0, fontSize: 15 }}>{it.icon}</span>
+          <span style={{ flexShrink: 0, color: T.textMuted }}><Glyph e={it.icon} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, color: T.text }}>{it.label}</div>
             <div style={{ color: T.textMuted, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.detail}</div>
@@ -1013,7 +992,7 @@ function CommLogPanel({ T, contact, saveContact }) {
       {log.length === 0 && !adding && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No logged interactions yet.</p>}
       {log.map((entry, i) => (
         <div key={i} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
-          <span style={{ flexShrink: 0, fontSize: 15 }}>{entry.type === "call" ? "📞" : entry.type === "email" ? "✉" : entry.type === "meeting" ? "🤝" : "💬"}</span>
+          <span style={{ flexShrink: 0, color: T.textMuted }}><Glyph e={entry.type === "call" ? "📞" : entry.type === "email" ? "✉" : entry.type === "meeting" ? "🤝" : "💬"} /></span>
           <div style={{ flex: 1 }}>
             <div style={{ color: T.text }}>{entry.note}</div>
             <div style={{ fontSize: 14, color: T.textDim }}>{fmtAnyDate(entry.date)} · {entry.type}</div>
@@ -1103,7 +1082,7 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
           <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, maxHeight: 280, overflowY: "auto" }}>
             {pick.map((o) => (
               <button key={o.id} onMouseDown={(e) => { e.preventDefault(); connectAny(o); }} style={rowStyle}>
-                {"\uD83C\uDFDB\uFE0F "}{orgLabel(o)}
+                {orgLabel(o)}
                 {subLabel(o) ? <span style={{ color: T.textMuted, fontSize: 14 }}>{" \u00b7 " + subLabel(o)}</span> : null}
               </button>
             ))}
@@ -1215,7 +1194,7 @@ function ContactAttachments({ T, contact, saveContact }) {
         <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No files attached. Add signed forms, correspondence, or photos.</p>
       ) : files.map((a) => (
         <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-          <span style={{ fontSize: 18 }}>{(a.type || "").startsWith("image") ? "🖼️" : (a.type || "").includes("pdf") ? "📄" : "📎"}</span>
+          <Glyph e={(a.type || "").startsWith("image") ? "🖼️" : (a.type || "").includes("pdf") ? "📄" : "📎"} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</div>
             <div style={muted2(T)}>{kb(a.size)} · {fmtDate(a.added)}</div>
@@ -1237,7 +1216,7 @@ function ContactAttachments({ T, contact, saveContact }) {
               ? <img src={viewing.data} alt={viewing.name} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
               : (viewing.type || "").includes("pdf")
                 ? <iframe title={viewing.name} sandbox="allow-same-origin" src={viewing.data} style={{ border: 0, width: "100%", height: "100%" }} />
-                : <div style={{ padding: 30, textAlign: "center", color: "#333" }}><div style={{ fontSize: 32, marginBottom: 10 }}>📎</div><div style={{ fontSize: 15, marginBottom: 12 }}>{viewing.name}</div><a href={viewing.data} download={viewing.name} style={{ ...btn(T), textDecoration: "none" }}>Download to open</a></div>}
+                : <div style={{ padding: 30, textAlign: "center", color: "#333" }}><div style={{ fontSize: 32, marginBottom: 10 }}><Glyph e="📎" size={20} /></div><div style={{ fontSize: 15, marginBottom: 12 }}>{viewing.name}</div><a href={viewing.data} download={viewing.name} style={{ ...btn(T), textDecoration: "none" }}>Download to open</a></div>}
           </div>
         </div>
       )}

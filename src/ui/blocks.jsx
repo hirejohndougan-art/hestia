@@ -93,4 +93,27 @@ function RowMenu({ T, items, label }) {
     </span>
   );
 }
-export { ActionRow, HBars, VBars, Empty, Chips, RowMenu };
+function MoreMenu({ T, items, label }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const list = (items || []).filter(Boolean);
+  return (
+    <span ref={ref} style={{ position: "relative", display: "inline-block" }}>
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} style={btn(T, "secondary")}>{label || "More"} {"\u25be"}</button>
+      {open && (
+        <div role="menu" style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, minWidth: 190, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, padding: 4, zIndex: 50 }}>
+          {list.map((it, n) => (
+            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick && it.onClick(); }}
+              style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderTop: it.danger && n > 0 ? `1px solid ${T.border}` : "none", background: "transparent", padding: "8px 10px", fontSize: 14.5, color: it.danger ? T.red : T.text, cursor: "pointer", borderRadius: T.radiusSm, fontFamily: "inherit" }}>{it.label}</button>))}
+        </div>)}
+    </span>
+  );
+}
+export { MoreMenu, ActionRow, HBars, VBars, Empty, Chips, RowMenu };

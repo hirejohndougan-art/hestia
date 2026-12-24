@@ -23,7 +23,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   await nav('Correspondence', 'Letters');
@@ -48,21 +48,17 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   // 3. Generate for ONE contact with no address still prints
   await nav('Correspondence', 'Letters');
-  await btnT(/^Generate$/).first().click(); await p.waitForTimeout(400);
-  await p.locator('input[placeholder="Type a name or email…"]').first().fill('Bob'); await p.waitForTimeout(250);
-  await p.locator('button:has-text("Bob Smith")').first().click(); await p.waitForTimeout(300);
+  await btnT(/^Use$/).first().click(); await p.waitForTimeout(400); await require('./pw').who(p, ['Bob Smith']);
   const pb = btnT(/^Print 1/);
   ok(await pb.count() > 0 && await pb.first().isEnabled(), 'single contact without an address can still be printed');
   // 4. email in batches: one message per shared inbox
-  const eb = btnT(/Email in batches/);
-  await btnT(/^A group$/).click(); await p.waitForTimeout(200);
-  await p.locator('select').filter({ has: p.locator('option[value="all"]') }).first().selectOption('all'); await p.waitForTimeout(300);
-  await eb.first().click(); await p.waitForTimeout(400);
+  await require('./pw').who(p, 'Everyone'); await btnT(/^Email$/).first().click(); await p.waitForTimeout(300);
+  await btnT(/^Open 2 emails in batches$/).click(); await p.waitForTimeout(400);
   const stepTxt = await body();
   ok(/0 of 2 opened/.test(stepTxt), 'shared inbox gets one message (3 contacts with email, 2 addresses): ' + (stepTxt.match(/\d+ of \d+ opened/) || [''])[0]);
   await btnT(/^Close$/).first().click(); await p.waitForTimeout(200);
   // 5. editor Back asks before discarding changes
-  await p.locator('button').filter({ hasText: /Back$/ }).first().click(); await p.waitForTimeout(300);
+  await nav('', 'Letters');
   await btnT(/^Edit$/).first().click(); await p.waitForTimeout(600);
   await p.locator('.lbody').click(); await p.keyboard.type(' Extra words.'); await p.waitForTimeout(500);
   await btnT(/← Back/).first().dispatchEvent('mousedown'); await p.waitForTimeout(300);
@@ -75,7 +71,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.letterTemplates[0].body);
   await btnT(/^Edit$/).first().click(); await p.waitForTimeout(600);
   await btnT(/← Back/).first().dispatchEvent('mousedown'); await p.waitForTimeout(300);
-  ok(!/Extra words/.test(kept) && !/Leave without saving\?/.test(await body()) && /Letter templates/.test(await body()), 'discarded edits not saved; untouched template leaves without a prompt');
+  ok(!/Extra words/.test(kept) && !/Leave without saving\?/.test(await body()) && /Templates and letterheads/.test(await body()), 'discarded edits not saved; untouched template leaves without a prompt');
   ok(errs.filter((e) => !/sandboxed/.test(e)).length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

@@ -1,7 +1,7 @@
 import { CAL_COLORS, DOW, buildCalItems, CAL_REPEAT, PRIORITIES } from "../lib/calendar.js";
 import { DEFAULT_GRANT_CONFIG } from "../lib/grants.js";
 import { HELP } from "../lib/help.js";
-import { Page, Panel, Badge } from "../ui/primitives.jsx";
+import { Page, Panel, Badge, Tabs } from "../ui/primitives.jsx";
 import { appConfirm, appAlert } from "../lib/runtime.js";
 import { btn, useViewport, lblS } from "../ui/style.jsx";
 import { downloadText } from "../lib/print.js";
@@ -147,13 +147,13 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
   };
 
   return (
-    <Page T={T} title="Calendar" help={HELP.calendar} sub="Deadlines, events, and renewals in one place — plus your own events. Click a day to add one."
+    <Page T={T} title="Calendar" help={HELP.calendar} 
       action={<>
-        {["month", "week", "day", "agenda"].map((v) => <button key={v} onClick={() => { setView(v); if (v === "agenda") setCursor(new Date()); }} style={btn(T, view === v ? "primary" : "secondary", "sm")}>{v[0].toUpperCase() + v.slice(1)}</button>)}
         <button onClick={() => setShowExport(true)} style={btn(T, "secondary")}>Export</button>
-        <button onClick={() => newTaskOn(cursor)} style={btn(T, "secondary")}>+ Task</button>
-        <button onClick={() => newOn(cursor)} style={btn(T)}>+ Event</button>
+        <button onClick={() => newTaskOn(cursor)} style={btn(T, "secondary")}>New task</button>
+        <button onClick={() => newOn(cursor)} style={btn(T)}>New event</button>
       </>}>
+      <Tabs T={T} label="Calendar view" value={view} onChange={(v) => { setView(v); if (v === "agenda") setCursor(new Date()); }} tabs={[{ id: "month", label: "Month" }, { id: "week", label: "Week" }, { id: "day", label: "Day" }, { id: "agenda", label: "Agenda" }]} />
       {view !== "agenda" && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginBottom: 14 }}>
           <button onClick={() => move(-1)} style={btn(T, "secondary", "sm")}>‹ Prev</button>

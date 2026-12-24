@@ -18,7 +18,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   await nav('People', 'Volunteers');
@@ -36,7 +36,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/greater than zero/.test(await body()) && (await data()).volHours.length === 2, 'zero hours refused');
   await btnT(/^OK$/).first().click().catch(() => {}); await btnT(/^Cancel$/).first().click().catch(() => {});
   // remove from volunteers keeps past hours and past shifts; drops the upcoming shift
-  await btnT(/^Roster$/).click(); await p.waitForTimeout(200);
+  await btnT(/^Roster/).click(); await p.waitForTimeout(200);
   await p.locator('tr.hrow').filter({ hasText: 'Vera Vol' }).click(); await p.waitForTimeout(300);
   await btnT(/Remove from volunteers/).click(); await p.waitForTimeout(300);
   const msg = /Their past hours stay in your reports/.test(await body());
@@ -45,7 +45,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(msg && d.volHours.length === 2, 'removing a volunteer keeps their past hours');
   ok(d.shifts.find((s) => s.id === 's1').signups.length === 0 && d.shifts.find((s) => s.id === 's0').signups.length === 1, 'upcoming shift sign-up dropped, past one kept');
   // reports still name them
-  await nav('', 'Reports'); await p.locator('[data-report-cat="volunteers"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'volunteers'); await p.waitForTimeout(400);
   ok(/Vera Vol/.test(await body()) && !/Unknown/.test(await body()), 'hours report still names a former volunteer');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();

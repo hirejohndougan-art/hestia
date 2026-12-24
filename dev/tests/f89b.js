@@ -13,10 +13,10 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html') + ''); await p.waitForTimeout(1300);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   // Membership page -> Record membership
   await nav('Fundraising', 'Membership');
-  const rec = p.locator("button").filter({ hasText: /^\+ Record membership$/ });
+  const rec = p.locator("button").filter({ hasText: /^Record membership$/ });
   console.log('record buttons:', await rec.allInnerTexts());
   await rec.first().click(); await p.waitForTimeout(500);
   ok(errs.length === 0, 'Record membership opens when no level is named "Individual" ' + JSON.stringify(errs));

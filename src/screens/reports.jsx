@@ -4,6 +4,7 @@ import { dayStart, money, todayISO, toISODate, fmtDate, escHtml, fmtAnyDate } fr
 import { fullName, displayName, byLastName, hasMailingAddress, committeeName, teamMemberName, bgCheckState, addrLine1, addrLine2, addrCity, addrState, addrZip, donationBelongsTo } from "../lib/contacts.js";
 import { printHTML } from "../lib/receipts.js";
 import { sortReportHTML, defaultSort, compareNames, listName, markSortHeaders, sortForColumn, markRecordLinks } from "../lib/tablesort.js";
+import { ChevronDown } from "lucide-react";
 import React, { useState } from "react";
 import { SortTable } from "../ui/sorttable.jsx";
 import { useRemembered } from "../ui/remember.js";
@@ -193,20 +194,46 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
     </Panel>
   );
 }
-function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRefund, stock, setStock, contacts, saveContact, donations, payments, levels, givingTiers, inventory, drawerHistory, contactTags, tasks, committees, volHours, grants, grantConfig, initialCat, events, orgInfo, startBatchEmail }) {
-  const CATS = [
-    { id: "contact", icon: "🎟️", label: "Membership & contacts", desc: "Rosters, members due, dues paid, bad addresses, donor history, lists." },
-    { id: "financial", icon: "💰", label: "Financial", desc: "Giving, dues, sales, tax, payments, treasurer." },
-    { id: "pos", icon: "🧾", label: "Sales & register", desc: "Sales records, refunds, receipts." },
-    { id: "volunteers", icon: "🙋", label: "Volunteer hours", desc: "Hours by period, task, volunteer, or role." },
-    { id: "tasks", icon: "☑️", label: "Tasks", desc: "Open or completed tasks by person or committee." },
-    { id: "grants", icon: "📜", label: "Grants", desc: "Portfolio summary and per-grant detail." },
-    { id: "annual", icon: "📊", label: "Annual Report", desc: "Year-end summary for the board." },
-    { id: "board", icon: "📋", label: "Board Packet", desc: "Upcoming meeting prep: renewals, finances, tasks." },
-  ];
-  const [cat, setCat] = useState(CATS.some((c) => c.id === initialCat) ? initialCat : "contact");
-  // Nav submenu items re-target this page with a new initialCat — follow it.
-  React.useEffect(() => { if (CATS.some((c) => c.id === initialCat)) setCat(initialCat); }, [initialCat]);
+// ── Every report, in one list (0.9.122) ──
+// [category, report id]; no id means the category is one screen of its own. "Used most" repeats a few on top.
+const REPORT_NAMES = {
+  memroster: "Member list", due: "Members who owe dues", lapsed: "Lapsed members (win-back)", nonmembers: "Non-members", duespaid: "Who has paid dues", mem: "Member counts by level",
+  memactivity: "New, renewed and lapsed members", renewalrate: "Renewal rate", welcome: "Welcome calls to make",
+  donors: "Giving by donor", acksneeded: "Gifts not yet thanked", givingtiers: "Donors by giving level", appeals: "Giving by appeal",
+  retention: "Donors who stopped giving", pledges: "Pledges and balances", tributes: "Gifts in honor or memory", planned: "Planned gifts (bequests)",
+  contactroster: "Everyone, with addresses", listmailing: "Mailing list addresses", lists: "How many are on each list", unreachable: "People mail can\u2019t reach",
+  badaddress: "Bad addresses", statusreview: "Membership statuses to fix", bgchecks: "Volunteer background checks", termrebuild: "Rebuild membership history",
+  treasurer: "Treasurer\u2019s report", yoy: "Year over year", compare: "Compare two periods", payments: "Money in, by payment type",
+  ledger: "Every payment", donsdues: "Dues and donations", giving: "Donations", dues: "Dues payments received",
+  sales: "Shop sales", salestax: "Sales tax collected", drawer: "Cash drawer close-outs",
+  deposits: "Bank deposits", acctexport: "Export for QuickBooks (CSV)",
+};
+const SCREEN_NAMES = { board: "Board packet", annual: "Annual report", pos: "Sales records and refunds", volunteers: "Volunteer hours", tasks: "Task lists", grants: "Grants" };
+const C = (ids) => ids.map((id) => ["contact", id]); const F = (ids) => ids.map((id) => ["financial", id]);
+const REPORT_LIST = [
+  ["Used most", [["financial", "treasurer"], ["board"], ["annual"], ["contact", "memroster"], ["contact", "duespaid"]]],
+  ["Members", C(["memroster", "due", "duespaid", "lapsed", "mem", "memactivity", "renewalrate", "welcome"])],
+  ["Donors and gifts", C(["donors", "acksneeded", "givingtiers", "appeals", "retention", "pledges", "tributes", "planned"])],
+  ["Money", F(["treasurer", "yoy", "compare", "payments", "ledger", "donsdues", "giving", "dues", "deposits", "acctexport"])],
+  ["Shop", [...F(["sales", "salestax", "drawer"]), ["pos"]]],
+  ["Lists and mailing", C(["contactroster", "nonmembers", "listmailing", "lists", "unreachable"])],
+  ["Volunteers, tasks and grants", [["volunteers"], ["tasks"], ["grants"]]],
+  ["Records to fix", C(["badaddress", "statusreview", "bgchecks", "termrebuild"])],
+];
+const reportName = ([cat, id]) => (id ? REPORT_NAMES[id] || id : SCREEN_NAMES[cat]);
+const LAST_LINK = { is: "" };
+function ReportsCenter({ T, intent, salesHistory, setSalesHistory, addPayment, onCashRefund, stock, setStock, contacts, saveContact, donations, payments, levels, givingTiers, inventory, drawerHistory, contactTags, tasks, committees, volHours, grants, grantConfig, initialCat, events, orgInfo, startBatchEmail }) {
+  // the page opens where it was left, on the kind a link asked for, or on the Treasurer's report
+  const firstOf = (c) => (c === "contact" ? ["contact", "memroster"] : c === "financial" ? ["financial", "treasurer"] : [c]);
+  const [cur, setCur] = useRemembered("reports:open", ["financial", "treasurer"]);
+  const cat = cur[0];
+  // a link here (a Dashboard button, Claude) picks the report once; coming back from a person's page keeps yours
+  const link = `${initialCat || ""}:${(intent && intent.at) || ""}`;
+  React.useEffect(() => { if (!initialCat || LAST_LINK.is === link) return; LAST_LINK.is = link; if (intent && intent.report) setCur([initialCat, intent.report]); else if (initialCat !== cat) setCur(firstOf(initialCat)); }, [link]);
+  const [q, setQ] = useState("");
+  const [openGroups, setOpenGroups] = useRemembered("reports:groups", ["Used most"]);
+  const same = (r) => r[0] === cur[0] && (r[1] || "") === (cur[1] || "");
+  const flip = (g) => setOpenGroups((p) => (p.includes(g) ? p.filter((x) => x !== g) : [...p, g]));
 
   // refund handler is owned here so SalesRecords can reverse a sale (same logic
   // the old RecordsReports wrapper used).
@@ -219,26 +246,25 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
   const nameFor = (id) => { const v = volunteers.find((x) => x.id === id); if (v) return v.name; const c = (contacts || []).find((x) => x.id === id); return c ? fullName(c) : "Unknown"; };
   const taskTitleFor = (id) => { if (!id) return ""; const t = (tasks || []).find((x) => x.id === id); return t ? t.title : "(deleted task)"; };
 
-  // compact category list (the description shows under the page title once picked)
-  const railBtn = (c) => (
-    <button key={c.id} data-report-cat={c.id} onClick={() => setCat(c.id)} title={c.desc} aria-current={cat === c.id ? "page" : undefined} style={{
-      display: "flex", alignItems: "center", gap: 9, width: "100%", textAlign: "left",
-      padding: "8px 11px", marginBottom: 3, borderRadius: T.radiusSm, cursor: "pointer", border: "none",
-      background: cat === c.id ? T.accentSoft : "transparent", fontFamily: "inherit",
-    }}>
-      <span style={{ fontSize: 15, lineHeight: 1, width: 18, textAlign: "center" }}>{c.icon}</span>
-      <span style={{ fontSize: 14.5, fontWeight: cat === c.id ? 700 : 500, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
-    </button>
-  );
-
-  const activeCat = CATS.find((c) => c.id === cat) || CATS[0];
+  const ql = q.trim().toLowerCase();
+  const groups = REPORT_LIST.map(([label, items]) => [label, ql ? (label === "Used most" ? [] : items.filter((r) => `${reportName(r)} ${label}`.toLowerCase().includes(ql))) : items]).filter(([, items]) => items.length);
   return (
-    <Page T={T} title={"Reports — " + activeCat.label} help={HELP.recordsreports} sub={activeCat.desc}>
-      <div style={{ display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
-        {/* Reports is one menu entry since the menu rebuild (build list 54); the categories are this rail */}
-        <nav aria-label="Report categories" data-report-rail style={{ flex: "1 1 190px", maxWidth: 210 }}>{CATS.map(railBtn)}</nav>
-        <div style={{ flex: "999 1 420px", minWidth: 0 }}>
-          {cat === "contact" && <Reports T={T} contacts={contacts} saveContact={saveContact} donations={donations} stock={stock} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} orgInfo={orgInfo} startBatchEmail={startBatchEmail} category="contact" tabs={null} embedded />}          {cat === "financial" && <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category="financial" tabs={null} embedded />}
+    <Page T={T} title="Reports" help={HELP.recordsreports}>
+      <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <nav aria-label="Reports" data-report-rail style={{ flex: "1 1 250px", maxWidth: 290, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 14, position: "sticky", top: 8, maxHeight: "calc(100vh - 100px)", overflow: "auto", boxSizing: "border-box" }}>
+          <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a report" placeholder="Find a report" style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, color: T.text, padding: "9px 12px", fontSize: 14.5 }} />
+          {groups.length === 0 && <p style={{ fontSize: 14.5, color: T.textMuted, margin: "14px 4px 4px" }}>No report has that in its name.</p>}
+          {groups.map(([label, items]) => { const open = !!ql || openGroups.includes(label); return (
+            <div key={label} data-report-group={label} style={{ marginTop: 8 }}>
+              <button onClick={() => flip(label)} aria-expanded={open} style={{ display: "flex", width: "100%", minHeight: 38, alignItems: "center", justifyContent: "space-between", padding: "0 8px", border: "none", background: "transparent", color: T.text, fontSize: 14.5, fontWeight: 700, textAlign: "left" }}><span>{label}</span><ChevronDown aria-hidden="true" size={16} style={{ transform: open ? "rotate(180deg)" : "none", color: T.textMuted }} /></button>
+              {open && items.map((r) => { const on = same(r); return (
+                <button key={r.join(":")} {...(r[1] ? { "data-report": r[1] } : { "data-report-cat": r[0] })} onClick={() => setCur(r)} aria-current={on ? "page" : undefined}
+                  style={{ display: "block", width: "100%", textAlign: "left", minHeight: 36, padding: "6px 10px", border: "none", borderRadius: T.radiusSm, background: on ? T.accentSoft : "transparent", color: T.text, fontSize: 14.5, fontWeight: on ? 700 : 400 }}>{reportName(r)}</button>); })}
+            </div>); })}
+        </nav>
+        <div style={{ flex: "999 1 520px", minWidth: 0 }}>
+          {!cur[1] && <h2 style={{ fontFamily: T.fontDisplay, fontSize: 21, fontWeight: 800, margin: "0 0 12px" }}>{reportName(cur)}</h2>}
+          {cat === "contact" && <Reports T={T} contacts={contacts} saveContact={saveContact} donations={donations} stock={stock} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} orgInfo={orgInfo} startBatchEmail={startBatchEmail} category="contact" want={cur[1]} tabs={null} embedded />}          {cat === "financial" && <Reports T={T} contacts={contacts} donations={donations} stock={stock} payments={payments} levels={levels} inventory={inventory} drawerHistory={drawerHistory} salesHistory={salesHistory} contactTags={contactTags} category="financial" want={cur[1]} tabs={null} embedded />}
           {cat === "pos" && <SalesRecords T={T} salesHistory={salesHistory} onRefund={refundSale} tabs={null} embedded />}
           {cat === "volunteers" && <VolHoursReport T={T} volunteers={volunteers} volHours={volHours} tasks={tasks} nameFor={nameFor} taskTitleFor={taskTitleFor} />}
           {cat === "tasks" && <TaskReport T={T} tasks={tasks} contacts={contacts} committees={committees} />}
@@ -866,7 +892,7 @@ function GrantReport({ T, grants, cfg }) {
     </>
   );
 }
-function Reports({ T, contacts, saveContact, donations, stock, payments, levels, givingTiers, inventory, drawerHistory, salesHistory, contactTags, orgInfo, startBatchEmail, category, tabs, embedded }) {
+function Reports({ T, contacts, saveContact, donations, stock, payments, levels, givingTiers, inventory, drawerHistory, salesHistory, contactTags, orgInfo, startBatchEmail, category, want, tabs, embedded }) {
   const cs = contacts || []; const ds = donations || [];
   const LV = (levels && levels.length ? levels : LEVELS);
   const allLists = contactTags || [];
@@ -1338,29 +1364,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   // Plain names that say what you get, and groups for the list on the left (0.9.102:
   // "too many in one dropdown", "names don't say what I get"). People payments is left out:
   // "Dues and donations" lists the same lines and also takes a date range.
-  const REPORT_NAMES = {
-    memroster: "Member list", due: "Members who owe dues", lapsed: "Lapsed members (win-back)", nonmembers: "Non-members", duespaid: "Who has paid dues", mem: "Member counts by level",
-    memactivity: "New, renewed and lapsed members", renewalrate: "Renewal rate", welcome: "Welcome calls to make",
-    donors: "Giving by donor", acksneeded: "Gifts not yet thanked", givingtiers: "Donors by giving level", appeals: "Giving by appeal",
-    retention: "Donors who stopped giving", pledges: "Pledges and balances", tributes: "Gifts in honor or memory", planned: "Planned gifts (bequests)",
-    contactroster: "Everyone, with addresses", listmailing: "Mailing list addresses", lists: "How many are on each list", unreachable: "People mail can\u2019t reach",
-    badaddress: "Bad addresses", statusreview: "Membership statuses to fix", bgchecks: "Volunteer background checks", termrebuild: "Rebuild membership history",
-    treasurer: "Treasurer\u2019s report", yoy: "Year over year", compare: "Compare two periods", payments: "Money in, by payment type",
-    ledger: "Every payment", donsdues: "Dues and donations", giving: "Donations", dues: "Dues payments received",
-    sales: "Shop sales", salestax: "Sales tax collected", drawer: "Cash drawer close-outs",
-    deposits: "Bank deposits", acctexport: "Export for QuickBooks (CSV)",
-  };
-  const REPORT_GROUPS = category === "contact" ? [
-    ["Members", ["memroster", "due", "duespaid", "lapsed", "mem", "memactivity", "renewalrate", "welcome"]],
-    ["Donors & gifts", ["donors", "acksneeded", "givingtiers", "appeals", "retention", "pledges", "tributes", "planned"]],
-    ["Lists & mailing", ["contactroster", "nonmembers", "listmailing", "lists", "unreachable"]],
-    ["Clean-up", ["badaddress", "statusreview", "bgchecks", "termrebuild"]],
-  ] : [
-    ["Summaries", ["treasurer", "yoy", "compare", "payments"]],
-    ["Line by line", ["ledger", "donsdues", "giving", "dues"]],
-    ["Shop", ["sales", "salestax", "drawer"]],
-    ["Bank & bookkeeping", ["deposits", "acctexport"]],
-  ];
+  const REPORT_GROUPS = REPORT_LIST.filter((g) => g[0] !== "Used most").map(([label, items]) => [label, items.filter(([c, id]) => c === category && id).map(([, id]) => id)]);
   const HIDDEN_REPORTS = new Set(["peopleledger"]);
   reports.forEach((r) => { if (REPORT_NAMES[r.id]) r.title = REPORT_NAMES[r.id]; });
   const inCat = reports.filter((r) => (category === "contact" ? r.cat === "contact" : r.cat === "financial") && !HIDDEN_REPORTS.has(r.id));
@@ -1368,10 +1372,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   const groups = REPORT_GROUPS.map(([label, ids]) => [label, ids.map((id) => inCat.find((r) => r.id === id)).filter(Boolean)])
     .concat([["More", inCat.filter((r) => !grouped.has(r.id))]]).filter(([, rs]) => rs.length);
   const visible = groups.flatMap(([, rs]) => rs);
-  const isContact = category === "contact";
-  const [reportId, setReportIdRaw] = useRemembered(rkey("report"), visible[0] ? visible[0].id : reports[0].id);
-  // when the tab/category changes, snap to the first report in that category
-  React.useEffect(() => { if (visible[0] && !visible.some((r) => r.id === reportId)) setReportIdRaw(visible[0].id); /* eslint-disable-next-line */ }, [category]);
+  const [reportId, setReportIdRaw] = useRemembered(rkey("report"), want || (visible[0] ? visible[0].id : reports[0].id));
   const current = visible.find((r) => r.id === reportId) || visible[0];
   // Which of the shared filters each report actually reads (0.9.101). Before, the
   // whole Filters bar showed on every report, including ones that ignore it and
@@ -1400,6 +1401,8 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     setPreviewSort(null);
     setReportIdRaw(id);
   };
+  // the list of reports is on the Reports page; it says which one is wanted
+  React.useEffect(() => { if (want && want !== reportId && visible.some((r) => r.id === want)) setReportId(want); }, [want]);
   // The printable reports' preview: click a column heading to sort by it (again to reverse);
   // Print opens in the same order. null = the usual order (A–Z by name).
   const [previewSort, setPreviewSort] = useRemembered(rkey("previewSort"), null);
@@ -1428,26 +1431,10 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {tabs}
 
       <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
-      {/* 1. every report, grouped, always in view */}
-      <nav aria-label="Reports" style={{ flex: "0 0 230px", maxWidth: "100%", position: "sticky", top: 8 }}>
-        {groups.map(([label, rs]) => (
-          <div key={label} style={{ marginBottom: 14 }}>
-            {/* dark bar so each group stands out (0.9.103) — the theme's text colour as the
-                background and its page colour for the words, so it reads in light and dark themes */}
-            <div data-report-group={label} style={{ fontSize: 14, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: T.bg, background: T.text, borderRadius: T.radiusSm, padding: "6px 10px", marginBottom: 4 }}>{label}</div>
-            {rs.map((r) => { const on = current && current.id === r.id; return (
-              <button key={r.id} data-report={r.id} onClick={() => setReportId(r.id)} aria-current={on ? "page" : undefined}
-                style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "6px 10px", marginBottom: 1, border: "none", borderRadius: T.radiusSm, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, fontSize: 14, fontWeight: on ? 700 : 500 }}>
-                <span style={{ width: 18, textAlign: "center", flexShrink: 0 }}>{r.icon}</span><span>{r.title}</span>
-              </button>
-            ); })}
-          </div>
-        ))}
-      </nav>
       <div style={{ flex: "1 1 520px", minWidth: 0 }}>
       {current && <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 4 }}>
-        <h2 style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, margin: 0, flex: "1 1 auto" }}>{current.title}</h2>
-        {!current.special && <button onClick={() => previewHTML && printHTML(current.title, previewHTML.raw, undefined, undefined, { sort: previewHTML.sort })} style={btn(T, "primary", "sm")}>Print</button>}
+        <h2 style={{ fontFamily: T.fontDisplay, fontSize: 21, fontWeight: 800, margin: 0, flex: "1 1 auto" }}>{current.title}</h2>
+        {!current.special && <button onClick={() => previewHTML && printHTML(current.title, previewHTML.raw, undefined, undefined, { sort: previewHTML.sort })} style={btn(T)}>Print</button>}
       </div>}
       {current && <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5, margin: "0 0 14px", maxWidth: 720 }}>{current.desc}</p>}
 
@@ -1494,8 +1481,8 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
       {current && current.special === "retention" && <RetentionReport T={T} contacts={contacts} donations={donations} />}
       {current && current.special === "planned" && <PlannedGivingReport T={T} contacts={contacts} />}
       {current && current.special === "bgchecks" && <BackgroundChecksReport T={T} contacts={contacts} />}
-      {current && !current.special && <Panel T={T} title={<span style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ fontSize: 18 }}>{current.icon}</span>Preview</span>}>
-        <div style={{ background: "#fff", color: "#1e293b", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "22px 26px", maxHeight: "60vh", overflow: "auto" }}>
+      {current && !current.special && <Panel T={T}>
+        <div style={{ background: "#fff", color: "#1e293b", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "22px 26px", overflow: "auto" }}>
           <div dangerouslySetInnerHTML={{ __html: `<style>
             h1{font-size:20px;margin:0 0 2px;font-weight:800;}
             .sub{color:#64748b;font-size:13px;margin-bottom:14px;}
@@ -1516,7 +1503,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
   // description; the standalone Records & Reports page still draws its own.
   if (embedded) return body;
   return (
-    <Page T={T} title="Reports" help={HELP.recordsreports} sub={isContact ? "Membership, donor, and contact-list reports." : "Financial summaries: giving, dues, donations, sales, tax, payments, and the cash drawer."}>
+    <Page T={T} title="Reports" help={HELP.recordsreports}>
       {body}
     </Page>
   );

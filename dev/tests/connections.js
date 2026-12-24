@@ -18,7 +18,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const field = (label) => p.locator('label').filter({ hasText: new RegExp('^' + label + '$') }).locator('xpath=following-sibling::input').first();
   const tag = async (t) => { await p.locator('[data-tag-input]').first().fill(t); await p.locator('[data-tag-input]').first().press('Enter'); await p.waitForTimeout(100); };
 
@@ -81,11 +81,11 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await p.locator('input[placeholder^="Search name"]').fill('electrician'); await p.waitForTimeout(300);
   ok(/Ed Sparks/.test(await body()) && !/Ann Able/.test(await body()), 'Contacts search finds people by tag');
   await p.locator('input[placeholder^="Search name"]').fill(''); await p.waitForTimeout(200);
-  await p.locator('[data-contacts-show] select').selectOption('connections'); await p.waitForTimeout(300);
+  await p.locator('select[aria-label="List"]').selectOption('show:connections'); await p.waitForTimeout(300);
   t = await body(); ok(/Ed Sparks/.test(t) && !/Ann Able/.test(t) && !/Bo Board/.test(t), 'Show: Connections only');
-  await p.locator('[data-contacts-show] select').selectOption('noconnections'); await p.waitForTimeout(300);
+  await p.locator('select[aria-label="List"]').selectOption('show:noconnections'); await p.waitForTimeout(300);
   t = await body(); ok(!/Ed Sparks/.test(t) && /Ann Able/.test(t), 'Show: Leave out connections');
-  await p.locator('[data-contacts-show] select').selectOption('all'); await p.waitForTimeout(300);
+  await p.locator('select[aria-label="List"]').selectOption('All'); await p.waitForTimeout(300);
   await p.locator('tr').filter({ hasText: 'Bo Board' }).first().click(); await p.waitForTimeout(400);
   await btnT(/^Edit$/).first().click(); await p.waitForTimeout(400);
   await tag('County Historical Commission');

@@ -662,14 +662,14 @@ function FundsEditor({ T, donations, setDonations }) {
 }
 function GivingPage({ T, contacts, donations, setDonations, addActivity, payments, intent }) {
   const ctx = React.useContext(HestiaCtx);
-  const [showEntry, setShowEntry] = useState(!!(intent && intent.record));
+  const [showEntry, setShowEntry] = useState(intent && intent.record ? intent.kind || true : false);
   const [batchEntry, setBatchEntry] = useState(false); // quick entry for a stack of checks
   const [editRec, setEditRec] = useState(null);
   const [q, setQ] = useState("");
   const [fundFilter, setFundFilter] = useState("All");
   const SHOW = ["All gifts", "Needs a thank-you", "This year"];
   const [showFilter, setShowFilter] = useState(intent && SHOW.includes(intent.show) ? intent.show : "All gifts");
-  React.useEffect(() => { if (!intent) return; if (SHOW.includes(intent.show)) setShowFilter(intent.show); if (intent.record) setShowEntry(true); }, [intent && intent.at]);
+  React.useEffect(() => { if (!intent) return; if (SHOW.includes(intent.show)) setShowFilter(intent.show); if (intent.record) setShowEntry(intent.kind || true); }, [intent && intent.at]);
 
   const [tab, setTab] = useState("gifts");
   const [ticked, setTicked] = useState(() => new Set());
@@ -793,7 +793,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
           <span style={{ fontSize: 14, color: T.textMuted }}>{picked.length ? "" : "Tick gifts below to print only some."}</span>
         </div>)}
       <Panel T={T}>
-        {(q || fundFilter !== "All" || showFilter !== "All gifts") && <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 8 }}>{filtered.length} of {ds.length} \u00b7 {money(total)}</div>}
+        {(q || fundFilter !== "All" || showFilter !== "All gifts") && <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 8 }}>{filtered.length} of {ds.length} {"\u00b7"} {money(total)}</div>}
         {filtered.length === 0 ? (
           <div style={{ textAlign: "center", padding: "26px 0", color: T.textMuted }}>
             <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>{ds.length === 0 ? "No gifts recorded yet" : showFilter === "Needs a thank-you" && !q && fundFilter === "All" ? "Everyone has been thanked" : "No gifts match"}</div>
@@ -807,7 +807,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
                 <td style={{ padding: "9px 0 9px 4px" }}>{need && <input type="checkbox" checked={ticked.has(d.id)} onChange={() => tick(d.id)} aria-label={`Pick the gift from ${d.contact}`} />}</td>
                 <Td T={T} name>{d.anonymous ? <span style={{ fontStyle: "italic", fontWeight: 500 }}>Anonymous donor</span> : contactOf(d) && ctx.openContact ? <button onClick={() => ctx.openContact(contactOf(d).id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, fontSize: 14.5, textAlign: "left" }}>{d.contact}</button> : d.contact}</Td>
                 <Td T={T}>{isInkind(d) ? (Number(d.amount) > 0 ? <span title="Donated items: the donor's own estimate">{money(Number(d.amount))} est.</span> : "Items") : money(Number(d.amount) || 0)}</Td>
-                <Td T={T}><span style={{ whiteSpace: "nowrap" }}>{fmtAnyDate(d.date)}</span></Td>
+                <Td T={T}><span style={{ whiteSpace: "nowrap" }}>{fmtAnyDate(d.date)}</span><span style={{ display: "block", fontSize: 14, color: T.textDim, whiteSpace: "nowrap" }}>{[isInkind(d) ? "" : d.method === "Check" && d.checkNumber ? `Check ${d.checkNumber}` : d.method, d.receiptNo ? `#${d.receiptNo}` : ""].filter(Boolean).join(" \u00b7 ")}</span></Td>
                 <Td T={T}><span style={{ display: "block", maxWidth: 360 }}>{what(d)}</span></Td>
                 <Td T={T}>{d.ack ? <span title={d.ackTemplate ? `Letter: ${d.ackTemplate}` : undefined} style={{ whiteSpace: "nowrap" }}>{d.ackDate ? fmtAnyDate(d.ackDate) : "Yes"}</span> : need ? <strong style={{ color: T.orange }}>Not yet</strong> : <span style={{ color: T.textMuted }}>No name</span>}</Td>
                 <Td T={T}><span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>
@@ -848,7 +848,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
       </>}
 
       {/* Entry modal */}
-      {showEntry && <DonationEntryModal T={T} contacts={contacts} onSave={addDonation} canThank onClose={() => setShowEntry(false)} />}
+      {showEntry && <DonationEntryModal T={T} contacts={contacts} initial={showEntry === "object" ? { inkind: true, museumObject: true } : undefined} onSave={addDonation} canThank onClose={() => setShowEntry(false)} />}
       {editRec && <DonationEntryModal T={T} contacts={contacts} initial={editRec} onSave={updateDonation} onClose={() => setEditRec(null)} />}
     </Page>
   );
@@ -902,7 +902,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose, canThank })
   // by name would fail and the edit form would open with no contact selected,
   // even though the record is correctly linked.
   const initialLinked = initial && initial.contactId ? (contacts || []).find((c) => c.id === initial.contactId) : null;
-  const [mode, setMode] = useState(initial ? (initial.anonymous ? "anonymous" : ((initialLinked || contacts.find((c) => fullName(c) === initial.contact)) ? "existing" : "name")) : "existing");
+  const [mode, setMode] = useState(initial && (initial.id || initial.contact) ? (initial.anonymous ? "anonymous" : ((initialLinked || contacts.find((c) => fullName(c) === initial.contact)) ? "existing" : "name")) : "existing");
   const [contactId, setContactId] = useState(() => {
     if (!initial || initial.anonymous) return "";
     if (initialLinked) return initialLinked.id;

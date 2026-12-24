@@ -24,7 +24,7 @@ suite('review3-desk', [
     ok(/DTSTART;VALUE=DATE:20261101\r?\nDTEND;VALUE=DATE:20261102/.test(ics), 'Nov 1 to Nov 2: ' + (ics.match(/DTEND.*/) || [''])[0]);
   }],
   ['a calendar event can\'t be saved without a date', { data: {} }, async ({ p, ok, nav, btn, body, wait, saved }) => {
-    await nav('Calendar'); await btn(/^\+ Event$/).click(); await wait(200); await p.locator('input[placeholder="Event title"]').fill('Board retreat'); await p.locator('.modal-card input[type=date]').first().fill(''); await btn(/^Save$/).last().click(); await wait(300);
+    await nav('Calendar'); await btn(/^New event$/).click(); await wait(200); await p.locator('input[placeholder="Event title"]').fill('Board retreat'); await p.locator('.modal-card input[type=date]').first().fill(''); await btn(/^Save$/).last().click(); await wait(300);
     ok(/Choose a date/i.test(await body()), 'Hestia asks for the date'); ok(!((await saved()).calEvents || []).length, 'nothing invisible is saved');
   }],
   ['a yearly task from February 29 comes back on February 28', null, async ({ ok, libs }) => {
@@ -49,7 +49,7 @@ suite('review3-desk', [
   }],
   ['more than one Awarded / Closed / Pending stage can be typed', { data: { grants: [{ id: 'g1', funder: 'Moody Foundation', program: '', stage: 'Researching', amount: 100, deadlines: {}, checklist: {} }] } }, async ({ p, ok, nav, btn, wait, saved }) => {
     const typeIn = async (label) => { const i = p.locator('div', { has: p.locator(':scope > label', { hasText: label }) }).locator('input').first(); await i.click(); await i.fill(''); await p.keyboard.type('Under review, Site visit'); await p.keyboard.press('Tab'); await wait(200); return i.inputValue(); };
-    await nav('Grants'); await btn(/^Default template$/).click(); await wait(300); ok(await typeIn('"Pending" stages') === 'Under review, Site visit', 'typed text stays as typed (commas and spaces)');
+    await nav('Grants'); await require('./pw').more(p, /^Default template$/); await wait(300); ok(await typeIn('"Pending" stages') === 'Under review, Site visit', 'typed text stays as typed (commas and spaces)');
     ok(JSON.stringify((await saved()).grantConfig.pendingStages) === '["Under review","Site visit"]', 'default template saved: ' + JSON.stringify((await saved()).grantConfig.pendingStages));
     await p.locator('button').filter({ hasText: /Back$/ }).first().click(); await wait(200); await p.locator('.hrow', { hasText: 'Moody' }).first().click(); await wait(200); await btn(/^Customize$/).click(); await wait(200);
     await typeIn('"Closed/declined" stages'); ok(JSON.stringify((await saved()).grants[0].structure.closedStages) === '["Under review","Site visit"]', 'and for one grant: ' + JSON.stringify(((await saved()).grants[0].structure || {}).closedStages));
@@ -70,11 +70,11 @@ suite('review3-desk', [
     ok(JSON.stringify(s) === '["Not a fit","Not a fit","Planning to apply","Applied","Not a fit","Applied"]', JSON.stringify(s));
   }],
   ['someone added from the sign-in sheet isn\'t marked an active member', { data: { levels: [{ name: 'Individual', dues: 37.5, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }] } }, async ({ p, ok, nav, btn, saved, printed }) => {
-    await nav('Visitor Log'); await p.getByLabel('Name', { exact: true }).fill('Rosa Vela'); await btn(/^Add this line$/).click(); const c = (await saved()).contacts[0] || {};
+    await nav('Visitor Log'); await btn(/Type in a filled sign-in sheet/).click(); await p.getByLabel('Name', { exact: true }).fill('Rosa Vela'); await btn(/^Add this line$/).click(); const c = (await saved()).contacts[0] || {};
     ok(c.first === 'Rosa' && c.level === '' && c.status === '', 'no level, so no membership status: ' + JSON.stringify([c.level, c.status]));
   }],
   ['two people sharing one email are told apart on the sign-in sheet', { data: { contacts: [{ id: 'c1', first: 'John', last: 'Hale', email: 'hales@x.org', tags: [], family: [] }, { id: 'c2', first: 'Mary', last: 'Hale', email: 'hales@x.org', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, saved, body }) => {
-    await nav('Visitor Log'); await p.getByLabel('Name', { exact: true }).fill('Mary Hale'); await p.getByLabel('Email', { exact: true }).fill('hales@x.org'); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); const d = (await saved()).contacts;
+    await nav('Visitor Log'); await btn(/Type in a filled sign-in sheet/).click(); await p.getByLabel('Name', { exact: true }).fill('Mary Hale'); await p.getByLabel('Email', { exact: true }).fill('hales@x.org'); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); const d = (await saved()).contacts;
     ok(d.find((c) => c.id === 'c2').tags.includes('Volunteer') && !d.find((c) => c.id === 'c1').tags.length, 'Mary is the volunteer, not John: ' + JSON.stringify(d.map((c) => [c.first, c.tags])));
   }],
   ['the sign-in sheet prints dues to the cent', { data: { levels: [{ name: 'Individual', dues: 37.5, term: '1 year' }, { name: 'Family', dues: 60, term: '1 year' }] } }, async ({ ok, nav, btn, printed }) => {
@@ -85,7 +85,7 @@ suite('review3-desk', [
     ok(/,"?1\.25"?,/.test(t) && /,"?0\.25"?,/.test(t), 'quarter hours aren\'t rounded'); ok(/"'=HYPERLINK/.test(t) && /"front, desk"/.test(t), 'a note starting with = isn\'t run as a formula: ' + t.split('\n')[2]);
   }],
   ['someone who has died isn\'t offered as a new volunteer', { data: { contacts: [{ id: 'c1', first: 'Rita', last: 'Late', deceased: true, tags: [], family: [] }, { id: 'c2', first: 'Rita', last: 'Lively', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, wait }) => {
-    await nav('Volunteers'); await btn(/^\+ Add volunteer$/).click(); await wait(300); ok(await btn(/Rita Lively/).count() === 1 && await btn(/Rita Late/).count() === 0, 'only the living contact is listed');
+    await nav('Volunteers'); await btn(/^Add volunteer$/).first().click(); await wait(300); ok(await btn(/Rita Lively/).count() === 1 && await btn(/Rita Late/).count() === 0, 'only the living contact is listed');
   }],
   ['a full event says it will add to the waitlist, not charge', { data: { contacts: [], events: [{ id: 'e1', name: 'Gala', date: '2099-01-01', time: '', capacity: 1, ticket: 50, regs: [{ id: 'r1', name: 'Ann', paid: 50 }], waitlist: [] }] } }, async ({ p, ok, nav, btn, wait, body }) => {
     await nav('Events'); await p.locator('.hrow', { hasText: 'Gala' }).click(); await wait(300); ok(await btn(/^Add to the waitlist$/).count() === 1 && await btn(/^Register & charge/).count() === 0 && !/is recorded as a payment automatically/.test(await body()), 'button matches what happens');
@@ -100,7 +100,7 @@ suite('review3-desk', [
     await nav('Supplies and Equipment'); const a = await body(); await p.locator('button.tile', { hasText: 'Podium' }).click(); await wait(300); const t = await body(); ok(!/undefined/.test(a + t) && !/Equipment · *\n/.test(a), (a + t).match(/.*undefined.*/) ? 'shows: ' + (a + t).match(/.*undefined.*/)[0] : 'clean');
   }],
   ['a visitor using someone else\'s email gets their own contact', { data: { contacts: [{ id: 'c1', first: 'John', preferred: 'Jack', last: 'Hale', email: 'hales@x.org', tags: [], family: [], notes: '' }, { id: 'o1', org: 'Acme', first: 'Al', last: 'Poe', email: 'al@x.org', tags: [], family: [] }] } }, async ({ p, ok, nav, btn, saved, body }) => {
-    await nav('Visitor Log'); const add = async (name, email) => { await p.getByLabel('Name', { exact: true }).fill(name); await p.getByLabel('Email', { exact: true }).fill(email); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); return (await saved()).contacts; };
+    await nav('Visitor Log'); await btn(/Type in a filled sign-in sheet/).click(); const add = async (name, email) => { await p.getByLabel('Name', { exact: true }).fill(name); await p.getByLabel('Email', { exact: true }).fill(email); await p.getByText('I’d like to volunteer').last().click(); await btn(/^Add this line$/).click(); return (await saved()).contacts; };
     let d = await add('Mary Hale', 'Hales@x.org'); const m = d.find((c) => c.first === 'Mary') || {};
     ok(d.length === 3 && m.last === 'Hale' && m.email === 'Hales@x.org' && (m.tags || []).includes('Volunteer') && !d.find((c) => c.id === 'c1').tags.length, 'Mary has her own contact and John\'s record is untouched: ' + JSON.stringify(d.map((c) => [c.first, c.tags])));
     ok(/Mary Hale — new contact \(John Hale has the same email\)/.test(await body()), 'the page says whose email it also is');

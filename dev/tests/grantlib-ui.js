@@ -27,13 +27,13 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const field = (label) => p.locator('label').filter({ hasText: new RegExp('^' + label + '$') }).locator('xpath=following-sibling::input').first();
   const okBtn = async () => { await btnT(/^(OK|Yes|Confirm)$/).first().click(); await p.waitForTimeout(400); };
 
   // ── 1. the library
   await nav('Fundraising', 'Grants');
-  await p.locator('[data-grant-view="library"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-tab="library"]').click(); await p.waitForTimeout(300);
   let t = await body();
   ok(/Grant library/.test(t) && /Houston Endowment/.test(t) && /Moody Foundation/.test(t), 'the Grants page has a Grant library tab listing opportunities');
   const rowTxt = await p.locator('[data-opp="op1"]').innerText();
@@ -60,7 +60,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   // ── 2. Excel export, edit, import
   await btnT(/^← |^Back$|^‹/).first().click().catch(() => {}); await p.waitForTimeout(300);
   await nav('Fundraising', 'Grants');
-  await p.locator('[data-grant-view="library"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-tab="library"]').click(); await p.waitForTimeout(300);
   const [dl] = await Promise.all([p.waitForEvent('download'), btnT(/^Export to Excel$/).click()]);
   const xf = path.join(tmp, 'lib.xlsx'); await dl.saveAs(xf);
   ok(/^grant-library-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), 'Export to Excel downloads an .xlsx named by date');
@@ -92,7 +92,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await p.locator('[data-import-file]').setInputFiles(path.join(tmp, 'x.csv')); await p.waitForTimeout(1000);
   ok(await p.locator('[data-import-row="new"]').count() === 1, 'a .csv file imports the same way');
   ok(/Not imported yet/.test(await body()) && await btnT(/^Import 1 row$/).count() === 3, 'the preview says plainly it is not imported yet, with the Import button at the top, in the header and at the bottom');
-  await nav('Fundraising', 'Giving'); await nav('Fundraising', 'Grants'); await p.locator('[data-grant-view="library"]').click(); await p.waitForTimeout(400);
+  await nav('Fundraising', 'Giving'); await nav('Fundraising', 'Grants'); await p.locator('[data-tab="library"]').click(); await p.waitForTimeout(400);
   ok(await p.locator('[data-import-pending]').count() === 1 && (await data()).grantOpps.length === 5, 'leaving and coming back keeps the preview waiting (nothing imported, nothing lost)');
   await btnT(/^Import 1 row$/).last().click(); await p.waitForTimeout(600); await okBtn(); await p.waitForTimeout(1200);
   ok((await data()).grantOpps.some((o) => o.funder === 'Summerlee Foundation') && await p.locator('[data-import-pending]').count() === 0, 'Import from the bottom button adds it and closes the preview');
@@ -101,7 +101,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   ok(twb.getWorksheet('Grant library').rowCount === 2, 'the blank template has the columns and one example row');
 
   // ── 2b. start an application by searching the library
-  await p.locator('[data-grant-view="list"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-tab="list"]').click(); await p.waitForTimeout(300);
   await p.locator('[data-start-from-library]').click(); await p.waitForTimeout(300);
   ok(await p.locator('[data-pick]').count() === 6, 'Start from library lists the library (best fit first)');
   await p.locator('[data-picker-search] input').fill('texas history'); await p.waitForTimeout(300);
@@ -112,7 +112,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await btnT(/Back$/).first().click(); await p.waitForTimeout(400);
 
   // ── 3. funders
-  await p.locator('[data-grant-view="funders"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-tab="funders"]').click(); await p.waitForTimeout(300);
   t = await body();
   ok(/Funders \(\d+\)/.test(t) && await p.locator('[data-funder="Moody Foundation"]').count() === 1, 'Funders lists every funder named in applications and the library, once each');
   await p.locator('[data-funder="Moody Foundation"]').click(); await p.waitForTimeout(400);

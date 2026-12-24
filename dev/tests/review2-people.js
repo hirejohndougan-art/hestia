@@ -58,7 +58,7 @@ const pay = (id, who, contact, amt, x) => ({ id, who, contact, what: 'Individual
   await a.p.locator('select').filter({ has: a.p.locator('option', { hasText: /^In-kind$/ }) }).last().selectOption('In-kind'); await a.p.locator('button', { hasText: /^Confirm renewal$/ }).click();
   d = await a.data(); ok(d.payments[0].noncash === true && !d.payments[0].receiptNo, 'a renewal paid in-kind is saved as non-cash');
   await a.p.locator('button', { hasText: /^Done$/ }).click(); await a.p.waitForTimeout(200);
-  await a.p.locator('div').filter({ hasText: 'membership dues' }).filter({ has: a.p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await a.p.waitForTimeout(300);
+  await a.tab('Dues & gifts'); await a.p.locator('div').filter({ hasText: 'membership dues' }).filter({ has: a.p.locator('button', { hasText: /^Edit$/ }) }).last().locator('button', { hasText: /^Edit$/ }).first().click(); await a.p.waitForTimeout(300);
   await a.p.locator('select').filter({ has: a.p.locator('option', { hasText: /^In-kind$/ }) }).last().selectOption('Check'); await a.p.locator('button', { hasText: /^Save changes$/ }).click();
   d = await a.data(); ok(d.payments[0].type === 'Check' && !d.payments[0].noncash, 'changing it to a check makes it cash dues again'); await a.close();
 

@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { Badge, Page, Panel, Stat, Field, Select } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { INV_CATS } from "../lib/giving.js";
@@ -93,7 +94,7 @@ function Inventory({ T, inventory, setInventory }) {
         {rows.map((it) => (
           <button key={it.id} onClick={() => setSel(it.id)} className="tile" style={{ textAlign: "left", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, overflow: "hidden", boxShadow: T.shadow, transition: "all .15s", display: "flex", flexDirection: "column" }}>
             <div style={{ aspectRatio: "4/3", background: T.surfaceAlt, display: "grid", placeItems: "center", overflow: "hidden" }}>
-              {(it.photo || it.photoFile) ? <AttImg file={it.photoFile} inline={it.photo} alt={it.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: 34, opacity: 0.4 }}>📦</span>}
+              {(it.photo || it.photoFile) ? <AttImg file={it.photoFile} inline={it.photo} alt={it.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: 34, opacity: 0.4 }}><Glyph e="📦" size={20} /></span>}
             </div>
             <div style={{ padding: 13 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
@@ -138,7 +139,7 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
           </div>
           <div style={{ display: "flex", gap: 9 }}>
             <label style={{ ...btn(T, "primary"), flex: 1, textAlign: "center", cursor: "pointer" }}>
-              📷 Take photo<input type="file" accept="image/*" capture="environment" onChange={onPhoto} style={{ display: "none" }} />
+              Take photo<input type="file" accept="image/*" capture="environment" onChange={onPhoto} style={{ display: "none" }} />
             </label>
             <label style={{ ...btn(T, "secondary"), flex: 1, textAlign: "center", cursor: "pointer" }}>
               Choose file<input type="file" accept="image/*" onChange={onPhoto} style={{ display: "none" }} />
@@ -173,13 +174,13 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <div style={{ width: 160, flexShrink: 0 }}>
             <div style={{ aspectRatio: "3/4", borderRadius: T.radiusMd, border: `1px ${hasReceipt ? "solid" : "dashed"} ${hasReceipt ? T.border : T.borderMid}`, overflow: "hidden", display: "grid", placeItems: "center", background: T.surfaceAlt }}>
-              {busy === "receipt" ? <span style={{ color: T.textDim, fontSize: 14 }}>Saving…</span> : hasReceipt ? (isPdfRef(it.receiptFile, it.receiptImg) ? <span style={{ color: T.text, fontSize: 14, textAlign: "center", padding: 8 }}>📄 PDF receipt attached</span> : receiptSrc ? <img src={receiptSrc} alt="receipt" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 14 }}>Receipt file not found</span>) : <span style={{ color: T.textDim, fontSize: 14 }}>No receipt</span>}
+              {busy === "receipt" ? <span style={{ color: T.textDim, fontSize: 14 }}>Saving…</span> : hasReceipt ? (isPdfRef(it.receiptFile, it.receiptImg) ? <span style={{ color: T.text, fontSize: 14, textAlign: "center", padding: 8 }}>PDF receipt attached</span> : receiptSrc ? <img src={receiptSrc} alt="receipt" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 14 }}>Receipt file not found</span>) : <span style={{ color: T.textDim, fontSize: 14 }}>No receipt</span>}
             </div>
           </div>
           <div style={{ flex: 1 }}>
             <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Attach a photo or scan of the receipt for purchases. Useful for insurance, audits, and grant reporting.</p>
             <div style={{ display: "flex", gap: 9 }}>
-              <label style={{ ...btn(T, "primary"), cursor: "pointer" }}>📷 Photograph receipt<input type="file" accept="image/*" capture="environment" onChange={onReceipt} style={{ display: "none" }} /></label>
+              <label style={{ ...btn(T, "primary"), cursor: "pointer" }}>Photograph receipt<input type="file" accept="image/*" capture="environment" onChange={onReceipt} style={{ display: "none" }} /></label>
               <label style={{ ...btn(T, "secondary"), cursor: "pointer" }}>Upload file<input type="file" accept="image/*,application/pdf" onChange={onReceipt} style={{ display: "none" }} /></label>
             </div>
             {hasReceipt && <button onClick={() => setIt({ ...it, receiptImg: null, receiptFile: null, receipt: false })} style={{ ...linkBtn(T), color: T.red, marginTop: 10 }}>Remove receipt</button>}

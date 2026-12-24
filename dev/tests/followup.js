@@ -42,7 +42,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const body = async () => p.locator('body').innerText();
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&()]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
 
   // ── 74: Dashboard line for the Renewal run ──
   const t = await body();
@@ -50,7 +50,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/Renewal run: 3 notices ready/.test(line), '74 Dashboard says 3 renewal notices are ready: ' + line);
   ok(/First notice 1/.test(line) && /Second notice 1/.test(line) && /Lapsed appeal 1/.test(line), '74 broken down by stage');
   // the Renewal run itself lists the same people
-  await p.locator('button').filter({ hasText: /Renewal run: 3 notices ready/ }).first().click(); await p.waitForTimeout(800);
+  await p.locator('main button').filter({ hasText: /^Send notices$/ }).first().click(); await p.waitForTimeout(800);
   const rr = await body();
   ok(/Renewal run/.test(rr) && /First notice\s*1 to print/.test(rr) && /Second notice\s*1 to print/.test(rr) && /Final notice\s*0 to print/.test(rr) && /Lapsed appeal\s*1 to print/.test(rr), '74 the line opens the Renewal run, which counts the same');
 
@@ -61,19 +61,15 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/Non-members \(no level\)\s*2/.test(lt), '80 Lists shows 2 non-members');
   ok(/Members \(any status\)\s*9/.test(lt), '80 and 9 members');
   ok(/Manage contact lists/.test(lt), '80 Manage contact lists is on the Lists page');
-  await p.locator('div').filter({ hasText: /^Non-members \(no level\)/ }).locator('xpath=..').getByText('Show in Contacts').first().click(); await p.waitForTimeout(700);
-  const names = (await p.locator('tr.hrow td:first-child').allInnerTexts()).map((s) => s.trim());
+  await p.locator('tr').filter({ hasText: /^Non-members \(no level\)/ }).getByText('Show in Contacts').click(); await p.waitForTimeout(700);
+  const names = (await p.locator('tr.hrow td:nth-child(2)').allInnerTexts()).map((s) => s.trim());
   ok(names.length === 2 && names.some((n) => /Bayou Bank/.test(n)) && names.some((n) => /Val Volunteer/.test(n)), '80 Show in Contacts opens the non-members: ' + JSON.stringify(names));
   await nav('People', 'Lists');
-  await p.locator('div').filter({ hasText: /^Non-members \(no level\)/ }).locator('xpath=..').getByText('Save as a selection').first().click(); await p.waitForTimeout(500);
+  await require('./pw').rowMenu(p, p.locator('tr').filter({ hasText: /^Non-members \(no level\)/ }), 'Save as a selection'); await p.waitForTimeout(500);
   ok(/New saved selection/.test(await body()), '80 Save as a selection opens a new selection');
   await p.locator('button').filter({ hasText: /^\s*Save\s*$/ }).first().click(); await p.waitForTimeout(1800); // autosave
   let saved = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')));
   ok((saved.data.selections || []).some((s) => s.name === 'Non-members' && s.who === 'nonmembers'), '80 the Non-members selection is saved');
-  // Letters' Saved selections button now goes to People → Lists
-  await nav('Correspondence', 'Letters');
-  await p.locator('button').filter({ hasText: /^\s*Saved selections\s*$/ }).first().click(); await p.waitForTimeout(600);
-  ok(/Lists/.test(await p.locator('h1').first().innerText()), '80 Letters → Saved selections opens People → Lists');
 
   // ── 75: the setting ──
   await nav('', 'Settings'); await p.waitForTimeout(300);
@@ -81,7 +77,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 72: Clean up contacts → Membership ──
   await nav('People', 'Contacts');
-  await p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await p.waitForTimeout(400);
+  await require('./pw').more(p, /^Clean up contacts/); await p.waitForTimeout(400);
   await p.locator('[role=tab]').filter({ hasText: /^Membership/ }).click(); await p.waitForTimeout(400);
   const ct = await p.locator('[data-membership-checks]').innerText();
   for (const [re, who] of [[/Status with no membership level \(1\)/, 'Val Volunteer'], [/Lifetime member with a renewal date \(1\)/, 'Sam Senior'], [/Level not in Settings \(1\)/, 'Otto Odd'], [/Family level, nobody covered \(1\)/, 'Fay Family'], [/Renewal date ahead, status says due or lapsed \(1\)/, 'Pat Paid'], [/Member with no address and no email \(1\)/, 'Nell Nowhere']]) ok(re.test(ct) && ct.includes(who), '72 check found: ' + re.source.replace(/\\/g, '') + ' — ' + who);

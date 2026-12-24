@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { Badge, HestiaCtx, Page, PasswordInput } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import React, { useState } from "react";
@@ -111,7 +112,7 @@ function PasswordVault({ T }) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vault…" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
         </div>
         <button onClick={() => setChangingPw(true)} style={btn(T, "secondary")}>Change password</button>
-        <button onClick={() => { setRevealed({}); setEntries([]); setGate("locked"); if (hasApi && window.api.vaultLock) window.api.vaultLock().catch(() => {}); }} style={btn(T, "secondary")}>🔒 Lock now</button>
+        <button onClick={() => { setRevealed({}); setEntries([]); setGate("locked"); if (hasApi && window.api.vaultLock) window.api.vaultLock().catch(() => {}); }} style={btn(T, "secondary")}>Lock now</button>
         <button onClick={() => setEditing({})} style={btn(T)}>+ Add login</button>
       </div>
 
@@ -196,7 +197,7 @@ function VaultLockScreen({ T, mode, onUnlocked, onReset }) {
 
   return (
     <div style={{ maxWidth: 380, margin: "40px auto", textAlign: "center" }}>
-      <div style={{ fontSize: 38, marginBottom: 10 }}>🔒</div>
+      <div style={{ fontSize: 38, marginBottom: 10 }}><Glyph e="🔒" size={20} /></div>
       <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 6 }}>{isSetup ? "Set up a vault password" : "Vault locked"}</div>
       <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, marginBottom: 20 }}>
         {isSetup

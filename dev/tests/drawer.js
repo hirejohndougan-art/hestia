@@ -13,7 +13,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } }); await ctx.addInitScript(mock, { seed: SEED });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1500);
-  const go = async (grp, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$', 'i') }); if (!(await it.first().isVisible().catch(() => false))) { await p.locator('button').filter({ hasText: new RegExp('^\\W*' + grp + '\\W*$', 'i') }).first().click(); await p.waitForTimeout(200); } await it.first().click(); await p.waitForTimeout(600); };
+  const go = async (grp, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const saved = async () => JSON.parse(await p.evaluate(() => localStorage.getItem('hx'))).data;
   // templates: added on the first start, then gone for good once deleted
   await p.waitForTimeout(1200);

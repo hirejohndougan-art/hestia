@@ -84,7 +84,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
       if (should === "active" && c.status !== "due" && c.status !== "lapsed") return false;
       return true;
     }).length;
-    if (statusDrift) items.push({ key: "statusdrift", tone: T.orange, icon: "🔁", label: `${statusDrift} member${statusDrift === 1 ? "'s status doesn't" : "s' statuses don't"} match ${statusDrift === 1 ? "their" : "their"} renewal date${statusDrift === 1 ? "" : "s"} — review`, action: () => go("reports-contact") });
+    if (statusDrift) items.push({ key: "statusdrift", tone: T.orange, icon: "🔁", label: `${statusDrift} member${statusDrift === 1 ? "'s status doesn't" : "s' statuses don't"} match ${statusDrift === 1 ? "their" : "their"} renewal date${statusDrift === 1 ? "" : "s"} — review`, action: () => go("reports-contact", { report: "statusreview" }) });
     if (noAddrHasEmail.length) items.push({ key: "noaddr", tone: T.accent, icon: "✉", label: `${noAddrHasEmail.length} member${noAddrHasEmail.length === 1 ? "" : "s"} with an email but no mailing address`, action: () => startNoAddressEmail && startNoAddressEmail(noAddrHasEmail.map((c) => c.id), `No mailing address (${noAddrHasEmail.length})`) });
     // grant deadlines + report-due dates + incomplete checklist items
     const gr = grants || [];
@@ -113,23 +113,23 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
     if (duesThanks) items.push({ key: "duesack", tone: T.accent, icon: "\u{1F39F}\uFE0F", label: `${duesThanks} dues payment${duesThanks === 1 ? "" : "s"} need a thank-you`, action: () => go("membership", { tab: "thanks" }) });
     // pledge payments coming due, and recurring donors whose next gift is late (nothing happens on its own)
     const pdue = pledgesDue(contacts, donations, donationBelongsTo);
-    if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact") });
+    if (pdue.length) items.push({ key: "pledges", tone: pdue.some((x) => x.overdue) ? T.orange : T.accent, icon: "\u{1F91D}", label: `${pdue.length} pledge payment${pdue.length === 1 ? "" : "s"} due${pdue.some((x) => x.overdue) ? ` (${pdue.filter((x) => x.overdue).length} overdue)` : " in the next two weeks"}`, action: () => go("reports-contact", { report: "pledges" }) });
     const lateRec = recurringExpected(donations).filter((x) => x.overdue).length;
     if (lateRec) items.push({ key: "recurring", tone: T.orange, icon: "\u{1F501}", label: `${lateRec} recurring donor${lateRec === 1 ? "'s" : "s'"} next gift is overdue`, action: () => go("giving") });
     // first-time donors and new members not yet welcomed (Reports → Welcome calls)
     const toWelcome = welcomeList(contacts, donations).length;
-    if (toWelcome) items.push({ key: "welcome", tone: T.accent, icon: "\u{1F44B}", label: `${toWelcome} new donor${toWelcome === 1 ? "" : "s"} or member${toWelcome === 1 ? "" : "s"} to welcome with a call`, action: () => go("reports-contact") });
+    if (toWelcome) items.push({ key: "welcome", tone: T.accent, icon: "\u{1F44B}", label: `${toWelcome} new donor${toWelcome === 1 ? "" : "s"} or member${toWelcome === 1 ? "" : "s"} to welcome with a call`, action: () => go("reports-contact", { report: "welcome" }) });
     // tribute gifts whose family hasn't been sent a notice yet (only when someone was named to notify)
     const tributesDue = ds.filter((d) => d.tribute && (d.notify || "").trim() && !d.tributeNotified).length;
     if (tributesDue) items.push({ key: "tribute", tone: T.accent, icon: "\u{1F54A}\uFE0F", label: `${tributesDue} tribute notice${tributesDue === 1 ? "" : "s"} to send to the family`, action: () => go("giving") });
     // volunteer background checks expired or due within 30 days
     const bg = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && (!c.vol || c.vol.status !== "Inactive")).map((c) => bgCheckState(c.vol)).filter((x) => x.state === "expired" || x.state === "soon");
-    if (bg.length) items.push({ key: "bgcheck", tone: bg.some((x) => x.state === "expired") ? T.red : T.orange, icon: "🛡️", label: `${bg.length} volunteer background check${bg.length === 1 ? "" : "s"} expired or due within 30 days`, action: () => go("reports-contact") });
+    if (bg.length) items.push({ key: "bgcheck", tone: bg.some((x) => x.state === "expired") ? T.red : T.orange, icon: "🛡️", label: `${bg.length} volunteer background check${bg.length === 1 ? "" : "s"} expired or due within 30 days`, action: () => go("reports-contact", { report: "bgchecks" }) });
     // cash and checks not yet deposited (only once deposits are being tracked)
     if ((ctx.deposits || []).length) {
       const done = new Set((ctx.deposits || []).flatMap((d) => (d.items || []).map((i) => i.kind + ":" + i.id)));
       const undep = incomeRows(payments, donations).filter((r) => !r.noncash && isCashOrCheck(r.method) && r.amount !== 0 && !done.has(r.kind + ":" + r.id));
-      if (undep.length) items.push({ key: "deposit", tone: T.accent, icon: "🏦", label: `${money(undep.reduce((a, r) => a + r.amount, 0))} in cash and checks not yet deposited (${undep.length} item${undep.length === 1 ? "" : "s"})`, action: () => go("reports-financial") });
+      if (undep.length) items.push({ key: "deposit", tone: T.accent, icon: "🏦", label: `${money(undep.reduce((a, r) => a + r.amount, 0))} in cash and checks not yet deposited (${undep.length} item${undep.length === 1 ? "" : "s"})`, action: () => go("reports-financial", { report: "deposits" }) });
     }
     // grant library: applications due in the next 60 days
     const opps = (ctx.grantOpps || []).filter((o) => o.status === "Watching" || o.status === "Planning to apply").map((o) => nextDeadline(o)).filter((d) => { if (!d) return false; const n = days(d); return n >= 0 && n <= 60; }).sort();
@@ -190,7 +190,7 @@ function Dashboard({ T, go, contacts, donations, payments, stock, grants, tasks,
         <div style={{ flex: "1 1 350px", minWidth: 0 }}>
           <Panel T={T} title="Coming up" head={<button onClick={() => go("calendar")} style={linkBtn(T)}>Calendar</button>}>
             {next.length === 0 ? <p style={{ margin: 0, color: T.textMuted, fontSize: 14.5 }}>Nothing on the calendar in the next 60 days.</p>
-              : next.map((x, i) => <div key={x.id + x.date} style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 14.5, borderBottom: i === next.length - 1 ? "none" : `1px solid ${T.border}` }}><span style={{ width: 56, flexShrink: 0, color: T.textMuted }}>{dayStart(x.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span><span>{String(x.title).replace(" (library)", "")}{x.time ? `, ${x.time}` : ""}</span></div>)}
+              : next.map((x, i) => <div key={x.id + x.date} style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 14.5, borderBottom: i === next.length - 1 ? "none" : `1px solid ${T.border}` }}><span style={{ width: 56, flexShrink: 0, color: T.textMuted }}>{dayStart(x.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span><span>{x.title}{x.time ? `, ${x.time}` : ""}</span></div>)}
           </Panel>
         </div>
       </div>

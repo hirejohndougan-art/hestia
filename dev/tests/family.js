@@ -18,13 +18,14 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const c = (d, id) => d.contacts.find((x) => x.id === id);
   const addFam = async (name) => { await btnT(/^\+ Add family member$/).click(); await p.waitForTimeout(200); await p.locator('input[placeholder="Type a name or email…"]').last().fill(name.split(' ')[0]); await p.waitForTimeout(200); await p.locator(`button:has-text("${name}")`).last().click(); await p.waitForTimeout(400); };
   await nav('People', 'Contacts');
   await p.locator('tr.hrow:has-text("Pat Parent")').first().click(); await p.waitForTimeout(500);
+  await require('./pw').tab(p, 'Family & organizations'); 
   // 1. adding a family member gives them the primary's membership
   await addFam('Kim Kid'); await p.waitForTimeout(900);
   let d = await data(); let k = c(d, 'k1');
@@ -50,13 +51,13 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(pr.status === 'active' && k.status === 'active' && s.status === 'active' && k.renews === pr.renews && s.renews === pr.renews && pr.renews > '2026-10-01', 'renewing Pat renews Kim and Sam too (' + [pr.renews, k.renews, s.renews].join(', ') + ')');
   ok(d.payments.filter((x) => x.src === 'dues').length === 1, 'one dues payment, for the primary only');
   // 5. a covered member's page: no renew button, points to the primary
-  await p.locator('button', { hasText: /^Kim Kid$/ }).first().click(); await p.waitForTimeout(500);
+  await require('./pw').tab(p, 'Family & organizations'); await p.locator('button', { hasText: /^Kim Kid$/ }).first().click(); await p.waitForTimeout(500);
   t = await body();
   ok(/Covered by Pat Parent.s family membership/.test(t), 'Kim\'s page says she is covered by Pat\'s family membership');
   // 6. removing a family member takes them off the membership
   await nav('People', 'Contacts');
   await p.locator('tr.hrow:has-text("Pat Parent")').first().click(); await p.waitForTimeout(500);
-  await p.locator('div').filter({ hasText: /^Kim Kid/ }).locator('button', { hasText: 'Remove' }).first().click(); await p.waitForTimeout(300);
+  await require('./pw').tab(p, 'Family & organizations'); await p.locator('div').filter({ hasText: /^Kim Kid/ }).locator('button', { hasText: 'Remove' }).first().click(); await p.waitForTimeout(300);
   ok(/will no longer be a member/.test(await body()), 'removing asks and says they will no longer be a member');
   await btnT(/^OK$/).first().click(); await p.waitForTimeout(900);
   d = await data(); k = c(d, 'k1');

@@ -21,9 +21,9 @@ import { LETTER_FIELDS, letterDocHTML, mergeLetter } from "./lib/letters.js";
 import { printHTML, printInkindReceipt, printMemberCards, printTicketReceipt } from "./lib/receipts.js";
 import { nextDeadline as nextOppDeadline } from "./lib/grantlib.js";
 import { Connections } from "./screens/connections.jsx";
-import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip } from "./ui/primitives.jsx";
+import { AlertModal, Badge, Barcode, ConfirmModal, ErrorBoundary, Field, HestiaCtx, MemberSearch, Page, Panel, PasswordInput, PrintPreview, Select, Stat, Td, Th, Tip, Tabs } from "./ui/primitives.jsx";
 import { useUndoHistory, UndoNote, UndoButtons } from "./ui/undo.jsx";
-import { ChangeHistory } from "./screens/changelog.jsx";
+import { ChangeHistory, ActivityLog } from "./screens/changelog.jsx";
 import { runClaudeTool } from "./lib/claudetools.js";
 import { makeEntry, makeOutsideEntry, addEntry, canUndo, planUndo } from "./lib/changelog.js";
 import { AboutModal, AboutPanel, DataLocationProblem, DataReadProblem, HelpOverview, LockScreen, ReadOnlyBanner, SaveFailedBanner, TopNav, GlobalSearch } from "./ui/shell.jsx";
@@ -77,6 +77,7 @@ export default function HestiaApp() {
   const [navIntent, setNavIntent] = useState(null);
   const goWith = (p, intent) => { setNavIntent(intent ? { ...intent, page: p, at: Date.now() } : null); setPage(p); };
   React.useEffect(() => { setNavIntent((x) => (x && x.page !== page ? null : x)); }, [page]);
+  const [histTab, setHistTab] = useState("changes"); // Change history: the undo list, or the activity log
   const [settingsTab, setSettingsTab] = useState(null); // when set, Settings opens to this tab
   const [lettersIntent, setLettersIntent] = useState(null); // {group} — pre-select a recipient group when arriving at Letters
   // App icon + build info — loaded from main and displayed in the sidebar
@@ -781,6 +782,7 @@ export default function HestiaApp() {
   const ctxValue = {
     ackImages, setAckImages, // pictures in stored thank-you letters (lib/ackcopy.js)
     saveContact, // the one contact save: keeps gift names and covered family members in step (0.9.114)
+    nameChange: (label) => undo && undo.flush && (undo.flush(), undo.mark && undo.mark({ label })), // the next change is called this in Change history
     goWith, // open a page with a filter already set (0.9.115; People → Lists uses it, 0.9.116)
     setCommittees, setDocuments, setMainTeamUser, // a contact merge re-points these too (0.9.114)
     changeLog, undoFromLog, logOutside,
@@ -905,7 +907,7 @@ export default function HestiaApp() {
               volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length,
             };
             const renderItem = (n) => {
-              const on = page === n.id || (n.prefix && page.startsWith(n.prefix));
+              const on = page === n.id || (n.prefix && page.startsWith(n.prefix)) || (n.id === "mailing" && !!PAGE_KIND[page]);
               const count = n.badge ? badges[n.badge] : 0;
               if (navCollapsed && !isMobile) {
                 return (
@@ -931,17 +933,17 @@ export default function HestiaApp() {
               return NAV_GROUPS.map((g, gi) => (
                 <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   {gi > 0 && <div style={{ height: 1, background: T.border, margin: "6px 8px" }} />}
-                  {g.items.map(renderItem)}
+                  {g.items.filter((it) => !it.hide).map(renderItem)}
                 </div>
               ));
             }
             // every group stays open (build list 54): a heading, then its items; no accordion to hunt through
             return NAV_GROUPS.map((g, gi) => {
-              if (!g.label) return <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? (g.utility ? 14 : 8) : 0, ...(g.utility ? { paddingTop: 10, borderTop: `1px solid ${T.border}` } : {}) }}>{g.items.map(renderItem)}</div>;
+              if (!g.label) return <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? (g.utility ? 14 : 8) : 0, ...(g.utility ? { paddingTop: 10, borderTop: `1px solid ${T.border}` } : {}) }}>{g.items.filter((it) => !it.hide).map(renderItem)}</div>;
               return (
                 <div key={g.id} role="group" aria-label={g.label} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? 12 : 0 }}>
                   <div style={{ padding: "2px 11px 4px", color: T.textDim, fontSize: 12.5, fontWeight: 800, letterSpacing: 0.7, textTransform: "uppercase" }}>{g.label}</div>
-                  {g.items.map(renderItem)}
+                  {g.items.filter((it) => !it.hide).map(renderItem)}
                 </div>
               );
             });
@@ -993,7 +995,7 @@ export default function HestiaApp() {
         {page === "committees" && <div data-noterm>{/* committee members are not dues-paying members */}<Committees T={T} committees={committees} setCommittees={setCommittees} contacts={contacts} setContacts={setContacts} contactTags={contactTags} setContactTags={setContactTags} tasks={tasks} setTasks={setTasks} calEvents={calEvents} setCalEvents={setCalEvents} mainTeamUser={mainTeamUser} letterheads={letterheads} orgInfo={orgInfo} letterLogo={letterLogo} go={(p, id) => { if (id) setSel(id); setPage(p); }} /></div>}
         {page === "pos" && <POS T={T} stock={stock} setStock={setStock} addPayment={addPayment} addDonation={addDonation} saveContact={saveContact} recordSale={(s) => setSalesHistory((h) => [s, ...h])} salesHistory={salesHistory} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} drawerRefunds={drawerRefunds} goEndOfDay={() => setPage("endofday")} contacts={contacts} discounts={discounts} posSettings={posSettings} />}
         {page === "catalog" && <CatalogManager T={T} openId={sel} onOpened={() => setSel(null)} stock={stock} setStock={setStock} />}
-        {(page === "reports" || page.startsWith("reports-") || page === "recordsreports" || page === "financialreports" || page === "contactreports") && <ReportsCenter T={T} salesHistory={salesHistory} setSalesHistory={setSalesHistory} addPayment={addPayment} onCashRefund={till !== null ? (r) => setDrawerRefunds((prev) => [...prev, r]) : null} stock={stock} setStock={setStock} contacts={contacts} saveContact={saveContact} donations={donations} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} contactTags={contactTags} tasks={tasks} committees={committees} volHours={volHours} grants={grants} grantConfig={grantConfig} events={events} orgInfo={orgInfo} startBatchEmail={(ids, label) => goWith("mailing", { kind: "email", ids, label })} initialCat={page.startsWith("reports-") ? page.slice(8) : page === "financialreports" ? "financial" : page === "recordsreports" ? "pos" : page === "contactreports" ? "contact" : "contact"} />}
+        {(page === "reports" || page.startsWith("reports-") || page === "recordsreports" || page === "financialreports" || page === "contactreports") && <ReportsCenter T={T} salesHistory={salesHistory} setSalesHistory={setSalesHistory} addPayment={addPayment} onCashRefund={till !== null ? (r) => setDrawerRefunds((prev) => [...prev, r]) : null} stock={stock} setStock={setStock} contacts={contacts} saveContact={saveContact} donations={donations} payments={payments} levels={levels} givingTiers={givingTiers} inventory={inventory} drawerHistory={drawerHistory} contactTags={contactTags} tasks={tasks} committees={committees} volHours={volHours} grants={grants} grantConfig={grantConfig} events={events} orgInfo={orgInfo} startBatchEmail={(ids, label) => goWith("mailing", { kind: "email", ids, label })} initialCat={page.startsWith("reports-") ? page.slice(8) : page === "financialreports" ? "financial" : page === "recordsreports" ? "pos" : page === "contactreports" ? "contact" : null} intent={navIntent && navIntent.page === page ? navIntent : null} />}
         {page === "giving" && <GivingPage T={T} intent={navIntent && navIntent.page === "giving" ? navIntent : null} contacts={contacts} donations={donations} setDonations={setDonations} addActivity={addActivity} payments={payments} />}
         {page === "endofday" && <EndOfDay T={T} till={till} setTill={setTill} sales={posSales} setSales={setPosSales} recordDrawerClose={recordDrawerClose} drawerRefunds={drawerRefunds} setDrawerRefunds={setDrawerRefunds} />}
         {page === "inventory" && <Inventory T={T} inventory={inventory} setInventory={setInventory} />}
@@ -1007,7 +1009,7 @@ export default function HestiaApp() {
         {page === "documents" && <Documents T={T} openId={sel} onOpened={() => setSel(null)} documents={documents} setDocuments={setDocuments} categories={docCategories} setCategories={setDocCategories} folders={docFolders} setFolders={setDocFolders} views={docViews} setViews={setDocViews} rules={docRules} setRules={setDocRules} fields={docFields} setFields={setDocFields} grants={grants} contacts={contacts} events={events} activityLog={activityLog} />}
         {page === "vault" && !appLocked /* never kept behind the lock: a password may be showing */ && <PasswordVault T={T} />}
         {page === "settings" && <Settings T={T} customFields={customFields} setCustomFields={setCustomFields} contacts={contacts} setContacts={setContacts} stock={stock} setStock={setStock} inventory={inventory} setInventory={setInventory} levels={levels} setLevels={setLevels} givingTiers={givingTiers} setGivingTiers={setGivingTiers} donations={donations} setDonations={setDonations} payments={payments} setPayments={setPayments} backupCfg={backupCfg} setBackupCfg={setBackupCfg} letterTemplates={letterTemplates} setLetterTemplates={setLetterTemplates} letterheads={letterheads} setLetterheads={setLetterheads} letterLogo={letterLogo} setLetterLogo={setLetterLogo} posSettings={posSettings} setPosSettings={setPosSettings} discounts={discounts} setDiscounts={setDiscounts} orgInfo={orgInfo} setOrgInfo={setOrgInfo} contactTags={contactTags} setContactTags={setContactTags} applyFullRestore={applyFullRestore} addActivity={addActivity} initialTab={settingsTab} onTabConsumed={() => setSettingsTab(null)} navMode={navMode} setNavMode={setNavMode} dark={dark} setDark={setDark} accentTheme={accentTheme} setAccentTheme={setAccentTheme} appIconURL={appIconURL} buildInfo={buildInfo} />}
-        {page === "history" && <Page T={T} title="Change history" sub="Every change to Hestia's data, by you or by Claude. Open one to see what it changed, or undo it on its own."><ChangeHistory T={T} /></Page>}
+        {page === "history" && <Page T={T} title="Change history"><Tabs T={T} label="Change history" value={histTab} onChange={setHistTab} tabs={[{ id: "changes", label: "Changes you can undo" }, { id: "activity", label: "Activity" }]} />{histTab === "activity" ? <ActivityLog T={T} log={activityLog} /> : <ChangeHistory T={T} />}</Page>}
         {page === "notifications" && <NotificationsPage T={T} onJump={jumpTo} goSettings={() => jumpTo("settings", "notifications")} />}
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
         </ErrorBoundary>

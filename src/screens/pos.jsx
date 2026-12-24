@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { isLifetime } from "../lib/dues.js";
 import { SortTable } from "../ui/sorttable.jsx";
 import { Badge, Field, Page, Panel, Stat, Select, Td, Th, Barcode } from "../ui/primitives.jsx";
@@ -317,13 +318,13 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
               <Panel T={T} title="Shop items" pad={14} head={<span style={{ fontSize: 14, color: T.textMuted }}>{filtered.length} item{filtered.length === 1 ? "" : "s"}</span>}>
                 <div style={{ display: "flex", gap: 6, marginBottom: 12, borderBottom: `1px solid ${T.border}`, paddingBottom: 12 }}>
                   <button style={{ ...btn(T, "primary", "sm"), flex: 1 }}>Catalog</button>
-                  <button onClick={() => setRegModal("membership")} style={{ ...btn(T, "secondary", "sm"), flex: 1 }}>🎟️ Membership</button>
-                  <button onClick={() => setRegModal("donation")} style={{ ...btn(T, "secondary", "sm"), flex: 1 }}>🎁 Donation</button>
+                  <button onClick={() => setRegModal("membership")} style={{ ...btn(T, "secondary", "sm"), flex: 1 }}>Membership</button>
+                  <button onClick={() => setRegModal("donation")} style={{ ...btn(T, "secondary", "sm"), flex: 1 }}>Donation</button>
                 </div>
                 <div style={{ marginBottom: 12 }}>
                   <input value={shopQ} onChange={(e) => { setShopQ(e.target.value); setShopPage(0); }} placeholder="Search items by name, code, or category…"
                     style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 13px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: T.textDim, marginTop: 7 }}><span style={{ fontSize: 14 }}>📷</span>Scanner ready — scan a barcode to add the item automatically.</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: T.textDim, marginTop: 7 }}><span style={{ fontSize: 14 }}><Glyph e="📷" size={20} /></span>Scanner ready — scan a barcode to add the item automatically.</div>
                 </div>
                 {filtered.length === 0 ? (
                   <div style={{ color: T.textDim, fontSize: 14, textAlign: "center", padding: "30px 0" }}>{stock.length === 0 ? "No items in the catalog yet. Add them under Shop Catalog." : "No items match your search."}</div>
@@ -334,7 +335,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                       return (
                         <button key={p.id} disabled={p.stock === 0} onClick={() => addProduct(p)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 12, textAlign: "left", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", opacity: p.stock === 0 ? 0.5 : 1, cursor: p.stock === 0 ? "not-allowed" : "pointer", width: "100%" }}>
                           {(p.photo || p.photoFile) ? <AttImg file={p.photoFile} inline={p.photo} style={{ width: 40, height: 40, borderRadius: T.radiusSm, objectFit: "cover", flexShrink: 0 }} />
-                            : <div style={{ width: 40, height: 40, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 16, flexShrink: 0, color: T.textDim }}>🏷️</div>}
+                            : <div style={{ width: 40, height: 40, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 16, flexShrink: 0, color: T.textDim }}><Glyph e="🏷️" size={20} /></div>}
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
                             <div style={{ fontSize: 14, color: T.textDim }}>{p.code}{low && p.stock > 0 ? ` · ${p.stock} left` : ""}{p.stock === 0 ? " · out of stock" : ""}</div>
@@ -558,7 +559,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
         </>}>
         {s.refunded && (
           <div style={{ background: T.red + "1a", border: `1px solid ${T.red}55`, color: T.red, borderRadius: T.radiusMd, padding: "11px 14px", fontSize: 14, fontWeight: 600, marginBottom: 14 }}>
-            ⚠ This sale was refunded{s.refundReason ? ` — ${s.refundReason}` : ""}. The payment was reversed and items restocked.
+            This sale was refunded{s.refundReason ? ` — ${s.refundReason}` : ""}. The payment was reversed and items restocked.
           </div>
         )}
         <div className="two-col" style={two}>
@@ -635,7 +636,7 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
       <Panel T={T} pad={6}>
         {hist.length === 0 ? (
           <div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}>
-            <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>🧮</div>
+            <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}><Glyph e="🧮" size={20} /></div>
             <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No sales recorded yet</div>
             <div style={{ fontSize: 14, marginTop: 4 }}>Completed sales on the Register are saved here automatically.</div>
           </div>
@@ -737,7 +738,7 @@ function CatalogManager({ T, stock, setStock, back, openId, onOpened }) {
       <Panel T={T} pad={6}>
         {stock.length === 0 ? (
           <div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}>
-            <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>🏷️</div>
+            <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}><Glyph e="🏷️" size={20} /></div>
             <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No items yet</div>
             <div style={{ fontSize: 14, marginTop: 4 }}>Add your first shop item to start selling on the register.</div>
           </div>
@@ -749,7 +750,7 @@ function CatalogManager({ T, stock, setStock, back, openId, onOpened }) {
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <Td T={T}>{(p.photo || p.photoFile) ? <AttImg file={p.photoFile} inline={p.photo} style={{ width: 38, height: 38, borderRadius: T.radiusSm, objectFit: "cover" }} /> : <div style={{ width: 38, height: 38, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 15, color: T.textDim }}>🏷️</div>}</Td>
+                  <Td T={T}>{(p.photo || p.photoFile) ? <AttImg file={p.photoFile} inline={p.photo} style={{ width: 38, height: 38, borderRadius: T.radiusSm, objectFit: "cover" }} /> : <div style={{ width: 38, height: 38, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 15, color: T.textDim }}><Glyph e="🏷️" size={20} /></div>}</Td>
                   <Td T={T} name>{p.name}</Td>
                   <Td T={T}>{p.code}</Td>
                   <Td T={T}>{p.cat}</Td>
@@ -822,7 +823,7 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
             {busy ? <div style={{ height: 180, display: "grid", placeItems: "center", color: T.textDim, fontSize: 14 }}>Saving photo…</div> : hasPhoto ? (
               <AttImg file={p.photoFile} inline={p.photo} style={{ width: "100%", maxWidth: 220, height: 180, objectFit: "cover", borderRadius: T.radiusMd, border: `1px solid ${T.border}` }} />
             ) : (
-              <div style={{ width: "100%", maxWidth: 220, height: 180, borderRadius: T.radiusMd, background: T.surfaceAlt, border: `2px dashed ${T.borderMid}`, display: "grid", placeItems: "center", color: T.textDim, fontSize: 32 }}>🏷️</div>
+              <div style={{ width: "100%", maxWidth: 220, height: 180, borderRadius: T.radiusMd, background: T.surfaceAlt, border: `2px dashed ${T.borderMid}`, display: "grid", placeItems: "center", color: T.textDim, fontSize: 32 }}><Glyph e="🏷️" size={20} /></div>
             )}
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={() => fileRef.current && fileRef.current.click()} style={btn(T, "secondary", "sm")}>{hasPhoto ? "Replace photo" : "Add photo"}</button>
@@ -1066,7 +1067,7 @@ function CatalogImport({ T, stock, setStock, done }) {
     <Panel T={T} title="Import catalog from CSV" head={<button onClick={done} style={linkBtn(T)}>Cancel</button>}>
       {step === 0 && (<>
         <label style={{ display: "block", border: `2px dashed ${T.borderMid}`, borderRadius: T.radiusLg, padding: "34px 20px", textAlign: "center", cursor: "pointer" }}>
-          <div style={{ fontSize: 28, marginBottom: 8 }}>📄</div>
+          <div style={{ fontSize: 28, marginBottom: 8 }}><Glyph e="📄" size={20} /></div>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Choose a catalog CSV</div>
           <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 14 }}>Columns: code, name, category, price, stock. A header row is required.</div>
           <span style={btn(T)}>Browse for a file</span>

@@ -33,7 +33,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
@@ -42,7 +42,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const printAndMark = async (mark) => { await btnT(/^Print…$/).click(); await p.waitForTimeout(500); const asked = /print correctly\?/.test(await body()); await btnT(mark ? /^Mark as sent$/ : /^Not now$/).click(); await p.waitForTimeout(500); return asked; };
 
   // ── Renewal run
-  await nav('Correspondence', 'Letters');
+  await nav('', 'New mailing');
   await btnT(/^Renewal run$/).click(); await p.waitForTimeout(500);
   ok(await stageCount('First notice') === 1 && await stageCount('Second notice') === 1 && await stageCount('Final notice') === 1 && await stageCount('Lapsed appeal') === 1,
     'one member per stage (covered family member, No solicitations, lifetime and not-yet-due left out): ' + [await stageCount('First notice'), await stageCount('Second notice'), await stageCount('Final notice'), await stageCount('Lapsed appeal')].join('/'));
@@ -66,33 +66,31 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── Thank-you with a chosen template, Mark as sent → dated, copy kept
   await nav('Fundraising', 'Giving');
-  await p.getByLabel('Thank-you letter').selectOption('t4'); await p.waitForTimeout(400);
-  await btnT(/^Send ack$/).first().click(); await p.waitForTimeout(600);
+  await p.getByLabel('Thank-you letter', { exact: true }).selectOption('t4'); await p.waitForTimeout(400);
+  await btnT(/^Print thank-you$/).first().click(); await p.waitForTimeout(600);
   const ack = await lastDoc();
   ok(/thank you for \$120\.00 to General \(receipt 2026-0007\)\. No goods or services were provided/.test(ack), 'thank-you uses the chosen template with gift fields filled in');
   d = await db(); ok(!(d.donations.find((x) => x.id === 'd1') || {}).ack, 'not marked thanked just by printing');
   await printAndMark(true);
   d = await db(); const g1 = d.donations.find((x) => x.id === 'd1');
   ok(g1.ack && g1.ackDate === iso(0) && g1.ackTemplate === 'Gift thanks' && /\$120\.00/.test(g1.ackCopy || ''), 'Mark as sent: thanked, dated, letter name and a copy stored');
-  ok(/Thanked /.test(await body()) && await btnT(/^Reprint letter$/).count() >= 1, 'Giving shows "Thanked <date>" and Reprint letter');
+  await p.locator('tr[data-gift=d1] button[aria-haspopup=menu]').click(); await p.waitForTimeout(200); ok(await p.locator('[role=menuitem]').filter({ hasText: /^Reprint letter$/ }).count() === 1 && !/Not yet/.test(await p.locator('tr[data-gift=d1]').innerText()), 'Giving shows when it was thanked, and Reprint letter in its menu'); await p.keyboard.press('Escape');
   ok((d.mailLog || []).some((e) => e.kind === 'ack' && e.giftId === 'd1' && e.ids[0] === 'eve'), 'thank-you is in the mailing history');
 
   // ── Tribute notice: dashboard item until the family is notified
   await nav('', 'Dashboard');
-  ok(/1 tribute notice to send to the family/.test(await body()), 'Dashboard lists the tribute notice to send');
+  ok(/1\s*Tribute notice to send to the family/i.test(await body()), 'Dashboard lists the tribute notice to send');
   await nav('Fundraising', 'Giving');
-  await btnT(/^Tribute notice$/).first().click(); await p.waitForTimeout(600);
+  await require('./pw').rowMenu(p, p.locator('tr[data-gift=d2]'), /^Tribute notice$/); await p.waitForTimeout(600);
   ok(/in loving memory[\s\S]*Rose Bell/.test(await lastDoc()) && !/\$50/.test(await lastDoc()), 'tribute notice names the honoree, never the amount');
   await printAndMark(true);
   d = await db(); ok((d.donations.find((x) => x.id === 'd2') || {}).tributeNotified === iso(0), 'Mark as sent records "family notified"');
   await nav('', 'Dashboard');
-  ok(!/tribute notice to send/.test(await body()), 'Dashboard item clears');
+  ok(!/tribute notice to send/i.test(await body()), 'Dashboard item clears');
 
   // ── a Letters group run is logged for everyone who got a copy
   await nav('Correspondence', 'Letters');
-  await btnT(/^Generate$/).first().click(); await p.waitForTimeout(400);
-  await btnT(/^A group$/).click(); await p.waitForTimeout(200);
-  await p.locator('select').filter({ has: p.locator('option[value="all_members"]') }).first().selectOption('all_members'); await p.waitForTimeout(300);
+  await btnT(/^Use$/).first().click(); await p.waitForTimeout(400); await require('./pw').who(p, 'All members');
   const ask = p.getByLabel(/asks for money/); if (await ask.isChecked()) await ask.uncheck();
   await btnT(/^Print \d+ letters?/).first().click(); await p.waitForTimeout(600);
   await printAndMark(true);

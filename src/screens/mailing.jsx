@@ -3,7 +3,7 @@ import { Page, Panel, Field, Select, MemberSearch, HestiaCtx } from "../ui/primi
 import { Chips } from "../ui/blocks.jsx";
 import { btn, linkBtn, tiny } from "../ui/style.jsx";
 import { HELP } from "../lib/help.js";
-import { LEVELS } from "../lib/runtime.js";
+import { LEVELS, appConfirm } from "../lib/runtime.js";
 import { extraGroups, solicitOk, looksLikeAsk } from "../lib/groups.js";
 import { byLastName, dedupeHouseholds, fullName, hasMailingAddress, donationBelongsTo } from "../lib/contacts.js";
 import { isLifetime } from "../lib/dues.js";
@@ -118,6 +118,12 @@ function NewMailing({ T, contacts, donations, templates, orgInfo, levels, letter
     else if (kind === "email") setStep({ start: 0, batchSize: 10, subject: subject.trim() || (tpl && tpl.name) || "", opened: new Set() });
     else if (printRef.current) printRef.current();
   };
+  const bcc = () => {
+    const url = `mailto:?bcc=${encodeURIComponent(emailList.map((c) => c.email.trim()).join(","))}${subject.trim() ? `&subject=${encodeURIComponent(subject.trim())}` : ""}`;
+    const open = () => { window.location.href = url; };
+    if (url.length > 2000) appConfirm(`That\u2019s ${emailList.length} addresses, more than many email programs (Outlook especially) take in one link, so some may be dropped without a word. Opening them in batches is safer. Open it anyway?`).then((ok) => { if (ok) open(); });
+    else open();
+  };
   const ready = send.length > 0 && (kind === "letter" ? !!tpl : kind === "email" ? !!(tpl || (subject.trim() && body.trim())) : true);
   const box = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, padding: "9px 12px", fontSize: 14.5, color: T.text };
   const pickWho = (id) => { setWho(id); setHome(null); setAsk(null); };
@@ -176,7 +182,7 @@ function NewMailing({ T, contacts, donations, templates, orgInfo, levels, letter
           </Panel>
           <Panel T={T} title={kind === "email" ? "3. Check and send" : "3. Check and print"} head={mainButton}>
             {count}
-            {kind === "email" && <p style={{ ...tiny(T), margin: "0 0 12px" }}>Hestia opens each message in your own email program, a few at a time. You press send there.</p>}
+            {kind === "email" && <p style={{ ...tiny(T), margin: "0 0 12px" }}>Hestia opens each message in your own email program, a few at a time. You press send there.{emailList.length > 1 && <> <button onClick={bcc} style={linkBtn(T)}>Or open one email with all {emailList.length} on BCC</button></>}</p>}
             {kind === "postcards" && <p style={{ ...tiny(T), margin: "0 0 12px" }}>Each side is its own page: print double-sided, or the fronts and then the backs.</p>}
             {(kind === "labels" || kind === "envelopes") && (!orgInfo || !orgInfo.addr1) && kind === "envelopes" && <p style={{ ...tiny(T), color: T.orange }}>Your return address is empty. Fill it in under Settings, Organization.</p>}
             {send.length === 0 ? <p style={{ margin: "14px 0", color: T.textMuted, fontSize: 14.5 }}>{who === "people" && !people.length ? "Type a name on the left to pick someone." : "Nobody here can get this."}</p>

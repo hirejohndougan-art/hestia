@@ -17,7 +17,7 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   });
   const p = await ctx.newPage(); const errs=[]; p.on('pageerror', e=>errs.push(e.message.slice(0,150)));
   const stored = () => p.evaluate(()=>JSON.parse(localStorage.getItem('hx')).data);
-  const navTo = async (group, item) => { if (!(await p.locator(`nav >> text=${item}`).first().isVisible().catch(()=>false)) && !(await p.getByText(item,{exact:true}).first().isVisible().catch(()=>false))) { await p.getByText(group).first().click(); await p.waitForTimeout(250); } await p.getByText(item,{exact:true}).first().click(); await p.waitForTimeout(600); };
+  const navTo = async (group, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html') + ''); await p.waitForTimeout(1500);
 
   // ---- 1. volunteer checkbox ----
@@ -34,7 +34,7 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   await navTo('PEOPLE','Volunteers');
   ok(await p.locator('tr.hrow:has-text("Bob Beta")').count()===1, 'Bob on Volunteers roster');
   await p.getByText('Schedule',{exact:true}).click(); await p.waitForTimeout(300);
-  ok(await p.getByText('+ Add volunteer').isVisible(), 'Add volunteer button visible on Schedule tab');
+  ok(await p.getByRole('button', { name: 'Add volunteer', exact: true }).isVisible(), 'Add volunteer button visible on Schedule tab');
 
   // ---- 2. dues ----
   await navTo('PEOPLE','Contacts');
@@ -66,18 +66,17 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   } else ok(false,'renew button not found');
 
   // ---- 3. in-kind ----
-  if (!(await p.locator('button:has-text("🎁")').filter({hasText:'Giving'}).first().isVisible().catch(()=>false))) { await p.getByText('FUNDRAISING').first().click(); await p.waitForTimeout(300); }
-  await p.locator('button:has-text("🎁")').filter({hasText:'Giving'}).first().click(); await p.waitForTimeout(600);
+  await require('./pw').go(p, 'Giving'); await p.waitForTimeout(300);
   await p.screenshot({path:'f4b_giving.png'});
-  await p.getByText('+ Record donation').first().click(); await p.waitForTimeout(400);
-  await p.getByText('Donated items (in-kind)').click(); await p.waitForTimeout(200);
+  await p.getByRole('button', { name: 'Record gift' }).first().click(); await p.waitForTimeout(400);
+  await p.getByText('Donated items', { exact: true }).click(); await p.waitForTimeout(200);
   await p.locator('input[placeholder="Type a name or email…"]').last().fill('Ann'); await p.waitForTimeout(300);
   await p.locator('button:has-text("Ann Alpha")').last().click(); await p.waitForTimeout(300);
   await p.locator('textarea').last().fill('Two glass display cases'); 
   await p.locator('select').filter({has:p.locator('option[value="Good"]')}).selectOption('Good');
   await p.locator('input[type=number]').last().fill('400');
   { const bt = await p.locator('body').innerText(); const mm = bt.match(/.{0,50}\\u[0-9a-f]{4}.{0,30}/g); ok(!mm, 'no raw escapes on f5_inkind_form' + (mm ? ' :: ' + JSON.stringify(mm) : '')); } await p.screenshot({path:'f5_inkind_form.png'});
-  await p.getByText('Record in-kind gift').click(); await p.waitForTimeout(2500);
+  await p.getByText('Save only').click(); await p.waitForTimeout(2500);
   d = await stored();
   const g = (d.donations||[]).find(x=>x.inkind);
   ok(g && g.desc==='Two glass display cases' && g.amount===400 && g.method==='In-kind' && g.condition==='Good' && g.contactId==='c1', 'in-kind donation saved '+JSON.stringify(g));

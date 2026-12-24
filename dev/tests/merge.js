@@ -19,7 +19,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html') + ''); await p.waitForTimeout(1300);
   const it = p.locator('button').filter({ hasText: /^\W*Contacts\s*\d*$/ }); if (!(await it.first().isVisible().catch(() => false))) await p.locator('button, div').filter({ hasText: /^\W*People[\W\d]*$/i }).last().click();
   await it.first().click(); await p.waitForTimeout(500);
-  await p.locator('button').filter({ hasText: /^Clean up contacts/ }).click(); await p.waitForTimeout(400);
+  await require('./pw').more(p, /^Clean up contacts/); await p.waitForTimeout(400);
   const dupTab = p.locator('button').filter({ hasText: /duplicate/i }); if (await dupTab.count()) { await dupTab.first().click(); await p.waitForTimeout(300); }
   await p.getByText('Compare', { exact: true }).first().click(); await p.waitForTimeout(400);
   // make k1 the master (click its column header) if needed

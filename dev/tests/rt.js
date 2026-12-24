@@ -13,7 +13,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const dialogs = []; p.on('dialog', async (d) => { dialogs.push(d.message().slice(0, 80)); await d.dismiss(); });
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html') + ''); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   // 1. LEVELS (shared level list) reaches the contact editor: its Level dropdown lists YOUR levels with prices
   await nav('People', 'Contacts');
   await p.getByText('Ann Alpha').first().click(); await p.waitForTimeout(400);

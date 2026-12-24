@@ -17,7 +17,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html') + ''); await p.waitForTimeout(1300);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g,'\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   await nav('Store', 'Register');
   await p.locator('input[placeholder="0.00"]').first().fill('100'); await p.locator('button').filter({ hasText: /^Open drawer/ }).first().click(); await p.waitForTimeout(400);
   const mug = p.locator('button.hrow:has-text("History mug")');
@@ -25,7 +25,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const body1 = await p.locator('body').innerText();
   ok(/Only 2 of History mug in stock/.test(body1), 'third mug refused: only 2 in stock');
   // membership line
-  await p.locator('button').filter({ hasText: /^🎟️ Membership$/ }).click(); await p.waitForTimeout(400);
+  await p.locator('main button').filter({ hasText: /^Membership$/ }).click(); await p.waitForTimeout(400);
   await p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await p.waitForTimeout(200); await p.locator('button:has-text("Ann Alpha")').first().click();
   await p.locator('button').filter({ hasText: /^Add \$35\.00 to sale$/ }).click(); await p.waitForTimeout(400);
   const body2 = await p.locator('body').innerText();
@@ -41,7 +41,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const newSale = d.salesHistory[0];
   ok(newSale.id === 'S0044', 'new sale number continues past history: ' + newSale.id);
   // refund one of the duplicate S0043 sales
-  await nav('', 'Reports'); await p.locator('[data-report-cat="pos"]').click(); await p.waitForTimeout(400); await p.waitForTimeout(300);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'pos'); await p.waitForTimeout(400); await p.waitForTimeout(300);
   const rows = p.locator('tr.hrow:has-text("S0043")');
   ok(await rows.count() === 2, 'both old S0043 sales listed separately');
   await rows.nth(1).click(); await p.waitForTimeout(300);

@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { useEffect } from "react";
 import { Badge, Field, Page, Panel, Stat, MemberSearch, Select, HestiaCtx } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
@@ -314,7 +315,7 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
     <Page T={T} title="Events" help={HELP.events} sub="Lectures, tours, and fundraisers. Track registration, attendance, and ticket revenue."
       action={<button onClick={() => setEditing(blank())} style={btn(T)}>+ New event</button>}>
       {evs.length === 0 ? (
-        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📅</div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No events yet</div><div style={{ fontSize: 14, marginTop: 4 }}>Create your first event to start taking registrations.</div></div></Panel>
+        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}><Glyph e="📅" size={20} /></div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No events yet</div><div style={{ fontSize: 14, marginTop: 4 }}>Create your first event to start taking registrations.</div></div></Panel>
       ) : (
         <>
           <Panel T={T} title={`Upcoming (${upcoming.length})`}>{upcoming.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No upcoming events.</p> : upcoming.map(row)}</Panel>

@@ -35,7 +35,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&()]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
@@ -50,7 +50,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(no('amy') === '1001' && no('zed') === '1002' && !no('kit'), 'numbers 1001 up, A–Z by last name; the covered family member shares the primary\'s card: ' + [no('amy'), no('zed'), no('kit')].join(','));
 
   // ── 2. cards: waiting queue, both names, reciprocal mark, barcode; Mark as sent clears the queue
-  await btnT(/^\+ Record membership$/).first().click(); await p.waitForTimeout(400);
+  await btnT(/^Record membership$/).first().click(); await p.waitForTimeout(400);
   await btnT(/^New person$/).first().click(); await p.waitForTimeout(200);
   await p.locator('input[placeholder="First Last"]').first().fill('Nia New');
   await btnT(/^Record \$/).first().click(); await p.waitForTimeout(1200);
@@ -87,9 +87,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 5. custom field as a merge field; and in the contact export
   await nav('Correspondence', 'Letters');
-  await btnT(/^Generate$/).first().click(); await p.waitForTimeout(400);
-  await p.locator('input[placeholder="Type a name or email…"]').first().fill('Zed'); await p.waitForTimeout(250);
-  await p.locator('button:has-text("Zed Zane")').first().click(); await p.waitForTimeout(300);
+  await btnT(/^Use$/).first().click(); await p.waitForTimeout(400); await require('./pw').who(p, ['Zed Zane']);
   await btnT(/^Print 1/).first().click(); await p.waitForTimeout(600);
   ok(/love the Victorian era/.test(await lastDoc()), '{custom_favorite_era} merges into a letter');
   await btnT(/^Cancel$/).first().click(); await p.waitForTimeout(300);
@@ -101,7 +99,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/memberNo/.test(head) && /spouse/.test(head) && /custom: Favorite era/.test(head) && /Victorian/.test(csv) && /Kit Ames/.test(csv), 'contact CSV has member #, spouse/family links and custom fields');
 
   // ── 6. donor retention: the split, and no crash with rows (listName was shadowed)
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await pick('Donor retention (LYBUNT / SYBUNT)');
   const rt = await body();
   ok(/Repeat donors kept\s*100%/.test(rt) && /New donors kept\s*0%/.test(rt) && /First-time donors\s*1/.test(rt), 'retention split: Amy (repeat) kept, Zed (new last year) not, Dee first-time this year');
@@ -109,23 +107,22 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 7. welcome calls
   await nav('', 'Dashboard');
-  ok(/new donors? or members? to welcome/.test(await body()), 'Dashboard: new donors/members to welcome');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Welcome calls');
+  ok(/new donors? or members? to welcome/i.test(await body()), 'Dashboard: new donors/members to welcome');
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400); await pick('Welcome calls');
   ok(/Donor, Dee[\s\S]*First gift/.test(await body()) && /New, Nia[\s\S]*New member/.test(await body()), 'Welcome calls lists Dee (first gift) and Nia (new member)');
   await p.locator('tr:has-text("Donor, Dee") button:has-text("Log call")').click(); await p.waitForTimeout(500);
   ok(!/Donor, Dee/.test(await body()), 'logging the call takes Dee off the list');
   d = await db(); ok((d.contacts.find((c) => c.id === 'don').commLog || [])[0].note === 'Welcome call', 'the call is in her communication log');
 
   // ── 8. saved selection: renewing within 60 days → in the Labels picker
-  await nav('Correspondence', 'Letters');
-  await btnT(/^Saved selections$/).click(); await p.waitForTimeout(300);
-  await btnT(/^\+ New selection$/).click(); await p.waitForTimeout(300);
+  await nav('People', 'Lists');
+  await btnT(/^New selection$/).click(); await p.waitForTimeout(300);
   await p.locator('input:not([aria-label="Search everything"])').filter({ hasText: '' }).first().fill('Renewing soon');
   await p.getByLabel('Renewal from (days)').fill('0'); await p.getByLabel('Renewal to (days)').fill('60'); await p.waitForTimeout(300);
   ok(/Matches today\s*1/.test(await body()), 'preview: Zed (renews in 40 days) only');
   await btnT(/^Save$/).click(); await p.waitForTimeout(400);
   await nav('Correspondence', 'Labels');
-  ok(/Saved: Renewing soon\s*1/.test(await body()), 'the selection appears in Labels with its count');
+  ok(/Saved: Renewing soon \(1\)/.test(await p.getByLabel('A list or saved selection').innerText()), 'the selection appears in Labels with its count');
 
   ok(errs.filter((e) => !/sandboxed/.test(e)).length === 0, 'no errors ' + JSON.stringify(errs.filter((e) => !/sandboxed/.test(e))));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();

@@ -13,13 +13,14 @@ const seed = (navMode) => ({ app: 'Hestia', version: 1, data: { settings: { navM
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const heads = (await p.locator('nav [role=group]').evaluateAll((gs) => gs.map((g) => g.getAttribute('aria-label'))));
   ok(JSON.stringify(heads) === JSON.stringify(['Home', 'People', 'Money in', 'Mail & print', 'Museum', 'Office']), 'side menu groups: ' + JSON.stringify(heads));
-  for (const item of ['Dashboard', 'Tasks', 'Lists', 'Membership', 'Register', 'Batch email', 'Object donations', 'Reports', 'Document Center', 'Notifications', 'Change history', 'Settings', 'Help']) {
+  for (const item of ['Dashboard', 'Tasks', 'Lists', 'Membership', 'Register', 'New mailing', 'Past mailings', 'Donated objects', 'Reports', 'Document Center', 'Notifications', 'Change history', 'Settings', 'Help']) {
     ok(await p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }).first().isVisible(), 'side menu shows ' + item + ' without opening anything');
   }
   await p.locator('button').filter({ hasText: /^\W*Reports\s*$/ }).first().click(); await p.waitForTimeout(500);
-  ok(await p.locator('[data-report-rail] [data-report-cat]').count() === 8, 'Reports opens with its eight categories in a list');
-  await p.locator('[data-report-cat="board"]').click(); await p.waitForTimeout(400);
-  ok(/Board Packet/.test(await p.locator('h1').first().innerText()), 'picking Board Packet shows it');
+  ok(await p.locator('button').filter({ hasText: /^\W*(Envelopes|Labels|Postcards|Batch email)\s*$/ }).count() === 0, 'the kinds of mailing are on New mailing, not in the menu');
+  ok(await p.locator('[data-report-rail] [data-report-group]').count() === 8, 'Reports opens with one list in eight groups');
+  await require('./pw').reportCat(p, 'board'); await p.waitForTimeout(400);
+  ok(/Board packet/.test(await p.locator('main h2').first().innerText()), 'picking Board packet shows it');
   const repBtn = p.locator('button').filter({ hasText: /^\W*Reports\s*$/ }).first();
   ok(await repBtn.evaluate((el) => getComputedStyle(el).fontWeight >= 600 || el.style.background !== 'transparent'), 'Reports stays highlighted on a report category');
   await ctx.close();

@@ -50,7 +50,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const pick = async (title) => { await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(450); };
   // column `col` (by header text) of the visible on-screen table that has it
   const column = (col) => p.evaluate((col) => { const t = [...document.querySelectorAll('table')].find((x) => x.offsetParent && [...x.querySelectorAll('th')].some((h) => h.textContent.trim() === col)); if (!t) return null; const i = [...t.querySelectorAll('thead th')].findIndex((h) => h.textContent.trim() === col); return [...t.querySelectorAll('tbody tr')].map((r) => (r.cells[i] ? r.cells[i].textContent.replace(/\s+/g, ' ').trim() : '')); }, col);
@@ -65,7 +65,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // the old guess filed Van Dyke under D (before Evans) and the store under S (before Taylor)
   const PEOPLE = ['Carter, Bob', 'Evans, Dan', 'Taylor, Sue', 'Van Dyke, Ann', 'Whitaker & Sons Hardware', 'Young, Zed'];
 
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await pick('Membership roster');
   let r = await column('Member'); ok(same(r, PEOPLE), 'roster lists people "Last, First" A–Z, "Van Dyke" under V, the hardware store under W as written: ' + r.join(' · '));
   // "Only members with an address" leaves out Dan Evans and Sue Taylor (no street address), on screen and in print
@@ -88,17 +88,17 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await pick('Volunteer background checks');
   r = await column('Volunteer'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'background checks A–Z (was: expired first): ' + r.join(' · '));
 
-  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'financial'); await p.waitForTimeout(400);
   await pick('Payments ledger');
   r = await previewCol('From'); ok(/From \(by last name\)/.test(r.sort) && same(r.rows, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'payments ledger prints A–Z by name (it opened in date order before): ' + (r.rows || []).join(' · '));
   await pick('Donations & dues combined');
   r = await column('Who'); ok(same(r.filter((x, i) => r.indexOf(x) === i), PEOPLE), 'donations & dues combined grouped A–Z on screen: ' + r.join(' · '));
 
-  await nav('', 'Reports'); await p.locator('[data-report-cat="volunteers"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'volunteers'); await p.waitForTimeout(400);
   r = await column('Volunteer'); ok(same(r, ['Carter, Bob', 'Van Dyke, Ann', 'Young, Zed']), 'volunteer hours by volunteer A–Z (was: most hours first): ' + r.join(' · '));
-  await nav('', 'Reports'); await p.locator('[data-report-cat="tasks"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'tasks'); await p.waitForTimeout(400);
   r = await column('Task'); ok(same(r, ['Audit the shop', 'Order brochures', 'Zip up the archive boxes']), 'task report A–Z by task (was: by due date): ' + r.join(' · '));
-  await nav('', 'Reports'); await p.locator('[data-report-cat="grants"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'grants'); await p.waitForTimeout(400);
   r = await column('Funder'); ok(same(r, ['Brown Foundation', 'Humanities Texas', 'Moody Foundation']), 'grants A–Z by funder (was: biggest request first): ' + r.join(' · '));
 
   ok(errs.filter((e) => !/sandboxed/.test(e)).length === 0, 'no errors ' + JSON.stringify(errs.filter((e) => !/sandboxed/.test(e))));

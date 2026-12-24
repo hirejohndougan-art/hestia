@@ -44,7 +44,8 @@ async function suite(name, checks) {
     const t = { p, ok, errs, btn, libs, ctx,
       wait: (ms) => p.waitForTimeout(ms),
       body: () => p.locator('body').innerText(),
-      nav: async (item) => { await btn(new RegExp('^\\W*' + item + '\\s*\\d*$')).first().click(); await p.waitForTimeout(500); },
+      nav: async (item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); },
+      who: (w) => require('./pw').who(p, w),
       saved: async () => { await p.waitForTimeout(1500); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data); },
       // what the print preview is showing (fonts left out)
       printed: async () => { await p.waitForTimeout(600); return ((await p.evaluate(() => { const f = document.querySelector('iframe[title="print preview"]'); return f ? f.getAttribute('srcdoc') : ''; })) || '').replace(/@font-face\{[^}]*\}/g, ''); },

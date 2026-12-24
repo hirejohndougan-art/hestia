@@ -1,5 +1,5 @@
 import { SortTable } from "../ui/sorttable.jsx";
-import { Badge, Page, Panel, Stat, Td, Th, Field, Select } from "../ui/primitives.jsx";
+import { Badge, Page, Panel, Stat, Td, Th, Field, Select, Tabs } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { KV, btn, statRow, two, linkBtn, muted2 } from "../ui/style.jsx";
 import { appConfirm, appAlert } from "../lib/runtime.js";
@@ -101,28 +101,18 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
   const totalHours = volHours.reduce((a, h) => a + (Number(h.hours) || 0), 0);
   const addAsVolunteer = (id) => { setContacts((prev) => prev.map((c) => c.id === id ? { ...c, tags: Array.from(new Set([...(c.tags || []), "Volunteer"])), vol: { ...(c.vol || {}), status: (c.vol && c.vol.status) || "Active" } } : c)); setAdding(false); setSel(id); };
   return (
-    <Page T={T} title="Volunteers" help={HELP.volunteers} sub="Roster, scheduling, and hours for the people who give their time. Volunteers are contacts tagged “Volunteer.”"
-      action={<button onClick={() => setAdding(true)} style={btn(T)}>+ Add volunteer</button>}>
+    <Page T={T} title="Volunteers" help={HELP.volunteers} sub={volunteers.length ? [`${active} active`, prospective ? `${prospective} prospective` : "", totalHours ? `${totalHours.toFixed(0)} hours logged` : ""].filter(Boolean).join(" \u00b7 ") : undefined}
+      action={<button onClick={() => setAdding(true)} style={btn(T)}>Add volunteer</button>}>
       {adding && <AddVolunteerModal T={T} contacts={contacts} existing={volunteers} onPick={addAsVolunteer} onClose={() => setAdding(false)} go={go} />}
-      <div className="stat-row" style={statRow}>
-        <Stat T={T} n={active} l="Active" tone={active ? T.green : undefined} />
-        <Stat T={T} n={prospective} l="Prospective" tone={prospective ? T.orange : undefined} />
-        <Stat T={T} n={volunteers.length} l="Total volunteers" />
-        <Stat T={T} n={totalHours.toFixed(0)} l="Hours logged" />
-      </div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        {[["roster", "Roster"], ["schedule", "Schedule"], ["hours", "Hours"], ["reports", "Hours report"]].map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} style={btn(T, tab === id ? "primary" : "secondary")}>{label}</button>
-        ))}
-      </div>
+      <Tabs T={T} label="Volunteers" value={tab} onChange={setTab} tabs={[{ id: "roster", label: "Roster", count: volunteers.length || "" }, { id: "schedule", label: "Schedule" }, { id: "hours", label: "Hours" }, { id: "reports", label: "Hours report" }]} />
 
       {tab === "roster" && (
         <Panel T={T} pad={6}>
           {volunteers.length === 0 ? (
             <div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}>
-              <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>🙋</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No volunteers yet</div>
-              <div style={{ fontSize: 14, marginTop: 4 }}>Tap “Add volunteer” to tag a contact as a volunteer and start tracking roles, schedules, and hours.</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>No volunteers yet</div>
+              <div style={{ fontSize: 14.5, margin: "4px 0 14px" }}>Add someone from your contacts to keep track of their roles, shifts and hours.</div>
+              <button onClick={() => setAdding(true)} style={btn(T)}>Add volunteer</button>
             </div>
           ) : (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>

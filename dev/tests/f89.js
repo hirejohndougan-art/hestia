@@ -43,8 +43,8 @@ const mock = (opts) => {
   const data = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const settle = (p) => p.waitForTimeout(1300);
   const grp = async (p, g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (p, g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(p, g); await it.first().click(); await p.waitForTimeout(600); };
-  const report = async (p, cat, title) => { await nav(p, '', 'Reports'); await p.locator(`[data-report-cat="${({ 'Membership & contacts': 'contact', 'Financial': 'financial' })[cat] || cat}"]`).click(); await p.waitForTimeout(400); await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(500); };
+  const nav = async (p, g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
+  const report = async (p, cat, title) => { await nav(p, '', 'Reports'); await require('./pw').reportCat(p, ({ 'Membership & contacts': 'contact', Financial: 'financial' })[cat] || cat); await p.waitForTimeout(400); await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(500); };
   const frameText = async (p) => { let t = ''; for (const fr of p.frames()) { try { t += await fr.locator('body').innerText(); } catch (e) {} } return t; };
   const closePreview = async (p) => { const c = p.getByText('Cancel', { exact: true }); if (await c.count()) await c.last().click(); await p.waitForTimeout(250); };
   const confirmYes = async (p) => { const btns = p.locator('button').filter({ hasText: /^(OK|Yes|Confirm|Continue)$/ }); await btns.last().click(); await p.waitForTimeout(300); };
@@ -52,7 +52,7 @@ const mock = (opts) => {
   let p = await open();
   // --- full manual backup payload ---
   await nav(p, '', 'Settings'); await p.locator('button').filter({ hasText: /^\s*Backup & Restore\s*$/ }).first().click(); await p.waitForTimeout(400);
-  await p.getByText('Create backup file').click(); await p.waitForTimeout(400);
+  await p.getByText('Save a backup file…').click(); await p.waitForTimeout(400);
   const bp = JSON.parse(await p.evaluate(() => window.__backupPayload) || '{}');
   ok(bp.data && Array.isArray(bp.data.events) && Array.isArray(bp.data.volHours) && Array.isArray(bp.data.visitorLog) && bp.data.settings, 'manual backup holds every collection (events, volHours, visitorLog, settings)');
   ok(await p.getByText('Second copy, off this hard drive').count() === 1, 'second backup location panel shown');
@@ -73,20 +73,20 @@ const mock = (opts) => {
 
   // --- giving page: in-kind split, appeal, supplies ---
   await nav(p, 'Fundraising', 'Giving');
-  await p.getByText('+ Record donation').first().click(); await p.waitForTimeout(300);
-  await p.getByText('Donated items (in-kind)').click();
+  await p.getByRole('button', { name: 'Record gift' }).first().click(); await p.waitForTimeout(300);
+  await p.getByText('Donated items', { exact: true }).click();
   await p.locator('input[placeholder="Type a name or email…"]').last().fill('Bob'); await p.waitForTimeout(200); await p.locator('button:has-text("Bob Beta")').last().click();
   await p.locator('textarea').last().fill('Samsung 55" TV with remote');
   await p.locator('input[type=number]').last().fill('200');
-  await p.locator('input[placeholder="or new appeal name"]').fill('Fall drive'); await p.getByText('Add', { exact: true }).click();
+  await p.getByText('Fund, appeal, tribute and more').click(); await p.locator('input[placeholder="or new appeal name"]').fill('Fall drive'); await p.getByText('Add', { exact: true }).click();
   await p.getByText('Also add it to').click();
-  await p.getByText('Record in-kind gift').click(); await settle(p);
+  await p.getByText('Save only').click(); await settle(p);
   d = await data(p);
   const tv = d.donations.find((x) => x.inkind);
   ok(tv && tv.amount === 200 && tv.appealId && d.appeals.length === 1, 'in-kind gift saved with appeal');
   ok((d.inventory || []).some((i) => /Samsung/.test(i.name) && i.source === 'Donated' && i.value === 200), 'TV added to Supplies and Equipment');
-  const gtxt = await p.locator('body').innerText();
-  ok(gtxt.includes('$350.00') && /Cash giving/.test(gtxt) && gtxt.includes('$200.00') && /In-kind, donor-estimated/.test(gtxt), 'Giving totals: cash $350 separate from in-kind $200');
+  await require('./pw').tab(p, 'Funds and appeals'); const gtxt = await p.locator('body').innerText();
+  ok(gtxt.includes('$350.00') && /All money gifts/.test(gtxt) && gtxt.includes('$200.00') && /Donated items \(1\)/.test(gtxt), 'Giving totals: cash $350 separate from in-kind $200');
 
   // --- treasurer includes Giving-page donations ---
   await report(p, 'Financial', "Treasurer's report (income by category)");
@@ -135,10 +135,10 @@ const mock = (opts) => {
 
   // --- visitor log + research ---
   await nav(p, 'Museum', 'Visitor Log');
-  await p.locator('input[placeholder="0"]').first().fill('12'); await p.locator('input[placeholder="0"]').nth(1).fill('5');
+  await p.getByText('Group, note or another day').click(); await p.locator('input[placeholder="0"]').first().fill('12'); await p.locator('input[placeholder="0"]').nth(1).fill('5');
   await p.locator('button').filter({ hasText: /^Add 17 visitors$/ }).click(); await settle(p);
   d = await data(p); ok(d.visitorLog.length === 1 && d.visitorLog[0].adults === 12 && d.visitorLog[0].children === 5, 'visitor entry saved (12 adults, 5 children)');
-  await nav(p, 'Museum', 'Research Requests'); await p.getByText('+ New request').click(); await p.waitForTimeout(300);
+  await nav(p, 'Museum', 'Research Requests'); await p.getByText('Add a request').click(); await p.waitForTimeout(300);
   await p.locator('input').filter({ hasNot: p.locator('xx') }).nth(1); // noop
   const fields = p.locator('label:has-text("Name") + input, label:has-text("Name") ~ input');
   await p.getByLabel ? null : null;
@@ -153,7 +153,7 @@ const mock = (opts) => {
   await p.getByText('Planned gift (bequest or estate plan)').click(); await p.getByText('Save contact').click(); await settle(p);
   d = await data(p); ok(d.contacts.find((c) => c.id === 'c2').planned.status === 'Interested', 'planned gift saved on contact');
   // dashboard nudge for background check
-  await nav(p, '', 'Dashboard'); ok(/volunteer background check/.test(await p.locator('body').innerText()), 'dashboard nudges expiring background check');
+  await nav(p, '', 'Dashboard'); ok(/volunteer background check/i.test(await p.locator('body').innerText()), 'dashboard nudges expiring background check');
   { const real = p.__errs.filter((e) => !/sandboxed and lacks the 'allow-same-origin'/.test(e)); ok(real.length === 0, 'no page errors (ignoring the test mock running inside the sandboxed print preview): ' + JSON.stringify(real)); }
 
   // --- read-only mode ---
@@ -169,7 +169,7 @@ const mock = (opts) => {
   ok((await q.locator('body').innerText()).includes('isn’t right'), 'wrong password rejected');
   await q.locator('input[type=password]').fill('secret1'); await q.getByText('Unlock').click(); await q.waitForTimeout(500);
   ok((await q.locator('body').innerText()).includes('Dashboard'), 'right password unlocks');
-  ok(await q.getByText('🔒 Lock').count() === 1, 'Lock button in menu');
+  ok(await q.getByText('Lock', { exact: true }).count() === 1, 'Lock button in menu');
   // --- location unavailable ---
   q = await open({ locationUnavailable: true });
   ok((await q.locator('body').innerText()).includes('Can’t reach Hestia’s data folder'), 'unreachable shared folder stops with a clear screen');

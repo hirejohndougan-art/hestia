@@ -1,3 +1,4 @@
+import { Glyph } from "./glyph.jsx";
 import React, { useState } from "react";
 import { code128, PRINT_CSS, buildDoc, printNow, downloadText } from "../lib/print.js";
 import { btn, linkBtn } from "./style.jsx";
@@ -115,7 +116,7 @@ function HelpModal({ T, title, help, onClose }) {
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 26 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-          <span style={{ fontSize: 20 }}>💡</span>
+          <span style={{ fontSize: 20 }}><Glyph e="💡" size={20} /></span>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800 }}>{help.title || title}</div>
         </div>
         {help.intro && <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 16px" }}>{help.intro}</p>}
@@ -269,7 +270,7 @@ function PrintPreview({ T, job, onClose }) {
     <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(15,23,42,0.75)", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 18px", background: T.surface, borderBottom: `1px solid ${T.border}`, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <span style={{ fontSize: 18 }}>🖨️</span>
+          <span style={{ fontSize: 18 }}><Glyph e="🖨️" size={20} /></span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Print preview</div>
             <div style={{ fontSize: 14, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
@@ -351,7 +352,7 @@ function MemberSearch({ T, contacts, value, onPick, placeholder }) {
 const Tabs = ({ T, tabs, value, onChange, label }) => (
   <div role="tablist" aria-label={label || "Sections"} data-tabs style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: `1px solid ${T.border}`, marginBottom: 16 }}>
     {tabs.map((t) => { const on = t.id === value; return (
-      <button key={t.id} role="tab" aria-selected={on} onClick={() => onChange(t.id)}
+      <button key={t.id} role="tab" data-tab={t.id} aria-selected={on} onClick={() => onChange(t.id)}
         style={{ background: "transparent", border: "none", borderBottom: `3px solid ${on ? T.accent : "transparent"}`, marginBottom: -1, padding: "11px 15px", fontSize: 15, fontWeight: 600, color: on ? T.text : T.textMuted, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, fontFamily: "inherit" }}>
         {t.label}{t.count != null && t.count !== "" && <span style={{ fontSize: 14, fontWeight: 700, minWidth: 18, padding: "1px 6px", borderRadius: 99, background: on ? T.accentSoft : T.surfaceAlt, color: on ? T.accent : T.textMuted }}>{t.count}</span>}
       </button>); })}

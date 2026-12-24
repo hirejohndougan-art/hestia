@@ -20,7 +20,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const previewDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
   const field = (label) => p.locator('label').filter({ hasText: new RegExp('^' + label + '$') }).locator('xpath=following-sibling::input').last(); // the sign-in form is below "Record visitors"
 
@@ -35,7 +35,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await btnT(/^Cancel$/).first().click(); await p.waitForTimeout(300);
 
   // ── 2. typing a filled-in sheet back in
-  await field('Name').fill('Cara Curious'); await field('Email').fill('cara@x.org'); await field('ZIP').fill('77539');
+  await btnT(/Type in a filled sign-in sheet/).click(); await p.waitForTimeout(300); await field('Name').fill('Cara Curious'); await field('Email').fill('cara@x.org'); await field('ZIP').fill('77539');
   await field('Adults').fill('2'); await field('Children').fill('1');
   await p.getByLabel('First visit').check(); await p.getByLabel('Send me membership info').check(); await p.getByLabel('Email newsletter').check(); await p.getByLabel(/like to volunteer/).check();
   await field('How they heard about us').fill('Facebook');
@@ -68,14 +68,14 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   let t = await body();
   ok(/The legal difference/.test(t) && /22\.151/.test(t) && /22\.351/.test(t) && /1\.170A-13\(f\)\(8\)/.test(t) && /not legal advice/.test(t), 'the Settings panel explains the legal and tax differences (TBOC 22.151, 22.351; Treas. Reg. 1.170A-13(f)(8))');
   ok(/“Members”, “membership”/.test(t), 'the explanation itself keeps both words as written');
-  await nav('Fundraising', 'Support');
-  t = await body();
+  await p.locator('nav button, [data-topnav] button').filter({ hasText: /^\s*Support\s*$/ }).first().click(); await p.waitForTimeout(500);
+  t = await body(); ok(/current supporter/.test(t), 'the Overview heading says supporter');
   await p.locator('[role=tab]').nth(1).click(); await p.waitForTimeout(300); // the search is on the second tab since (after 0.9.116) (79)
   t += '\n' + await body();
-  ok(/Support status/.test(t) && /Find supporters/.test(t) && !/\bMembers?\b/.test(t.replace(/Board member|committee member/gi, '')), 'the Membership page reads Support / supporters throughout');
+  ok(/Support/.test(t) && /Find supporters/.test(t) && !/\bMembers?\b/.test(t.replace(/Board member|committee member/gi, '')), 'the Membership page reads Support / supporters throughout');
   await nav('People', 'Committees');
   ok(/member/i.test(await body()), 'committee members are still called members');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400); await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   await btnT(/^Print$/).click(); await p.waitForTimeout(700);
   doc = await previewDoc();
   ok(/Supporter list/.test(doc) && !/Member list/.test(doc), 'printed reports use the supporter wording too');
@@ -89,7 +89,7 @@ const mock = (opts) => { const KEY = 'hx'; try { if (!localStorage.getItem(KEY))
   await p.locator('[data-memberword="member"]').click(); await p.waitForTimeout(600);
   await nav('Fundraising', 'Membership');
   t = await body();
-  ok(/Membership status/.test(t) && !/Support status/.test(t), 'switching back restores "member" everywhere at once');
+  ok(/current members?/.test(t) && !/supporter/i.test(t), 'switching back restores "member" everywhere at once');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

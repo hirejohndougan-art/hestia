@@ -23,16 +23,16 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   const body = () => p.locator('body').innerText();
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const pick = async (id) => { await p.locator(`[data-report="${id}"]`).click(); await p.waitForTimeout(400); };
   // first column of the on-screen table that has heading `col`
   const column = (col) => p.evaluate((col) => { const t = [...document.querySelectorAll('table')].find((x) => x.offsetParent && [...x.querySelectorAll('th')].some((h) => h.textContent.trim() === col)); if (!t) return null; const i = [...t.querySelectorAll('thead th')].findIndex((h) => h.textContent.trim() === col); return [...t.querySelectorAll('tbody tr')].map((r) => r.cells[i] ? r.cells[i].textContent.trim() : ''); }, col);
   const previewDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
 
   // 1. the grouped list
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   let t = await body();
-  ok(['Members', 'Donors & gifts', 'Lists & mailing', 'Clean-up'].every((g) => new RegExp(g, 'i').test(t)), 'reports are listed in groups: Members, Donors & gifts, Lists & mailing, Clean-up');
+  ok(['Used most', 'Members', 'Donors and gifts', 'Money', 'Shop', 'Lists and mailing', 'Records to fix'].every((g) => new RegExp(g, 'i').test(t)), 'every report is in one list, in groups');
   ok(await p.locator('[data-report]').count() >= 20 && await p.locator('select').filter({ has: p.locator('option', { hasText: 'Membership roster' }) }).count() === 0, 'every report is a button in the list (no long dropdown)');
   ok(/Member list/.test(t) && /Who has paid dues/.test(t) && /Gifts not yet thanked/.test(t), 'plain names (Member list, Who has paid dues, Gifts not yet thanked)');
 
@@ -63,7 +63,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   ok(JSON.stringify(await column('Member')) === JSON.stringify(['Zane, Zed']), 'a range in last December finds the payment made then');
 
   // 4. financial reports that had no dates
-  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'financial'); await p.waitForTimeout(400);
   ok(await p.locator('[data-report="peopleledger"]').count() === 0 && await p.locator('[data-report="donsdues"]').count() === 1, '"People payments" (same lines as "Dues and donations") is no longer listed separately');
   await pick('ledger');
   ok(await p.locator('input[type=date]').count() === 2, 'Every payment has a date range');
@@ -73,7 +73,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   await pick('payments');
   ok(await p.locator('input[type=date]').count() === 2 && /2 payments/.test(await body()), 'Money in, by payment type keeps the range (2 payments this year)');
   // 5. (0.9.104) click a person in a report to open them; Back / saving returns to the same report
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await pick('memroster');
   ok(await p.locator('[data-report="memroster"]').getAttribute('aria-current') === 'page', 'the Member list is open');
   await p.locator('th[data-sortcol="Renews"]').click(); await p.waitForTimeout(300); // (picking the report reset its order, so this sorts by renewal date)
@@ -98,7 +98,7 @@ const mock = (opts) => { try { localStorage.setItem('hx', JSON.stringify(opts.se
   await nav('Calendar', 'Calendar'); await nav('People', 'Contacts');
   ok(await p.locator('[data-return-bar]').count() === 0, 'going somewhere else from the person forgets the way back');
   // wording
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   t = await body();
   ok(/Mailing list addresses/.test(t), '"Mailing addresses for one list" is now "Mailing list addresses"');
   await pick('retention'); t = await body();

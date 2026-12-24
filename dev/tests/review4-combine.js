@@ -12,12 +12,12 @@ const typeInto = async (p, box, text) => { await box.click(); await p.keyboard.p
 suite('review4-combine', [
   ['register: refunded gift', { data: { levels: LEVELS, contacts: [C('c1', 'Olga', 'Old')], drawer: { till: 100, sales: [], refunds: [] } } }, async ({ p, ok, nav, btn, wait, saved, body }) => {
     const gift = async () => {
-      await btn(/🎁/).last().click(); await wait(300); await p.locator('input[placeholder="Type a name or email…"]').first().fill('Olga'); await wait(250); await btn(/Olga Old/).first().click();
+      await p.locator('main button').filter({ hasText: /^Donation$/ }).click(); await wait(300); await p.locator('input[placeholder="Type a name or email…"]').first().fill('Olga'); await wait(250); await btn(/Olga Old/).first().click();
       await p.locator('.modal-card input[type=number]').first().fill('50'); await btn(/^Add \$50\.00 to sale$/).click(); await wait(300);
       await btn(/^Take payment/).click(); await wait(200); await p.locator('input[placeholder="0.00"]').last().fill('50'); await btn(/^Record sale$/).click(); await wait(300);
     };
     await nav('Register'); await gift(); let d = await saved(); const first = d.donations[0].receiptNo; const sale = d.salesHistory[0].id;
-    await nav('Reports'); await p.locator('[data-report-cat=pos]').click(); await wait(300); await p.locator('tr.hrow').filter({ hasText: sale }).first().click(); await wait(300);
+    await nav('Reports'); await require('./pw').reportCat(p, 'pos'); await wait(300); await p.locator('tr.hrow').filter({ hasText: sale }).first().click(); await wait(300);
     await p.getByText('Refund / void').click(); await wait(200); await btn(/^Refund \$/).click(); await wait(500);
     await nav('Register'); const t = await body(); const shown = (/Drawer open · (\$[\d.,]+)/.exec(t) || [])[1];
     ok(shown === '$100.00', 'the Register\'s "Drawer open" figure goes down when cash is given back (' + shown + ' after a $50 sale and its refund)');
@@ -33,7 +33,7 @@ suite('review4-combine', [
     ok(got.length === 2 && got.every((v) => +v === 10000), 'grant amounts typed as 10000.00 stay 10,000 (' + got.join(', ') + ')');
   }],
   ['grant library amounts', { data: { grantOpps: [{ id: 'o1', funder: 'Kempner', program: 'Ops', status: 'Watching', cycle: 'once', amountMin: 0, amountMax: 0 }] } }, async ({ p, ok, nav, btn, wait, saved }) => {
-    await nav('Grants'); await p.locator('[data-grant-view="library"]').click(); await wait(400); await p.getByText('Kempner').first().click(); await wait(300); await btn(/^Edit$/).first().click(); await wait(300);
+    await nav('Grants'); await p.locator('[data-tab="library"]').click(); await wait(400); await p.getByText('Kempner').first().click(); await wait(300); await btn(/^Edit$/).first().click(); await wait(300);
     const min = p.getByLabel('Amount min ($)'), max = p.getByLabel('Amount max ($)'); await typeInto(p, min, '2500.50'); await typeInto(p, max, '10,000'); const mx = await max.inputValue(); await btn(/^Save/).first().click();
     const o = (await saved()).grantOpps[0]; ok(o.amountMin === 2500.5 && o.amountMax === 10000, 'grant library amounts keep the decimal point, and commas are still fine (' + o.amountMin + ', ' + o.amountMax + ')');
   }],

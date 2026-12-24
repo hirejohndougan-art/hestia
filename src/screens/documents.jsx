@@ -1,3 +1,5 @@
+import { Glyph } from "../ui/glyph.jsx";
+import { MoreMenu } from "../ui/blocks.jsx";
 import { Badge, Page, Panel } from "../ui/primitives.jsx";
 import { DOC_CATEGORIES, docIcon } from "../lib/print.js";
 import { HELP } from "../lib/help.js";
@@ -14,6 +16,7 @@ import { ScanFolderPanel, TextStatusBar, TextBadge, Suggestions, TextViewer, Fil
 
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs); edited since by the line-by-line review. ──
 function Documents({ T, documents, setDocuments, categories, setCategories, folders, setFolders, views, setViews, rules, setRules, fields, setFields, grants, contacts, events, activityLog, openId, onOpened }) {
+  const [showRoot, setShowRoot] = useState(false); // Setup, Where the files are kept
   const [q, setQ] = useState("");
   const [activeFolder, setActiveFolder] = useState("all"); // "all" | "unfiled" | folderId
   const [tagFilter, setTagFilter] = useState("");
@@ -332,7 +335,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     const isActive = activeFolder === f.id;
     return [
       <div key={f.id} onClick={() => setActiveFolder(f.id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", paddingLeft: 8 + depth * 14, borderRadius: T.radiusSm, cursor: "pointer", background: isActive ? T.accentSoft : "transparent", color: isActive ? T.accent : T.text, fontSize: 14 }}>
-        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📁 {f.name}</span>
+        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
         <span style={{ fontSize: 14, color: T.textMuted }}>{countIn(f.id)}</span>
         <span onClick={(e) => { e.stopPropagation(); setNewFolderFor(f.id); }} title="Add sub-folder" style={{ cursor: "pointer", color: T.textMuted, fontSize: 14 }}>+</span>
         <span onClick={(e) => { e.stopPropagation(); renameFolder(f.id); }} title="Rename" style={{ cursor: "pointer", color: T.textMuted, fontSize: 14 }}>✎</span>
@@ -351,15 +354,19 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   };
 
   return (
-    <Page T={T} title="Document Center" help={HELP.documents} sub="Central file library — folders, tags, notes, version history, and search inside every document."
+    <Page T={T} title="Document Center" help={HELP.documents} sub={docs.length ? [`${docs.length} document${docs.length === 1 ? "" : "s"}`, humanBytes(totalBytes), expirySoon ? `${expirySoon} to review in the next 30 days` : ""].filter(Boolean).join(" \u00b7 ") : undefined}
       action={<>
-        <button onClick={openFolderOnDisk} style={btn(T, "secondary")}>📂 Open folder</button>
-        <button onClick={addDocs} disabled={busy} style={{ ...btn(T), opacity: busy ? 0.6 : 1 }}>{busy ? "Adding…" : "+ Add document"}</button>
+        <MoreMenu T={T} label="Setup" items={[
+          root && { label: "Where the files are kept", onClick: () => setShowRoot(!showRoot) }, { label: "Open the folder", onClick: openFolderOnDisk },
+          { label: `Matching rules${RULES.length ? ` (${RULES.length})` : ""}`, onClick: () => setPanel("rules") }, { label: `Custom fields${FIELDS.length ? ` (${FIELDS.length})` : ""}`, onClick: () => setPanel("fields") },
+          window.hestia && window.hestia.docTextSettings && { label: "Text reader languages", onClick: () => setPanel("langs") }, window.hestia && window.hestia.docExport && { label: "Export\u2026", onClick: () => setPanel("export") },
+          ctx.binPut && { label: `Recently deleted${binDocs.length ? ` (${binDocs.length})` : ""}`, onClick: () => setPanel("trash") }]} />
+        <button onClick={addDocs} disabled={busy} style={{ ...btn(T), opacity: busy ? 0.6 : 1 }}>{busy ? "Adding…" : "Add document"}</button>
       </>}>
 
       {err && <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, color: T.red, borderRadius: T.radiusMd, padding: "9px 13px", fontSize: 14, marginBottom: 12 }}>{err}</div>}
 
-      {root && (
+      {root && showRoot && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 14 }}>
           <span style={{ color: T.textMuted }}>Stored in:</span>
           <span style={{ color: T.text, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{root.dir}{root.shared ? "  (beside the shared data)" : root.isDefault ? "  (default)" : ""}</span>
@@ -369,24 +376,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
 
       <ScanFolderPanel T={T} onTaken={takeIntake} />
       <TextStatusBar T={T} status={textStatus} unread={unreadDocs.length} onReadAll={() => readText(unreadDocs)} />
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-        <button onClick={() => setPanel("rules")} style={btn(T, "secondary", "sm")} title="Rules that turn words in a document into filing suggestions">Matching rules{RULES.length ? ` (${RULES.length})` : ""}</button>
-        <button onClick={() => setPanel("fields")} style={btn(T, "secondary", "sm")} title="Extra details for every document, like Box number">Custom fields{FIELDS.length ? ` (${FIELDS.length})` : ""}</button>
-        {window.hestia && window.hestia.docTextSettings && <button onClick={() => setPanel("langs")} style={btn(T, "secondary", "sm")} title="Languages the text reader knows">Text reader languages</button>}
-        {window.hestia && window.hestia.docExport && <button onClick={() => setPanel("export")} style={btn(T, "secondary", "sm")} title="Copies of the files with a spreadsheet of every detail">Export…</button>}
-        {ctx.binPut && <button onClick={() => setPanel("trash")} style={btn(T, "secondary", "sm")} title="Deleted documents, waiting to be put back or deleted for good">🗑 Recently deleted{binDocs.length ? ` (${binDocs.length})` : ""}</button>}
-      </div>
-
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-        {[...(inboxCount ? [{ label: "In the Inbox", value: inboxCount, tone: T.accent }] : []), { label: "Documents", value: docs.length }, { label: "Folders", value: FOLDERS.length }, { label: "Total size", value: humanBytes(totalBytes) || "0 B" }, { label: "Expiring ≤30d", value: expirySoon, tone: expirySoon > 0 ? T.orange : undefined }].map((s, i) => (
-          <div key={i} style={{ flex: "1 1 110px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 13px" }}>
-            <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>{s.label}</div>
-            <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, lineHeight: 1.1, color: s.tone || T.text }}>{s.value}</div>
-          </div>
-        ))}
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "210px 1fr", gap: 14, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "250px minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
         {/* folder sidebar */}
         <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 10 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
@@ -395,7 +385,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
           </div>
           {[...(inboxCount > 0 || hasIntake() ? [["inbox", "Inbox"]] : []), ["all", "All documents"], ["unfiled", "Unfiled"]].map(([id, label]) => (
             <div key={id} onClick={() => setActiveFolder(id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", borderRadius: T.radiusSm, cursor: "pointer", background: activeFolder === id ? T.accentSoft : "transparent", color: activeFolder === id ? T.accent : T.text, fontSize: 14 }}>
-              <span style={{ flex: 1, fontWeight: id === "inbox" && inboxCount ? 700 : undefined }}>{id === "all" ? "🗂️" : id === "inbox" ? "📥" : "📭"} {label}</span>
+              <span style={{ flex: 1, fontWeight: id === "inbox" && inboxCount ? 700 : undefined }}><Glyph e={id === "all" ? "🗂️" : id === "inbox" ? "📥" : "📄"} size={17} style={{ marginRight: 4 }} /> {label}</span>
               <span style={{ fontSize: 14, color: T.textMuted }}>{countIn(id)}</span>
             </div>
           ))}
@@ -407,7 +397,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               <div style={{ fontSize: 14, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "12px 0 4px" }}>Saved views</div>
               {VIEWS.map((v) => (
                 <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 8px", borderRadius: T.radiusSm, fontSize: 14 }}>
-                  <span onClick={() => applyView(v)} title="Show this view" style={{ flex: 1, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🔖 {v.name}</span>
+                  <span onClick={() => applyView(v)} title="Show this view" style={{ flex: 1, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.name}</span>
                   <button onClick={() => setViews(VIEWS.filter((x) => x.id !== v.id))} title="Forget this view" style={{ ...linkBtn(T), fontSize: 14, color: T.textMuted }}>✕</button>
                 </div>
               ))}
@@ -485,7 +475,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
             <div style={{ background: T.surface, border: `1px solid ${T.orange}`, borderRadius: T.radiusMd, padding: "8px 12px", marginBottom: 10, fontSize: 14 }}>
               {dups.map((x) => (
                 <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}>
-                  <span style={{ flex: 1 }}>⚠ <strong>{x.name}</strong> is the same file as <strong>{x.of}</strong>, which is already in the Document Center.</span>
+                  <span style={{ flex: 1 }}><strong>{x.name}</strong> is the same file as <strong>{x.of}</strong>, which is already in the Document Center.</span>
                   <button onClick={() => removeDup(x.id)} style={btn(T, "secondary", "sm")}>Remove the new copy</button>
                   <button onClick={() => setDups((ds) => ds.filter((y) => y.id !== x.id))} style={btn(T, "secondary", "sm")}>Keep both</button>
                 </div>
@@ -513,7 +503,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
           <Panel T={T} pad={0}>
             {filtered.length === 0 ? (
               <div style={{ padding: "34px 24px", textAlign: "center" }}>
-                <div style={{ fontSize: 26, marginBottom: 8 }}>📄</div>
+                <div style={{ fontSize: 26, marginBottom: 8 }}><Glyph e="📄" size={20} /></div>
                 <div style={{ fontSize: 15, fontWeight: 700, color: T.text }}>{docs.length === 0 ? "No documents yet" : "Nothing here"}</div>
                 <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{docs.length === 0 ? "Add your first file to start the library." : activeFolder === "inbox" && !q ? "Nothing waiting. New files from the scan folder land here until you file them." : "Try another folder, tag, or search."}</div>
               </div>
@@ -532,7 +522,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                     <div key={d.id} style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 14px", borderTop: `1px solid ${T.border}`, background: sel.has(d.id) ? T.accentSoft : "transparent" }}>
                       <input type="checkbox" checked={sel.has(d.id)} onChange={() => toggleSel(d.id)} style={{ width: 15, height: 15, accentColor: T.accent, flexShrink: 0 }} />
                       {hasPreview() ? <DocThumb T={T} url={thumbs[d.storedName]} icon={docIcon(d.ext)} title={canPreview(String(d.ext).toLowerCase()) ? "Preview" : "Open"} onClick={() => (canPreview(String(d.ext).toLowerCase()) ? setPreviewDoc(d) : openDoc(d.storedName))} />
-                        : <span onClick={() => openDoc(d.storedName)} style={{ fontSize: 18, flexShrink: 0, cursor: "pointer" }} title="Open">{docIcon(d.ext)}</span>}
+                        : <span onClick={() => openDoc(d.storedName)} style={{ fontSize: 18, flexShrink: 0, cursor: "pointer" }} title="Open"><Glyph e={docIcon(d.ext)} /></span>}
                       <div onClick={() => openDoc(d.storedName)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
                         <div style={{ fontSize: 14.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {d.name}{vers > 1 && <span style={{ fontSize: 14, color: T.accent, marginLeft: 7, fontWeight: 700 }}>v{vers}</span>}
@@ -546,12 +536,12 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                           {d.docDate && <span>· dated {fmtDate(d.docDate)}</span>}
                           {d.added && <span>· {d.docDate ? "added " : ""}{fmtDate((d.added || "").slice(0, 10))}</span>}
                           {hasHistory && <span>· {d.history.length + 1} versions</span>}
-                          {linkLabel(d.linkRef) && <span>· 🔗 {linkLabel(d.linkRef)}</span>}
+                          {linkLabel(d.linkRef) && <span>· {linkLabel(d.linkRef)}</span>}
                           {exp != null && <span style={{ color: expTone }}>· ⏰ {exp < 0 ? `expired ${-exp}d ago` : exp === 0 ? "expires today" : `expires in ${exp}d`}</span>}
                           {(d.tags || []).map((t) => <span key={t} style={{ background: T.surfaceAlt, borderRadius: 99, padding: "1px 8px", fontSize: 12.5 }}>{t}</span>)}
                           <TextBadge T={T} info={textInfo[d.storedName]} />
                         </div>
-                        {contentHits && contentHits.get(d.storedName) && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Found inside the document">📝 {highlight(T, contentHits.get(d.storedName), q)}</div>}
+                        {contentHits && contentHits.get(d.storedName) && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Found inside the document">{highlight(T, contentHits.get(d.storedName), q)}</div>}
                       </div>
                       {d.inbox && <button onClick={() => setEditDoc(d)} title="Review the suggestions and file this document" style={{ ...btn(T, "primary", "sm"), flexShrink: 0 }}>File it</button>}
                       <button onClick={() => setEditDoc(d)} title="Details, rename, tags, link, expiry" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.text, cursor: "pointer", fontSize: 14, padding: "4px 9px" }}>Details</button>
@@ -575,7 +565,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         return (
           <div onClick={() => setEditDoc(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
             <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
-              <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}><span style={{ fontSize: 20 }}>{docIcon(d.ext)}</span> Document details</div>
+              <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}><Glyph e={docIcon(d.ext)} size={20} /> Document details</div>
               <label style={lbl(T)}>Name</label>
               <input value={d.name} onChange={(e) => set({ name: e.target.value })} style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 12 }} />
               {d.storedName && hasDocText() && <Suggestions T={T} doc={d} docs={docs} contacts={contacts} rules={RULES} folderPath={folderPath} fullName={fullName} onAccept={set} />}
@@ -639,7 +629,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
             <p style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 12px" }}>Deleted documents keep their files until they're deleted for good, here or in Settings › Recently deleted.</p>
             {binDocs.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted }}>Nothing here.</p> : binDocs.map((e) => (
               <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
-                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600 }}>{docIcon(e.record && e.record.ext)} {e.label}</div><div style={{ fontSize: 14, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}</div></div>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600 }}><Glyph e={docIcon(e.record && e.record.ext)} /> {e.label}</div><div style={{ fontSize: 14, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}</div></div>
                 <button onClick={() => { const r = ctx.binRestore(e.id); if (r && !r.ok) appAlert(r.msg); }} style={btn(T, "secondary", "sm")}>Restore</button>
                 <button onClick={async () => { if (await appConfirm(`Delete "${e.label}" for good? Its file is removed from this computer.`)) ctx.binPurge(e.id); }} style={{ ...linkBtn(T), color: T.red }}>Delete for good</button>
               </div>
@@ -715,28 +705,6 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         </div>
       )}
 
-      {/* Activity Log */}
-      {(() => {
-        const log = activityLog || [];
-        const ACTIVITY_ICONS = { renewal: "🔄", donation_deleted: "🗑️", donation_edited: "✏️", dues_deleted: "🗑️", dues_edited: "✏️" };
-        const fmtTs = (ts) => { try { const d = new Date(ts); return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) + " " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); } catch { return ts || ""; } };
-        return (
-          <Panel T={T} title="Activity log" head={<span style={{ fontSize: 14, color: T.textMuted }}>{log.length} event{log.length === 1 ? "" : "s"}</span>}>
-            {log.length === 0 ? (
-              <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No activity recorded yet. Renewals, dues edits, and donation changes will appear here.</p>
-            ) : log.slice(0, 200).map((e) => (
-              <div key={e.id} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}`, alignItems: "flex-start" }}>
-                <span style={{ fontSize: 15, flexShrink: 0, marginTop: 1 }}>{ACTIVITY_ICONS[e.kind] || "📋"}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{e.who || "—"}</div>
-                  <div style={{ fontSize: 14, color: T.textMuted, marginTop: 1, lineHeight: 1.4 }}>{e.desc}</div>
-                </div>
-                <div style={{ fontSize: 14, color: T.textMuted, whiteSpace: "nowrap", flexShrink: 0 }}>{fmtTs(e.ts)}</div>
-              </div>
-            ))}
-          </Panel>
-        );
-      })()}
     </Page>
   );
 }

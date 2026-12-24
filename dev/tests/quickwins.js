@@ -33,7 +33,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
@@ -41,32 +41,24 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const db = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
 
   // ── 1. Letters: a contact list is a group; "No contact" left out; renewal letter skips "No solicitations"
-  await nav('Correspondence', 'Letters');
-  await p.locator('div:has(> div:text-is("Renewal reminder")), div').filter({ hasText: /^Renewal reminder/ }).first().locator('xpath=..').locator('button:has-text("Generate")').first().click().catch(async () => { await btnT(/^Generate$/).first().click(); });
-  await p.waitForTimeout(400);
-  await btnT(/^A group$/).click(); await p.waitForTimeout(200);
-  const sendTo = p.locator('select').filter({ has: p.locator('option[value="list:Gala guests"]') }).first();
-  ok(await sendTo.count() === 1, 'Letters: "List: Gala guests" is offered as a group');
-  await sendTo.selectOption('list:Gala guests'); await p.waitForTimeout(300);
+  await require('./pw').useLetter(p, 'Renewal reminder');
+  ok(await p.locator('select option[value="list:Gala guests"]').count() === 1, 'New mailing: "List: Gala guests" is offered');
+  await require('./pw').who(p, 'list:Gala guests');
   const askBox = p.getByLabel(/asks for money/);
   ok(await askBox.isChecked(), 'a "Renewal reminder" letter is treated as an ask by default');
   let t = await body();
   ok(/Print 1 letter/.test(t), 'list letter: only Ann (Cy is "No contact", Bob "No solicitations", Gus has a bad address): ' + (t.match(/Print \d+ letters?/) || [''])[0]);
   await askBox.uncheck(); await p.waitForTimeout(200);
   ok(/Print 2 letters/.test(await body()), 'unticking "asks for money" brings Bob back');
-  await p.locator('button').filter({ hasText: /Back$/ }).first().click(); await p.waitForTimeout(300);
 
-  // ── 2. Batch Email offers lists
-  await btnT(/^Batch email$/i).first().click(); await p.waitForTimeout(400);
-  ok(await p.locator('select option[value="list:Gala guests"]').count() === 1, 'Batch Email: lists are offered');
-  await p.locator('select').filter({ has: p.locator('option[value="list:Gala guests"]') }).first().selectOption('list:Gala guests'); await p.waitForTimeout(300);
-  t = await body(); ok(/Start \u2014 3 recipients/.test(t), 'Batch Email list: Ann, Bob, Gus (bad postal address is fine for email); Cy (No contact) left out: ' + (t.match(/Start \u2014 \d+ recipients?/) || [''])[0]);
+  // ── 2. The same list by email
+  await btnT(/^Email$/).first().click(); await p.waitForTimeout(400); await p.getByLabel('Message', { exact: true }).first().selectOption('').catch(() => {}); await p.waitForTimeout(200);
+  t = await body(); ok(/3 emails to send/.test(t), 'Email to the list: Ann, Bob, Gus (bad postal address is fine for email); Cy (No contact) left out: ' + (t.match(/\d+ emails? to send/) || [''])[0]);
 
   // ── 3. Labels: lists + addressee override on the label
   await nav('Correspondence', 'Labels');
-  ok(/List: Gala guests/.test(await body()), 'Labels: lists appear in "Choose a group"');
-  await btnT(/^Active members/).first().click(); await p.waitForTimeout(300);
-  await btnT(/^Print labels/).first().click(); await p.waitForTimeout(600);
+  await require('./pw').who(p, 'Current members');
+  await btnT(/^Print \d+ labels?$/).first().click(); await p.waitForTimeout(600);
   let doc = await lastDoc();
   ok(/Mrs\. Robert Dunn/.test(doc) && !/>Di Dunn</.test(doc), 'addressee override prints on the label');
   ok(/Ed (and|&amp;|&) Fay Eads|Ed and Fay Eads/.test(doc), 'couple still gets one household label');
@@ -74,21 +66,16 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 4. Postcards: group picker, exclusions, household
   await nav('Correspondence', 'Postcards');
-  const pcSel = p.locator('select').filter({ has: p.locator('option[value="list:Gala guests"]') }).first();
-  ok(await pcSel.count() === 1, 'Postcards: has a "Send to" picker with lists');
+  await require('./pw').who(p, 'Everyone');
   t = await body();
   ok(/Print 4 postcards/.test(t), 'Postcards (all contacts): Ann, Bob, Di, Eads household — not Cy (No contact) or Gus (bad address): ' + (t.match(/Print \d+ postcards?/) || [''])[0]);
-  ok(/1 marked “No contact”/.test(t) && /1 sharing a card/.test(t), 'Postcards explains who was skipped');
-  await pcSel.selectOption('list:Gala guests'); await p.waitForTimeout(250);
+  ok(/1 marked “No contact”/.test(t) && /1 sharing with a partner/.test(t), 'Postcards explains who was skipped');
+  await require('./pw').who(p, 'list:Gala guests');
   await p.getByLabel(/asks for money/).check(); await p.waitForTimeout(250);
   ok(/Print 1 postcard\b/.test(await body()), 'Postcards list + ask: only Ann');
 
   // ── 5. Dues tax statement from the level's benefits value
-  await nav('Correspondence', 'Letters');
-  await p.locator('div').filter({ hasText: /^Dues thanks/ }).first().locator('xpath=..').locator('button:has-text("Generate")').first().click().catch(async () => { await btnT(/^Generate$/).nth(1).click(); });
-  await p.waitForTimeout(400);
-  await p.locator('input[placeholder="Type a name or email…"]').first().fill('Ann'); await p.waitForTimeout(250);
-  await p.locator('button:has-text("Ann Able")').first().click(); await p.waitForTimeout(300);
+  await require('./pw').useLetter(p, 'Dues thanks'); await require('./pw').who(p, ['Ann Able']);
   await btnT(/^Print 1/).first().click(); await p.waitForTimeout(600);
   doc = await lastDoc();
   ok(/estimated value of \$40\.00/.test(doc) && /\$110\.00/.test(doc), 'Patron ($150, benefits $40): letter states $110 deductible');
@@ -103,7 +90,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(((await db()).levels.find((l) => l.name === 'Individual') || {}).benefitValue === 5, 'benefits value is saved');
 
   // ── 7. Export CSV from the print preview (re-sorted order, names Last, First)
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await p.locator('[data-report="memroster"]').click(); await p.waitForTimeout(400);
   await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   await btnT(/^Export CSV$/).click(); await p.waitForTimeout(500);
@@ -115,7 +102,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 8. Greeting override in the thank-you letter, and goods received stated
   await nav('Fundraising', 'Giving'); await p.waitForTimeout(300);
-  await btnT(/Send ack/).first().click(); await p.waitForTimeout(600);
+  await btnT(/^Print thank-you$/).first().click(); await p.waitForTimeout(600);
   doc = await lastDoc();
   ok(/Dear Mrs\. Dunn/.test(doc), 'greeting override used in the thank-you letter');
   ok(/you received Gala dinner for two, with an estimated value of \$80\.00/.test(doc) && /\(\$120\.00\)/.test(doc) && !/No goods or services were provided/.test(doc), 'thank-you letter discloses goods received and the deductible $120');

@@ -110,4 +110,14 @@ function ChangeHistory({ T }) {
   );
 }
 
-export { ChangeHistory };
+// Everyday activity (renewals, letters, edits): it was a long list at the bottom of the Document Center.
+function ActivityLog({ T, log }) {
+  const [n, setN] = useState(100); const list = log || [];
+  if (!list.length) return <p style={{ fontSize: 14.5, color: T.textMuted }}>Nothing yet. Renewals, gifts, dues edits and letters are listed here as they happen.</p>;
+  return <div>{list.slice(0, n).map((e) => (
+    <div key={e.id} style={{ display: "flex", gap: 16, padding: "9px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14.5 }}>
+      <span style={{ width: 170, flexShrink: 0, color: T.textMuted }}>{e.ts ? new Date(e.ts).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : ""}</span>
+      <span style={{ flex: 1, minWidth: 0 }}><strong>{e.who || ""}</strong> <span style={{ color: T.textMuted }}>{e.desc}</span></span>
+    </div>))}{list.length > n && <button onClick={() => setN(n + 200)} style={{ ...btn(T, "secondary"), marginTop: 12 }}>Show older</button>}</div>;
+}
+export { ChangeHistory, ActivityLog };

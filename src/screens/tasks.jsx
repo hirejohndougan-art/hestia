@@ -498,7 +498,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     return (
       <Page T={T} title={c.name} sub={c.description} back={() => setDetail(null)}
         action={<>
-          <button onClick={() => printCommitteeTasks(c, cTasks)} disabled={cTasks.length === 0} style={{ ...btn(T, "secondary"), opacity: cTasks.length === 0 ? 0.5 : 1 }}>🖨 Print tasks</button>
+          <button onClick={() => printCommitteeTasks(c, cTasks)} disabled={cTasks.length === 0} style={{ ...btn(T, "secondary"), opacity: cTasks.length === 0 ? 0.5 : 1 }}>Print tasks</button>
           <button onClick={() => { setEditing(c); setDetail(null); }} style={btn(T, "secondary")}>Edit</button>
         </>}>
         <Panel T={T} title={`Members (${members.length})`}>

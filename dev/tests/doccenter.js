@@ -59,18 +59,18 @@ const mock = (opts) => {
   const saved = async () => { await p.waitForTimeout(1600); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.documents); };
   await btnT(/^\W*Document Center\s*\d*$/).first().click(); await p.waitForTimeout(800);
   await btnT(/^\W*Dashboard\s*\d*$/).first().click(); await p.waitForTimeout(600);
-  ok(/1 document waiting in the Document Center Inbox/.test(await body()), 'the Dashboard says a document is waiting in the Inbox');
+  ok(/1\s*Document waiting in the Document Center Inbox/.test(await body()), 'the Dashboard says a document is waiting in the Inbox');
   await btnT(/^\W*Document Center\s*\d*$/).first().click(); await p.waitForTimeout(800);
   ok(/Not added again \(already in the Document Center\): Scan 0007\.pdf/.test(await body()), 'the scan folder reports files it skipped as duplicates');
 
   // scan folder + Inbox
   let t = await body();
   ok(/Scan folder:\s*C:\/Scans/.test(t) && /\bOn\b/.test(t), 'scan folder shown, on');
-  ok(await p.evaluate(() => window.__calls.intakeTake) >= 1 && /In the Inbox\s*1/.test(t), 'a file picked up from the scan folder is taken in on opening: Inbox count 1');
+  ok(await p.evaluate(() => window.__calls.intakeTake) >= 1 && /Inbox\s*1\b/.test(t), 'a file picked up from the scan folder is taken in on opening: Inbox count 1');
   ok(/Scan 0099\.pdf/.test(t) && /In the Inbox/.test(t), 'it is listed, marked In the Inbox');
   let docs = await saved();
   ok(docs.length === 4 && docs.find((d) => d.id === 'dN').inbox === true, 'and saved with the data');
-  await p.locator('div').filter({ hasText: /^📥 Inbox1$/ }).first().click(); await p.waitForTimeout(300);
+  await p.locator('div').filter({ hasText: /^\s*Inbox1$/ }).first().click(); await p.waitForTimeout(300);
   t = await body(); ok(/1 document in the Inbox/.test(t) && !/Old deed\.pdf/.test(t), 'the Inbox view shows only waiting documents');
 
   // filing: suggestions are offered, nothing applied until accepted
@@ -100,7 +100,7 @@ const mock = (opts) => {
   ok(/Nothing waiting/.test(await body()), 'the Inbox is empty afterwards');
 
   // all documents: badges, unread bar, search inside documents
-  await p.locator('div').filter({ hasText: /^🗂️ All documents\d+$/ }).first().click(); await p.waitForTimeout(400);
+  await p.locator('div').filter({ hasText: /^\s*All documents\s*\d+$/ }).first().click(); await p.waitForTimeout(400);
   t = await body();
   ok(/scanned text 62%/.test(t), 'OCR documents carry a badge with how sure the reader was');
   ok(/From Galveston County Clerk\s*·\s*Deed\s*·\s*dated/.test(t), 'rows show From, Type and the date on the document');
@@ -135,7 +135,7 @@ const mock = (opts) => {
   await previewOf('Old deed.pdf').click(); await p.waitForTimeout(1500);
   t = await body();
   ok(/3 pages/.test(t) && /Page 1 of 3/.test(t) && await p.locator('.modal-wrap canvas').count() >= 4, 'the preview draws the pages (big page + page strip)');
-  await btnT(/^⟳ Turn right$/).click(); await p.waitForTimeout(500);
+  await btnT(/Turn right$/).click(); await p.waitForTimeout(500);
   ok(/1 page turned/.test(await body()), 'turning a page is only marked, not saved');
   await btnT(/^Save as a new version$/).click(); await p.waitForTimeout(500);
   let ed = await p.evaluate(() => window.__calls.edit);
@@ -175,10 +175,10 @@ const mock = (opts) => {
   ok(/0 documents|Try another folder/.test(await body()), 'a date range that excludes them leaves nothing');
   await p.locator('input[aria-label="Dated to"]').fill('1930-12-31'); await p.waitForTimeout(300);
   await btnT(/^Save view$/).click(); await p.locator('input[placeholder="e.g. Deeds before 1930"]').fill('Clerk records to 1930'); await btnT(/^Save$/).click(); await p.waitForTimeout(300);
-  ok(/🔖 Clerk records to 1930/.test(await body()), 'the view is listed in the sidebar');
+  ok(/Clerk records to 1930/.test(await body()), 'the view is listed in the sidebar');
   await btnT(/^Clear$/).click(); await p.waitForTimeout(300);
   ok(/Budget\.xlsx/.test(await body()), 'clearing the filters shows everything again');
-  await p.locator('span', { hasText: '🔖 Clerk records to 1930' }).click(); await p.waitForTimeout(300);
+  await p.locator('span', { hasText: 'Clerk records to 1930' }).click(); await p.waitForTimeout(300);
   t = await body(); ok(!/Budget\.xlsx/.test(t) && /Scan 0099\.pdf/.test(t), 'clicking the saved view brings its filters back');
   const views = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data.docViews);
   ok(views && views[0].filters.from === 'Galveston County Clerk' && views[0].filters.dateB === '1930-12-31', 'saved views are kept with the data');
@@ -187,7 +187,7 @@ const mock = (opts) => {
   await btnT(/^Clear$/).click(); await p.waitForTimeout(300);
   const modal = () => p.locator('.modal-wrap').last();
   // matching rules
-  await btnT(/^Matching rules$/).click(); await btnT(/^\+ New rule$/).click();
+  await require('./pw').more(p, /^Matching rules$/, 'Setup'); await btnT(/^\+ New rule$/).click();
   await modal().locator('input[aria-label="Words"]').fill('County Clerk');
   ok(/Choose at least one thing to suggest/.test(await body()), 'a rule needs something to suggest');
   await modal().locator('input[aria-label="Type"]').fill('Deed'); await modal().locator('input[aria-label="Tags"]').fill('deeds, recorded');
@@ -199,7 +199,7 @@ const mock = (opts) => {
   await modal().locator('button', { hasText: 'Close' }).click(); await p.waitForTimeout(1600);
   let dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   ok(dd.docRules && dd.docRules[0].name === 'Clerk deeds' && dd.docRules[0].how === 'phrase' && dd.docRules[0].set.tags.join() === 'deeds,recorded', 'rules are kept with the data');
-  ok(/Matching rules \(1\)/.test(await body()), 'the button counts the rules');
+  await btnT(/^Setup/).click(); ok(/Matching rules \(1\)/.test(await body()), 'the menu counts the rules'); await p.keyboard.press('Escape');
   // the rules go to the suggestion maker, and the reason names the rule
   const detailsOf = (name) => p.locator('div', { has: p.locator(`text=${name}`) }).filter({ has: p.locator('button', { hasText: /^Details$/ }) }).last().locator('button', { hasText: /^Details$/ });
   await btnT(/^Details$/).first().click(); await p.waitForTimeout(600);
@@ -217,7 +217,7 @@ const mock = (opts) => {
   ok(new RegExp(numbered.name.replace(/[.()]/g, '\\$&')).test(await body()) && !/Budget\.xlsx/.test(await body()), 'searching #1 finds it by number');
   await p.locator('input[placeholder*="Search"]:not([aria-label="Search everything"])').first().fill(''); await p.waitForTimeout(300);
   // custom fields
-  await btnT(/^Custom fields$/).click();
+  await require('./pw').more(p, /^Custom fields/, 'Setup');
   await modal().locator('input[aria-label="Field name"]').fill('Shelf'); await btnT(/^Add field$/).click();
   await modal().locator('input[aria-label="Field name"]').fill('Condition'); await modal().locator('select[aria-label="Field type"]').selectOption('choice');
   await modal().locator('input[aria-label="Choices"]').fill('Good, Fair, Poor'); await btnT(/^Add field$/).click(); await p.waitForTimeout(200);
@@ -234,7 +234,7 @@ const mock = (opts) => {
   ok(/Budget\.xlsx/.test(await body()) && !/Old deed\.pdf/.test(await body()), 'search finds documents by custom field values');
   await p.locator('input[placeholder*="Search"]:not([aria-label="Search everything"])').first().fill(''); await p.waitForTimeout(300);
   // export
-  await btnT(/^Export…$/).click(); await btnT(/^Export \d+…$/).click(); await p.waitForTimeout(400);
+  await require('./pw').more(p, /^Export…$/, 'Setup'); await btnT(/^Export \d+…$/).click(); await p.waitForTimeout(400);
   const exp = await p.evaluate(() => window.__calls.exp);
   const lines = exp.csv.split('\r\n'); const head = lines[0].split(',');
   ok(head.includes('Archive number') && head.includes('Shelf') && head.includes('Condition') && lines.length === exp.files.length + 1, 'export CSV has a column per detail and a row per document');
@@ -244,7 +244,7 @@ const mock = (opts) => {
   ok(/Exported \d+ files? to C:\/Out/.test(await body()), 'says where it went');
   await modal().locator('button', { hasText: 'Close' }).first().click(); await p.waitForTimeout(200);
   // languages
-  await btnT(/^Text reader languages$/).click(); await p.waitForTimeout(300);
+  await require('./pw').more(p, /^Text reader languages$/, 'Setup'); await p.waitForTimeout(300);
   await modal().locator('label', { hasText: 'Spanish' }).locator('input').check(); await p.waitForTimeout(300);
   ok((await p.evaluate(() => window.__langs)).join() === 'eng,spa' && /read all scanned documents again/.test(await body()), 'choosing Spanish is saved, with an offer to read again');
   const readsBefore = (await p.evaluate(() => window.__calls.read)).length;
@@ -259,13 +259,13 @@ const mock = (opts) => {
   await btnT(/^OK$/).first().click(); await p.waitForTimeout(1600);
   dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   ok(!dd.documents.some((d) => d.id === 'd1') && dd.deletedBin.some((e) => e.kind === 'document' && e.record.id === 'd1') && ((await p.evaluate(() => window.__calls.del)) || []).length === delBefore, 'the document goes to Recently deleted; its file is kept');
-  await btnT(/Recently deleted \(1\)$/).click(); await p.waitForTimeout(300);
+  await require('./pw').more(p, /Recently deleted \(1\)$/, 'Setup'); await p.waitForTimeout(300);
   await modal().locator('button', { hasText: /^Restore$/ }).click(); await p.waitForTimeout(1600);
   dd = await p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   ok(dd.documents.some((d) => d.id === 'd1' && d.asn === numbered.asn || d.id === 'd1') && !dd.deletedBin.some((e) => e.kind === 'document'), 'Restore puts it back');
   await modal().locator('button', { hasText: 'Close' }).click().catch(() => {}); await p.waitForTimeout(200);
   await oldRow.locator('button[title="Remove"]').click(); await btnT(/^OK$/).first().click(); await p.waitForTimeout(400);
-  await btnT(/Recently deleted \(1\)$/).click(); await p.waitForTimeout(300);
+  await require('./pw').more(p, /Recently deleted \(1\)$/, 'Setup'); await p.waitForTimeout(300);
   await modal().locator('button', { hasText: /^Delete for good$/ }).click(); await p.waitForTimeout(300);
   await btnT(/^OK$/).last().click(); await p.waitForTimeout(1600);
   const dels = await p.evaluate(() => window.__calls.del);

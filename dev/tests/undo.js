@@ -16,7 +16,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1500);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const today = await p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
@@ -58,7 +58,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const pro = Math.round(36 / 12 * monthsLeft * 100) / 100;
   ok(new RegExp('Example: a Individual membership paid today renews').test(await body()), 'settings shows a worked example');
   await nav('Fundraising', 'Membership');
-  await btnT(/^\+ Record membership$/).first().click(); await p.waitForTimeout(400);
+  await btnT(/^Record membership$/).first().click(); await p.waitForTimeout(400);
   await p.locator('input[placeholder="Type a name or email…"]').first().fill('Ned'); await p.waitForTimeout(200); await p.locator('button:has-text("Ned New")').first().click(); await p.waitForTimeout(300);
   let t = await body();
   ok(new RegExp(`prorated for ${monthsLeft} months?: \\$${pro.toFixed(2)}`).test(t), `new member offered prorated dues ($${pro.toFixed(2)} for ${monthsLeft} months)`);

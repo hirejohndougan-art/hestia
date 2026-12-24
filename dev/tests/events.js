@@ -14,12 +14,12 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   // 1. postcards escape names/addresses and include a state stored as "province"
   await nav('Correspondence', 'Postcards');
-  await btnT(/^Print 1 postcard$/).click(); await p.waitForTimeout(700);
+  await require('./pw').who(p, 'Everyone'); await btnT(/^Print 1 postcard$/).click(); await p.waitForTimeout(700);
   const docs = await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('srcdoc') || ''));
   const pc = docs.find((h) => /pc-addr/.test(h)) || '';
   ok(/Smith &amp; &lt;b&gt;Sons&lt;\/b&gt;/.test(pc) && /Dickinson, TX 77539/.test(pc), 'postcard address is escaped and has the state');

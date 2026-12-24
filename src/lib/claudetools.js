@@ -676,7 +676,7 @@ async function runClaudeTool(name, args, A) {
   A.flush();
   const result = name === "add_document" ? await DESKTOP.add_document(A, args) : WRITES[name](A, args);
   await A.settle();
-  A.flush({ by: "Claude", note: args.request ? `Asked: ${String(args.request).slice(0, 300)}` : undefined });
+  A.flush({ by: "Claude", ...(name === "merge_contacts" ? { label: `Merged ${result.removed || "a contact"} into ${result.kept.name}` } : {}), note: args.request ? `Asked: ${String(args.request).slice(0, 300)}` : undefined });
   return result;
 }
 

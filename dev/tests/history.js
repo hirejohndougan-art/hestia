@@ -29,7 +29,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&()]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const db = async () => { await p.waitForTimeout(1500); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data); };
@@ -48,7 +48,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await btnT(/^Confirm renewal$/).click(); await p.waitForTimeout(400); await p.locator('button').filter({ hasText: /^Done$/ }).first().click().catch(() => {}); await p.waitForTimeout(300); // 0.9.115: the dialog stays open to offer the thank-you
   let d = await db(); let lee = d.contacts.find((c) => c.id === 'late');
   ok((lee.terms || []).length === 1 && lee.terms[0].kind === 'renewal' && lee.terms[0].start === iso(-10) && lee.terms[0].end === iso(355) && lee.terms[0].amount === 35, 'a renewal term is recorded (start = old renewal date): ' + JSON.stringify(lee.terms));
-  ok(/Membership history[\s\S]*Renewed/.test(await body()), "the contact page shows the membership history");
+  await require('./pw').tab(p, 'Dues & gifts'); ok(/Membership history[\s\S]*Renewed/.test(await body()), "the contact page shows the membership history");
 
   // ── 2. paying 90 days late: rejoin
   await openContact('Ola Old');
@@ -60,7 +60,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 3. a brand-new member via Record membership
   await nav('Fundraising', 'Membership');
-  await btnT(/^\+ Record membership$/).first().click(); await p.waitForTimeout(400);
+  await btnT(/^Record membership$/).first().click(); await p.waitForTimeout(400);
   await btnT(/^New person$/).first().click(); await p.waitForTimeout(200);
   await p.locator('input[placeholder="First Last"]').first().fill('Nia New');
   await btnT(/^Record \$/).first().click(); await p.waitForTimeout(1200);
@@ -69,7 +69,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const doneB = btnT(/^Done$/); if (await doneB.count()) { await doneB.first().click(); await p.waitForTimeout(300); }
 
   // ── 4. rebuild from dues history: review, then save
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await pick('Membership history (rebuild)');
   let t = await body();
   ok(/4 terms for 2 members/.test(t) && /1 marked Unknown/.test(t), 'rebuild proposes Hal\'s 3 payments and Gina\'s 1; Gina\'s is Unknown (she joined in 2010, long before it): ' + (t.match(/\d+ terms? for \d+ members?[^\n]*/) || [''])[0]);
@@ -98,7 +98,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await nav('', 'Settings'); await btnT(/^Membership Levels$/).click(); await p.waitForTimeout(400);
   await p.locator('#grace-days').fill('45'); await p.waitForTimeout(1500);
   d = await db(); ok(d.orgInfo.graceDays === 45, 'grace period saved in Settings');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await pick('Membership status review');
   ok(await p.locator('input[type=number]').first().inputValue() === '45', 'status review uses the same grace period');
   const why = p.getByLabel(/Why .*Gone.* lapsed/);

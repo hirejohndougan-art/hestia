@@ -30,12 +30,12 @@ async function app(data, { timezoneId, at } = {}) {
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   if (at) await p.clock.install({ time: new Date(at) });
   await p.goto('file://' + (process.env.HESTIA_TEST_PAGE || path.join(__dirname, 'test.html'))); await p.waitForTimeout(1300);
-  const nav = async (item) => { await p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&()]/g, '\\$&') + '\\s*\\d*$') }).first().click(); await p.waitForTimeout(500); };
+  const nav = async (item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   return { p, errs, nav, close: () => b.close(),
     data: async () => { await p.waitForTimeout(1200); return p.evaluate(() => JSON.parse(localStorage.getItem('hx')).data); },
     body: () => p.locator('body').innerText(),
     tab: async (name) => { await p.locator('[role=tab]').filter({ hasText: new RegExp('^' + name) }).first().click(); await p.waitForTimeout(350); },
-    report: async (cat, id) => { await nav('Reports'); await p.locator(`[data-report-cat=${cat}]`).click(); await p.waitForTimeout(300); if (id) { await p.locator(`[data-report=${id}]`).click(); await p.waitForTimeout(400); } },
+    report: async (cat, id) => { await nav('Reports'); await require('./pw').reportCat(p, cat); await p.waitForTimeout(300); if (id) { await p.locator(`[data-report=${id}]`).click(); await p.waitForTimeout(400); } },
     openContact: async (name) => { await nav('Contacts'); if (await p.locator('input[placeholder^="Search name, nickname"]').count() === 0) await nav('Contacts'); await p.locator('input[placeholder^="Search name, nickname"]').fill(name); await p.waitForTimeout(250); await p.locator('tr.hrow').first().click(); await p.waitForTimeout(400); } };
 }
 module.exports = { ok, done, crash, iso, lib, app };

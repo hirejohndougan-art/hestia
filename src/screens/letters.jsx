@@ -888,7 +888,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
         </div>
         <div style={{ textAlign: "center", marginTop: 12, fontSize: 14, color: "#64748b" }}>
           {pages === 1 ? "1 page" : `${pages} pages — each recipient prints on their own page(s)`}
-          {floatingImgs.length > 0 && <span style={{ marginLeft: 10, color: "#f59e0b" }}>⚠️ {floatingImgs.length} floating image{floatingImgs.length > 1 ? "s" : ""} — positions are approximate on print</span>}
+          {floatingImgs.length > 0 && <span style={{ marginLeft: 10, color: "#f59e0b" }}>{floatingImgs.length} floating image{floatingImgs.length > 1 ? "s" : ""} — positions are approximate on print</span>}
         </div>
       </div>
 

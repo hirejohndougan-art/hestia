@@ -20,7 +20,7 @@ import { exportLibraryXLSX, downloadLibraryTemplate, readSheetFile } from "../li
 const whole = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
 const fitStars = (n) => (n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : "—");
 const cycleLabel = (v) => (OPP_CYCLES.find((c) => c.value === v) || OPP_CYCLES[0]).label;
-const statusTone = (T, s) => ({ Watching: T.accent, "Planning to apply": T.orange, Applied: T.green, "Not a fit": T.textMuted }[s] || T.accent);
+const statusTone = (T, s) => ({ Watching: T.textMuted, "Planning to apply": T.orange, Applied: T.green, "Not a fit": T.textMuted }[s] || T.accent);
 const area = (T) => ({ width: "100%", minHeight: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, lineHeight: 1.55, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" });
 const inline = (T) => ({ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 8px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" });
 

@@ -26,11 +26,11 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const body = async () => p.locator('body').innerText();
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   // 1. dues revenue is this (fiscal) year's only
   await nav('Fundraising', 'Membership');
   const t = await body();
-  ok(new RegExp('Dues revenue \\(' + thisYear + '\\)\\s*\\$35\\.00\\s*1 payment\\b').test(t), 'dues revenue counts only this year (' + (t.match(/Dues revenue[^\n]*\n[^\n]*\n[^\n]*/) || [''])[0].replace(/\n/g, ' | ') + ')');
+  ok(new RegExp('\\$35\\.00 in dues this year \\(' + thisYear + '\\) from 1 payment\\b').test(t), 'dues revenue counts only this year (' + (t.match(/Dues revenue[^\n]*\n[^\n]*\n[^\n]*/) || [''])[0].replace(/\n/g, ' | ') + ')');
   // 2. member cards: no card for the deceased or the lapsed
   await p.locator('[role=tab]').filter({ hasText: /^Cards/ }).first().click(); await p.waitForTimeout(300); // Membership has tabs since (after 0.9.116) (79)
   await btnT(/^Print all current/).click(); await p.waitForTimeout(500); // 0.9.99: the cards panel replaced the header button
@@ -42,7 +42,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   await p.waitForTimeout(300);
   // 3. in-kind receipt names the donor (anonymous only hides public recognition) and prints an address stored as an object
   await nav('Fundraising', 'Giving'); await p.waitForTimeout(300);
-  await btnT(/^Reprint receipt$/).first().click(); await p.waitForTimeout(500);
+  await require('./pw').rowMenu(p, p.locator('tr[data-gift]').filter({ hasText: 'Donated items' }).first(), /receipt$/); await p.waitForTimeout(500);
   doc = await lastDoc();
   ok(/Ann Alive/.test(doc), 'in-kind receipt names the donor');
   ok(/12 Main St/.test(doc) && /Dickinson, ND 58601/.test(doc), 'in-kind receipt prints the donor address');

@@ -37,10 +37,10 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const pick = async (title) => { await p.locator(`[data-report="${RID[title] || title}"]`).first().click(); await p.waitForTimeout(400); };
   const body = async () => p.locator('body').innerText();
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400);
   await pick('Members due');
   let t = await body();
   ok(/Ann Able|Able, Ann/.test(t) && !/Don Dead|Dead, Don/.test(t), 'members due leaves out the deceased');
@@ -57,7 +57,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   t = await body();
   ok(!/Secret Sam/.test(t) && /1 anonymous gift/.test(t), 'donor wall never names an anonymous donor');
   ok(/Gail Good|Good, Gail/.test(t) && /\$75\.00/.test(t), 'older "Mar 9, YYYY" date counted; string amount added as a number');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400);
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'financial'); await p.waitForTimeout(400);
   await pick('Giving report');
   t = await body();
   ok(/\$675\.00 in cash gifts/.test(t) && /Donated items \(donor-estimated, not cash\)\s*\$200\.00/.test(t), 'giving report: cash total excludes donated items');
@@ -69,12 +69,12 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(await p.locator('input[type=date]').nth(0).inputValue() === Y + '-01-01', 'a date range carries over between reports that both use dates');
   t = await body();
   ok(/Sales tax collected\s*\$1\.50/.test(t) && /1 refunded sale excluded/.test(t), 'sales tax: date range applies, refunded sale excluded');
-  ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1, 'Financial: one page heading');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Donors by giving level'); await p.locator('input[type=date]').count() === 0 || await p.locator('input[type=date]').nth(0).fill(Y + '-01-01');
+  ok(await p.locator('.page-head h1').count() === 1, 'Financial: one page heading');
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400); await pick('Donors by giving level'); await p.locator('input[type=date]').count() === 0 || await p.locator('input[type=date]').nth(0).fill(Y + '-01-01');
   await pick('Membership summary'); await p.locator('input[type=date]').nth(0).fill(Y + '-01-01'); await p.waitForTimeout(150);
   await pick('Membership roster');
   ok(await p.locator('input[type=date]').nth(0).inputValue() === '' && /Renews from/.test(await body()), 'switching to a report whose dates mean renewal dates clears the range and says so');
-  ok((await body()).match(/Reports — Financial|Reports — Membership/g).length === 1 && ((await body()).match(/\nReports\n/g) || []).length <= 1, 'one page heading, not a second "Reports" inside it (the one allowed is the menu entry, build list 54)');
+  ok(await p.locator('.page-head h1').count() === 1 && await p.locator('.page-head h1').innerText() === 'Reports', 'one page heading, not a second "Reports" inside it');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();
 })().catch((e) => { console.log('CRASH', e.message.slice(0, 300)); process.exit(1); });

@@ -31,9 +31,7 @@ const EXE = process.env.HESTIA_ELECTRON || require(path.join(root, 'node_modules
   let visited = 0;
   for (const [g, items] of Object.entries(NAV)) for (const it of items) {
     try {
-      const btn = p.locator('button, a, div[role=button]').filter({ hasText: new RegExp('^\\W*' + it.replace(/[&]/g, '\\$&') + '\\s*\\d*$') });
-      if (g && !(await btn.first().isVisible().catch(() => false))) { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click({ timeout: 3000 }); await p.waitForTimeout(250); }
-      await btn.first().click({ timeout: 4000 }); await p.waitForTimeout(400); visited++;
+      await require('./tests/pw').go(p, it); await p.waitForTimeout(200); visited++;
     } catch {}
   }
   ok(visited >= 28, `opened ${visited} of 31 pages`);

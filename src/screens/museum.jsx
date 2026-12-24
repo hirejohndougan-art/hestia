@@ -1,8 +1,9 @@
-import { Field, HestiaCtx, Page, Panel, Stat, Td, Th, Badge, MemberSearch, Select } from "../ui/primitives.jsx";
+import { Field, HestiaCtx, Page, Panel, Td, Th, Badge, MemberSearch, Select, Tabs } from "../ui/primitives.jsx";
+import { Chips, Empty } from "../ui/blocks.jsx";
 import { HELP, RESEARCH_STATUSES } from "../lib/help.js";
 import { ORG_NAME, appAlert, appConfirm } from "../lib/runtime.js";
 import React, { useState } from "react";
-import { btn, linkBtn, statRow, tiny } from "../ui/style.jsx";
+import { btn, linkBtn, tiny } from "../ui/style.jsx";
 import { escHtml, fmtAnyDate, money, todayISO } from "../lib/format.js";
 import { fiscalYearRange, fiscalYearOf, isLifetime } from "../lib/dues.js";
 import { printHTML } from "../lib/receipts.js";
@@ -87,6 +88,20 @@ function VisitorLog({ T }) {
   const sumRange = (r) => (ctx.visitorLog || []).filter((v) => v.date >= r.from && v.date <= r.to).reduce((a, v) => a + visitorTotal(v), 0);
   const monthKey = (d) => (d || "").slice(0, 7);
   const months = Array.from(new Set(log.map((v) => monthKey(v.date)))).slice(0, 12);
+  // the front desk's + and − buttons keep one entry per day of their own ("Front desk"), next to groups and sign-ins
+  const [more, setMore] = useState(false); const [sheet, setSheet] = useState(false);
+  const day = f.date || todayISO();
+  const desk = (list) => (list || []).find((v) => v.desk && v.date === day);
+  const deskCount = (k) => Number((desk(ctx.visitorLog) || {})[k]) || 0;
+  const onDay = (ctx.visitorLog || []).filter((v) => v.date === day);
+  const dayCount = (k) => onDay.reduce((a, v) => a + (Number(v[k]) || 0), 0);
+  const dayTotal = onDay.reduce((a, v) => a + visitorTotal(v), 0);
+  const step = (k, by) => ctx.setVisitorLog((prev) => {
+    const list = prev || []; const d = desk(list);
+    if (!d) return by > 0 ? [{ id: "vis" + Date.now(), date: day, adults: 0, children: 0, seniors: 0, groupName: "", groupSize: 0, notes: "Front desk", desk: true, [k]: by }, ...list] : list;
+    const next = { ...d, [k]: Math.max(0, (Number(d[k]) || 0) + by) };
+    return visitorTotal(next) > 0 ? list.map((v) => (v.id === d.id ? next : v)) : list.filter((v) => v.id !== d.id); // back to nothing: no empty entry left behind
+  });
   const print = () => printHTML("Visitor log", `<h1>Museum visitors</h1><div class="sub">${escHtml(ORG_NAME || "")} · ${fy.label}: ${sumRange(fy)} visitors · table: the ${months.length} most recent month${months.length === 1 ? "" : "s"} with visits</div>
     <table><thead><tr><th>Month</th><th style="text-align:right">Adults</th><th style="text-align:right">Children</th><th style="text-align:right">Seniors</th><th style="text-align:right">Group visitors</th><th style="text-align:right">Total</th></tr></thead><tbody>
     ${months.map((m) => { const vs = log.filter((v) => monthKey(v.date) === m); const s = (k) => vs.reduce((a, v) => a + (Number(v[k]) || 0), 0); return `<tr><td>${m}</td><td style="text-align:right">${s("adults")}</td><td style="text-align:right">${s("children")}</td><td style="text-align:right">${s("seniors")}</td><td style="text-align:right">${s("groupSize")}</td><td style="text-align:right">${vs.reduce((a, v) => a + visitorTotal(v), 0)}</td></tr>`; }).join("")}</tbody></table>`);
@@ -149,13 +164,22 @@ function VisitorLog({ T }) {
   const chk = (k, label) => <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: T.text, cursor: "pointer" }}><input type="checkbox" checked={!!row[k]} onChange={(e) => setR(k, e.target.checked)} />{label}</label>;
 
   return (
-    <Page T={T} title="Visitor Log" help={HELP.visitors} sub="Daily museum attendance — the numbers grant applications and annual reports ask for." action={<><button onClick={printSheet} style={btn(T)}>Print sign-in sheet</button><button onClick={print} style={btn(T, "secondary")}>Print summary</button></>}>
-      <div className="stat-row" style={statRow}>
-        <Stat T={T} n={(ctx.visitorLog || []).filter((v) => v.date === todayISO()).reduce((a, v) => a + visitorTotal(v), 0)} l="Today" />
-        <Stat T={T} n={sumRange(fy)} l={`This year (${fy.label})`} />
-        <Stat T={T} n={sumRange(lfy)} l={`Last year (${lfy.label})`} />
-      </div>
-      <Panel T={T} title="Record visitors">
+    <MuseumPage T={T} tab="visitors" help={HELP.visitors} sub={`${sumRange(fy)} visitor${sumRange(fy) === 1 ? "" : "s"} this year (${fy.label})${sumRange(lfy) ? `, ${sumRange(lfy)} last year` : ""}`}
+      action={<><button onClick={print} style={btn(T, "secondary")}>Print summary</button><button onClick={printSheet} style={btn(T, "secondary")}>Print sign-in sheet</button></>}>
+      <Panel T={T} title={f.date === todayISO() ? "Today\u2019s visitors" : `Visitors on ${fmtAnyDate(f.date)}`} head={<span style={{ fontSize: 14.5, color: T.textMuted }}>{dayTotal} counted</span>}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 14, maxWidth: 760 }}>
+          {[["adults", "Adults", "adult"], ["children", "Children", "child"], ["seniors", "Seniors", "senior"]].map(([k, l, one]) => { const c = dayCount(k); return (
+            <div key={k} style={{ border: `1px solid ${T.borderMid}`, borderRadius: T.radiusLg, padding: 14, textAlign: "center" }}>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>{l}</div>
+              <div data-count={k} style={{ fontFamily: T.fontDisplay, fontSize: 38, fontWeight: 800, lineHeight: 1.3 }}>{c}</div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                <button onClick={() => step(k, -1)} disabled={!deskCount(k)} aria-label={`One fewer ${one}`} style={{ ...btn(T, "secondary"), width: 52, padding: 0, height: 42, fontSize: 20, opacity: deskCount(k) ? 1 : 0.4 }}>{"\u2212"}</button>
+                <button onClick={() => step(k, 1)} aria-label={`One more ${one}`} style={{ ...btn(T), width: 52, padding: 0, height: 42, fontSize: 20 }}>+</button>
+              </div>
+            </div>); })}
+        </div>
+        <button type="button" aria-expanded={more} onClick={() => setMore(!more)} style={{ ...btn(T, "secondary"), marginTop: 16 }}>{more ? "\u25be" : "\u25b8"} Group, note or another day</button>
+        {more && <div style={{ marginTop: 14 }}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <div style={{ flex: "0 0 160px" }}><Field T={T} label="Date" value={f.date} onChange={(v) => set("date", v)} type="date" /></div>
           {[["adults", "Adults"], ["children", "Children"], ["seniors", "Seniors"]].map(([k, l]) => <div key={k} style={{ flex: "0 0 100px" }}><Field T={T} label={l} value={f[k]} onChange={(v) => set(k, v)} placeholder="0" /></div>)}
@@ -166,7 +190,8 @@ function VisitorLog({ T }) {
           <div style={{ flex: "1 1 260px" }}><Field T={T} label="Notes (optional)" value={f.notes} onChange={(v) => set("notes", v)} placeholder="e.g. Heritage Day open house" /></div>
           <button onClick={save} style={btn(T)}>Add {entryTotal > 0 ? entryTotal + " visitor" + (entryTotal === 1 ? "" : "s") : ""}</button>
         </div>
-        <p style={tiny(T)}>Several entries on the same day are fine (morning and afternoon counts, or a separate line per group) — totals add them up. Group size is added to the other counts: record a school group either as its size or under Adults/Children, not both.</p>
+        <p style={tiny(T)}>Group size is added to the other counts, so record a school group as its size or under Adults and Children, not both.</p>
+        </div>}
       </Panel>
       <Panel T={T} title="Member visit">
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
@@ -178,7 +203,9 @@ function VisitorLog({ T }) {
         {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || isLifetime(m); return <p style={{ fontSize: 14, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
         <p style={tiny(T)}>Counts in the day{"\u2019"}s totals like any other entry, and shows on the member{"\u2019"}s record {"\u2014"} handy for seeing whether members use their membership.</p>
       </Panel>
-      <Panel T={T} title="Sign-in sheet">
+      <button type="button" aria-expanded={sheet} onClick={() => setSheet(!sheet)} style={{ ...btn(T, "secondary"), marginBottom: 16 }}>{sheet ? "\u25be" : "\u25b8"} Type in a filled sign-in sheet, or change the blank one</button>
+      {sheet && <>
+      <Panel T={T} title="Blank sign-in sheet">
         <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>A landscape sheet for the front desk: name, email, phone, ZIP, how many adults, children and seniors, first visit, member #, and boxes for membership information, the newsletter and volunteering — plus the school or tour group, how they heard about you, a staff notes line, and an invitation to join with your levels and dues.</p>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 360px" }}><Field T={T} label="Message under “Become a member today”" value={sheetMsg} onChange={(v) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), visitorSheetMsg: v })} /></div>
@@ -208,6 +235,8 @@ function VisitorLog({ T }) {
         <p style={tiny(T)}>Ticked boxes put people on lists you can mail: “{PROSPECT}” (send them a membership letter from Letters, choosing that list), “Newsletter”, and “Volunteer” (they appear as prospective volunteers on the Volunteers page). Anyone already a member is recorded as a member visit.</p>
       </Panel>
 
+      </>}
+
       <Panel T={T} title="Recent entries">
         {log.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No visitors recorded yet.</p> : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -215,6 +244,17 @@ function VisitorLog({ T }) {
             <tbody>{log.slice(0, 60).map((v) => (<tr key={v.id} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{fmtAnyDate(v.date)}</Td><Td T={T}>{v.adults || ""}</Td><Td T={T}>{v.children || ""}</Td><Td T={T}>{v.seniors || ""}</Td><Td T={T}>{v.groupName ? `${v.groupName} (${v.groupSize || 0})` : (v.groupSize || "")}</Td><Td T={T}><strong>{visitorTotal(v)}</strong></Td><Td T={T}>{v.notes || ""}</Td><Td T={T}><button onClick={() => remove(v)} style={{ ...linkBtn(T), color: T.red }}>Delete</button></Td></tr>))}</tbody>
           </table>)}
       </Panel>
+    </MuseumPage>
+  );
+}
+// ── One front desk page, three tabs (0.9.122) ──
+function MuseumPage({ T, tab, children, ...rest }) {
+  const ctx = React.useContext(HestiaCtx) || {};
+  const open = (ctx.researchRequests || []).filter((r) => !["Answered", "Closed"].includes(r.status)).length;
+  return (
+    <Page T={T} title="Museum" {...rest}>
+      <Tabs T={T} label="Museum" value={tab} onChange={(id) => ctx.setPage && ctx.setPage(id)} tabs={[{ id: "visitors", label: "Visitors" }, { id: "research", label: "Research requests", count: open || "" }, { id: "objects", label: "Donated objects" }]} />
+      {children}
     </Page>
   );
 }
@@ -269,13 +309,9 @@ function ResearchRequests({ T }) {
   }
   const open = list.filter((r) => !["Answered", "Closed"].includes(r.status)).length;
   return (
-    <Page T={T} title="Research Requests" help={HELP.research} sub="Questions from the public, genealogists, and researchers — who asked, what they need, and what you sent back." action={<button onClick={() => setEditing(blank())} style={btn(T)}>+ New request</button>}>
-      <div className="stat-row" style={statRow}>
-        <Stat T={T} n={open} l="Open" tone={open ? T.orange : undefined} />
-        <Stat T={T} n={list.filter((r) => r.status === "Answered" && fiscalYearOf(r.answeredOn) === fiscalYearRange(0).year).length} l="Answered this year" />
-        <Stat T={T} n={list.length} l="All time" />
-      </div>
-      <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}>{["Open", "All", ...RESEARCH_STATUSES].map((s) => <button key={s} onClick={() => setFilter(s)} style={btn(T, filter === s ? "primary" : "secondary", "sm")}>{s}</button>)}</div>
+    <MuseumPage T={T} tab="research" help={HELP.research} sub={list.length ? [`${open} open`, `${list.filter((r) => r.status === "Answered" && fiscalYearOf(r.answeredOn) === fiscalYearRange(0).year).length} answered this year`].join(" \u00b7 ") : undefined} action={list.length > 0 && <button onClick={() => setEditing(blank())} style={btn(T)}>New request</button>}>
+      {list.length === 0 ? <Empty T={T} title="No research requests yet" action="Add a request" onAction={() => setEditing(blank())}>When someone asks about a family, a house or a photo, keep the question and your answer here.</Empty> : <>
+      <div style={{ marginBottom: 14 }}><Chips T={T} label="Show" value={filter} onChange={setFilter} options={[{ id: "Open", label: "Open", n: open }, { id: "All", label: "All", n: list.length }, ...RESEARCH_STATUSES.filter((x) => list.some((r) => r.status === x)).map((x) => ({ id: x, label: x, n: list.filter((r) => r.status === x).length }))]} /></div>
       <Panel T={T} pad={6}>
         {shown.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 12 }}>No requests here.</p> : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -284,7 +320,8 @@ function ResearchRequests({ T }) {
               <Td T={T}>{fmtAnyDate(r.received)}</Td><Td T={T} name>{r.requester}</Td><Td T={T}>{r.topic}</Td><Td T={T}><Badge T={T} tone={["Answered", "Closed"].includes(r.status) ? T.green : r.status === "New" ? T.orange : T.accent}>{r.status}</Badge></Td><Td T={T}>{r.assignedTo || ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
           </table>)}
       </Panel>
-    </Page>
+      </>}
+    </MuseumPage>
   );
 }
 
@@ -302,13 +339,10 @@ function ObjectDonations({ T }) {
   const donorOf = (d) => { const c = d.contactId && (ctx.contacts || []).find((x) => x.id === d.contactId); return c ? fullName(c) : (d.contact || "Anonymous"); };
   const missingDeed = all.filter((d) => !d.deedDate).length, missingAcc = all.filter((d) => !String(d.accession || "").trim()).length;
   return (
-    <Page T={T} title="Object donations" help={HELP.objects} sub="Objects given to the collection: who gave them, the accession number and whether the deed of gift is signed. Mark a gift as a museum object on the in-kind gift form (Giving → Record donation → Donated items).">
-      <div className="stat-row" style={statRow}>
-        <Stat T={T} n={all.length} l="Object gifts" onClick={() => setShow("all")} />
-        <Stat T={T} n={missingDeed} l="No signed deed of gift" tone={missingDeed ? T.orange : undefined} onClick={() => setShow("nodeed")} />
-        <Stat T={T} n={missingAcc} l="No accession number" tone={missingAcc ? T.orange : undefined} onClick={() => setShow("noacc")} />
-      </div>
-      <Panel T={T} title={show === "nodeed" ? "Waiting for a signed deed of gift" : show === "noacc" ? "Waiting for an accession number" : "All object gifts"} head={show !== "all" ? <button onClick={() => setShow("all")} style={linkBtn(T)}>Show all</button> : null}>
+    <MuseumPage T={T} tab="objects" help={HELP.objects} action={<button onClick={() => ctx.goWith && ctx.goWith("giving", { record: true, kind: "object" })} style={btn(T)}>Record a donated object</button>}>
+      {all.length === 0 ? <Empty T={T} title="No donated objects yet">When someone gives the museum a photograph, a letter or an artifact, record it here to track the deed of gift and the accession number.</Empty> : <>
+      <div style={{ marginBottom: 14 }}><Chips T={T} label="Show" value={show} onChange={setShow} options={[{ id: "all", label: "All", n: all.length }, { id: "nodeed", label: "No signed deed", n: missingDeed }, { id: "noacc", label: "No accession number", n: missingAcc }]} /></div>
+      <Panel T={T} title={show === "nodeed" ? "Waiting for a signed deed of gift" : show === "noacc" ? "Waiting for an accession number" : "All object gifts"}>
         {list.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>{all.length ? "Nothing waiting." : "No object gifts recorded yet."}</p> : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Received", "Donor", "What was given", "Accession #", "Deed of gift", "Thanked", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
@@ -325,7 +359,8 @@ function ObjectDonations({ T }) {
           </table>)}
         <p style={{ ...tiny(T), marginTop: 8 }}>To add an accession number or the deed date, edit the gift on the Giving page. Receipts for donated objects state the donor{"\u2019"}s own value estimate; the society doesn{"\u2019"}t appraise.</p>
       </Panel>
-    </Page>
+      </>}
+    </MuseumPage>
   );
 }
 

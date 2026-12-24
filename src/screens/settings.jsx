@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { ClaudeSettings } from "./claudesettings.jsx";
 import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme, baseVariantFor } from "../lib/theme.js";
 import { AboutPanel, HelpOverview } from "../ui/shell.jsx";
@@ -182,7 +183,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
       {step === 1 && (
         <Panel T={T}>
           <label style={{ display: "block", border: `2px dashed ${T.borderMid}`, borderRadius: T.radiusLg, padding: "40px 20px", textAlign: "center", cursor: "pointer" }}>
-            <div style={{ fontSize: 30, marginBottom: 8 }}>📄</div>
+            <div style={{ fontSize: 30, marginBottom: 8 }}><Glyph e="📄" size={20} /></div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Choose a CSV file</div>
             <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>One record per row, with a header row naming the columns.</div>
             <span style={btn(T)}>Browse for a file</span>
@@ -535,8 +536,8 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
         </p>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
           <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Dark or light themes">
-            <button onClick={() => { setMode("dark"); setStyle("All"); }} style={btn(T, isDark ? "primary" : "secondary", "sm")}>{"\u{1F319}"} Dark themes</button>
-            <button onClick={() => { setMode("light"); setStyle("All"); }} style={btn(T, !isDark ? "primary" : "secondary", "sm")}>{"\u2600\uFE0F"} Light themes</button>
+            <button onClick={() => { setMode("dark"); setStyle("All"); }} style={btn(T, isDark ? "primary" : "secondary", "sm")}>Dark themes</button>
+            <button onClick={() => { setMode("light"); setStyle("All"); }} style={btn(T, !isDark ? "primary" : "secondary", "sm")}>Light themes</button>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }} role="group" aria-label="Background style">
             <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>Background:</span>
@@ -562,7 +563,6 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
 const SETTINGS_GROUPS = [
   ["Organization", ["org", "theme"]],
   ["Membership & giving", ["levels", "fields"]],
-  ["Letters & printing", ["letters", "letterheads"]],
   ["Store", ["pos"]],
   ["Data & backup", ["data", "backup", "deleted"]],
   ["Alerts & Claude", ["notifications", "claude"]],
@@ -576,7 +576,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
   // Apply a restored backup across all of Hestia's state (lossless — handled at the top level).
   const applyRestore = (wrapper) => { if (applyFullRestore) applyFullRestore(wrapper); };
   return (
-    <Page T={T} title="Settings" help={HELP.settings} sub="Move data in and out, manage membership levels and letter templates, and protect data with backups.">
+    <Page T={T} title="Settings" help={HELP.settings}>
       {/* a grouped side list instead of 15 pill buttons (build list 60, after 0.9.116); narrow windows stack it above */}
       <div style={{ display: "flex", gap: 22, alignItems: "flex-start", flexWrap: "wrap" }}>
       <nav aria-label="Settings sections" data-settings-nav style={{ flex: "1 1 200px", maxWidth: 230, position: "sticky", top: 12 }}>
@@ -964,7 +964,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
           <Select T={T} label="What to import or export" value={k.title} onChange={(title) => { const found = kinds.find((x) => x.title === title); if (found) setKindId(found.id); }} options={kinds.map((x) => x.title)} />
         </div>
       </div>
-      <Panel T={T} title={<span style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ fontSize: 20 }}>{k.icon}</span>{k.title}</span>}>
+      <Panel T={T} title={<span style={{ display: "flex", alignItems: "center", gap: 9 }}><Glyph e={k.icon} size={20} />{k.title}</span>}>
         <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>{k.desc}</p>
         <div style={{ display: "flex", gap: 9 }}>
           {k.canImport && <button onClick={k.onImport} style={{ ...btn(T, "secondary"), flex: 1 }}>Import CSV</button>}
@@ -1008,7 +1008,7 @@ function DataLocationPanel({ T }) {
   };
   if (!loc) return null;
   return (
-    <Panel T={T} title="Where your data lives" head={<span style={{ fontSize: 22 }}>🗂️</span>}>
+    <Panel T={T} title="Where your data lives">
       <div style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55 }}>
         {loc.shared ? <>This computer uses a <strong style={{ color: T.text }}>shared data folder</strong>:</> : <>Data is stored on <strong style={{ color: T.text }}>this computer</strong>:</>}
         <div style={{ fontFamily: "monospace", fontSize: 14, color: T.text, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", margin: "6px 0 10px", wordBreak: "break-all" }}>{loc.dir}</div>
@@ -1215,15 +1215,14 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
   return (
     <>
       <div className="two-col" style={two}>
-        <Panel T={T} title="Back up now" head={<span style={{ fontSize: 22 }}>💾</span>}>
+        <Panel T={T} title="A copy to take away">
           <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Save everything Hestia holds — contacts, memberships, donations, payments, catalog, inventory, documents, and your password vault — to a single file.</p>
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
-            <button onClick={makeBackup} style={btn(T)}>Create backup file</button>
-            <button onClick={offsiteCopy} style={btn(T, "secondary")}>Save off-site copy</button>
+            <button onClick={makeBackup} style={btn(T, "secondary")}>Save a backup file…</button>
           </div>
-          <p style={tiny(T)}>An off-site copy downloads a file you can move to a USB drive, an external disk, or a cloud folder (Google Drive, Dropbox). Keeping a copy off this computer protects you if the hard drive fails.</p>
+          <p style={tiny(T)}>You can move the file to a USB drive, an external disk, or a cloud folder (Google Drive, Dropbox). Keeping a copy off this computer protects you if the hard drive fails.</p>
         </Panel>
-        <Panel T={T} title="Restore from backup" head={<span style={{ fontSize: 22 }}>↩️</span>}>
+        <Panel T={T} title="Restore from backup">
           <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Load a backup file. Hestia shows you what's inside before changing anything, so you can confirm it's the right file.</p>
           <button onClick={chooseBackup} style={btn(T, "secondary")}>Choose backup file…</button>
           <input ref={fileRef} type="file" accept="application/json,.json" onChange={onFile} style={{ display: "none" }} />

@@ -31,7 +31,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   // delete whose file can't be removed from disk -> says so
   await p.locator('button[title="Remove"]').first().click(); await p.waitForTimeout(200);
   await btnT(/^OK$/).first().click(); await p.waitForTimeout(500);
-  await btnT(/Recently deleted \(1\)$/).click(); await btnT(/^Delete for good$/).click(); await btnT(/^OK$/).last().click(); await p.waitForTimeout(500);
+  await require('./pw').more(p, /Recently deleted \(1\)$/, 'Setup'); await btnT(/^Delete for good$/).click(); await btnT(/^OK$/).last().click(); await p.waitForTimeout(500);
   ok(/couldn't be deleted from this computer \(EBUSY/.test(await body()), 'failed file delete is reported (when it is deleted for good)');
   ok(errs.length === 0, 'no errors ' + JSON.stringify(errs));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close();

@@ -1,3 +1,4 @@
+import { Glyph } from "../ui/glyph.jsx";
 import { NavIcon } from "../ui/icons.jsx";
 import React, { useState } from "react";
 import { Page, Panel } from "../ui/primitives.jsx";
@@ -163,7 +164,7 @@ function NotificationsPage({ T, onJump, goSettings }) {
           const k = kindOf(x); const isNew = tab === "active" && (fresh.has(x.key) || !x.seen);
           return (
             <div key={x.key} data-notif={x.key} style={{ display: "flex", gap: 12, padding: "12px 16px", borderBottom: `1px solid ${T.border}`, background: x.system && tab === "active" ? T.accentSoft : "transparent" }}>
-              <div style={{ fontSize: 20, width: 26, textAlign: "center", flexShrink: 0, paddingTop: 1 }} title={k.label}>{k.icon}</div>
+              <div style={{ fontSize: 20, width: 26, textAlign: "center", flexShrink: 0, paddingTop: 1 }} title={k.label}><Glyph e={k.icon} size={20} /></div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <button onClick={() => open(x)} style={{ background: "none", border: "none", padding: 0, textAlign: "left", color: T.text, fontSize: 15, fontWeight: isNew ? 800 : 600 }}>{x.title}</button>
@@ -210,10 +211,10 @@ function NotificationBell({ T, onJump, goAll }) {
   return (
     <div style={{ position: "relative" }}>
       <button onClick={toggle} title="Notifications" aria-label={`Notifications${n.unread ? `, ${n.unread} new` : ""}`}
-        style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 14, cursor: "pointer", lineHeight: 1, position: "relative" }}>
-        <NavIcon id="notifications" emoji={"🔔"} size={15} />
+        style={{ width: 38, height: 42, display: "grid", placeItems: "center", background: "transparent", border: "none", color: T.text, padding: 0, borderRadius: T.radiusMd, fontSize: 14, cursor: "pointer", lineHeight: 1, position: "relative" }}>
+        <NavIcon id="notifications" emoji={"🔔"} size={19} />
         {n.unread > 0 && (
-          <span style={{ position: "absolute", top: -4, right: -4, background: T.red, color: "#fff", borderRadius: 99, minWidth: 16, height: 16, fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n.unread > 99 ? "99+" : n.unread}</span>
+          <span style={{ position: "absolute", top: 2, right: 0, background: T.red, color: "#fff", borderRadius: 99, minWidth: 16, height: 16, fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n.unread > 99 ? "99+" : n.unread}</span>
         )}
       </button>
       {open && (
@@ -227,7 +228,7 @@ function NotificationBell({ T, onJump, goAll }) {
           ) : shown.map((x) => (
             <div key={x.key} style={{ padding: "10px 8px", borderBottom: `1px solid ${T.border}` }}>
               <div onClick={() => { setOpen(false); if (onJump) onJump(x.page, x.refId); }} style={{ cursor: "pointer", display: "flex", gap: 8 }}>
-                <span style={{ fontSize: 15 }}>{kindOf(x).icon}</span>
+                <span style={{ fontSize: 15 }}><Glyph e={kindOf(x).icon} /></span>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: fresh.has(x.key) ? 800 : 700, color: T.text, marginBottom: 2 }}>{x.title}{fresh.has(x.key) && <span style={{ marginLeft: 6, width: 7, height: 7, borderRadius: "50%", background: T.accentFill, display: "inline-block" }} />}</div>
                   <div style={{ fontSize: 14, color: T.textMuted }}>{x.body}</div>

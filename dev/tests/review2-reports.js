@@ -30,7 +30,7 @@ const SEED = { orgInfo: { name: 'Test Society' }, levels: [{ name: 'Individual',
   await a.report('contact', 'mem');
   ok(await after('Total collected') === '$35.00', 'Member counts by level: total collected is the money');
   await a.nav('Membership');
-  ok(/Dues revenue[^$]*\$35\.00/.test(await a.body()), 'Membership: dues revenue is the money');
+  ok(/\$35\.00 in dues this year/.test(await a.body()), 'Membership: dues revenue is the money');
   await a.report('annual'); await p.locator('button', { hasText: /^Print \d+ report$/ }).click(); await p.waitForTimeout(700);
   const printed = async () => { let t = await a.body(); for (const f of p.frames()) { if (f !== p.mainFrame()) t += await f.locator('body').innerText().catch(() => ''); } return t; };
   let t = await printed();

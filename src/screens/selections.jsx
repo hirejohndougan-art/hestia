@@ -1,8 +1,9 @@
+import { RowMenu } from "../ui/blocks.jsx";
 // ════ SAVED SELECTIONS (People → Lists; was Letters → Saved selections before 0.9.116) ════
 // Named filters — "Members renewing in the next 60 days", "Gave last year, not this year" —
 // that appear as "Saved: …" in every mailing picker and are re-run each time they're used.
 import React, { useState } from "react";
-import { Page, Panel, Badge, HestiaCtx, Field, Select } from "../ui/primitives.jsx";
+import { Page, Panel, Badge, HestiaCtx, Field, Select, Th, Td } from "../ui/primitives.jsx";
 import { btn, linkBtn, tiny } from "../ui/style.jsx";
 import { appConfirm } from "../lib/runtime.js";
 import { byLastName } from "../lib/contacts.js";
@@ -76,44 +77,28 @@ function SavedSelections({ T, contacts, levels, onBack, asLists, onManageLists }
     );
   }
   return (
-    <Page T={T} title={asLists ? "Lists" : "Saved selections"} help={asLists ? HELP.lists : undefined} back={onBack} sub={asLists ? "Groups of people to mail, call or look at together: saved selections work themselves out each time; contact lists are tags you add people to." : "Reusable groups for mailings, worked out fresh each time you use them."}
-      action={<>{onManageLists && <button onClick={onManageLists} style={btn(T, "secondary")}>Manage contact lists</button>}<button onClick={() => setEditing(blankSel())} style={btn(T)}>+ New selection</button></>}>
-      {asLists && <ListShortcuts T={T} contacts={contacts} ctx={ctx} onNew={(patch) => setEditing({ ...blankSel(), ...patch })} />}
-      <Panel T={T} title="Your selections">
-        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>Each one appears as {"“"}Saved: {"…"}{"”"} in Letters, Labels, Envelopes, Postcards and Batch Email. Unlike a contact list, nobody is added by hand {"—"} it{"’"}s re-worked out every time, so {"“"}renewing next month{"”"} is always right.</p>
-        {sels.length === 0 ? <p style={{ fontSize: 14, color: T.textDim, margin: 0 }}>None yet.</p> : sels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((s) => (
-          <div key={s.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-            <div><div style={{ fontWeight: 700, color: T.text, fontSize: 14.5 }}>{s.name} <Badge T={T}>{count(s)}</Badge></div><div style={{ fontSize: 14, color: T.textMuted }}>{describe(s)}</div></div>
-            <span style={{ display: "flex", gap: 10 }}><button onClick={() => setEditing({ ...s })} style={linkBtn(T)}>Edit</button><button onClick={() => remove(s)} style={{ ...linkBtn(T), color: T.red }}>Delete</button></span>
-          </div>))}
+    <Page T={T} title={asLists ? "Lists" : "Saved selections"} help={asLists ? HELP.lists : undefined} back={onBack}
+      action={<>{onManageLists && <button onClick={onManageLists} style={btn(T, "secondary")}>Manage contact lists</button>}<button onClick={() => setEditing(blankSel())} style={btn(T)}>New selection</button></>}>
+      <Panel T={T}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
+          <thead><tr>{["List", "People", "How it works", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+          <tbody>
+            {asLists && (() => { const live = (contacts || []).filter((c) => !c.deceased);
+              const open = (f) => { if (ctx.goWith) ctx.goWith("contacts", f); };
+              const line = (label, n, how, show, group, patch) => (
+                <tr key={label} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{label}</Td><Td T={T}>{n}</Td><Td T={T}>{how}</Td>
+                  <Td T={T}><span style={{ display: "flex", gap: 14, justifyContent: "flex-end" }}><button onClick={() => open(show)} style={linkBtn(T)}>Show in Contacts</button>{group && <button onClick={() => ctx.goWith && ctx.goWith("mailing", { group })} style={linkBtn(T)}>Mail them</button>}<RowMenu T={T} label={`More for ${label}`} items={[{ label: "Save as a selection", onClick: () => setEditing({ ...blankSel(), ...patch }) }]} /></span></Td></tr>);
+              return [line("Members (any status)", live.filter((c) => c.level).length, "Everyone with a level", { member: "members" }, "members", { name: "Members", who: "members" }),
+                line("Non-members (no level)", live.filter((c) => !c.level).length, "Everyone else", { member: "nonmembers" }, null, { name: "Non-members", who: "nonmembers" }),
+                ...(ctx.contactTags || []).map((t) => line(t, live.filter((c) => (c.tags || []).includes(t)).length, "You add people", { list: t }, "list:" + t, { name: t, list: t }))]; })()}
+            {sels.slice().sort((a, b) => a.name.localeCompare(b.name)).map((s) => (
+              <tr key={s.id} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{s.name}</Td><Td T={T}>{count(s)}</Td><Td T={T}>{describe(s)}</Td>
+                <Td T={T}><span style={{ display: "flex", gap: 14, justifyContent: "flex-end" }}><button onClick={() => setEditing({ ...s })} style={linkBtn(T)}>Edit</button>{ctx.goWith && <button onClick={() => ctx.goWith("mailing", { group: "sel:" + s.id })} style={linkBtn(T)}>Mail them</button>}<RowMenu T={T} label={`More for ${s.name}`} items={[{ label: "Delete", danger: true, onClick: () => remove(s) }]} /></span></Td></tr>))}
+          </tbody>
+        </table>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "12px 0 0", lineHeight: 1.55 }}>A saved selection works itself out every time, so {"\u201c"}renewing next month{"\u201d"} is always right.</p>
       </Panel>
     </Page>
-  );
-}
-
-// Quick answers at the top of People → Lists (80): how many non-members and members there are today,
-// with one click to open them in Contacts or turn them into a saved selection.
-function ListShortcuts({ T, contacts, ctx, onNew }) {
-  const live = (contacts || []).filter((c) => !c.deceased);
-  const non = live.filter((c) => !c.level).length;
-  const mem = live.filter((c) => c.level).length;
-  const tagCounts = (ctx.contactTags || []).map((t) => [t, live.filter((c) => (c.tags || []).includes(t)).length]);
-  const open = (f) => { if (ctx.goWith) ctx.goWith("contacts", { member: f }); else if (ctx.setPage) ctx.setPage("contacts"); };
-  const row = (label, n, f, patch) => (
-    <div key={label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
-      <div style={{ fontSize: 14.5, color: T.text }}><strong>{label}</strong> <Badge T={T}>{n}</Badge></div>
-      <span style={{ display: "flex", gap: 12 }}>{f && <button onClick={() => open(f)} style={linkBtn(T)}>Show in Contacts</button>}{patch && <button onClick={() => onNew(patch)} style={linkBtn(T)}>Save as a selection</button>}</span>
-    </div>);
-  return (
-    <div className="two-col" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
-      <Panel T={T} title="Members and non-members">
-        {row("Non-members (no level)", non, "nonmembers", { name: "Non-members", who: "nonmembers" })}
-        {row("Members (any status)", mem, "members", { name: "Members", who: "members" })}
-      </Panel>
-      <Panel T={T} title="Contact lists">
-        {tagCounts.length === 0 ? <p style={{ fontSize: 14, color: T.textDim, margin: 0 }}>No contact lists yet.</p> : tagCounts.map(([t, n]) => row(t, n, null, { name: t, list: t }))}
-      </Panel>
-    </div>
   );
 }
 

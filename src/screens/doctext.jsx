@@ -88,7 +88,7 @@ function TextStatusBar({ T, status, unread, onReadAll }) {
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 14 }}>
       {st.busy ? (
         <span style={{ flex: 1, color: T.text }}>
-          📖 Reading text{st.current ? <>: <strong>{st.current.name}</strong>{st.current.pages > 1 ? ` (page ${st.current.page} of ${st.current.pages})` : ""}</> : "…"}
+          Reading text{st.current ? <>: <strong>{st.current.name}</strong>{st.current.pages > 1 ? ` (page ${st.current.page} of ${st.current.pages})` : ""}</> : "…"}
           {st.waiting ? <span style={{ color: T.textMuted }}> · {st.waiting} waiting</span> : null}
         </span>
       ) : (

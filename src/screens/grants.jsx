@@ -1,5 +1,7 @@
+import { Glyph } from "../ui/glyph.jsx";
+import { MoreMenu } from "../ui/blocks.jsx";
 import React from "react";
-import { Badge, Page, Panel, Stat, Field, Td, Th, Select, HestiaCtx } from "../ui/primitives.jsx";
+import { Badge, Page, Panel, Stat, Field, Td, Th, Select, HestiaCtx, Tabs } from "../ui/primitives.jsx";
 import { useRemembered } from "../ui/remember.js";
 import { LibraryPicker, GrantLibrary, OppEdit, OppDetail, FundersList, FunderPage, GrantCompliance, GrantTasks } from "./grantlib.jsx";
 import { blankOpp, oppToGrant, funderIndex, funderStats, newId } from "../lib/grantlib.js";
@@ -167,17 +169,13 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
   const barColor = (pct) => pct > 100 ? T.red : pct >= 85 ? T.orange : T.green;
 
   return (
-    <Page T={T} title="Grants" help={HELP.grants} sub="Applications through the pipeline, a library of every grant you hear about, funders, reporting and compliance."
-      action={<><button onClick={() => setShowSettings(true)} style={btn(T, "secondary")}>Default template</button><button onClick={() => setShowBoiler(true)} style={btn(T, "secondary")}>Boilerplate</button><button onClick={() => setEditing(blank())} style={btn(T, "secondary")}>+ New grant</button><button data-start-from-library onClick={() => setPicking(true)} style={btn(T)}>Start from library</button></>}>
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }} data-grant-views>
-        {[["list", `Applications (${gs.length})`], ["library", `Grant library (${opps.length})`], ["funders", "Funders"], ["budget", "Budget overview"]].map(([id, label]) =>
-          <button key={id} data-grant-view={id} onClick={() => setView(id)} style={btn(T, view === id ? "primary" : "secondary", "sm")}>{label}</button>)}
-      </div>
+    <Page T={T} title="Grants" help={HELP.grants}       action={<><MoreMenu T={T} items={[{ label: "New grant, blank", onClick: () => setEditing(blank()) }, { label: "Boilerplate", onClick: () => setShowBoiler(true) }, { label: "Default template", onClick: () => setShowSettings(true) }]} /><button data-start-from-library onClick={() => setPicking(true)} style={btn(T)}>Start an application</button></>}>
+      <Tabs T={T} label="Grants" value={view} onChange={setView} tabs={[{ id: "list", label: "Applications", count: gs.length || "" }, { id: "library", label: "Grant library", count: opps.length || "" }, { id: "funders", label: "Funders" }, { id: "budget", label: "Budget overview" }]} />
       {view === "library" ? <GrantLibrary T={T} opps={opps} onOpen={setOppSel} onAdd={() => setOppEditing(blankOpp())}
         onImported={(next, steps) => { setOpps(next); const a = steps.filter((x) => x.kind === "new").length, u = steps.filter((x) => x.kind === "update").length; appAlert(`Imported: ${a} added, ${u} updated.`); }} />
       : view === "funders" ? <FundersList T={T} entries={fIndex} statsOf={statsOf} onOpen={setFunderSel} onAdd={() => setFunderSel("new")} />
       : gs.length === 0 ? (
-        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📜</div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No grants yet</div><div style={{ fontSize: 14, marginTop: 4 }}>Add a grant to start tracking it through the pipeline, or open the Grant library and choose Start application on an opportunity.</div></div></Panel>
+        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}><Glyph e="📜" size={20} /></div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No grants yet</div><div style={{ fontSize: 14, marginTop: 4 }}>Add a grant to start tracking it through the pipeline, or open the Grant library and choose Start application on an opportunity.</div></div></Panel>
       ) : (
         <>
           {/* Due Next strip */}
@@ -197,11 +195,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
 
           {view === "list" ? (
             <>
-              <div className="stat-row" style={statRow}>
-                <Stat T={T} n={active.length} l="Active grants" />
-                <Stat T={T} n={money(pending)} l="Pending (with funders)" tone={pending ? T.accent : undefined} />
-                <Stat T={T} n={money(awarded)} l="Awarded" tone={awarded ? T.green : undefined} />
-              </div>
+              {(pending > 0 || awarded > 0) && <p style={{ margin: "0 0 12px", fontSize: 14.5, color: T.textMuted }}>{[pending ? `${money(pending)} waiting on funders` : "", awarded ? `${money(awarded)} awarded` : ""].filter(Boolean).join(" \u00b7 ")}</p>}
               <Panel T={T} title={`Active (${active.length})`}>{active.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No active grants.</p> : active.map(row)}</Panel>
               {closed.length > 0 && <Panel T={T} title={`Closed & declined (${closed.length})`}>{closed.map(row)}</Panel>}
             </>
@@ -265,7 +259,7 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
       action={<>
         <button onClick={onDelete} style={{ ...btn(T, "secondary"), color: T.red, borderColor: T.red + "55" }}>Delete</button>
         <button onClick={exportICS} style={btn(T, "secondary")}>Add to calendar</button>
-        <button onClick={() => setWizard(true)} style={btn(T, "secondary")}>🧙 Wizard</button>
+        <button onClick={() => setWizard(true)} style={btn(T, "secondary")}>Wizard</button>
         <button onClick={() => setStructEdit(true)} style={btn(T, "secondary")}>Customize</button>
         <button onClick={printSummary} style={btn(T, "secondary")}>Print</button>
         <button onClick={onEdit} style={btn(T, "secondary")}>Edit details</button>
@@ -367,7 +361,7 @@ function GrantBudget({ T, g, update }) {
     <>
       {overBudget && (
         <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, color: T.red, borderRadius: T.radiusMd, padding: "9px 13px", fontSize: 14, marginBottom: 12, fontWeight: 600 }}>
-          ⚠ Over budget by {money(totSpent - totApproved)} — spent {money(totSpent)} of {money(totApproved)} approved.
+          Over budget by {money(totSpent - totApproved)} — spent {money(totSpent)} of {money(totApproved)} approved.
         </div>
       )}
       <Panel T={T} title="Budget line items" head={<button onClick={addItem} style={btn(T, "secondary", "sm")}>+ Add line</button>}>

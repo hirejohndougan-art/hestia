@@ -1,3 +1,4 @@
+import { Glyph } from "./glyph.jsx";
 import React, { useState } from "react";
 import { ChevronDown, Undo2, Redo2 } from "lucide-react";
 import { tiny, lblS, btn, useViewport } from "./style.jsx";
@@ -102,7 +103,7 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, und
   const icon = (on, dim) => ({ width: 38, height: 42, display: "grid", placeItems: "center", padding: 0, border: "none", borderRadius: T.radiusMd, background: on ? T.accentSoft : "transparent", color: T.text, opacity: dim ? 0.4 : 1, cursor: dim ? "default" : "pointer" });
 
   return (
-    <div style={{ minHeight: 60, flexShrink: 0, background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: 2, padding: "0 14px", position: "sticky", top: 0, zIndex: 200, flexWrap: "wrap" }}>
+    <div data-topnav style={{ minHeight: 60, flexShrink: 0, background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: 2, padding: "0 14px", position: "sticky", top: 0, zIndex: 200, flexWrap: "wrap" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginRight: 10, flexShrink: 0 }}>
         <div style={{ width: 32, height: 32, borderRadius: 8, background: T.accentFill, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 17, display: "grid", placeItems: "center" }}>H</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>Hestia</div>
@@ -291,7 +292,7 @@ function DataLocationProblem({ T, dir }) {
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
       <div style={{ maxWidth: 520, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28 }}>
-        <div style={{ fontSize: 30, marginBottom: 6 }}>🔌</div>
+        <div style={{ fontSize: 30, marginBottom: 6 }}><Glyph e="🔌" size={20} /></div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Can’t reach Hestia’s data folder</div>
         <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>This computer is set to use the shared folder:</p>
         <div style={{ fontFamily: "monospace", fontSize: 14, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "7px 10px", marginBottom: 12, wordBreak: "break-all" }}>{dir}</div>
@@ -322,7 +323,7 @@ function DataReadProblem({ T, info }) {
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
       <div style={{ maxWidth: 560, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28 }}>
-        <div style={{ fontSize: 30, marginBottom: 6 }}>⚠️</div>
+        <div style={{ fontSize: 30, marginBottom: 6 }}><Glyph e="⚠️" size={20} /></div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Hestia can’t read its data file</div>
         <div style={mono}>{info.file}</div>
         <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>{info.error}</p>

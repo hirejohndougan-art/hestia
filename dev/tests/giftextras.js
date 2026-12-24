@@ -30,7 +30,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   const p = await ctx.newPage(); p.setDefaultTimeout(6000); const errs = []; p.on('pageerror', (e) => errs.push(e.message.slice(0, 200)));
   await p.goto('file://' + require('path').resolve(__dirname, 'test.html')); await p.waitForTimeout(1300);
   const grp = async (g) => { await p.locator('button, div').filter({ hasText: new RegExp('^\\W*' + g + '[\\W\\d]*$', 'i') }).last().click(); await p.waitForTimeout(250); };
-  const nav = async (g, item) => { const it = p.locator('button').filter({ hasText: new RegExp('^\\W*' + item.replace(/[&()]/g, '\\$&') + '\\s*\\d*$') }); if (!(await it.first().isVisible().catch(() => false))) await grp(g); await it.first().click(); await p.waitForTimeout(600); };
+  const nav = async (g, item) => { await require('./pw').go(p, item); await p.waitForTimeout(300); };
   const btnT = (re) => p.locator('button').filter({ hasText: re });
   const body = async () => p.locator('body').innerText();
   const lastDoc = async () => { const d = await p.evaluate(() => [...document.querySelectorAll('iframe[sandbox]')].map((f) => f.getAttribute('srcdoc') || '')); return d[d.length - 1] || ''; };
@@ -40,7 +40,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 1. the old single pledge still shows, with progress since its start
   await openContact('Pat Pledger');
-  let t = await body();
+  await require('./pw').tab(p, 'Dues & gifts'); let t = await body();
   ok(/Pledges[\s\S]*\$25\.00 monthly[\s\S]*\$25\.00 paid of \$300\.00/.test(t), 'the old pledge shows with $25 of $300 paid');
   // ── 2. add a second pledge, then a gift toward it
   await btnT(/^\+ Add pledge$/).click(); await p.waitForTimeout(300);
@@ -51,30 +51,28 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(Array.isArray(pat.pledges) && pat.pledges.length === 2 && !pat.pledge && pat.pledges.find((x) => x.amount === 25).legacyCount, 'two pledges now; the old one converted and still counts its gifts');
   const newPl = pat.pledges.find((x) => x.amount === 50);
   await nav('Fundraising', 'Giving');
-  await btnT(/^\+ Record donation$/).click(); await p.waitForTimeout(300);
-  await p.locator('input[placeholder="Type a name or email…"]').first().fill('Pat'); await p.waitForTimeout(200); await p.locator('button:has-text("Pat Pledger")').first().click(); await p.waitForTimeout(300);
+  await btnT(/^Record gift$/).click(); await p.waitForTimeout(300);
+  await p.locator('input[placeholder="Type a name or email…"]').first().fill('Pat'); await p.waitForTimeout(200); await p.locator('button:has-text("Pat Pledger")').last().click(); await p.waitForTimeout(300);
   const toward = p.getByLabel('Toward pledge');
   ok(await toward.count() === 1, 'recording a gift from someone with open pledges asks "Toward a pledge?"');
   await toward.selectOption(newPl.id);
   await p.locator('input[placeholder="0.00"]').first().fill('50');
-  await btnT(/^Record \$/).last().click(); await p.waitForTimeout(600);
+  await btnT(/^Save only$/).last().click(); await p.waitForTimeout(600);
   d = await db(); const gift = d.donations.find((x) => x.contactId === 'pat' && x.amount === 50);
   ok(gift && gift.pledgeId === newPl.id, 'the gift is linked to the pledge');
-  await openContact('Pat Pledger');
+  await openContact('Pat Pledger'); await require('./pw').tab(p, 'Dues & gifts'); 
   t = await body();
   ok(/\$50\.00 paid of \$300\.00 · balance \$250\.00 · next payment/.test(t) && /payment overdue/.test(t), 'pledge shows $50 paid, $250 balance, and the second payment overdue');
   // ── 3. dashboard, report, reminder letter
   await nav('', 'Dashboard');
-  ok(/pledge payments? due/.test(await body()), 'Dashboard lists pledge payments due');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="contact"]').click(); await p.waitForTimeout(400); await pick('Pledges');
+  ok(/pledge payments? due/i.test(await body()), 'Dashboard lists pledge payments due');
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'contact'); await p.waitForTimeout(400); await pick('Pledges');
   await btnT(/^Print$/).click(); await p.waitForTimeout(600);
   let doc = await lastDoc();
   ok(/Pat Pledger|Pledger, Pat/.test(doc) && /\$250\.00/.test(doc) && /overdue/.test(doc), 'Pledges report lists balance and overdue payment');
   await btnT(/^Cancel$/).first().click(); await p.waitForTimeout(300);
   await nav('Correspondence', 'Letters');
-  await btnT(/^Generate$/).first().click(); await p.waitForTimeout(400);
-  await btnT(/^A group$/).click(); await p.waitForTimeout(200);
-  await p.locator('select').filter({ has: p.locator('option[value="pledges_due"]') }).first().selectOption('pledges_due'); await p.waitForTimeout(300);
+  await btnT(/^Use$/).first().click(); await p.waitForTimeout(400); await require('./pw').who(p, 'Pledge payments due');
   ok(/Print 1 letter/.test(await body()), 'Letters group "Pledge payments due" has Pat');
   await btnT(/^Print 1 letter/).click(); await p.waitForTimeout(600);
   doc = await lastDoc();
@@ -84,18 +82,18 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 4. recurring donor late
   await nav('Fundraising', 'Giving');
-  ok(/Rae Recurring[\s\S]{0,120}overdue — expected/.test(await body()), "Rae's monthly gift is overdue (last one 50 days ago)");
+  await require('./pw').tab(p, 'Recurring donors'); ok(/Rae Recurring[\s\S]{0,120}overdue — expected/.test(await body()), "Rae's monthly gift is overdue (last one 50 days ago)");
   await nav('', 'Dashboard');
-  ok(/recurring donor's next gift is overdue/.test(await body()), 'Dashboard flags the late recurring donor');
+  ok(/recurring donor's next gift is overdue/i.test(await body()), 'Dashboard flags the late recurring donor');
 
   // ── 5. funds editor: rename moves gifts, account code goes to the accounting export
   await nav('Fundraising', 'Giving');
-  await btnT(/^Edit funds$/).click(); await p.waitForTimeout(300);
+  await require('./pw').tab(p, 'Funds and appeals'); await btnT(/^Edit funds$/).click(); await p.waitForTimeout(300);
   await p.getByLabel('Fund name Building').fill('Building Fund'); await p.getByLabel('Fund name Building').blur().catch(() => {}); await p.keyboard.press('Tab'); await p.waitForTimeout(400);
   await p.getByLabel('Account code for General').fill('4010'); await p.waitForTimeout(400);
   d = await db();
   ok(d.donations.find((x) => x.id === 'g3').fund === 'Building Fund' && d.orgInfo.funds.find((f) => f.name === 'General').code === '4010', 'renaming moved the gift; account code saved');
-  await nav('', 'Reports'); await p.locator('[data-report-cat="financial"]').click(); await p.waitForTimeout(400); await pick('Accounting export (CSV)');
+  await nav('', 'Reports'); await require('./pw').reportCat(p, 'financial'); await p.waitForTimeout(400); await pick('Accounting export (CSV)');
   await p.locator('input[type=date]').first().fill('2020-01-01'); await p.waitForTimeout(200);
   await btnT(/^Download CSV/).first().click(); await p.waitForTimeout(500);
   const acsv = (await p.evaluate(() => window.__dl)).pop() || '';
@@ -103,12 +101,12 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
 
   // ── 6. batch entry against a deposit slip
   await nav('Fundraising', 'Giving');
-  await btnT(/^Enter a batch$/).click(); await p.waitForTimeout(300);
+  await btnT(/^Enter a stack of checks$/).click(); await p.waitForTimeout(300);
   await p.getByLabel('Deposit slip total').fill('110');
   const searches = p.locator('input[placeholder="Type a name or email…"]');
-  await searches.nth(0).fill('Sam'); await p.waitForTimeout(200); await p.locator('button:has-text("Sam Solicitor")').first().click(); await p.waitForTimeout(200);
+  await searches.nth(0).fill('Sam'); await p.waitForTimeout(200); await p.locator('button:has-text("Sam Solicitor")').last().click(); await p.waitForTimeout(200);
   await p.getByLabel('Amount 1').fill('60'); await p.getByLabel('Check number 1').fill('1201');
-  await searches.nth(0).fill('Mia'); await p.waitForTimeout(200); await p.locator('button:has-text("Mia Member")').first().click(); await p.waitForTimeout(200);
+  await searches.nth(0).fill('Mia'); await p.waitForTimeout(200); await p.locator('button:has-text("Mia Member")').last().click(); await p.waitForTimeout(200);
   await p.getByLabel('Amount 2').fill('40'); await p.waitForTimeout(200);
   ok(/\$10\.00 short of the deposit slip/.test(await body()), 'shows the batch is $10 short of the slip');
   await p.getByLabel('Amount 2').fill('50'); await p.waitForTimeout(200);
@@ -117,11 +115,11 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   d = await db(); ok(d.donations.filter((x) => x.contactId === 'sam' || x.contactId === 'mia').length === 2 && d.donations.some((x) => x.contactId === 'sam' && x.checkNumber === '1201'), 'two gifts saved, check number kept');
 
   // ── 7. soft credit to a contact shows on their timeline
-  await btnT(/^\+ Record donation$/).click(); await p.waitForTimeout(300);
-  await searches.nth(0).fill('Mia'); await p.waitForTimeout(200); await p.locator('button:has-text("Mia Member")').first().click(); await p.waitForTimeout(200);
+  await btnT(/^Record gift$/).click(); await p.waitForTimeout(300);
+  await searches.nth(0).fill('Mia'); await p.waitForTimeout(200); await p.locator('button:has-text("Mia Member")').last().click(); await p.waitForTimeout(200);
   await p.locator('input[placeholder="0.00"]').first().fill('100');
-  await p.locator('input[placeholder="Credit to a contact: type a name…"]').fill('Sam'); await p.waitForTimeout(200); await p.locator('button:has-text("Sam Solicitor")').first().click(); await p.waitForTimeout(200);
-  await btnT(/^Record \$/).last().click(); await p.waitForTimeout(600);
+  await btnT(/Fund, appeal, tribute and more/).click(); await p.waitForTimeout(200); await p.locator('input[placeholder="Credit to a contact: type a name…"]').fill('Sam'); await p.waitForTimeout(200); await p.locator('button:has-text("Sam Solicitor")').last().click(); await p.waitForTimeout(200);
+  await btnT(/^Save only$/).last().click(); await p.waitForTimeout(600);
   d = await db(); ok(d.donations.some((x) => x.contactId === 'mia' && x.amount === 100 && x.softCreditId === 'sam'), 'soft credit linked to Sam\'s record');
   await openContact('Sam Solicitor');
   ok(/Soft credit[\s\S]{0,60}\$100\.00 from Mia Member/.test(await body()), "Sam's timeline shows the soft credit");
@@ -152,7 +150,7 @@ const mock = (opts) => { const KEY = 'hx'; if (!localStorage.getItem(KEY)) local
   ok(/Museum visits\s*1 this year/.test(await body()), "Mia's record shows her visits");
 
   // ── 10. write off the rest of a pledge
-  await openContact('Pat Pledger');
+  await openContact('Pat Pledger'); await require('./pw').tab(p, 'Dues & gifts'); 
   await btnT(/^Write off balance$/).last().click(); await p.waitForTimeout(300); await btnT(/^OK$/).click(); await p.waitForTimeout(500);
   d = await db(); pat = d.contacts.find((c) => c.id === 'pat');
   ok(pat.pledges.some((x) => x.status === 'written off' && x.writtenOff > 0), 'a pledge balance can be written off');
