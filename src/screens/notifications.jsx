@@ -78,7 +78,7 @@ function useNotifications() {
 }
 
 // Small buttons used on rows (page and bell).
-const miniBtn = (T) => ({ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, fontSize: 11.5, borderRadius: 4, padding: "3px 8px", cursor: "pointer" });
+const miniBtn = (T) => ({ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, fontSize: 14, borderRadius: 4, padding: "3px 8px", cursor: "pointer" });
 
 function NotificationsPage({ T, onJump, goSettings }) {
   const n = useNotifications();
@@ -99,7 +99,7 @@ function NotificationsPage({ T, onJump, goSettings }) {
   React.useEffect(() => { if (hasBridge() && window.hestia.notifGetSettings) window.hestia.notifGetSettings().then((s) => setPopups(!!(s && s.enabled))).catch(() => {}); }, []);
 
   if (!hasBridge()) {
-    return <Page T={T} title="Notifications" help={HELP.notifications}><Panel T={T}><p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Notifications are part of the installed desktop app.</p></Panel></Page>;
+    return <Page T={T} title="Notifications" help={HELP.notifications}><Panel T={T}><p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Notifications are part of the installed desktop app.</p></Panel></Page>;
   }
 
   const now = Date.now();
@@ -120,13 +120,13 @@ function NotificationsPage({ T, onJump, goSettings }) {
 
   const tabBtn = (id, label) => (
     <button key={id} onClick={() => setTab(id)}
-      style={{ padding: "8px 14px", border: "none", borderBottom: `2px solid ${tab === id ? T.accent : "transparent"}`, background: "transparent", color: tab === id ? T.accent : T.textMuted, fontSize: 13.5, fontWeight: 700 }}>
-      {label}{counts[id] ? <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, color: tab === id ? T.accent : T.textDim }}>{counts[id]}</span> : null}
+      style={{ padding: "8px 14px", border: "none", borderBottom: `2px solid ${tab === id ? T.accent : "transparent"}`, background: "transparent", color: tab === id ? T.accent : T.textMuted, fontSize: 14.5, fontWeight: 700 }}>
+      {label}{counts[id] ? <span style={{ marginLeft: 6, fontSize: 14, fontWeight: 800, color: tab === id ? T.accent : T.textDim }}>{counts[id]}</span> : null}
     </button>
   );
   const chip = (id, label, count) => (
     <button key={id} onClick={() => setKind(id)}
-      style={{ padding: "4px 11px", borderRadius: 99, border: `1px solid ${shownKind === id ? T.accent : T.border}`, background: shownKind === id ? T.accentSoft : T.surface, color: shownKind === id ? T.accent : T.text, fontSize: 12.5, fontWeight: 600 }}>
+      style={{ padding: "4px 11px", borderRadius: 99, border: `1px solid ${shownKind === id ? T.accent : T.border}`, background: shownKind === id ? T.accentSoft : T.surface, color: shownKind === id ? T.accent : T.text, fontSize: 14, fontWeight: 600 }}>
       {label} <span style={{ color: T.textMuted, fontWeight: 700 }}>{count}</span>
     </button>
   );
@@ -141,7 +141,7 @@ function NotificationsPage({ T, onJump, goSettings }) {
         {tab === "active" && counts.active > 0 && <button onClick={dismissShown} style={btn(T, "secondary", "sm")}>Dismiss all shown</button>}
       </>}>
       {popups === false && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 13px", marginBottom: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, fontSize: 12.5, color: T.textMuted }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 13px", marginBottom: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, fontSize: 14, color: T.textMuted }}>
           <span style={{ flex: 1, minWidth: 220 }}>Windows pop-ups are off, so new items only show here and in the menu count.</span>
           {goSettings && <button onClick={goSettings} style={linkBtn(T)}>Notification settings</button>}
         </div>
@@ -155,10 +155,10 @@ function NotificationsPage({ T, onJump, goSettings }) {
           {kindsHere.map((k) => chip(k, NOTIF_KINDS[k] ? NOTIF_KINDS[k].label : "Other", inTab.filter((x) => x.kind === k).length))}
         </div>
       )}
-      {msg && <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>{msg}</p>}
+      {msg && <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>{msg}</p>}
       <Panel T={T} pad={0}>
         {rows.length === 0 ? (
-          <div style={{ padding: "32px 16px", textAlign: "center", color: T.textMuted, fontSize: 13.5 }}>{n.ready ? emptyText : "Loading…"}</div>
+          <div style={{ padding: "32px 16px", textAlign: "center", color: T.textMuted, fontSize: 14.5 }}>{n.ready ? emptyText : "Loading…"}</div>
         ) : rows.map((x) => {
           const k = kindOf(x); const isNew = tab === "active" && (fresh.has(x.key) || !x.seen);
           return (
@@ -166,12 +166,12 @@ function NotificationsPage({ T, onJump, goSettings }) {
               <div style={{ fontSize: 20, width: 26, textAlign: "center", flexShrink: 0, paddingTop: 1 }} title={k.label}>{k.icon}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <button onClick={() => open(x)} style={{ background: "none", border: "none", padding: 0, textAlign: "left", color: T.text, fontSize: 14, fontWeight: isNew ? 800 : 600 }}>{x.title}</button>
-                  {isNew && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#fff", background: T.accent, borderRadius: 99, padding: "1px 7px" }}>New</span>}
-                  <span style={{ fontSize: 11.5, color: T.textDim }}>{k.label}</span>
+                  <button onClick={() => open(x)} style={{ background: "none", border: "none", padding: 0, textAlign: "left", color: T.text, fontSize: 15, fontWeight: isNew ? 800 : 600 }}>{x.title}</button>
+                  {isNew && <span style={{ fontSize: 12.5, fontWeight: 800, color: "#fff", background: T.accentFill, borderRadius: 99, padding: "1px 7px" }}>New</span>}
+                  <span style={{ fontSize: 14, color: T.textDim }}>{k.label}</span>
                 </div>
-                <div style={{ fontSize: 13, color: T.textMuted, marginTop: 2, lineHeight: 1.45 }}>{x.body}</div>
-                <div style={{ fontSize: 11.5, color: T.textDim, marginTop: 4 }}>
+                <div style={{ fontSize: 14, color: T.textMuted, marginTop: 2, lineHeight: 1.45 }}>{x.body}</div>
+                <div style={{ fontSize: 14, color: T.textDim, marginTop: 4 }}>
                   {tab === "snoozed" ? `Snoozed until ${until(x.snoozedUntil)}` : ago(x.lastAt || x.addedAt, now)}
                 </div>
               </div>
@@ -189,7 +189,7 @@ function NotificationsPage({ T, onJump, goSettings }) {
           );
         })}
       </Panel>
-      <p style={{ fontSize: 11.5, color: T.textDim, lineHeight: 1.5, margin: "12px 0 0" }}>
+      <p style={{ fontSize: 14, color: T.textDim, lineHeight: 1.5, margin: "12px 0 0" }}>
         {"Items leave this list on their own once they no longer apply — a member renews, a task is marked done, a backup works again. Which kinds of things are watched, and how far ahead, is set in Settings → Notifications."}
       </p>
     </Page>
@@ -210,27 +210,27 @@ function NotificationBell({ T, onJump, goAll }) {
   return (
     <div style={{ position: "relative" }}>
       <button onClick={toggle} title="Notifications" aria-label={`Notifications${n.unread ? `, ${n.unread} new` : ""}`}
-        style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1, position: "relative" }}>
+        style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 14, cursor: "pointer", lineHeight: 1, position: "relative" }}>
         <NavIcon id="notifications" emoji={"🔔"} size={15} />
         {n.unread > 0 && (
-          <span style={{ position: "absolute", top: -4, right: -4, background: T.red, color: "#fff", borderRadius: 99, minWidth: 16, height: 16, fontSize: 10, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n.unread > 99 ? "99+" : n.unread}</span>
+          <span style={{ position: "absolute", top: -4, right: -4, background: T.red, color: "#fff", borderRadius: 99, minWidth: 16, height: 16, fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n.unread > 99 ? "99+" : n.unread}</span>
         )}
       </button>
       {open && (
         <div style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, width: 380, maxHeight: 520, overflow: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowLg || "0 8px 24px rgba(0,0,0,0.4)", padding: 8, zIndex: 260 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 6px 8px", borderBottom: `1px solid ${T.border}` }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Notifications{n.active.length ? ` (${n.active.length})` : ""}</span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Notifications{n.active.length ? ` (${n.active.length})` : ""}</span>
             <button onClick={() => { setOpen(false); goAll && goAll(); }} style={linkBtn(T)}>See all</button>
           </div>
           {shown.length === 0 ? (
-            <div style={{ padding: "24px 12px", textAlign: "center", color: T.textMuted, fontSize: 13 }}>Nothing needs your attention right now.</div>
+            <div style={{ padding: "24px 12px", textAlign: "center", color: T.textMuted, fontSize: 14 }}>Nothing needs your attention right now.</div>
           ) : shown.map((x) => (
             <div key={x.key} style={{ padding: "10px 8px", borderBottom: `1px solid ${T.border}` }}>
               <div onClick={() => { setOpen(false); if (onJump) onJump(x.page, x.refId); }} style={{ cursor: "pointer", display: "flex", gap: 8 }}>
                 <span style={{ fontSize: 15 }}>{kindOf(x).icon}</span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: fresh.has(x.key) ? 800 : 700, color: T.text, marginBottom: 2 }}>{x.title}{fresh.has(x.key) && <span style={{ marginLeft: 6, width: 7, height: 7, borderRadius: "50%", background: T.accent, display: "inline-block" }} />}</div>
-                  <div style={{ fontSize: 12, color: T.textMuted }}>{x.body}</div>
+                  <div style={{ fontSize: 14, fontWeight: fresh.has(x.key) ? 800 : 700, color: T.text, marginBottom: 2 }}>{x.title}{fresh.has(x.key) && <span style={{ marginLeft: 6, width: 7, height: 7, borderRadius: "50%", background: T.accentFill, display: "inline-block" }} />}</div>
+                  <div style={{ fontSize: 14, color: T.textMuted }}>{x.body}</div>
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap", paddingLeft: 23 }}>

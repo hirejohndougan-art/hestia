@@ -189,7 +189,7 @@ function DocPreview({ T, doc, onClose, onOpen, onNewVersion, onSplit }) {
     } finally { setWorking(""); }
   };
 
-  const tool = (label, title, onClick, active) => <button onClick={onClick} title={title} style={{ ...btn(T, "secondary", "sm"), padding: "2px 7px", fontSize: 11, ...(active ? { borderColor: T.accent, color: T.accent } : {}) }}>{label}</button>;
+  const tool = (label, title, onClick, active) => <button onClick={onClick} title={title} style={{ ...btn(T, "secondary", "sm"), padding: "2px 7px", fontSize: 14, ...(active ? { borderColor: T.accent, color: T.accent } : {}) }}>{label}</button>;
 
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 60, display: "flex", alignItems: "stretch", justifyContent: "center", padding: "28px 20px" }}>
@@ -197,14 +197,14 @@ function DocPreview({ T, doc, onClose, onOpen, onNewVersion, onSplit }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", borderBottom: `1px solid ${T.border}` }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{doc.name}</div>
-            <div style={{ fontSize: 12, color: T.textMuted }}>{state.phase === "ready" && pages > 1 ? `${pages} pages` : ""}{isPdf ? " · Turn, remove or split pages below. Nothing changes until you save." : ""}</div>
+            <div style={{ fontSize: 14, color: T.textMuted }}>{state.phase === "ready" && pages > 1 ? `${pages} pages` : ""}{isPdf ? " · Turn, remove or split pages below. Nothing changes until you save." : ""}</div>
           </div>
           <button onClick={() => onOpen(doc.storedName)} style={btn(T, "secondary", "sm")}>Open in its program</button>
           <button onClick={onClose} style={btn(T, "sm")}>Close</button>
         </div>
 
         {seps && cuts.size === 0 && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 18px", background: T.accentSoft, borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 18px", background: T.accentSoft, borderBottom: `1px solid ${T.border}`, fontSize: 14 }}>
             <span style={{ flex: 1 }}>Found {seps.separators.length} separator sheet{seps.separators.length === 1 ? "" : "s"} in this scan. Split it into {seps.groups.length} documents there?</span>
             <button onClick={useSeparators} style={btn(T, "secondary", "sm")}>Mark the splits</button>
           </div>
@@ -215,12 +215,12 @@ function DocPreview({ T, doc, onClose, onOpen, onNewVersion, onSplit }) {
             <div style={{ width: 168, flexShrink: 0, overflowY: "auto", borderRight: `1px solid ${T.border}`, padding: 10, background: T.surfaceAlt }}>
               {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
                 <div key={n}>
-                  {n > 1 && <div onClick={() => toggle(setCuts, n)} title="Start a new document at this page" style={{ cursor: "pointer", textAlign: "center", fontSize: 10.5, color: cuts.has(n) ? T.accent : T.textMuted, fontWeight: cuts.has(n) ? 800 : 400, borderTop: `2px ${cuts.has(n) ? "solid" : "dashed"} ${cuts.has(n) ? T.accent : "transparent"}`, margin: "4px 0", padding: "1px 0" }}>{cuts.has(n) ? "✂ new document starts here" : "✂ split here"}</div>}
+                  {n > 1 && <div onClick={() => toggle(setCuts, n)} title="Start a new document at this page" style={{ cursor: "pointer", textAlign: "center", fontSize: 12.5, color: cuts.has(n) ? T.accent : T.textMuted, fontWeight: cuts.has(n) ? 800 : 400, borderTop: `2px ${cuts.has(n) ? "solid" : "dashed"} ${cuts.has(n) ? T.accent : "transparent"}`, margin: "4px 0", padding: "1px 0" }}>{cuts.has(n) ? "✂ new document starts here" : "✂ split here"}</div>}
                   <div onClick={() => setCur(n)} style={{ cursor: "pointer", border: `2px solid ${n === cur ? T.accent : "transparent"}`, borderRadius: 4, opacity: drop.has(n) ? 0.35 : 1, position: "relative" }}>
                     <PageCanvas pdf={pdf} n={n} width={140} extra={turn[n] || 0} />
-                    {drop.has(n) && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: T.red, fontWeight: 800, fontSize: 12 }}>left out</div>}
+                    {drop.has(n) && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: T.red, fontWeight: 800, fontSize: 14 }}>left out</div>}
                   </div>
-                  <div style={{ fontSize: 10.5, color: T.textMuted, textAlign: "center" }}>{n}{seps && seps.separators.includes(n - 1) ? " · separator" : ""}</div>
+                  <div style={{ fontSize: 12.5, color: T.textMuted, textAlign: "center" }}>{n}{seps && seps.separators.includes(n - 1) ? " · separator" : ""}</div>
                 </div>
               ))}
             </div>
@@ -233,7 +233,7 @@ function DocPreview({ T, doc, onClose, onOpen, onNewVersion, onSplit }) {
             {state.phase === "ready" && isPdf && (
               <div style={{ width: "100%", maxWidth: 780 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
-                  {pages > 1 && <><button onClick={() => setCur(Math.max(1, cur - 1))} disabled={cur <= 1} style={btn(T, "secondary", "sm")}>‹</button><span style={{ fontSize: 12.5, color: T.textMuted }}>Page {cur} of {pages}</span><button onClick={() => setCur(Math.min(pages, cur + 1))} disabled={cur >= pages} style={btn(T, "secondary", "sm")}>›</button></>}
+                  {pages > 1 && <><button onClick={() => setCur(Math.max(1, cur - 1))} disabled={cur <= 1} style={btn(T, "secondary", "sm")}>‹</button><span style={{ fontSize: 14, color: T.textMuted }}>Page {cur} of {pages}</span><button onClick={() => setCur(Math.min(pages, cur + 1))} disabled={cur >= pages} style={btn(T, "secondary", "sm")}>›</button></>}
                   <span style={{ flex: 1 }} />
                   {tool("⟲ Turn left", "Turn this page a quarter turn left", () => setTurn((t) => ({ ...t, [cur]: ((t[cur] || 0) - 90) % 360 })))}
                   {tool("⟳ Turn right", "Turn this page a quarter turn right", () => setTurn((t) => ({ ...t, [cur]: ((t[cur] || 0) + 90) % 360 })))}
@@ -247,20 +247,20 @@ function DocPreview({ T, doc, onClose, onOpen, onNewVersion, onSplit }) {
 
         {isPdf && (turned.length > 0 || drop.size > 0 || cuts.size > 0 || msg) && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 18px", borderTop: `1px solid ${T.border}` }}>
-            {msg && <span style={{ color: T.red, fontSize: 12.5, flexBasis: "100%" }}>{msg}</span>}
+            {msg && <span style={{ color: T.red, fontSize: 14, flexBasis: "100%" }}>{msg}</span>}
             {cuts.size > 0 ? (
               <>
-                <span style={{ flex: 1, fontSize: 12.5, color: T.textMuted }}>
+                <span style={{ flex: 1, fontSize: 14, color: T.textMuted }}>
                   Split into <strong style={{ color: T.text }}>{groups.length} documents</strong> ({groups.map((g) => g.length).join(" + ")} pages){drop.size ? `, leaving out ${drop.size} page${drop.size === 1 ? "" : "s"}` : ""}. They keep this document's folder, tags, From and Type.
                   {turned.length > 0 && <><br /><span style={{ color: T.orange }}>Turned pages aren't kept when splitting. Save the turned pages first, then split.</span></>}
                 </span>
-                <label style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={removeOriginal} onChange={(e) => setRemoveOriginal(e.target.checked)} /> Remove the combined original afterwards</label>
+                <label style={{ fontSize: 14, display: "flex", alignItems: "center", gap: 5 }}><input type="checkbox" checked={removeOriginal} onChange={(e) => setRemoveOriginal(e.target.checked)} /> Remove the combined original afterwards</label>
                 <button onClick={() => { setCuts(new Set()); setDrop(new Set()); }} style={linkBtn(T)}>Undo marks</button>
                 <button onClick={split} disabled={!!working || groups.length < 2 || turned.length > 0} style={{ ...btn(T), opacity: working || groups.length < 2 || turned.length > 0 ? 0.6 : 1 }}>{working === "split" ? "Splitting…" : `Split into ${groups.length}`}</button>
               </>
             ) : (
               <>
-                <span style={{ flex: 1, fontSize: 12.5, color: T.textMuted }}>{turned.length ? `${turned.length} page${turned.length === 1 ? "" : "s"} turned` : ""}{turned.length && drop.size ? " · " : ""}{drop.size ? `${drop.size} page${drop.size === 1 ? "" : "s"} left out` : ""}. Saving keeps the current file as an older version.</span>
+                <span style={{ flex: 1, fontSize: 14, color: T.textMuted }}>{turned.length ? `${turned.length} page${turned.length === 1 ? "" : "s"} turned` : ""}{turned.length && drop.size ? " · " : ""}{drop.size ? `${drop.size} page${drop.size === 1 ? "" : "s"} left out` : ""}. Saving keeps the current file as an older version.</span>
                 <button onClick={() => { setTurn({}); setDrop(new Set()); }} style={linkBtn(T)}>Undo changes</button>
                 <button onClick={savePages} disabled={!!working} style={{ ...btn(T), opacity: working ? 0.6 : 1 }}>{working === "save" ? "Saving…" : "Save as a new version"}</button>
               </>

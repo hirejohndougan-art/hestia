@@ -42,7 +42,7 @@ function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose, drawer
     return (
       <Page T={T} title="Start & End Day" help={HELP.endofday} sub="Open the cash drawer to start selling, and close it out to count cash at the end of the day.">
         <Panel T={T} title="Open the drawer">
-          <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px", maxWidth: 520 }}>Enter the starting cash in the till. Hestia uses this to tell you how much should be in the drawer when you close out.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", maxWidth: 520 }}>Enter the starting cash in the till. Hestia uses this to tell you how much should be in the drawer when you close out.</p>
           <div style={{ display: "flex", gap: 12, alignItems: "flex-end", maxWidth: 360 }}>
             <Field T={T} label="Opening till amount" value={tillInput} onChange={setTillInput} type="number" />
             <button onClick={() => setTill(Number(tillInput) || 0)} style={btn(T)}>Open drawer</button>
@@ -74,8 +74,8 @@ function EndOfDay({ T, till, setTill, sales, setSales, recordDrawerClose, drawer
           <p style={tiny(T)}>Expected drawer is the opening till plus cash sales, less cash refunds given while it's open. Card and check totals don't sit in the drawer; they're shown so your close-out report is complete.</p>
         </Panel>
         <Panel T={T} title="Close the drawer">
-          <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>At the end of the day, count the cash in the drawer and record it. Hestia compares your count against what's expected and saves an over/short record to the cash drawer history.</p>
-          {sales.length === 0 && <p style={{ fontSize: 12.5, color: T.textDim, margin: "0 0 12px" }}>No sales recorded yet today, but you can still close out.</p>}
+          <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>At the end of the day, count the cash in the drawer and record it. Hestia compares your count against what's expected and saves an over/short record to the cash drawer history.</p>
+          {sales.length === 0 && <p style={{ fontSize: 14, color: T.textDim, margin: "0 0 12px" }}>No sales recorded yet today, but you can still close out.</p>}
           <button onClick={() => setClosing(true)} style={btn(T)}>Count & close drawer</button>
         </Panel>
       </div>
@@ -263,15 +263,15 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
       <Page T={T} title="Register" help={HELP.pos} sub="Open the cash drawer to start ringing up sales.">
         <div className="two-col" style={two}>
           <Panel T={T} title="Count the drawer">
-            <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Count what's in the till and enter how many of each. Hestia adds it up for you. Or skip this and type the total on the right.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Count what's in the till and enter how many of each. Hestia adds it up for you. Or skip this and type the total on the right.</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               {DENOMS.map((d) => (
                 <div key={d.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span style={{ width: 48, fontSize: 13, fontWeight: 700, color: T.text }}>{d.label}</span>
-                  <span style={{ color: T.textDim, fontSize: 13 }}>×</span>
+                  <span style={{ width: 48, fontSize: 14, fontWeight: 700, color: T.text }}>{d.label}</span>
+                  <span style={{ color: T.textDim, fontSize: 14 }}>×</span>
                   <input type="number" min="0" value={openCount[d.id] || ""} onChange={(e) => setOpenCount({ ...openCount, [d.id]: e.target.value })} placeholder="0"
-                    style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13.5, color: T.text, outline: "none" }} />
-                  <span style={{ marginLeft: "auto", fontSize: 13, color: T.textMuted, fontFamily: T.fontDisplay, fontWeight: 700 }}>{money(d.v * (Number(openCount[d.id]) || 0))}</span>
+                    style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 14.5, color: T.text, outline: "none" }} />
+                  <span style={{ marginLeft: "auto", fontSize: 14, color: T.textMuted, fontFamily: T.fontDisplay, fontWeight: 700 }}>{money(d.v * (Number(openCount[d.id]) || 0))}</span>
                 </div>
               ))}
             </div>
@@ -281,14 +281,14 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
             </div>
           </Panel>
           <Panel T={T} title="Open the drawer">
-            <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Starting amount in the drawer</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Starting amount in the drawer</label>
             <div style={{ display: "flex", alignItems: "center", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "0 13px", marginBottom: 6 }}>
               <span style={{ fontFamily: T.fontDisplay, fontSize: 20, color: T.textMuted }}>$</span>
               <input type="number" value={usingCount ? countTotal.toFixed(2) : openManual} onChange={(e) => { setOpenManual(e.target.value); setOpenCount({}); }} placeholder="0.00"
                 style={{ flex: 1, border: "none", background: "none", padding: "12px 7px", fontSize: 20, fontFamily: T.fontDisplay, fontWeight: 800, color: T.text, outline: "none", width: "100%" }} />
             </div>
             <p style={tiny(T)}>{usingCount ? "Using your counted total from the left. Edit a count to change it, or clear the counts to type an amount instead." : "Type the starting cash, or count it bill-by-bill on the left and it fills in here."}</p>
-            <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "11px 13px", margin: "8px 0 14px", fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>A common starting till is $100 to $150 in small bills and coins for making change. Hestia uses this opening amount to tell you how much should be in the drawer at close.</div>
+            <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "11px 13px", margin: "8px 0 14px", fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>A common starting till is $100 to $150 in small bills and coins for making change. Hestia uses this opening amount to tell you how much should be in the drawer at close.</div>
             <button onClick={open} disabled={openingAmount <= 0} style={{ ...btn(T), width: "100%", opacity: openingAmount > 0 ? 1 : 0.5 }}>Open drawer with {money(openingAmount)}</button>
           </Panel>
         </div>
@@ -314,7 +314,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
             const page = Math.min(shopPage, pageCount - 1);
             const shown = filtered.slice(page * PER, page * PER + PER);
             return (
-              <Panel T={T} title="Shop items" pad={14} head={<span style={{ fontSize: 12, color: T.textMuted }}>{filtered.length} item{filtered.length === 1 ? "" : "s"}</span>}>
+              <Panel T={T} title="Shop items" pad={14} head={<span style={{ fontSize: 14, color: T.textMuted }}>{filtered.length} item{filtered.length === 1 ? "" : "s"}</span>}>
                 <div style={{ display: "flex", gap: 6, marginBottom: 12, borderBottom: `1px solid ${T.border}`, paddingBottom: 12 }}>
                   <button style={{ ...btn(T, "primary", "sm"), flex: 1 }}>Catalog</button>
                   <button onClick={() => setRegModal("membership")} style={{ ...btn(T, "secondary", "sm"), flex: 1 }}>🎟️ Membership</button>
@@ -322,11 +322,11 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                 </div>
                 <div style={{ marginBottom: 12 }}>
                   <input value={shopQ} onChange={(e) => { setShopQ(e.target.value); setShopPage(0); }} placeholder="Search items by name, code, or category…"
-                    style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 13px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, color: T.textDim, marginTop: 7 }}><span style={{ fontSize: 13 }}>📷</span>Scanner ready — scan a barcode to add the item automatically.</div>
+                    style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 13px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: T.textDim, marginTop: 7 }}><span style={{ fontSize: 14 }}>📷</span>Scanner ready — scan a barcode to add the item automatically.</div>
                 </div>
                 {filtered.length === 0 ? (
-                  <div style={{ color: T.textDim, fontSize: 13, textAlign: "center", padding: "30px 0" }}>{stock.length === 0 ? "No items in the catalog yet. Add them under Shop Catalog." : "No items match your search."}</div>
+                  <div style={{ color: T.textDim, fontSize: 14, textAlign: "center", padding: "30px 0" }}>{stock.length === 0 ? "No items in the catalog yet. Add them under Shop Catalog." : "No items match your search."}</div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {shown.map((p) => {
@@ -336,8 +336,8 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                           {(p.photo || p.photoFile) ? <AttImg file={p.photoFile} inline={p.photo} style={{ width: 40, height: 40, borderRadius: T.radiusSm, objectFit: "cover", flexShrink: 0 }} />
                             : <div style={{ width: 40, height: 40, borderRadius: T.radiusSm, background: T.surfaceAlt, display: "grid", placeItems: "center", fontSize: 16, flexShrink: 0, color: T.textDim }}>🏷️</div>}
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
-                            <div style={{ fontSize: 11, color: T.textDim }}>{p.code}{low && p.stock > 0 ? ` · ${p.stock} left` : ""}{p.stock === 0 ? " · out of stock" : ""}</div>
+                            <div style={{ fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
+                            <div style={{ fontSize: 14, color: T.textDim }}>{p.code}{low && p.stock > 0 ? ` · ${p.stock} left` : ""}{p.stock === 0 ? " · out of stock" : ""}</div>
                           </div>
                           <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 800 }}>{money(p.price)}</div>
                         </button>
@@ -348,7 +348,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                 {pageCount > 1 && (
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 14 }}>
                     <button onClick={() => setShopPage(Math.max(0, page - 1))} disabled={page === 0} style={{ ...btn(T, "secondary", "sm"), opacity: page === 0 ? 0.4 : 1 }}>‹ Prev</button>
-                    <span style={{ fontSize: 12.5, color: T.textMuted }}>Page {page + 1} of {pageCount}</span>
+                    <span style={{ fontSize: 14, color: T.textMuted }}>Page {page + 1} of {pageCount}</span>
                     <button onClick={() => setShopPage(Math.min(pageCount - 1, page + 1))} disabled={page >= pageCount - 1} style={{ ...btn(T, "secondary", "sm"), opacity: page >= pageCount - 1 ? 0.4 : 1 }}>Next ›</button>
                   </div>
                 )}
@@ -371,40 +371,40 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
           <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 18, boxShadow: T.shadow }}>
           {stage === "sale" && (<>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <span style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 700 }}>Current sale {itemCount > 0 && <span style={{ fontSize: 12.5, color: T.textMuted, fontWeight: 600 }}>· {itemCount} item{itemCount === 1 ? "" : "s"}</span>}</span>
+              <span style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 700 }}>Current sale {itemCount > 0 && <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>· {itemCount} item{itemCount === 1 ? "" : "s"}</span>}</span>
               {lines.length > 0 && <button onClick={() => setCart({})} style={linkBtn(T)}>clear</button>}
             </div>
             {scanMsg && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, background: scanMsg.ok ? T.green + "1a" : T.red + "1a", border: `1px solid ${scanMsg.ok ? T.green : T.red}55`, color: scanMsg.ok ? T.green : T.red, borderRadius: T.radiusMd, padding: "8px 11px", fontSize: 12.5, fontWeight: 600, marginBottom: 10 }}>
-                <span style={{ fontSize: 14 }}>{scanMsg.ok ? "✓" : "⚠"}</span>{scanMsg.text}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, background: scanMsg.ok ? T.green + "1a" : T.red + "1a", border: `1px solid ${scanMsg.ok ? T.green : T.red}55`, color: scanMsg.ok ? T.green : T.red, borderRadius: T.radiusMd, padding: "8px 11px", fontSize: 14, fontWeight: 600, marginBottom: 10 }}>
+                <span style={{ fontSize: 15 }}>{scanMsg.ok ? "✓" : "⚠"}</span>{scanMsg.text}
               </div>
             )}
             <div style={{ maxHeight: 320, overflowY: "auto", marginBottom: 8, marginRight: -4, paddingRight: 4 }}>
-              {lines.length === 0 && <div style={{ color: T.textDim, fontSize: 13, textAlign: "center", padding: "30px 0" }}>Tap a product or add a custom amount.</div>}
+              {lines.length === 0 && <div style={{ color: T.textDim, fontSize: 14, textAlign: "center", padding: "30px 0" }}>Tap a product or add a custom amount.</div>}
               {lines.map((l) => (
                 <div key={l.id} style={{ display: "flex", alignItems: "center", gap: 9, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
-                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.name}</div><div style={muted2(T)}>{money(l.price)} × {l.qty}</div></div>
+                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.name}</div><div style={muted2(T)}>{money(l.price)} × {l.qty}</div></div>
                   <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                    <button onClick={() => dec(l.id)} style={{ width: 22, height: 22, borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.text, fontSize: 14, lineHeight: 1 }}>–</button>
-                    <span style={{ width: 16, textAlign: "center", fontSize: 12.5, fontWeight: 700 }}>{l.qty}</span>
-                    <button onClick={() => { if (l.productId && l.qty + 1 > onHand(l.productId)) { setScanMsg({ ok: false, text: `Only ${onHand(l.productId)} of ${l.name} in stock` }); return; } setCart((c) => ({ ...c, [l.id]: { ...c[l.id], qty: c[l.id].qty + 1 } })); }} style={{ width: 22, height: 22, borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.text, fontSize: 14, lineHeight: 1 }}>+</button>
+                    <button onClick={() => dec(l.id)} style={{ width: 22, height: 22, borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.text, fontSize: 15, lineHeight: 1 }}>–</button>
+                    <span style={{ width: 16, textAlign: "center", fontSize: 14, fontWeight: 700 }}>{l.qty}</span>
+                    <button onClick={() => { if (l.productId && l.qty + 1 > onHand(l.productId)) { setScanMsg({ ok: false, text: `Only ${onHand(l.productId)} of ${l.name} in stock` }); return; } setCart((c) => ({ ...c, [l.id]: { ...c[l.id], qty: c[l.id].qty + 1 } })); }} style={{ width: 22, height: 22, borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.text, fontSize: 15, lineHeight: 1 }}>+</button>
                   </div>
-                  <div style={{ fontFamily: T.fontDisplay, fontSize: 14, fontWeight: 800, width: 56, textAlign: "right" }}>{money(l.ext)}</div>
+                  <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 800, width: 56, textAlign: "right" }}>{money(l.ext)}</div>
                 </div>
               ))}
             </div>
             {/* member, discount, and tax controls */}
             <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
               <div>
-                <label style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Cashier (optional)</label>
-                <input value={cashier} onChange={(e) => setCashier(e.target.value)} placeholder="Who's ringing up?" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text, outline: "none", boxSizing: "border-box" }} />
+                <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Cashier (optional)</label>
+                <input value={cashier} onChange={(e) => setCashier(e.target.value)} placeholder="Who's ringing up?" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" }} />
               </div>
               <div>
-                <label style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Member (optional)</label>
+                <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Member (optional)</label>
                 <input aria-label="Member number or scan" value={memberScan} placeholder="Member # or scan card, then Enter" onChange={(e) => setMemberScan(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { const hit = findByMemberNo(contacts, memberScan); if (hit) { setMemberId(hit.id); setMemberScan(""); } else if (memberScan.trim()) appAlert(`No member has number ${memberScan.trim()}.`); } }}
-                  style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none", marginBottom: 6 }} />
-                <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text, outline: "none" }}>
+                  style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14, color: T.text, outline: "none", marginBottom: 6 }} />
+                <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14, color: T.text, outline: "none" }}>
                   <option value="">Walk-in (no member)</option>
                   {(contacts || []).filter((c) => (c.level || (c.tags && c.tags.includes("Member"))) && !c.deceased).sort(byLastName).map((c) => <option key={c.id} value={c.id}>{listName(c)}</option>)}
                 </select>
@@ -414,22 +414,22 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
                   if (!m) return null;
                   const current = m.status === "active" || isLifetime(m);
                   const md = (discounts || []).find((d) => /member/i.test(d.name || ""));
-                  if (!current) return <div style={{ fontSize: 12, color: T.orange, marginTop: 5 }}>Membership is {m.status || "not current"}{m.renews ? ` (renewal date ${fmtAnyDate(m.renews)})` : ""} {"\u2014"} member pricing doesn{"\u2019"}t apply until they renew.</div>;
+                  if (!current) return <div style={{ fontSize: 14, color: T.orange, marginTop: 5 }}>Membership is {m.status || "not current"}{m.renews ? ` (renewal date ${fmtAnyDate(m.renews)})` : ""} {"\u2014"} member pricing doesn{"\u2019"}t apply until they renew.</div>;
                   if (!md || discountId || !(shopSub > 0)) return null;
                   return <button onClick={() => setDiscountId(md.id)} style={{ ...btn(T, "secondary", "sm"), marginTop: 6, width: "100%" }}>Current member {"\u2014"} apply {"\u201c"}{md.name}{"\u201d"}</button>;
                 })()}
               </div>
               <div>
-                <label style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Discount</label>
+                <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Discount</label>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <select value={discountId} onChange={(e) => setDiscountId(e.target.value)} style={{ flex: 1, border: `1px solid ${disc ? T.accent : T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text, outline: "none" }}>
+                  <select value={discountId} onChange={(e) => setDiscountId(e.target.value)} style={{ flex: 1, border: `1px solid ${disc ? T.accent : T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14, color: T.text, outline: "none" }}>
                     <option value="">No discount</option>
                     {(discounts || []).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.kind === "fixed" ? money(d.amount) : d.amount + "%"})</option>)}
                   </select>
-                  {disc && <button onClick={() => setDiscountId("")} title="Remove discount" style={{ border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.red, borderRadius: T.radiusSm, padding: "0 11px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Remove</button>}
+                  {disc && <button onClick={() => setDiscountId("")} title="Remove discount" style={{ border: `1px solid ${T.border}`, background: T.surfaceAlt, color: T.red, borderRadius: T.radiusSm, padding: "0 11px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>Remove</button>}
                 </div>
               </div>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 12.5, color: T.text }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 14, color: T.text }}>
                 <input type="checkbox" checked={taxOn} onChange={(e) => setTaxOn(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
                 Apply sales tax ({(taxRate * 100).toFixed(2).replace(/\.?0+$/, "")}%){!taxOn && <span style={{ color: T.orange, fontWeight: 600 }}>· tax off</span>}
               </label>
@@ -440,28 +440,28 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
               <PRow T={T} l={taxOn ? `Tax (${(taxRate * 100).toFixed(2).replace(/\.?0+$/, "")}%)` : "Tax (off)"} v={taxOn ? money(tax) : "—"} />
               <PRow T={T} l="Total" v={money(total)} big />
             </div>
-            <button disabled={!lines.length} onClick={() => setStage("tender")} style={{ marginTop: 12, width: "100%", background: lines.length ? T.accent : T.surfaceAlt, color: lines.length ? "#fff" : T.textDim, border: "none", padding: "13px", borderRadius: T.radiusMd, fontSize: 14, fontWeight: 700 }}>Take payment · {money(total)}</button>
+            <button disabled={!lines.length} onClick={() => setStage("tender")} style={{ marginTop: 12, width: "100%", background: lines.length ? T.accentFill : T.surfaceAlt, color: lines.length ? "#fff" : T.textDim, border: "none", padding: "13px", borderRadius: T.radiusMd, fontSize: 15, fontWeight: 700 }}>Take payment · {money(total)}</button>
           </>)}
           {stage === "tender" && (<>
             <div style={{ display: "flex", justifyContent: "space-between", fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 700, marginBottom: 12 }}>Payment<button onClick={() => setStage("sale")} style={linkBtn(T)}>back</button></div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 32, fontWeight: 800, textAlign: "center", margin: "4px 0 14px" }}>{money(total)}</div>
-            <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 500, display: "block", marginBottom: 6 }}>How did they pay?</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 500, display: "block", marginBottom: 6 }}>How did they pay?</label>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 7, marginBottom: 14 }}>
-              {TENDER_TYPES.map((x) => <button key={x.id} onClick={() => { setTender(x.id); setTendered(""); setRef(""); }} style={{ border: `1px solid ${tender === x.id ? T.accent : T.border}`, background: tender === x.id ? T.accentSoft : T.surfaceAlt, color: tender === x.id ? T.accent : T.text, padding: "10px 6px", borderRadius: T.radiusMd, fontSize: 12.5, fontWeight: 600 }}>{x.label}</button>)}
+              {TENDER_TYPES.map((x) => <button key={x.id} onClick={() => { setTender(x.id); setTendered(""); setRef(""); }} style={{ border: `1px solid ${tender === x.id ? T.accent : T.border}`, background: tender === x.id ? T.accentSoft : T.surfaceAlt, color: tender === x.id ? T.accent : T.text, padding: "10px 6px", borderRadius: T.radiusMd, fontSize: 14, fontWeight: 600 }}>{x.label}</button>)}
             </div>
             {tt.builtin ? (<>
-              <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 500, display: "block", marginBottom: 6 }}>Cash tendered</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 500, display: "block", marginBottom: 6 }}>Cash tendered</label>
               <div style={{ display: "flex", alignItems: "center", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "0 13px" }}>
                 <span style={{ fontFamily: T.fontDisplay, fontSize: 20, color: T.textMuted }}>$</span>
                 <input autoFocus type="number" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder="0.00" style={{ flex: 1, border: "none", background: "none", padding: "12px 7px", fontSize: 20, fontFamily: T.fontDisplay, fontWeight: 800, color: T.text, outline: "none", width: "100%" }} />
               </div>
               {tendered !== "" && <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, textAlign: "center", marginTop: 12, color: change < 0 ? T.red : T.green }}>{change < 0 ? `${money(Math.abs(change))} short` : `Change due ${money(change)}`}</div>}
             </>) : (<>
-              <div style={{ fontSize: 12, color: T.textMuted, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", lineHeight: 1.45, marginBottom: 12 }}>Run the {tt.label.toLowerCase()} on your own device, then record it here. Hestia logs the sale, it does not process the payment.</div>
-              <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 500, display: "block", marginBottom: 6 }}>{tender === "check" ? "Check number" : "Reference number (optional)"}</label>
-              <input autoFocus value={ref} onChange={(e) => setRef(e.target.value)} placeholder={tender === "check" ? "Check no." : "Last 4, auth code…"} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 13px", fontSize: 14, color: T.text, outline: "none" }} />
+              <div style={{ fontSize: 14, color: T.textMuted, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", lineHeight: 1.45, marginBottom: 12 }}>Run the {tt.label.toLowerCase()} on your own device, then record it here. Hestia logs the sale, it does not process the payment.</div>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 500, display: "block", marginBottom: 6 }}>{tender === "check" ? "Check number" : "Reference number (optional)"}</label>
+              <input autoFocus value={ref} onChange={(e) => setRef(e.target.value)} placeholder={tender === "check" ? "Check no." : "Last 4, auth code…"} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 13px", fontSize: 15, color: T.text, outline: "none" }} />
             </>)}
-            <button disabled={!canTender} onClick={complete} style={{ marginTop: 12, width: "100%", background: canTender ? T.accent : T.surfaceAlt, color: canTender ? "#fff" : T.textDim, border: "none", padding: "13px", borderRadius: T.radiusMd, fontSize: 14, fontWeight: 700 }}>Record sale</button>
+            <button disabled={!canTender} onClick={complete} style={{ marginTop: 12, width: "100%", background: canTender ? T.accentFill : T.surfaceAlt, color: canTender ? "#fff" : T.textDim, border: "none", padding: "13px", borderRadius: T.radiusMd, fontSize: 15, fontWeight: 700 }}>Record sale</button>
           </>)}
           {stage === "done" && done && (
             <div style={{ textAlign: "center", paddingTop: 6 }}>
@@ -469,7 +469,7 @@ function POS({ T, stock, setStock, addPayment, addDonation, saveContact, recordS
               <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Sale recorded</div><div style={muted2(T)}>{done.id}</div>
               <div style={{ fontFamily: T.fontDisplay, fontSize: 30, fontWeight: 800, margin: "14px 0 4px" }}>{money(done.total)}</div>
               <div style={muted2(T)}>{done.tender}{done.ref && ` · ref ${done.ref}`}</div>
-              {done.tenderId === "cash" && <div style={{ color: T.green, fontSize: 13, marginTop: 4 }}>Change given {money(done.change)}</div>}
+              {done.tenderId === "cash" && <div style={{ color: T.green, fontSize: 14, marginTop: 4 }}>Change given {money(done.change)}</div>}
               <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
                 <button onClick={() => printReceipt(done)} style={{ ...btn(T, "secondary"), flex: 1 }}>Print receipt</button>
                 <button onClick={reset} style={{ ...btn(T), flex: 1 }}>New sale</button>
@@ -557,14 +557,14 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
           <button onClick={() => reprint(s)} style={btn(T)}>Reprint receipt</button>
         </>}>
         {s.refunded && (
-          <div style={{ background: T.red + "1a", border: `1px solid ${T.red}55`, color: T.red, borderRadius: T.radiusMd, padding: "11px 14px", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>
+          <div style={{ background: T.red + "1a", border: `1px solid ${T.red}55`, color: T.red, borderRadius: T.radiusMd, padding: "11px 14px", fontSize: 14, fontWeight: 600, marginBottom: 14 }}>
             ⚠ This sale was refunded{s.refundReason ? ` — ${s.refundReason}` : ""}. The payment was reversed and items restocked.
           </div>
         )}
         <div className="two-col" style={two}>
           <Panel T={T} title="Items">
             {(s.lines || []).map((l, i) => (
-              <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13.5 }}>
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14.5 }}>
                 <span>{l.qty}× {l.name}</span><strong style={{ color: T.text }}>{money(l.ext)}</strong>
               </div>
             ))}
@@ -586,9 +586,9 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
           <div onClick={() => setRefunding(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 20px", overflow: "auto" }}>
             <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
               <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Refund sale {refunding.sale.id}?</div>
-              <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>This reverses the {money(refunding.sale.total)} payment and restocks the items. You can note an optional reason.</p>
+              <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>This reverses the {money(refunding.sale.total)} payment and restocks the items. You can note an optional reason.</p>
               <label style={lblS(T)}>Reason (optional)</label>
-              <textarea value={refunding.reason} autoFocus onChange={(e) => setRefunding({ ...refunding, reason: e.target.value })} rows={2} placeholder="e.g. customer returned item" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", resize: "vertical", boxSizing: "border-box", fontFamily: "inherit" }} />
+              <textarea value={refunding.reason} autoFocus onChange={(e) => setRefunding({ ...refunding, reason: e.target.value })} rows={2} placeholder="e.g. customer returned item" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", resize: "vertical", boxSizing: "border-box", fontFamily: "inherit" }} />
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
                 <button onClick={() => setRefunding(null)} style={btn(T, "secondary")}>Cancel</button>
                 <button onClick={() => { onRefund(refunding.sale, refunding.reason); setRefunding(null); }} style={{ ...btn(T), background: T.red }}>Refund {money(refunding.sale.total)}</button>
@@ -611,10 +611,10 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
         {(q || advActive) && <Stat T={T} n={money(rowsTotal)} l={`Matching (${rows.length})`} tone={T.accent} />}
       </div>
       <div style={{ marginBottom: 14, maxWidth: 560 }}>
-        <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Look up a receipt</label>
+        <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Look up a receipt</label>
         <div style={{ display: "flex", gap: 8 }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Receipt number (e.g. 43 or S0043), item, date, member, or payment…"
-            style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surface, padding: "11px 13px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+            style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surface, padding: "11px 13px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
           <button onClick={() => setShowAdv((v) => !v)} style={{ ...btn(T, advActive ? "primary" : "secondary"), whiteSpace: "nowrap" }}>{showAdv ? "Hide filters" : "Advanced"}{advActive ? " •" : ""}</button>
         </div>
       </div>
@@ -636,13 +636,13 @@ function SalesRecords({ T, salesHistory, onRefund, tabs, embedded }) {
         {hist.length === 0 ? (
           <div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}>
             <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>🧮</div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No sales recorded yet</div>
-            <div style={{ fontSize: 13, marginTop: 4 }}>Completed sales on the Register are saved here automatically.</div>
+            <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No sales recorded yet</div>
+            <div style={{ fontSize: 14, marginTop: 4 }}>Completed sales on the Register are saved here automatically.</div>
           </div>
         ) : rows.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "30px", color: T.textMuted, fontSize: 13.5 }}>No sales match your search.</div>
+          <div style={{ textAlign: "center", padding: "30px", color: T.textMuted, fontSize: 14.5 }}>No sales match your search.</div>
         ) : (
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Sale", "Date", "Items", "Paid by", "Total", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {rows.map((s) => (
@@ -703,7 +703,7 @@ function CatalogManager({ T, stock, setStock, back, openId, onOpened }) {
       <Page T={T} title="Print barcodes" sub="Pick items and how many labels of each. Barcodes encode the item code in Code 128, the format retail scanners read." back={() => setShowBarcodes(false)}
         action={<button disabled={!totalLabels} onClick={printBarcodes} style={{ ...btn(T), opacity: totalLabels ? 1 : 0.5 }}>Print {totalLabels || ""} labels</button>}>
         <Panel T={T} pad={6}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Print", "Item", "Code", "Barcode", "Qty"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {stock.map((p) => (
@@ -712,7 +712,7 @@ function CatalogManager({ T, stock, setStock, back, openId, onOpened }) {
                   <Td T={T} name>{p.name}</Td><Td T={T}>{p.code}</Td>
                   <Td T={T}><div style={{ background: "#fff", padding: "4px 6px", borderRadius: 4, display: "inline-block" }}><Barcode value={p.code} height={32} scale={1.0} /></div></Td>
                   <Td T={T}>{picked[p.id] ? (
-                    <input type="number" value={picked[p.id]} min={1} onChange={(e) => setPicked({ ...picked, [p.id]: e.target.value })} style={{ width: 56, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "5px 8px", fontSize: 13, color: T.text }} />
+                    <input type="number" value={picked[p.id]} min={1} onChange={(e) => setPicked({ ...picked, [p.id]: e.target.value })} style={{ width: 56, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "5px 8px", fontSize: 14, color: T.text }} />
                   ) : <span style={{ color: T.textDim }}>—</span>}</Td>
                 </tr>
               ))}
@@ -732,19 +732,19 @@ function CatalogManager({ T, stock, setStock, back, openId, onOpened }) {
       {adjust && <StockAdjust T={T} product={adjust} onSave={(newStock, reason) => { edit(adjust.id, { stock: newStock, stockLog: [...(adjust.stockLog || []), { date: todayISO(), from: Number(adjust.stock) || 0, to: newStock, reason }].slice(-200) }); setAdjust(null); }} onClose={() => setAdjust(null)} />}
       <div style={{ marginBottom: 14, maxWidth: 380 }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog…"
-          style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surface, padding: "10px 13px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+          style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surface, padding: "10px 13px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
       </div>
       <Panel T={T} pad={6}>
         {stock.length === 0 ? (
           <div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}>
             <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>🏷️</div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No items yet</div>
-            <div style={{ fontSize: 13, marginTop: 4 }}>Add your first shop item to start selling on the register.</div>
+            <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No items yet</div>
+            <div style={{ fontSize: 14, marginTop: 4 }}>Add your first shop item to start selling on the register.</div>
           </div>
         ) : rows.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "30px", color: T.textMuted, fontSize: 13.5 }}>No items match your search.</div>
+          <div style={{ textAlign: "center", padding: "30px", color: T.textMuted, fontSize: 14.5 }}>No items match your search.</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["", "Item", "Code", "Category", "Price", "In stock", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {rows.map((p) => (
@@ -807,19 +807,19 @@ function CatalogItemEdit({ T, item, onSave, onCancel }) {
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 14, cursor: "pointer" }}>
             <input type="checkbox" checked={!!p.taxExempt} onChange={(e) => set("taxExempt", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Tax-exempt item</span>
+            <span style={{ fontSize: 14.5, fontWeight: 600 }}>Tax-exempt item</span>
           </label>
           {(p.stockLog || []).length > 0 && (
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, marginBottom: 4 }}>Stock adjustments</div>
-              {(p.stockLog || []).slice(-8).reverse().map((h, i) => <div key={i} style={{ fontSize: 12, color: T.textMuted, padding: "3px 0", borderBottom: `1px solid ${T.border}` }}>{fmtDate(h.date)} · {h.from} → {h.to} · {h.reason}</div>)}
+              <div style={{ fontSize: 14, fontWeight: 700, color: T.textMuted, marginBottom: 4 }}>Stock adjustments</div>
+              {(p.stockLog || []).slice(-8).reverse().map((h, i) => <div key={i} style={{ fontSize: 14, color: T.textMuted, padding: "3px 0", borderBottom: `1px solid ${T.border}` }}>{fmtDate(h.date)} · {h.from} → {h.to} · {h.reason}</div>)}
             </div>
           )}
           <p style={tiny(T)}>Check this for items that shouldn't be taxed (some publications are exempt in Texas). Exempt items are never taxed at the register, even when tax is on for the sale.</p>
         </Panel>
         <Panel T={T} title="Photo">
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-            {busy ? <div style={{ height: 180, display: "grid", placeItems: "center", color: T.textDim, fontSize: 13 }}>Saving photo…</div> : hasPhoto ? (
+            {busy ? <div style={{ height: 180, display: "grid", placeItems: "center", color: T.textDim, fontSize: 14 }}>Saving photo…</div> : hasPhoto ? (
               <AttImg file={p.photoFile} inline={p.photo} style={{ width: "100%", maxWidth: 220, height: 180, objectFit: "cover", borderRadius: T.radiusMd, border: `1px solid ${T.border}` }} />
             ) : (
               <div style={{ width: "100%", maxWidth: 220, height: 180, borderRadius: T.radiusMd, background: T.surfaceAlt, border: `2px dashed ${T.borderMid}`, display: "grid", placeItems: "center", color: T.textDim, fontSize: 32 }}>🏷️</div>
@@ -851,13 +851,13 @@ function StockAdjust({ T, product, onSave, onClose }) {
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 20px" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 2 }}>Adjust inventory</div>
-        <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{product.name}</div>
+        <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>{product.name}</div>
         <div style={{ display: "flex", gap: 12, marginBottom: 14, alignItems: "flex-end" }}>
           <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>New count</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>New count</label>
             <input type="number" value={val} onChange={(e) => setVal(e.target.value)} autoFocus style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 16, fontWeight: 700, color: T.text, outline: "none" }} />
           </div>
-          <div style={{ paddingBottom: 10, fontSize: 13, color: delta === 0 ? T.textDim : delta > 0 ? T.green : T.orange, fontWeight: 700 }}>
+          <div style={{ paddingBottom: 10, fontSize: 14, color: delta === 0 ? T.textDim : delta > 0 ? T.green : T.orange, fontWeight: 700 }}>
             {delta === 0 ? "no change" : `${delta > 0 ? "+" : ""}${delta}`}
           </div>
         </div>
@@ -926,7 +926,7 @@ function CashOut({ T, till, expectedDrawer, cashTaken, cashRefunds = 0, cardTota
                 <span>{variance === 0 ? "Balanced" : variance < 0 ? "Short" : "Over"}</span>
                 <span>{variance >= 0 ? "+" : ""}{money(variance)}</span>
               </div>
-              {variance !== 0 && <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional note (miscount, wrong change…)" style={{ width: "100%", marginTop: 10, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surface, padding: "8px 11px", fontSize: 13, color: T.text, outline: "none" }} />}
+              {variance !== 0 && <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional note (miscount, wrong change…)" style={{ width: "100%", marginTop: 10, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surface, padding: "8px 11px", fontSize: 14, color: T.text, outline: "none" }} />}
             </div>
           )}
           <p style={tiny(T)}>A difference does not stop you from closing out. The over or short is recorded on the report so the numbers stay honest.</p>
@@ -959,34 +959,34 @@ function POSSettings({ T, posSettings, setPosSettings, discounts, setDiscounts }
   return (
     <>
       <Panel T={T} title="Sales tax">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Set your sales-tax rate and whether tax is applied automatically on a new sale. You can still toggle tax on or off for any individual sale at the register.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Set your sales-tax rate and whether tax is applied automatically on a new sale. You can still toggle tax on or off for any individual sale at the register.</p>
         <div style={{ display: "flex", gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ width: 160 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Tax rate (%)</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Tax rate (%)</label>
             <input type="number" step="0.01" min="0" max="25" value={posSettings.taxRate} onChange={(e) => set("taxRate", Math.min(25, Math.max(0, Number(e.target.value) || 0)))}
-              style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" }} />
+              style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 15, color: T.text, outline: "none", boxSizing: "border-box" }} />
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", paddingBottom: 10 }}>
             <input type="checkbox" checked={!!posSettings.taxDefaultOn} onChange={(e) => set("taxDefaultOn", e.target.checked)} style={{ width: 17, height: 17, accentColor: T.accent }} />
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>Apply tax by default on new sales</span>
+            <span style={{ fontSize: 14.5, fontWeight: 600 }}>Apply tax by default on new sales</span>
           </label>
         </div>
         <p style={tiny(T)}>Texas state sales tax is 6.25%; with local rates many areas reach 8.25%. Check your jurisdiction. Some items (like certain publications) may be exempt — toggle tax off at the register for those.</p>
       </Panel>
 
       <Panel T={T} title="Member & other discounts" head={<button onClick={addD} style={btn(T)}>+ Add discount</button>}>
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Set up the discounts you can apply at the register, each as a percentage off or a fixed dollar amount. Pick one per sale when ringing up.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Set up the discounts you can apply at the register, each as a percentage off or a fixed dollar amount. Pick one per sale when ringing up.</p>
         {discounts.length === 0 ? (
-          <div style={{ fontSize: 13.5, color: T.textMuted, padding: "8px 0" }}>No discounts yet. Add one to use it at the register.</div>
+          <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No discounts yet. Add one to use it at the register.</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Name", "Type", "Amount", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {discounts.map((d) => (
                 <tr key={d.id} style={{ borderBottom: `1px solid ${T.border}` }}>
-                  <Td T={T}><input value={d.name} onChange={(e) => editD(d.id, { name: e.target.value })} style={{ width: 160, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13.5, color: T.text, outline: "none" }} /></Td>
+                  <Td T={T}><input value={d.name} onChange={(e) => editD(d.id, { name: e.target.value })} style={{ width: 160, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 14.5, color: T.text, outline: "none" }} /></Td>
                   <Td T={T}>
-                    <select value={d.kind} onChange={(e) => editD(d.id, { kind: e.target.value })} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13, color: T.text }}>
+                    <select value={d.kind} onChange={(e) => editD(d.id, { kind: e.target.value })} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 14, color: T.text }}>
                       <option value="percent">Percent off</option>
                       <option value="fixed">Fixed $ off</option>
                     </select>
@@ -994,7 +994,7 @@ function POSSettings({ T, posSettings, setPosSettings, discounts, setDiscounts }
                   <Td T={T}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
                       {d.kind === "fixed" && <span style={{ color: T.textDim }}>$</span>}
-                      <input type="number" min="0" value={d.amount} onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); editD(d.id, { amount: d.kind === "percent" ? Math.min(100, v) : v }); }} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13.5, color: T.text, outline: "none" }} />
+                      <input type="number" min="0" value={d.amount} onChange={(e) => { const v = Math.max(0, Number(e.target.value) || 0); editD(d.id, { amount: d.kind === "percent" ? Math.min(100, v) : v }); }} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 14.5, color: T.text, outline: "none" }} />
                       {d.kind === "percent" && <span style={{ color: T.textDim }}>%</span>}
                     </span>
                   </Td>
@@ -1068,11 +1068,11 @@ function CatalogImport({ T, stock, setStock, done }) {
         <label style={{ display: "block", border: `2px dashed ${T.borderMid}`, borderRadius: T.radiusLg, padding: "34px 20px", textAlign: "center", cursor: "pointer" }}>
           <div style={{ fontSize: 28, marginBottom: 8 }}>📄</div>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Choose a catalog CSV</div>
-          <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 14 }}>Columns: code, name, category, price, stock. A header row is required.</div>
+          <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 14 }}>Columns: code, name, category, price, stock. A header row is required.</div>
           <span style={btn(T)}>Browse for a file</span>
           <input type="file" accept=".csv,text/csv" onChange={onFile} style={{ display: "none" }} />
         </label>
-        {error && <p style={{ fontSize: 13, color: T.red, marginTop: 12 }}>{error}</p>}
+        {error && <p style={{ fontSize: 14, color: T.red, marginTop: 12 }}>{error}</p>}
       </>)}
 
       {step === 1 && (<>
@@ -1081,13 +1081,13 @@ function CatalogImport({ T, stock, setStock, done }) {
           <Stat T={T} n={dups.length} l="Already in catalog" tone={dups.length ? T.orange : undefined} />
           <Stat T={T} n={parsed.length} l={`Rows in ${fileName}`} />
         </div>
-        {repeatedInFile > 0 && <p style={{ fontSize: 12.5, color: T.orange, margin: "0 0 12px" }}>{repeatedInFile} row{repeatedInFile === 1 ? " repeats" : "s repeat"} an item code used earlier in the file and {repeatedInFile === 1 ? "is" : "are"} skipped — each code must be unique for barcode scanning.</p>}
+        {repeatedInFile > 0 && <p style={{ fontSize: 14, color: T.orange, margin: "0 0 12px" }}>{repeatedInFile} row{repeatedInFile === 1 ? " repeats" : "s repeat"} an item code used earlier in the file and {repeatedInFile === 1 ? "is" : "are"} skipped — each code must be unique for barcode scanning.</p>}
         {dups.length > 0 && (
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Matches by item code, your decision:</div>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>Matches by item code, your decision:</div>
             {dups.map((r, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: `1px solid ${T.border}` }}>
-                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.code} · {r.name}</div><div style={muted2(T)}>matches an existing item</div></div>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.code} · {r.name}</div><div style={muted2(T)}>matches an existing item</div></div>
                 <button onClick={() => setDecisions({ ...decisions, [i]: "skip" })} style={btn(T, decisions[i] === "skip" || decisions[i] === undefined ? "primary" : "secondary", "sm")}>Skip</button>
                 <button onClick={() => setDecisions({ ...decisions, [i]: "update" })} style={btn(T, decisions[i] === "update" ? "primary" : "secondary", "sm")}>Update</button>
               </div>
@@ -1095,7 +1095,7 @@ function CatalogImport({ T, stock, setStock, done }) {
           </div>
         )}
         {fresh.length > 0 && (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Code", "Item", "Price", "Stock"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>{fresh.slice(0, 50).map((r, i) => <tr key={i} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T}>{r.code || "—"}</Td><Td T={T} name>{r.name}</Td><Td T={T}>{money(r.price)}</Td><Td T={T}>{r.stock}</Td></tr>)}</tbody>
           </table>
@@ -1110,7 +1110,7 @@ function CatalogImport({ T, stock, setStock, done }) {
         <div style={{ textAlign: "center", padding: "26px 20px" }}>
           <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 23, margin: "0 auto 12px" }}>✓</div>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Catalog imported</div>
-          <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{addedCount} item{addedCount === 1 ? "" : "s"} added or updated.</div>
+          <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{addedCount} item{addedCount === 1 ? "" : "s"} added or updated.</div>
           <button onClick={done} style={{ ...btn(T), marginTop: 18 }}>Done</button>
         </div>
       )}

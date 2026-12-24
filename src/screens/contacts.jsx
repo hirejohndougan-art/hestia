@@ -37,18 +37,18 @@ function ContactLetter({ T, contact, contacts, templates, logoHTML, orgInfo, lev
   return (
     <Page T={T} title={`Letter to ${fullName(contact)}`} sub="Pick a template or write a one-off. Fields fill in for this contact. Then print." back={onClose}>
       <Panel T={T}>
-        <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Template</label>
-        <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "11px 13px", fontSize: 13.5, color: T.text, marginBottom: 14 }}>
+        <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Template</label>
+        <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "11px 13px", fontSize: 14.5, color: T.text, marginBottom: 14 }}>
           {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           <option value="custom">Write a one-off letter…</option>
         </select>
-        <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Letter body</label>
+        <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 6 }}>Letter body</label>
         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={9} placeholder="Dear {first_name}, ..."
-          style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 13.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
+          style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 14.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
         <p style={tiny(T)}>Editing here only affects this one letter. To change a saved template, use Settings → Letter Templates.</p>
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, marginBottom: 6 }}>Preview for {fullName(contact)}:</div>
-          <div style={{ background: "#fff", color: "#1e293b", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "16px 18px", fontSize: 13.5, lineHeight: 1.7, minHeight: 60 }}
+          <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 6 }}>Preview for {fullName(contact)}:</div>
+          <div style={{ background: "#fff", color: "#1e293b", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "16px 18px", fontSize: 14.5, lineHeight: 1.7, minHeight: 60 }}
             dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(merged ? letterBodyHTML(merged) : '<span style="color:#94a3b8">Your letter will appear here.</span>') }} />
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
@@ -96,7 +96,7 @@ function ManageContactLists({ T, contactTags, setContactTags, contacts, setConta
       setContacts((prev) => prev.map((c) => (c.tags || []).includes(t) ? { ...c, tags: c.tags.filter((x) => x !== t) } : c));
     });
   };
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "9px 11px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "9px 11px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
   return (
     <Page T={T} help={HELP.contactlists} title="Manage contact lists" sub="Lists are tags you can assign to contacts — Members, Donors, a newsletter list, a board, a holiday-card list, anything. A contact can be on several. Filter the Contacts page by any of them." back={onBack}>
       <Panel T={T} title="Add a list">
@@ -107,11 +107,11 @@ function ManageContactLists({ T, contactTags, setContactTags, contacts, setConta
       </Panel>
       <Panel T={T} title="Your lists">
         {tags.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "24px", color: T.textMuted }}><div style={{ fontSize: 13.5 }}>No lists yet. Add one above.</div></div>
+          <div style={{ textAlign: "center", padding: "24px", color: T.textMuted }}><div style={{ fontSize: 14.5 }}>No lists yet. Add one above.</div></div>
         ) : tags.map((t, i) => (
           <div key={t} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 0", borderBottom: `1px solid ${T.border}` }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{t}</div>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>{t}</div>
               <div style={muted2(T)}>{countFor(t)} contact{countFor(t) === 1 ? "" : "s"}</div>
             </div>
             <button onClick={() => rename(i)} style={btn(T, "secondary", "sm")}>Rename</button>
@@ -154,7 +154,7 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     const chosen = vals[f.k] === val && !empty;
     return (
       <button onClick={() => !empty && set(f.k, val)} disabled={empty} title={empty ? "" : "Use this value"}
-        style={{ flex: 1, minWidth: 0, textAlign: "left", border: `1px solid ${chosen ? T.accent : T.border}`, background: chosen ? T.accentSoft : T.surfaceAlt, color: empty ? T.textDim : T.text, borderRadius: T.radiusSm, padding: "7px 9px", fontSize: 12.5, cursor: empty ? "default" : "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        style={{ flex: 1, minWidth: 0, textAlign: "left", border: `1px solid ${chosen ? T.accent : T.border}`, background: chosen ? T.accentSoft : T.surfaceAlt, color: empty ? T.textDim : T.text, borderRadius: T.radiusSm, padding: "7px 9px", fontSize: 14, cursor: empty ? "default" : "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {empty ? "—" : String(val)}
       </button>
     );
@@ -171,8 +171,8 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
     <div style={{ flex: 1, minWidth: 0 }}>
       <button onClick={() => setMasterId(c.id)} style={{ width: "100%", textAlign: "left", border: `1px solid ${isMaster ? T.accent : T.border}`, background: isMaster ? T.accentSoft : T.surface, borderRadius: T.radiusMd, padding: "10px 12px", cursor: "pointer" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 2 }}>
-          <span style={{ width: 14, height: 14, borderRadius: "50%", border: `2px solid ${isMaster ? T.accent : T.borderMid}`, background: isMaster ? T.accent : "transparent", flexShrink: 0 }} />
-          <span style={{ fontWeight: 800, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(c) || "Unnamed"}</span>
+          <span style={{ width: 14, height: 14, borderRadius: "50%", border: `2px solid ${isMaster ? T.accent : T.borderMid}`, background: isMaster ? T.accentFill : "transparent", flexShrink: 0 }} />
+          <span style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(c) || "Unnamed"}</span>
           {isMaster && <Badge T={T} tone={T.accent}>master</Badge>}
         </div>
         <div style={{ ...muted2(T), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.email || "no email"}{c.tags?.length ? " · " + c.tags.join(", ") : ""}</div>
@@ -195,31 +195,31 @@ function DuplicateCompare({ T, pair, onCommit, onDelete, onCancel }) {
         <p style={tiny(T)}>For each field, click the <strong>Master</strong> or <strong>Duplicate</strong> value to use it — or type your own in the <strong>Result</strong> box. The <strong>Result</strong> column is exactly what gets saved to {fullName(master) || "the master"}.</p>
         {/* column legend so the three boxes are never ambiguous */}
         <div style={{ display: "flex", gap: 8, alignItems: "stretch", padding: "8px 0", borderBottom: `2px solid ${T.border}`, position: "sticky", top: 0, background: T.surface, zIndex: 1 }}>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 800, color: T.accent, textTransform: "uppercase", letterSpacing: 0.4 }}>
-            Master<div style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, color: T.textMuted, fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(master) || "—"} (kept)</div>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, color: T.accent, textTransform: "uppercase", letterSpacing: 0.4 }}>
+            Master<div style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, color: T.textMuted, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(master) || "—"} (kept)</div>
           </div>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 800, color: T.textMuted, textTransform: "uppercase", letterSpacing: 0.4 }}>
-            Duplicate<div style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, color: T.textMuted, fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(other) || "—"} (removed)</div>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, color: T.textMuted, textTransform: "uppercase", letterSpacing: 0.4 }}>
+            Duplicate<div style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, color: T.textMuted, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(other) || "—"} (removed)</div>
           </div>
-          <div style={{ flex: 1.4, minWidth: 120, fontSize: 11, fontWeight: 800, color: T.green, textTransform: "uppercase", letterSpacing: 0.4 }}>
-            ✓ Result<div style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, color: T.textMuted, fontSize: 11.5 }}>what gets saved</div>
+          <div style={{ flex: 1.4, minWidth: 120, fontSize: 14, fontWeight: 800, color: T.green, textTransform: "uppercase", letterSpacing: 0.4 }}>
+            ✓ Result<div style={{ fontWeight: 600, textTransform: "none", letterSpacing: 0, color: T.textMuted, fontSize: 14 }}>what gets saved</div>
           </div>
         </div>
         {FIELDS.map((f) => {
           const differs = (master[f.k] || "") !== (other[f.k] || "");
           return (
             <div key={f.k} style={{ padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-              <div style={{ fontSize: 11.5, color: differs ? T.orange : T.textMuted, fontWeight: 600, marginBottom: 5 }}>{f.label}{differs ? " · differs" : ""}</div>
+              <div style={{ fontSize: 14, color: differs ? T.orange : T.textMuted, fontWeight: 600, marginBottom: 5 }}>{f.label}{differs ? " · differs" : ""}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
                 {cell(master, f)}
                 {cell(other, f)}
                 <input value={vals[f.k]} onChange={(e) => set(f.k, e.target.value)} placeholder="result"
-                  style={{ flex: 1.4, minWidth: 120, border: `2px solid ${T.green}`, borderRadius: T.radiusSm, background: T.greenSoft || T.surface, padding: "7px 9px", fontSize: 12.5, fontWeight: 600, color: T.text, outline: "none", boxSizing: "border-box" }} />
+                  style={{ flex: 1.4, minWidth: 120, border: `2px solid ${T.green}`, borderRadius: T.radiusSm, background: T.greenSoft || T.surface, padding: "7px 9px", fontSize: 14, fontWeight: 600, color: T.text, outline: "none", boxSizing: "border-box" }} />
               </div>
             </div>
           );
         })}
-        <div style={{ marginTop: 12, fontSize: 12, color: T.textMuted }}>
+        <div style={{ marginTop: 12, fontSize: 14, color: T.textMuted }}>
           Tags, attachments, and family links from both records are combined automatically into the master.
         </div>
       </Panel>
@@ -258,21 +258,21 @@ function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePai
       {tab === "flagged" && (
         <>
           <Panel T={T} title="Phone numbers">
-            <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Reformat every contact's phone to the standard <strong>(409) 555-0142</strong> style in one click. {fixablePhones > 0 ? `${fixablePhones} contact${fixablePhones === 1 ? " has a number" : "s have numbers"} that can be reformatted.` : "All numbers already look standard."} Numbers that aren't a standard 10-digit US number are left as-is.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Reformat every contact's phone to the standard <strong>(409) 555-0142</strong> style in one click. {fixablePhones > 0 ? `${fixablePhones} contact${fixablePhones === 1 ? " has a number" : "s have numbers"} that can be reformatted.` : "All numbers already look standard."} Numbers that aren't a standard 10-digit US number are left as-is.</p>
             <button onClick={normalizeAll} style={btn(T)}>Normalize all phone numbers</button>
           </Panel>
           <Panel T={T} title={`Flagged contacts (${flagged.length})`}>
             {flagged.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "28px", color: T.textMuted }}><div style={{ fontSize: 26, marginBottom: 6, opacity: 0.5 }}>✓</div><div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Everything looks clean</div><div style={{ fontSize: 13, marginTop: 3 }}>No formatting or missing-field issues found.</div></div>
+              <div style={{ textAlign: "center", padding: "28px", color: T.textMuted }}><div style={{ fontSize: 26, marginBottom: 6, opacity: 0.5 }}>✓</div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>Everything looks clean</div><div style={{ fontSize: 14, marginTop: 3 }}>No formatting or missing-field issues found.</div></div>
             ) : flagged.map(({ c, issues }) => {
               const canFix = issues.some((i) => i.kind === "phone-fixable");
               return (
                 <div key={c.id} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "11px 0", borderBottom: `1px solid ${T.border}` }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{fullName(c) || "Unnamed contact"}</div>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>{fullName(c) || "Unnamed contact"}</div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5 }}>
                       {issues.map((iss, k) => (
-                        <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 600, color: kindColor(iss.kind), background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 99, padding: "3px 9px" }}>
+                        <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 14, fontWeight: 600, color: kindColor(iss.kind), background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 99, padding: "3px 9px" }}>
                           {iss.label}: {kindLabel(iss)}{iss.value ? ` (${iss.value})` : ""}
                         </span>
                       ))}
@@ -289,14 +289,14 @@ function ContactCleanup({ T, contacts, setContacts, saveContact, levels, dupePai
 
       {tab === "dupes" && (
         <Panel T={T} title={`Likely duplicates (${dupePairs.length})`}>
-          <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 8px" }}>Matched by the same name or the same email. Compare a pair to pick a master and merge field by field.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 8px" }}>Matched by the same name or the same email. Compare a pair to pick a master and merge field by field.</p>
           {dupePairs.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "28px", color: T.textMuted }}><div style={{ fontSize: 26, marginBottom: 6, opacity: 0.5 }}>✓</div><div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No likely duplicates found</div></div>
+            <div style={{ textAlign: "center", padding: "28px", color: T.textMuted }}><div style={{ fontSize: 26, marginBottom: 6, opacity: 0.5 }}>✓</div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No likely duplicates found</div></div>
           ) : dupePairs.map(({ a, b, reason }, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "11px 0", borderBottom: `1px solid ${T.border}` }}>
-              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(a)}</div><div style={{ ...muted2(T), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.email || "no email"} · {a.city || "—"}</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(a)}</div><div style={{ ...muted2(T), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.email || "no email"} · {a.city || "—"}</div></div>
               <Badge T={T} tone={T.orange}>{reason}</Badge>
-              <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}><div style={{ fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(b)}</div><div style={{ ...muted2(T), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.email || "no email"} · {b.city || "—"}</div></div>
+              <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}><div style={{ fontWeight: 700, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fullName(b)}</div><div style={{ ...muted2(T), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.email || "no email"} · {b.city || "—"}</div></div>
               <button onClick={() => onCompare({ a, b })} style={btn(T)}>Compare</button>
             </div>
           ))}
@@ -325,7 +325,7 @@ function MoreMenu({ T, items, label }) {
         <div role="menu" style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, minWidth: 190, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, padding: 4, zIndex: 50 }}>
           {list.map((it, n) => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick && it.onClick(); }}
-              style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderTop: it.danger && n > 0 ? `1px solid ${T.border}` : "none", background: "transparent", padding: "8px 10px", fontSize: 13.5, color: it.danger ? T.red : T.text, cursor: "pointer", borderRadius: T.radiusSm, fontFamily: "inherit" }}>{it.label}</button>))}
+              style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderTop: it.danger && n > 0 ? `1px solid ${T.border}` : "none", background: "transparent", padding: "8px 10px", fontSize: 14.5, color: it.danger ? T.red : T.text, cursor: "pointer", borderRadius: T.radiusSm, fontFamily: "inherit" }}>{it.label}</button>))}
         </div>)}
     </span>
   );
@@ -480,8 +480,10 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
 
   if (editing) return <ContactEdit T={T} init={editing} contactTags={allTags} contacts={contacts} onSave={(c) => { saveContact(c); setEditing(null); if (cleanup) { /* stay in cleanup, keep the same tab */ } else if (fromReport) { setSel(null); /* opened from a report: saving finishes, back to the report (0.9.104) */ } else { setSel(c.id); } }} onCancel={() => setEditing(null)} onCreateOrg={(o) => { saveContact(o); return o.id; }} onSaveOther={saveContact} customFields={customFields} />;
   if (donateFor) {
-    return <DonationEntryModal T={T} contacts={contacts} initial={{ contact: fullName(donateFor), contactId: donateFor.id }} onSave={(d) => {
-      setDonations((prev) => [withReceipt(d, prev, ctx.deletedBin), ...prev]);
+    return <DonationEntryModal T={T} contacts={contacts} initial={{ contact: fullName(donateFor), contactId: donateFor.id }} canThank onSave={(d, then) => {
+      const rec = withReceipt(d, donations, ctx.deletedBin);
+      setDonations((prev) => [rec, ...prev]);
+      if (then === "thank") ackGift(rec, (contacts || []).find((x) => x.id === rec.contactId), ctx, setDonations);
       if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
       setDonateFor(null);
     }} onClose={() => setDonateFor(null)} />;
@@ -546,12 +548,12 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             } },
         ]} /></>}>
         {c.deceased && (
-          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 12.5, color: T.textMuted, marginBottom: 12, lineHeight: 1.5 }}>
+          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 14, color: T.textMuted, marginBottom: 12, lineHeight: 1.5 }}>
             <b style={{ color: T.text }}>Deceased.</b> This record is kept for history. They are excluded from every mailing, label, envelope, postcard, batch email, and dues reminder, and they don't count toward membership totals.
           </div>
         )}
         {c.level && (levels || []).length > 0 && !(levels || []).some((l) => l.name === c.level) && (
-          <div style={{ background: (T.orange || "#c2410c") + "1a", border: `1px solid ${(T.orange || "#c2410c")}55`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 12.5, color: T.text, marginBottom: 12, lineHeight: 1.5 }}>
+          <div style={{ background: (T.orange || "#c2410c") + "1a", border: `1px solid ${(T.orange || "#c2410c")}55`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 14, color: T.text, marginBottom: 12, lineHeight: 1.5 }}>
             This contact's membership level is <b>“{c.level}”</b>, which isn't one of your configured levels. Their dues will show as $0 everywhere and they'll be missed by level-filtered reports. Edit them to pick a real level, or add “{c.level}” under Settings → Membership Levels.
           </div>
         )}
@@ -564,9 +566,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             {c.landline && <KV T={T} k="Landline" v={c.landline} />}
             <KV T={T} k="Mailing address" v={<span style={{ textAlign: "right" }}>{c.addr1}{c.addr2 ? `, ${c.addr2}` : ""}<br />{c.city}, {c.state} {c.zip}</span>} />
             {(!isConnection(c) || c.level || c.joined) && <KV T={T} k="Member since" v={fmtDate(c.joined)} />}
-            {isConnection(c) && <KV T={T} k="Connection" v={<span style={{ textAlign: "right" }}>{[c.connection.trade, c.connection.company].filter(Boolean).join(" · ") || "Yes"}{c.connection.howKnown ? <><br /><span style={{ fontSize: 12, color: T.textMuted }}>{c.connection.howKnown}</span></> : null}{ctx.setPage && <><br /><button onClick={() => ctx.setPage("connections")} style={linkBtn(T)}>Open Connections</button></>}</span>} />}
+            {isConnection(c) && <KV T={T} k="Connection" v={<span style={{ textAlign: "right" }}>{[c.connection.trade, c.connection.company].filter(Boolean).join(" · ") || "Yes"}{c.connection.howKnown ? <><br /><span style={{ fontSize: 14, color: T.textMuted }}>{c.connection.howKnown}</span></> : null}{ctx.setPage && <><br /><button onClick={() => ctx.setPage("connections")} style={linkBtn(T)}>Open Connections</button></>}</span>} />}
             {c.giftedBy && c.giftedBy.name && <KV T={T} k="Gift membership" v={`from ${c.giftedBy.name}${c.giftedBy.date ? " · " + fmtDate(c.giftedBy.date) : ""}`} />}
-            {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 12, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 12, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
+            {c.planned && c.planned.status && <KV T={T} k="Planned gift" v={<span><Badge T={T} tone={T.accent}>{c.planned.status}</Badge>{c.planned.type ? <span style={{ fontSize: 14, color: T.textMuted }}> {c.planned.type}</span> : null}{c.planned.legacySociety ? <span style={{ fontSize: 14, color: T.textMuted }}> · legacy society</span> : null}</span>} />}
             <KV T={T} k="Contact preference" v={c.commPref} />
             {c.noSolicit && <KV T={T} k="Solicitations" v="No appeals or renewal requests" />}
             {(c.addressee || "").trim() && <KV T={T} k="Addressee on mail" v={c.addressee} />}
@@ -588,8 +590,8 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                 {(() => { const vs = (ctx.visitorLog || []).filter((v) => v.memberId === c.id); if (!vs.length) return null; const fy = fiscalYearRange(0); const yr = vs.filter((v) => v.date >= fy.from && v.date <= fy.to).length; const last = vs.map((v) => v.date).sort().pop(); return <KV T={T} k="Museum visits" v={`${yr} this year \u00b7 last ${fmtAnyDate(last)}`} />; })()}
                 <KV T={T} k="Renews" v={isLifetime(c) ? "—" : (fmtDate(c.renews) || "—")} />
                 {c.familyOf && (() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return (
-                  <div style={{ marginTop: 10, fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>
-                    Covered by {p ? <button onClick={() => setSel(p.id)} style={{ ...linkBtn(T), fontSize: 12.5 }}>{fullName(p)}</button> : "another member"}{"\u2019"}s family membership {"\u2014"} no dues of their own. Renew it on {p ? fullName(p) : "the primary member"}{"\u2019"}s page; this record follows automatically.
+                  <div style={{ marginTop: 10, fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>
+                    Covered by {p ? <button onClick={() => setSel(p.id)} style={{ ...linkBtn(T), fontSize: 14 }}>{fullName(p)}</button> : "another member"}{"\u2019"}s family membership {"\u2014"} no dues of their own. Renew it on {p ? fullName(p) : "the primary member"}{"\u2019"}s page; this record follows automatically.
                   </div>); })()}
                 {!c.familyOf && (c.status === "due" || c.status === "lapsed") && (
                   <div style={{ marginTop: 10 }}>
@@ -613,15 +615,15 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               };
               return (
                 <Panel T={T} title="Giving" head={<span style={{ display: "flex", gap: 10, alignItems: "center" }}>{gifts.length > 0 && <Badge T={T} tone={T.accent}>{money(total)} total</Badge>}<button onClick={() => setDonateFor(c)} style={linkBtn(T)}>Record donation</button></span>}>
-                  {gifts.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No gifts recorded for this contact.</p> : gifts.map((g) => {
+                  {gifts.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No gifts recorded for this contact.</p> : gifts.map((g) => {
                     const tributeNotice = () => printTributeNotice(g, c, (entry) => { if (setDonations) setDonations((prev) => prev.map((x) => x.id === g.id ? { ...x, tributeNotified: entry.date } : x)); });
                     return (
                     <div key={g.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "10px 0", borderBottom: `1px solid ${T.border}` }}>
                       <div>
                         <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 800 }}>{isInkind(g) && !(Number(g.amount) > 0) ? "In-kind gift" : money(g.amount)}</div>
                         <div style={muted2(T)}>{fmtAnyDate(g.date)} · {g.fund}{g.method ? " · " + g.method : ""}</div>
-                        {isInkind(g) && g.desc && <div style={{ fontSize: 12, color: T.text, marginTop: 2 }}>{g.desc}{g.condition ? ` · ${g.condition}` : ""}</div>}
-                        {g.tribute && <div style={{ fontSize: 11.5, color: T.accent, marginTop: 2 }}>{g.tribute === "memory" ? "In memory of" : "In honor of"} {g.honoree}{g.notify ? ` · notify ${g.notify}` : ""}</div>}
+                        {isInkind(g) && g.desc && <div style={{ fontSize: 14, color: T.text, marginTop: 2 }}>{g.desc}{g.condition ? ` · ${g.condition}` : ""}</div>}
+                        {g.tribute && <div style={{ fontSize: 14, color: T.accent, marginTop: 2 }}>{g.tribute === "memory" ? "In memory of" : "In honor of"} {g.honoree}{g.notify ? ` · notify ${g.notify}` : ""}</div>}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
                         {g.ack ? <Badge T={T} tone={T.green}>{g.ackDate ? `thanked ${fmtAnyDate(g.ackDate)}` : "acknowledged"}</Badge> : <button onClick={() => ackLetter(g)} style={linkBtn(T)}>{isInkind(g) ? "Print receipt" : "Send letter"}</button>}
@@ -652,7 +654,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               };
               return (
                 <Panel T={T} title="Dues history" head={dues.length > 0 ? <Badge T={T} tone={T.green}>{money(dues.reduce((a,p)=>a+(Number(p.amt)||0),0))} total</Badge> : null}>
-                  {dues.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No dues payments recorded.</p> : dues.map((p) => (
+                  {dues.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No dues payments recorded.</p> : dues.map((p) => (
                     <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
                       <div>
                         <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 700 }}>{money(p.amt)}</div>
@@ -660,7 +662,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                       </div>
                       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                         {p.ack === false && <button onClick={() => ackDues(p, c, ctx)} style={btn(T, "secondary", "sm")}>Print thank-you</button>}
-                        {p.ack === true && <span style={{ fontSize: 11.5, color: T.green }} title={p.ackTemplate || ""}>{"\u2713"} thanked</span>}
+                        {p.ack === true && <span style={{ fontSize: 14, color: T.green }} title={p.ackTemplate || ""}>{"\u2713"} thanked</span>}
                         <button onClick={() => setTxnEdit({ kind: "payment", rec: { ...p } })} style={linkBtn(T)}>Edit</button>
                         <button onClick={() => delDues(p)} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
                       </div>
@@ -675,7 +677,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               return (
                 <Panel T={T} title="Open tasks" head={<button onClick={() => ctx.setPage && ctx.setPage("tasks")} style={linkBtn(T)}>Tasks</button>}>
                   {mine.map((t) => (
-                    <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+                    <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14 }}>
                       <span style={{ color: T.text }}>{t.title}</span><span style={{ color: T.textMuted, whiteSpace: "nowrap" }}>{t.due ? `due ${fmtAnyDate(t.due)}` : ""}</span>
                     </div>))}
                 </Panel>
@@ -684,12 +686,12 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             {(c.terms || []).length > 0 && (
               <Panel T={T} title="Membership history" head={<Badge T={T}>{c.terms.length} term{c.terms.length === 1 ? "" : "s"}</Badge>}>
                 {c.terms.slice().sort((a, b) => String(b.start || "").localeCompare(String(a.start || ""))).map((t) => (
-                  <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
-                    <span><strong style={{ color: T.text }}>{({ new: "Joined", renewal: "Renewed", rejoin: "Rejoined", upgrade: "Upgraded", downgrade: "Downgraded", unknown: "Member" })[t.kind] || t.kind}</strong> {"\u00b7"} {t.level}{t.gift ? " (gift)" : ""}{t.reconstructed ? <span style={{ color: T.textMuted, fontSize: 11.5 }}> {"\u00b7"} rebuilt from dues history</span> : null}</span>
+                  <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14 }}>
+                    <span><strong style={{ color: T.text }}>{({ new: "Joined", renewal: "Renewed", rejoin: "Rejoined", upgrade: "Upgraded", downgrade: "Downgraded", unknown: "Member" })[t.kind] || t.kind}</strong> {"\u00b7"} {t.level}{t.gift ? " (gift)" : ""}{t.reconstructed ? <span style={{ color: T.textMuted, fontSize: 14 }}> {"\u00b7"} rebuilt from dues history</span> : null}</span>
                     <span style={{ color: T.textMuted, whiteSpace: "nowrap" }}>{fmtAnyDate(t.start)} {"\u2013"} {t.end ? fmtAnyDate(t.end) : "no end"}{t.amount ? ` \u00b7 ${money(t.amount)}` : t.tender ? ` \u00b7 ${t.tender}` : ""}</span>
                   </div>
                 ))}
-                {c.lapseReason && <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Lapsed {fmtAnyDate(c.lapseReason.date)}: {c.lapseReason.reason}</p>}
+                {c.lapseReason && <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0 0" }}>Lapsed {fmtAnyDate(c.lapseReason.date)}: {c.lapseReason.reason}</p>}
               </Panel>
             )}
             {(() => {
@@ -704,18 +706,18 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               };
               return (
                 <Panel T={T} title="Pledges" head={<button onClick={() => setPledgeFor({ c, p: null })} style={linkBtn(T)}>+ Add pledge</button>}>
-                  {pls.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No pledges. Add one to track a commitment paid over time.</p> : pls.map((p) => {
+                  {pls.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No pledges. Add one to track a commitment paid over time.</p> : pls.map((p) => {
                     const st = pledgeStatus(p, c, donations, donationBelongsTo);
                     const pct = p.total > 0 ? Math.min(100, Math.round((st.paid / p.total) * 100)) : 0;
                     const open = isOpen(p);
                     return (
                       <div key={p.id} style={{ padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
-                          <span style={{ fontWeight: 700, color: T.text, fontSize: 13.5 }}>{money(p.amount)} {p.frequency === "once" ? "one-time" : p.frequency}{p.fund ? ` \u00b7 ${p.fund}` : ""}{p.note ? <span style={{ fontWeight: 400, color: T.textMuted }}> {"\u00b7"} {p.note}</span> : null}</span>
+                          <span style={{ fontWeight: 700, color: T.text, fontSize: 14.5 }}>{money(p.amount)} {p.frequency === "once" ? "one-time" : p.frequency}{p.fund ? ` \u00b7 ${p.fund}` : ""}{p.note ? <span style={{ fontWeight: 400, color: T.textMuted }}> {"\u00b7"} {p.note}</span> : null}</span>
                           <Badge T={T} tone={!open ? T.textMuted : st.overdue ? T.orange : T.green}>{!open ? (p.status === "written off" ? "written off" : "complete") : st.overdue ? "payment overdue" : "open"}</Badge>
                         </div>
-                        <div style={{ fontSize: 12, color: T.textMuted, marginTop: 3 }}>{money(st.paid)} paid{p.total > 0 ? ` of ${money(p.total)} \u00b7 balance ${money(st.balance)}` : ""}{open && st.nextDue ? ` \u00b7 next payment ${fmtAnyDate(st.nextDue)}` : ""}{p.id === "legacy" ? " \u00b7 counts every gift since the start date" : ""}</div>
-                        {p.total > 0 && <div style={{ height: 6, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden", marginTop: 5 }}><div style={{ width: `${pct}%`, height: "100%", background: T.accent }} /></div>}
+                        <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3 }}>{money(st.paid)} paid{p.total > 0 ? ` of ${money(p.total)} \u00b7 balance ${money(st.balance)}` : ""}{open && st.nextDue ? ` \u00b7 next payment ${fmtAnyDate(st.nextDue)}` : ""}{p.id === "legacy" ? " \u00b7 counts every gift since the start date" : ""}</div>
+                        {p.total > 0 && <div style={{ height: 6, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden", marginTop: 5 }}><div style={{ width: `${pct}%`, height: "100%", background: T.accentFill }} /></div>}
                         <div style={{ display: "flex", gap: 10, marginTop: 5 }}>
                           <button onClick={() => setPledgeFor({ c, p })} style={linkBtn(T)}>Edit</button>
                           {open && <button onClick={() => close(p, "closed")} style={linkBtn(T)}>Mark complete</button>}
@@ -735,7 +737,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                   <KV T={T} k="Skills" v={(v.skills || []).join(", ") || "—"} />
                   <KV T={T} k="Availability" v={`${(v.days || []).join(", ") || "—"}${v.freq ? " · " + v.freq : ""}`} />
                   {v.startDate && <KV T={T} k="Volunteer since" v={fmtDate(v.startDate)} />}
-                  {v.bgCheck && (() => { const bs = bgCheckState(v); return <KV T={T} k="Background check" v={<span>{bs.state === "expired" ? <Badge T={T} tone={T.red}>expired</Badge> : bs.state === "soon" ? <Badge T={T} tone={T.orange}>renew in {bs.days}d</Badge> : <Badge T={T} tone={T.green}>on file</Badge>}{v.bgCheckDate ? <span style={{ fontSize: 12, color: T.textMuted }}> {fmtDate(v.bgCheckDate)}{v.bgCheckExpires ? " → " + fmtDate(v.bgCheckExpires) : ""}</span> : null}</span>} />; })()}
+                  {v.bgCheck && (() => { const bs = bgCheckState(v); return <KV T={T} k="Background check" v={<span>{bs.state === "expired" ? <Badge T={T} tone={T.red}>expired</Badge> : bs.state === "soon" ? <Badge T={T} tone={T.orange}>renew in {bs.days}d</Badge> : <Badge T={T} tone={T.green}>on file</Badge>}{v.bgCheckDate ? <span style={{ fontSize: 14, color: T.textMuted }}> {fmtDate(v.bgCheckDate)}{v.bgCheckExpires ? " → " + fmtDate(v.bgCheckExpires) : ""}</span> : null}</span>} />; })()}
                   {v.emergencyName && <KV T={T} k="Emergency contact" v={`${v.emergencyName}${v.emergencyPhone ? " · " + v.emergencyPhone : ""}`} />}
                   {v.causes && <KV T={T} k="Causes they care about" v={v.causes} />}
                   {v.joy && <KV T={T} k="How they want to help" v={v.joy} />}
@@ -753,9 +755,9 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
               const others = hh.filter((m) => m.id !== c.id);
               return (
                 <Panel T={T} title="Household" head={<Badge T={T}>{hh.length} at this address</Badge>}>
-                  <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 8px" }}>Other contacts sharing this mailing address:</p>
+                  <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 8px" }}>Other contacts sharing this mailing address:</p>
                   {others.map((m) => (
-                    <div key={m.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
+                    <div key={m.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
                       <span style={{ fontWeight: 600 }}>{fullName(m)}</span>
                       <button onClick={() => setSel(m.id)} style={linkBtn(T)}>View</button>
                     </div>
@@ -792,7 +794,7 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
           </tbody></table>`);
       }} style={btn(T, "secondary")} title="Print the list exactly as filtered and sorted right now — a call sheet or sign-in list">Print list</button><button onClick={() => setManageLists(true)} style={btn(T, "secondary")}>Manage lists</button><button onClick={() => setCleanup(true)} style={btn(T, "secondary")}>Clean up contacts{dupePairs.length || flaggedCount ? ` (${dupePairs.length + flaggedCount})` : ""}</button><button onClick={() => setEditing(blank)} style={btn(T)}>+ New contact</button></>}>
       <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "flex-end", position: "relative", zIndex: 2 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, nickname, email, phone, or tag" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, nickname, email, phone, or tag" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 15, color: T.text, outline: "none", boxSizing: "border-box" }} />
         <div style={{ width: 200 }}>
           <Select T={T} label="List / tag" value={tag} onChange={setTag} options={tags} />
         </div>
@@ -805,21 +807,21 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
       </div>
       {(recentContacts || []).length > 0 && !q && (
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
-          <span style={{ fontSize: 11.5, color: T.textDim, marginRight: 4 }}>Recent:</span>
+          <span style={{ fontSize: 14, color: T.textDim, marginRight: 4 }}>Recent:</span>
           {recentContacts.map((id) => contacts.find((x) => x.id === id)).filter(Boolean).map((rc) => (
-            <button key={rc.id} onClick={() => setSel(rc.id)} style={{ border: `1px solid ${T.border}`, background: T.surface, color: T.text, borderRadius: 99, padding: "3px 10px", fontSize: 12, cursor: "pointer" }}>{displayName(rc)}</button>
+            <button key={rc.id} onClick={() => setSel(rc.id)} style={{ border: `1px solid ${T.border}`, background: T.surface, color: T.text, borderRadius: 99, padding: "3px 10px", fontSize: 14, cursor: "pointer" }}>{displayName(rc)}</button>
           ))}
         </div>
       )}
       <Panel T={T} pad={6}>
           {/* row buttons show on hover or keyboard focus (0.9.118, build list 57); a flagged bad address stays visible */}
           <style>{`.hrow .row-act{opacity:0;transition:opacity .12s}.hrow:hover .row-act,.hrow:focus-within .row-act,.row-act:focus-visible{opacity:1}@media (hover:none){.hrow .row-act{opacity:1}}`}</style>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
           <thead><tr>
             {[["name", "Name"], ["membership", "Membership"], ["city", "City"], ["tags", "Tags"]].map(([col, label]) => (
               <Th key={col} T={T}>
-                <button onClick={() => toggleSort(col)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: sortBy === col ? T.accent : T.textMuted, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, textTransform: "uppercase", letterSpacing: ".5px", fontSize: 11 }}>
-                  {label}<span style={{ fontSize: 9, opacity: sortBy === col ? 1 : 0.35 }}>{sortBy === col ? (sortDir === "asc" ? "▲" : "▼") : "▲"}</span>
+                <button onClick={() => toggleSort(col)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: sortBy === col ? T.accent : T.textMuted, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, textTransform: "uppercase", letterSpacing: ".5px", fontSize: 14 }}>
+                  {label}<span style={{ fontSize: 12.5, opacity: sortBy === col ? 1 : 0.35 }}>{sortBy === col ? (sortDir === "asc" ? "▲" : "▼") : "▲"}</span>
                 </button>
               </Th>
             ))}
@@ -829,11 +831,11 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
           <tbody>
             {pagedRows.map((c) => (
               <tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => setSel(c.id)}>
-                <Td T={T} name>{displayName(c)}{c.type === "Organization" && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · organization</span>}{c.deceased && <span style={{ fontSize: 11, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td>
+                <Td T={T} name>{displayName(c)}{c.type === "Organization" && <span style={{ fontSize: 14, color: T.textDim, fontWeight: 400 }}> · organization</span>}{c.deceased && <span style={{ fontSize: 14, color: T.textDim, fontWeight: 400 }}> · deceased</span>}</Td>
                 <Td T={T}>{(() => { const st = memState(c); if (st === "none") return <span style={{ color: T.textDim }}>{"\u2014"}</span>;
                   const tone = st === "current" || st === "lifetime" ? T.green : st === "due" ? T.orange : T.red;
                   const word = { current: "Current", due: "Renewal due", lapsed: "Lapsed", lifetime: "Lifetime" }[st];
-                  return <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span><Badge T={T} tone={tone}>{word}</Badge> <span style={{ fontSize: 12, color: T.textMuted }}>{c.level}</span></span>{st !== "lifetime" && c.renews ? <span style={{ fontSize: 11, color: T.textDim }}>renews {fmtDate(c.renews)}</span> : null}</span>; })()}</Td>
+                  return <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span><Badge T={T} tone={tone}>{word}</Badge> <span style={{ fontSize: 14, color: T.textMuted }}>{c.level}</span></span>{st !== "lifetime" && c.renews ? <span style={{ fontSize: 14, color: T.textDim }}>renews {fmtDate(c.renews)}</span> : null}</span>; })()}</Td>
 <Td T={T}>{[c.city, c.state].filter(Boolean).join(", ")}</Td>
                 <Td T={T}><span style={{ display: "flex", gap: 5 }}>{(c.tags || []).map((t) => <Badge key={t} T={T}>{t}</Badge>)}</span></Td>
                 <Td T={T}>
@@ -841,13 +843,13 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
                     <button className="row-act"
                       onClick={(e) => { e.stopPropagation(); setDonateFor(c); }}
                       title={`Record a donation from ${fullName(c)}`} aria-label={`Record a donation from ${fullName(c)}`}
-                      style={{ border: `1px solid ${T.accent}55`, background: "transparent", color: T.accent, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+                      style={{ border: `1px solid ${T.accent}55`, background: "transparent", color: T.accent, borderRadius: 6, padding: "3px 8px", fontSize: 14, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
                       $ Donation
                     </button>
                     <button className={c.addressBad ? undefined : "row-act"}
                       onClick={(e) => { e.stopPropagation(); saveContact({ ...c, addressBad: !c.addressBad }); }}
                       title={c.addressBad ? "Address flagged bad — click to clear" : "Mark this address as bad (removes from mailing lists until fixed)"}
-                      style={{ border: `1px solid ${c.addressBad ? (T.red || "#dc2626") : T.border}`, background: c.addressBad ? (T.red || "#dc2626") : "transparent", color: c.addressBad ? "#fff" : T.textMuted, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+                      style={{ border: `1px solid ${c.addressBad ? (T.red || "#dc2626") : T.border}`, background: c.addressBad ? (T.red || "#dc2626") : "transparent", color: c.addressBad ? "#fff" : T.textMuted, borderRadius: 6, padding: "3px 8px", fontSize: 14, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
                       {c.addressBad ? "✉ Bad address" : "✉"}
                     </button>
                   </span>
@@ -857,13 +859,13 @@ function Contacts({ T, intent, goLetter, contacts, saveContact, setContacts, let
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <div style={{ padding: "22px 10px", textAlign: "center", color: T.textMuted, fontSize: 13 }}>No contacts match.</div>}
+        {rows.length === 0 && <div style={{ padding: "22px 10px", textAlign: "center", color: T.textMuted, fontSize: 14 }}>No contacts match.</div>}
         {rows.length > PER_PAGE && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 10px 4px", borderTop: `1px solid ${T.border}`, marginTop: 6 }}>
-            <span style={{ fontSize: 12, color: T.textMuted }}>Showing {safePage * PER_PAGE + 1}–{Math.min(safePage * PER_PAGE + PER_PAGE, rows.length)} of {rows.length}</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>Showing {safePage * PER_PAGE + 1}–{Math.min(safePage * PER_PAGE + PER_PAGE, rows.length)} of {rows.length}</span>
             <span style={{ display: "flex", gap: 8 }}>
               <button onClick={() => setPage(Math.max(0, safePage - 1))} disabled={safePage === 0} style={{ ...btn(T, "secondary", "sm"), opacity: safePage === 0 ? 0.4 : 1 }}>‹ Prev</button>
-              <span style={{ fontSize: 12, color: T.textMuted, alignSelf: "center" }}>Page {safePage + 1} of {pageCount}</span>
+              <span style={{ fontSize: 14, color: T.textMuted, alignSelf: "center" }}>Page {safePage + 1} of {pageCount}</span>
               <button onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))} disabled={safePage >= pageCount - 1} style={{ ...btn(T, "secondary", "sm"), opacity: safePage >= pageCount - 1 ? 0.4 : 1 }}>Next ›</button>
             </span>
           </div>
@@ -941,13 +943,13 @@ function ContactTimeline({ T, contact, donations, payments, volHours, events, ac
   return (
     <Panel T={T} title="Timeline" head={<Badge T={T}>{items.length}</Badge>}>
       {shown.map((it) => (
-        <div key={it.id} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
+        <div key={it.id} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
           <span style={{ flexShrink: 0, fontSize: 15 }}>{it.icon}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600, color: T.text }}>{it.label}</div>
-            <div style={{ color: T.textMuted, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.detail}</div>
+            <div style={{ color: T.textMuted, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.detail}</div>
           </div>
-          <span style={{ flexShrink: 0, fontSize: 11, color: T.textDim, whiteSpace: "nowrap" }}>{fmtAnyDate(it.date)}</span>
+          <span style={{ flexShrink: 0, fontSize: 14, color: T.textDim, whiteSpace: "nowrap" }}>{fmtAnyDate(it.date)}</span>
         </div>
       ))}
       {items.length > 8 && !expanded && <button onClick={() => setExpanded(true)} style={linkBtn(T)}>Show all {items.length} entries</button>}
@@ -973,24 +975,24 @@ function CommLogPanel({ T, contact, saveContact }) {
       {adding && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12, padding: 10, background: T.surfaceAlt, borderRadius: T.radiusMd }}>
           <div style={{ display: "flex", gap: 8 }}>
-            <select value={type} onChange={(e) => setType(e.target.value)} style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surface, padding: "6px 8px", fontSize: 13, color: T.text }}>
+            <select value={type} onChange={(e) => setType(e.target.value)} style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surface, padding: "6px 8px", fontSize: 14, color: T.text }}>
               <option value="call">Phone call</option><option value="email">Email</option><option value="meeting">Meeting</option><option value="note">Note</option>
             </select>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surface, padding: "6px 8px", fontSize: 13, color: T.text }} />
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surface, padding: "6px 8px", fontSize: 14, color: T.text }} />
           </div>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What was discussed?" style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surface, padding: "8px 10px", fontSize: 13, color: T.text, resize: "vertical" }} />
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What was discussed?" style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surface, padding: "8px 10px", fontSize: 14, color: T.text, resize: "vertical" }} />
           <button onClick={add} disabled={!note.trim()} style={{ ...btn(T, "primary", "sm"), alignSelf: "flex-end", opacity: note.trim() ? 1 : 0.5 }}>Save</button>
         </div>
       )}
-      {log.length === 0 && !adding && <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No logged interactions yet.</p>}
+      {log.length === 0 && !adding && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No logged interactions yet.</p>}
       {log.map((entry, i) => (
-        <div key={i} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
-          <span style={{ flexShrink: 0, fontSize: 14 }}>{entry.type === "call" ? "📞" : entry.type === "email" ? "✉" : entry.type === "meeting" ? "🤝" : "💬"}</span>
+        <div key={i} style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
+          <span style={{ flexShrink: 0, fontSize: 15 }}>{entry.type === "call" ? "📞" : entry.type === "email" ? "✉" : entry.type === "meeting" ? "🤝" : "💬"}</span>
           <div style={{ flex: 1 }}>
             <div style={{ color: T.text }}>{entry.note}</div>
-            <div style={{ fontSize: 11, color: T.textDim }}>{fmtAnyDate(entry.date)} · {entry.type}</div>
+            <div style={{ fontSize: 14, color: T.textDim }}>{fmtAnyDate(entry.date)} · {entry.type}</div>
           </div>
-          <button onClick={() => remove(i)} style={{ ...linkBtn(T), color: T.red, fontSize: 11, flexShrink: 0 }}>Remove</button>
+          <button onClick={() => remove(i)} style={{ ...linkBtn(T), color: T.red, fontSize: 14, flexShrink: 0 }}>Remove</button>
         </div>
       ))}
     </Panel>
@@ -1059,10 +1061,10 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
     if (next.orgLink && next.orgLink.contactId === orgId) next.orgLink = { ...next.orgLink, title: t };
     onChange(next);
   };
-  const rowStyle = { display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: `1px solid ${T.border}`, padding: "9px 12px", fontSize: 13.5, color: T.text, cursor: "pointer" };
+  const rowStyle = { display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: `1px solid ${T.border}`, padding: "9px 12px", fontSize: 14.5, color: T.text, cursor: "pointer" };
   return (
     <Panel T={T} title="Organizations" head={links.length > 0 ? <Badge T={T}>{links.length}</Badge> : null}>
-      <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Connect this person to any organization — a museum, business, agency, or group. The connection shows on both records, and you can add as many as you need. If the organization isn’t in your contacts yet, type its name and create it here.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Connect this person to any organization — a museum, business, agency, or group. The connection shows on both records, and you can add as many as you need. If the organization isn’t in your contacts yet, type its name and create it here.</p>
       <div style={{ position: "relative", marginBottom: links.length ? 14 : 0 }}>
         <input
           value={q}
@@ -1070,13 +1072,13 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 180)}
           placeholder="Search organizations, or type a new name…"
-          style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+          style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
         {open && (pick.length > 0 || canCreate) && (
           <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, maxHeight: 280, overflowY: "auto" }}>
             {pick.map((o) => (
               <button key={o.id} onMouseDown={(e) => { e.preventDefault(); connectAny(o); }} style={rowStyle}>
                 {"\uD83C\uDFDB\uFE0F "}{orgLabel(o)}
-                {subLabel(o) ? <span style={{ color: T.textMuted, fontSize: 11.5 }}>{" \u00b7 " + subLabel(o)}</span> : null}
+                {subLabel(o) ? <span style={{ color: T.textMuted, fontSize: 14 }}>{" \u00b7 " + subLabel(o)}</span> : null}
               </button>
             ))}
             {canCreate && (
@@ -1086,7 +1088,7 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
             )}
           </div>
         )}
-        {open && !pick.length && !canCreate && <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, padding: "10px 12px", fontSize: 12.5, color: T.textMuted }}>No contacts yet — add the organization as a contact first.</div>}
+        {open && !pick.length && !canCreate && <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, padding: "10px 12px", fontSize: 14, color: T.textMuted }}>No contacts yet — add the organization as a contact first.</div>}
       </div>
       {links.map((l) => {
         const org = (contacts || []).find((x) => x.id === l.contactId);
@@ -1095,11 +1097,11 @@ function OrgLinksPanel({ T, person, contacts, onChange, createOrg, openContact }
           <div key={l.contactId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
             <div style={{ minWidth: 0, flex: 1 }}>
               {openContact
-                ? <button onClick={() => openContact(org.id)} style={{ ...linkBtn(T), fontWeight: 600, fontSize: 13.5 }}>{fullName(org)}</button>
-                : <div style={{ fontWeight: 600, fontSize: 13.5, color: T.text }}>{fullName(org)}</div>}
-              <input value={l.title || ""} onChange={(e) => setTitleFor(l.contactId, e.target.value)} placeholder="Role at this organization (optional)" style={{ border: "none", background: "transparent", fontSize: 12, color: T.textMuted, outline: "none", padding: "2px 0", width: "100%" }} />
+                ? <button onClick={() => openContact(org.id)} style={{ ...linkBtn(T), fontWeight: 600, fontSize: 14.5 }}>{fullName(org)}</button>
+                : <div style={{ fontWeight: 600, fontSize: 14.5, color: T.text }}>{fullName(org)}</div>}
+              <input value={l.title || ""} onChange={(e) => setTitleFor(l.contactId, e.target.value)} placeholder="Role at this organization (optional)" style={{ border: "none", background: "transparent", fontSize: 14, color: T.textMuted, outline: "none", padding: "2px 0", width: "100%" }} />
             </div>
-            <button onClick={() => remove(l.contactId)} style={{ ...linkBtn(T), color: T.red, fontSize: 12, flexShrink: 0 }}>Disconnect</button>
+            <button onClick={() => remove(l.contactId)} style={{ ...linkBtn(T), color: T.red, fontSize: 14, flexShrink: 0 }}>Disconnect</button>
           </div>
         );
       })}
@@ -1129,33 +1131,33 @@ function OrgPeoplePanel({ T, org, contacts, saveContact, openContact }) {
       saveContact(next);
     });
   };
-  const fs = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13, color: T.text, outline: "none" };
+  const fs = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 14, color: T.text, outline: "none" };
   return (
     <Panel T={T} title="People" head={<span style={{ display: "flex", gap: 8, alignItems: "center" }}>{people.length > 0 && <Badge T={T}>{people.length}</Badge>}<button onClick={() => setAdding((v) => !v)} style={linkBtn(T)}>{adding ? "Cancel" : "+ Connect a person"}</button></span>}>
       {adding && (
         <div style={{ marginBottom: 12, padding: 10, background: T.surfaceAlt, borderRadius: T.radiusMd }}>
-          <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Person</label>
+          <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Person</label>
           <MemberSearch T={T} contacts={candidates} value={pickId} onPick={setPickId} />
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginTop: 8, flexWrap: "wrap" }}>
             <div style={{ flex: "1 1 160px" }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Role (optional)</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Role (optional)</label>
               <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Board member, Director…" style={{ ...fs, width: "100%", boxSizing: "border-box" }} />
             </div>
             <button onClick={add} disabled={!pickId} style={{ ...btn(T, "primary", "sm"), opacity: pickId ? 1 : 0.5 }}>Connect</button>
           </div>
         </div>
       )}
-      {people.length === 0 && !adding && <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No one connected yet. Use “+ Connect a person” to link a contact who works here, sits on the board, or represents this organization.</p>}
+      {people.length === 0 && !adding && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No one connected yet. Use “+ Connect a person” to link a contact who works here, sits on the board, or represents this organization.</p>}
       {people.map((p) => {
         const link = orgLinksOf(p).find((l) => l.contactId === org.id) || {};
         return (
           <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
             <div style={{ minWidth: 0 }}>
-              <button onClick={() => openContact(p.id)} style={{ ...linkBtn(T), fontWeight: 600, fontSize: 13.5 }}>{displayName(p)}</button>
-              {link.title && <div style={{ fontSize: 12, color: T.textMuted }}>{link.title}</div>}
-              {p.email && <div style={{ fontSize: 12, color: T.textDim }}>{p.email}</div>}
+              <button onClick={() => openContact(p.id)} style={{ ...linkBtn(T), fontWeight: 600, fontSize: 14.5 }}>{displayName(p)}</button>
+              {link.title && <div style={{ fontSize: 14, color: T.textMuted }}>{link.title}</div>}
+              {p.email && <div style={{ fontSize: 14, color: T.textDim }}>{p.email}</div>}
             </div>
-            <button onClick={() => remove(p)} style={{ ...linkBtn(T), color: T.red, fontSize: 12, flexShrink: 0 }}>Disconnect</button>
+            <button onClick={() => remove(p)} style={{ ...linkBtn(T), color: T.red, fontSize: 14, flexShrink: 0 }}>Disconnect</button>
           </div>
         );
       })}
@@ -1184,12 +1186,12 @@ function ContactAttachments({ T, contact, saveContact }) {
     <Panel T={T} title="Attachments" head={<button onClick={() => fileRef.current && fileRef.current.click()} style={linkBtn(T)}>+ Add file</button>}>
       <input ref={fileRef} type="file" accept="image/*,application/pdf,.doc,.docx,.txt" onChange={onFile} style={{ display: "none" }} />
       {files.length === 0 ? (
-        <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No files attached. Add signed forms, correspondence, or photos.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No files attached. Add signed forms, correspondence, or photos.</p>
       ) : files.map((a) => (
         <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
           <span style={{ fontSize: 18 }}>{(a.type || "").startsWith("image") ? "🖼️" : (a.type || "").includes("pdf") ? "📄" : "📎"}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</div>
+            <div style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</div>
             <div style={muted2(T)}>{kb(a.size)} · {fmtDate(a.added)}</div>
           </div>
           <button onClick={() => open(a)} style={linkBtn(T)}>Open</button>
@@ -1200,7 +1202,7 @@ function ContactAttachments({ T, contact, saveContact }) {
       {viewing && (
         <div onClick={() => setViewing(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.78)", zIndex: 70, display: "flex", flexDirection: "column", padding: 20 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10, color: "#fff" }} onClick={(e) => e.stopPropagation()}>
-            <span style={{ fontSize: 14, fontWeight: 700, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{viewing.name}</span>
+            <span style={{ fontSize: 15, fontWeight: 700, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{viewing.name}</span>
             <a href={viewing.data} download={viewing.name} style={{ ...btn(T, "secondary", "sm"), textDecoration: "none" }}>Download</a>
             <button onClick={() => setViewing(null)} style={btn(T, "secondary", "sm")}>Close</button>
           </div>
@@ -1209,7 +1211,7 @@ function ContactAttachments({ T, contact, saveContact }) {
               ? <img src={viewing.data} alt={viewing.name} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
               : (viewing.type || "").includes("pdf")
                 ? <iframe title={viewing.name} sandbox="allow-same-origin" src={viewing.data} style={{ border: 0, width: "100%", height: "100%" }} />
-                : <div style={{ padding: 30, textAlign: "center", color: "#333" }}><div style={{ fontSize: 32, marginBottom: 10 }}>📎</div><div style={{ fontSize: 14, marginBottom: 12 }}>{viewing.name}</div><a href={viewing.data} download={viewing.name} style={{ ...btn(T), textDecoration: "none" }}>Download to open</a></div>}
+                : <div style={{ padding: 30, textAlign: "center", color: "#333" }}><div style={{ fontSize: 32, marginBottom: 10 }}>📎</div><div style={{ fontSize: 15, marginBottom: 12 }}>{viewing.name}</div><a href={viewing.data} download={viewing.name} style={{ ...btn(T), textDecoration: "none" }}>Download to open</a></div>}
           </div>
         </div>
       )}
@@ -1240,39 +1242,39 @@ function SpousePanel({ T, contact, contacts, onChange, saveOther, onOpen }) {
       if (sp && saveOther) { const b = { ...sp }; delete b.spouseId; saveOther(b); }
     });
   };
-  const rowStyle = { display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: `1px solid ${T.border}`, padding: "9px 12px", fontSize: 13.5, color: T.text, cursor: "pointer" };
+  const rowStyle = { display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderBottom: `1px solid ${T.border}`, padding: "9px 12px", fontSize: 14.5, color: T.text, cursor: "pointer" };
   return (
     <Panel T={T} title="Spouse / partner">
       {sp ? (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "4px 0" }}>
             <div style={{ minWidth: 0 }}>
-              <button onClick={() => onOpen && onOpen(sp.id)} style={{ ...linkBtn(T), fontWeight: 600, fontSize: 14 }}>{displayName(sp)}</button>
-              {sp.email && <div style={{ fontSize: 12, color: T.textMuted }}>{sp.email}</div>}
+              <button onClick={() => onOpen && onOpen(sp.id)} style={{ ...linkBtn(T), fontWeight: 600, fontSize: 15 }}>{displayName(sp)}</button>
+              {sp.email && <div style={{ fontSize: 14, color: T.textMuted }}>{sp.email}</div>}
             </div>
-            <button onClick={unlink} style={{ ...linkBtn(T), color: T.red, fontSize: 12, flexShrink: 0 }}>Remove link</button>
+            <button onClick={unlink} style={{ ...linkBtn(T), color: T.red, fontSize: 14, flexShrink: 0 }}>Remove link</button>
           </div>
-          <div style={{ marginTop: 10, padding: "9px 12px", background: T.surfaceAlt, borderRadius: T.radiusSm, fontSize: 12, color: T.textMuted, lineHeight: 1.55 }}>
+          <div style={{ marginTop: 10, padding: "9px 12px", background: T.surfaceAlt, borderRadius: T.radiusSm, fontSize: 14, color: T.textMuted, lineHeight: 1.55 }}>
             Letters can address them together with <b style={{ color: T.text }}>{"{household_name}"}</b> ({householdName(contact, contacts)}) or <b style={{ color: T.text }}>{"{household_salutation}"}</b> ({householdSalutation(contact, contacts)}). When generating a group mailing, tick <b style={{ color: T.text }}>One letter per household</b> so they get a single copy.
           </div>
         </>
       ) : (
         <>
-          <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Link a spouse or partner so letters can address them together and a group mailing can send one letter to the household instead of two.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Link a spouse or partner so letters can address them together and a group mailing can send one letter to the household instead of two.</p>
           <div style={{ position: "relative" }}>
             <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 180)}
               placeholder="Search contacts…"
-              style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+              style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
             {open && matches.length > 0 && (
               <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, maxHeight: 260, overflowY: "auto" }}>
                 {matches.map((x) => (
                   <button key={x.id} onMouseDown={(e) => { e.preventDefault(); link(x); }} style={rowStyle}>
-                    {displayName(x)}{x.city ? <span style={{ color: T.textMuted, fontSize: 12 }}>{" \u00b7 " + x.city}</span> : null}
+                    {displayName(x)}{x.city ? <span style={{ color: T.textMuted, fontSize: 14 }}>{" \u00b7 " + x.city}</span> : null}
                   </button>
                 ))}
               </div>
             )}
-            {open && ql && matches.length === 0 && <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, padding: "10px 12px", fontSize: 12.5, color: T.textMuted }}>No match. Contacts already linked to someone else aren’t listed.</div>}
+            {open && ql && matches.length === 0 && <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 60, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadow, marginTop: 4, padding: "10px 12px", fontSize: 14, color: T.textMuted }}>No match. Contacts already linked to someone else aren’t listed.</div>}
           </div>
         </>
       )}
@@ -1307,14 +1309,14 @@ function FamilyPanel({ T, contact, contacts, onChange, saveOther, onOpen }) {
   };
   return (
     <Panel T={T} title="Family membership" head={<Badge T={T} tone={T.accent}>{fam.length + 1} on this membership</Badge>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>{fullName(contact)} is the primary member. Add the other people this family membership covers {"\u2014"} {covers ? `they get the same level, status and renewal date as ${fullName(contact)} and stay in step when the membership is renewed or changed.` : "they\u2019ll share the membership once this contact is on a family level."}</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>{fullName(contact)} is the primary member. Add the other people this family membership covers {"\u2014"} {covers ? `they get the same level, status and renewal date as ${fullName(contact)} and stay in step when the membership is renewed or changed.` : "they\u2019ll share the membership once this contact is on a family level."}</p>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-        <div><span style={{ fontSize: 13.5, fontWeight: 700 }}>{fullName(contact)}</span></div>
+        <div><span style={{ fontSize: 14.5, fontWeight: 700 }}>{fullName(contact)}</span></div>
         <Badge T={T}>Primary</Badge>
       </div>
       {fam.map((m) => (
         <div key={m.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-          <button onClick={() => onOpen(m.id)} style={{ ...linkBtn(T), fontSize: 13.5, fontWeight: 600 }}>{fullName(m)}</button>
+          <button onClick={() => onOpen(m.id)} style={{ ...linkBtn(T), fontSize: 14.5, fontWeight: 600 }}>{fullName(m)}</button>
           <button onClick={() => removeMember(m.id)} style={{ ...linkBtn(T), color: T.red }}>Remove</button>
         </div>
       ))}
@@ -1405,7 +1407,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
     onSave({ ...saveC, cell: fmtPhone(saveC.cell), work: fmtPhone(saveC.work), landline: fmtPhone(saveC.landline) });
   };
   const tabBtn = (id, label) => (
-    <button key={id} onClick={() => setEdTab(id)} style={{ border: "none", borderBottom: edTab === id ? `2px solid ${T.accent}` : "2px solid transparent", background: "none", color: edTab === id ? T.accent : T.textMuted, padding: "8px 4px", marginRight: 18, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{label}</button>
+    <button key={id} onClick={() => setEdTab(id)} style={{ border: "none", borderBottom: edTab === id ? `2px solid ${T.accent}` : "2px solid transparent", background: "none", color: edTab === id ? T.accent : T.textMuted, padding: "8px 4px", marginRight: 18, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>{label}</button>
   );
   return (
     <Page T={T} title={isNew ? "New contact" : `Edit ${fullName(c) || "contact"}`} sub="Name, contact details, mailing address, and membership." back={onCancel}
@@ -1436,7 +1438,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
           <Field T={T} label="Addressee on mail (optional)" value={c.addressee || ""} onChange={(v) => set("addressee", v)} w={1.5} placeholder={c.type === "Organization" ? "Attn: Treasurer" : "Mrs. John Smith"} />
           <Field T={T} label="Greeting in letters (optional)" value={c.salutation || ""} onChange={(v) => set("salutation", v)} w={1} placeholder="Mrs. Smith" />
         </div>
-        <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>Leave these blank and Hestia works the names out itself. Fill them in only when a person needs something specific {"\u2014"} a widow who prefers {"\u201c"}Mrs. John Smith{"\u201d"}, clergy, or a couple with different surnames. The addressee goes on envelopes, labels and postcards; the greeting replaces the first name after {"\u201c"}Dear{"\u201d"}.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.5 }}>Leave these blank and Hestia works the names out itself. Fill them in only when a person needs something specific {"\u2014"} a widow who prefers {"\u201c"}Mrs. John Smith{"\u201d"}, clergy, or a couple with different surnames. The addressee goes on envelopes, labels and postcards; the greeting replaces the first name after {"\u201c"}Dear{"\u201d"}.</p>
         <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
           <Field T={T} label="Email" value={c.email} onChange={(v) => set("email", v)} w={1.5} />
           <Field T={T} label="Alternate email" value={c.altEmail || ""} onChange={(v) => set("altEmail", v)} w={1.5} />
@@ -1459,7 +1461,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
         </div>
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, padding: "9px 11px", background: c.addressBad ? (T.redBg || "#fef2f2") : T.surfaceAlt, border: `1px solid ${c.addressBad ? (T.red || "#dc2626") : T.border}`, borderRadius: T.radiusSm, cursor: "pointer" }}>
           <input type="checkbox" checked={!!c.addressBad} onChange={(e) => set("addressBad", e.target.checked)} style={{ marginTop: 2, width: 15, height: 15, accentColor: T.red || "#dc2626", flexShrink: 0 }} />
-          <span style={{ fontSize: 12.5, color: c.addressBad ? (T.red || "#dc2626") : T.textMuted, lineHeight: 1.5 }}>
+          <span style={{ fontSize: 14, color: c.addressBad ? (T.red || "#dc2626") : T.textMuted, lineHeight: 1.5 }}>
             <b>Address is bad / undeliverable.</b> Checking this removes {fullName(c) || "this contact"} from letters, labels, envelopes, and postcards until it's unchecked — the address on file stays here so you can fix it without retyping.
           </span>
         </label>
@@ -1471,7 +1473,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               contact whose level isn't configured (e.g. an imported "Senior
               Citizen") would silently rewrite it to something else. */}
           <Select T={T} label="Level" value={c.level || "None"} onChange={(v) => { const lv = v === "None" ? "" : v; setC({ ...c, level: lv, status: lv ? (c.status || "active") : "" }); }} options={["None", ...LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) })), ...((c.level && !LEVELS.some((l) => l.name === c.level)) ? [{ value: c.level, label: `${c.level} (not a configured level)` }] : [])]} w={1.4} />
-          {c.level ? <Select T={T} label="Status" value={c.status || "active"} onChange={(v) => set("status", v)} options={Array.from(new Set(["active", "due", "lapsed", "pending", "lifetime", ...(c.status ? [c.status] : [])]))} w={1} /> : <div style={{ flex: 1, fontSize: 12, color: T.textMuted, alignSelf: "flex-end", paddingBottom: 10 }}>Status: not a member (pick a level)</div>}
+          {c.level ? <Select T={T} label="Status" value={c.status || "active"} onChange={(v) => set("status", v)} options={Array.from(new Set(["active", "due", "lapsed", "pending", "lifetime", ...(c.status ? [c.status] : [])]))} w={1} /> : <div style={{ flex: 1, fontSize: 14, color: T.textMuted, alignSelf: "flex-end", paddingBottom: 10 }}>Status: not a member (pick a level)</div>}
           <Field T={T} label="Member since" value={c.joined} onChange={(v) => set("joined", v)} type="date" w={1} />
           <Field T={T} label="Renews on" value={c.renews} onChange={(v) => set("renews", v)} type="date" w={1} />
           <Field T={T} label="Member #" value={c.memberNo || ""} onChange={(v) => set("memberNo", v.trim())} w={0.7} placeholder="auto" />
@@ -1485,9 +1487,9 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               <div style={{ flex: "0 0 200px" }}>
                 <Field T={T} label="Custom dues amount (optional)" value={c.duesOverride ?? ""} onChange={(v) => set("duesOverride", v.replace(/[^0-9.]/g, ""))} placeholder={lvl ? `Level price ${money(base)}` : "0.00"} />
               </div>
-              <div style={{ flex: "1 1 300px", fontSize: 12, color: on ? T.orange : T.textMuted, lineHeight: 1.5, paddingBottom: 8 }}>
+              <div style={{ flex: "1 1 300px", fontSize: 14, color: on ? T.orange : T.textMuted, lineHeight: 1.5, paddingBottom: 8 }}>
                 {on
-                  ? <>This member is billed <strong>{money(Number(c.duesOverride))}</strong> instead of the {c.level} price{lvl ? <> ({money(base)})</> : null} — on invoices, renewals, and {"{amount_due}"}. <button onClick={() => set("duesOverride", "")} style={{ ...linkBtn(T), fontSize: 12 }}>Use level price</button></>
+                  ? <>This member is billed <strong>{money(Number(c.duesOverride))}</strong> instead of the {c.level} price{lvl ? <> ({money(base)})</> : null} — on invoices, renewals, and {"{amount_due}"}. <button onClick={() => set("duesOverride", "")} style={{ ...linkBtn(T), fontSize: 14 }}>Use level price</button></>
                   : <>Leave blank to bill the {c.level} price{lvl ? <> ({money(base)})</> : null}. Fill in to give this member a different standing rate.</>}
               </div>
             </div>
@@ -1495,7 +1497,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
         })()}
         {c.type !== "Organization" && (
           <div style={{ marginBottom: 12, padding: "11px 13px", background: T.surfaceAlt, border: `1px solid ${(c.tags || []).includes("Volunteer") ? T.accent : T.border}`, borderRadius: T.radiusMd }}>
-            <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13, color: T.text, cursor: "pointer", fontWeight: 600 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, color: T.text, cursor: "pointer", fontWeight: 600 }}>
               <input type="checkbox" checked={(c.tags || []).includes("Volunteer")} onChange={(e) => {
                 const tags = (c.tags || []).filter((t) => t !== "Volunteer");
                 setC(e.target.checked
@@ -1504,7 +1506,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               }} style={{ width: 16, height: 16, accentColor: T.accent }} />
               <span>Volunteer</span>
             </label>
-            <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>
               {(c.tags || []).includes("Volunteer")
                 ? "On the Volunteers roster. Roles, skills, availability, and emergency contact are on the Volunteer tab above."
                 : "Check to add this person to the Volunteers roster. Unchecking later takes them off the roster but keeps any hours already logged."}
@@ -1517,7 +1519,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
           const setP = (patch) => setC({ ...c, planned: { ...p, ...patch } });
           return (
             <div style={{ marginBottom: 12, padding: "11px 13px", background: T.surfaceAlt, border: `1px solid ${on ? T.accent : T.border}`, borderRadius: T.radiusMd }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13, color: T.text, cursor: "pointer", fontWeight: 600 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, color: T.text, cursor: "pointer", fontWeight: 600 }}>
                 <input type="checkbox" checked={on} onChange={(e) => setC(e.target.checked ? { ...c, planned: { type: "", amount: "", legacySociety: false, notes: "", since: todayISO(), ...(c.planned || {}), status: (c.planned && c.planned.status) || "Interested" } } : { ...c, planned: undefined })} style={{ width: 16, height: 16, accentColor: T.accent }} />
                 <span>Planned gift (bequest or estate plan)</span>
               </label>
@@ -1528,7 +1530,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
                     <Select T={T} label="Type" value={p.type || ""} onChange={(v) => setP({ type: v })} options={["", ...PLANNED_TYPES, ...(p.type && !PLANNED_TYPES.includes(p.type) ? [p.type] : [])]} />
                     <Field T={T} label="Estimated amount (if shared)" value={String(p.amount || "")} onChange={(v) => setP({ amount: v.replace(/[^0-9.]/g, "") })} placeholder="optional" />
                   </div>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginTop: 10, cursor: "pointer" }}><input type="checkbox" checked={!!p.legacySociety} onChange={(e) => setP({ legacySociety: e.target.checked })} style={{ width: 15, height: 15, accentColor: T.accent }} />Recognize in the legacy society</label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, marginTop: 10, cursor: "pointer" }}><input type="checkbox" checked={!!p.legacySociety} onChange={(e) => setP({ legacySociety: e.target.checked })} style={{ width: 15, height: 15, accentColor: T.accent }} />Recognize in the legacy society</label>
                   <div style={{ marginTop: 10 }}><Field T={T} label="Notes" value={p.notes || ""} onChange={(v) => setP({ notes: v })} placeholder="e.g. told the director at the spring social; attorney is ..." /></div>
                 </div>
               )}
@@ -1538,31 +1540,31 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
         <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
           <Select T={T} label="Contact preference" value={c.commPref || "Email"} onChange={(v) => set("commPref", v)} options={Array.from(new Set(["Email", "Print", "Print only", "No contact", ...(c.commPref ? [c.commPref] : [])]))} w={1} />
           <div style={{ flex: 2 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Lists / tags</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Lists / tags</label>
             {/* 0.9.108: type any tag (new ones are added to the shared list when you save) */}
             <TagPicker T={T} value={c.tags || []} onChange={(t) => set("tags", t)} allTags={allTags} placeholder="Type a tag and press Enter, or pick one below" />
           </div>
         </div>
         <div style={{ marginBottom: 14, padding: "11px 13px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13, color: T.text, cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, color: T.text, cursor: "pointer" }}>
             <input type="checkbox" checked={!!c.emailOptOut} onChange={(e) => set("emailOptOut", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
             <span>Exclude from email sends (Email in batches / Batch Email)</span>
           </label>
-          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>When checked, Hestia leaves this contact out of every batch email run, including emailed invoices. They can still receive printed mail.</p>
-          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13, color: T.text, cursor: "pointer", marginTop: 12 }}>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>When checked, Hestia leaves this contact out of every batch email run, including emailed invoices. They can still receive printed mail.</p>
+          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14, color: T.text, cursor: "pointer", marginTop: 12 }}>
             <input type="checkbox" checked={!!c.noSolicit} onChange={(e) => set("noSolicit", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
             <span>No solicitations</span>
           </label>
-          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>They still get newsletters, receipts and thank-yous, but are left out of mailings that ask for money {"\u2014"} renewal reminders and appeals {"\u2014"} whenever that mailing is marked as an ask.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>They still get newsletters, receipts and thank-yous, but are left out of mailings that ask for money {"\u2014"} renewal reminders and appeals {"\u2014"} whenever that mailing is marked as an ask.</p>
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", marginTop: 12 }}>
             <input type="checkbox" checked={!!c.deceased} onChange={(e) => set("deceased", e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 2 }} />
             <span>Deceased</span>
           </label>
-          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>Keeps the record and their full giving history, but removes them from every mailing, label, envelope, postcard, and batch email — so no letter goes out to someone who has died. Their past gifts still count in reports.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0 25px", lineHeight: 1.5 }}>Keeps the record and their full giving history, but removes them from every mailing, label, envelope, postcard, and batch email — so no letter goes out to someone who has died. Their past gifts still count in reports.</p>
         </div>
         <div>
-          <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Notes</label>
-          <textarea value={c.notes} onChange={(e) => set("notes", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical" }} />
+          <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Notes</label>
+          <textarea value={c.notes} onChange={(e) => set("notes", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical" }} />
         </div>
       </Panel>
       </>}
@@ -1578,35 +1580,35 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
         const v = c.vol || {};
         const setVol = (k, val) => set("vol", { ...v, [k]: val });
         const toggleVol = (k, item) => setVol(k, (v[k] || []).includes(item) ? v[k].filter((x) => x !== item) : [...(v[k] || []), item]);
-        const chip = (on) => ({ border: `1px solid ${on ? T.accent : T.border}`, background: on ? T.accentSoft : T.surface, color: on ? T.accent : T.textMuted, padding: "7px 13px", borderRadius: 99, fontSize: 12.5, fontWeight: 600, cursor: "pointer" });
+        const chip = (on) => ({ border: `1px solid ${on ? T.accent : T.border}`, background: on ? T.accentSoft : T.surface, color: on ? T.accent : T.textMuted, padding: "7px 13px", borderRadius: 99, fontSize: 14, fontWeight: 600, cursor: "pointer" });
         return (
           <Panel T={T} title="Volunteer details">
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
               <Select T={T} label="Volunteer status" value={v.status || "Active"} onChange={(x) => setVol("status", x)} options={VOL_STATUS} />
               <Field T={T} label="Volunteer since" value={v.startDate || ""} onChange={(x) => setVol("startDate", x)} type="date" />
             </div>
-            <div style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, marginBottom: 7 }}>Roles they'll take on</div>
+            <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 7 }}>Roles they'll take on</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 14 }}>
               {VOL_ROLES.map((r) => <button key={r} onClick={() => toggleVol("roles", r)} style={chip((v.roles || []).includes(r))}>{r}</button>)}
             </div>
-            <div style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, marginBottom: 7 }}>Skills</div>
+            <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 7 }}>Skills</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 14 }}>
               {VOL_SKILLS.map((s) => <button key={s} onClick={() => toggleVol("skills", s)} style={chip((v.skills || []).includes(s))}>{s}</button>)}
             </div>
-            <div style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, marginBottom: 7 }}>Availability</div>
+            <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 7 }}>Availability</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 12 }}>
               {VOL_DAYS.map((d) => <button key={d} onClick={() => toggleVol("days", d)} style={chip((v.days || []).includes(d))}>{d}</button>)}
             </div>
             <div style={{ maxWidth: 280, marginBottom: 14 }}><Select T={T} label="How often" value={v.freq || ""} onChange={(x) => setVol("freq", x)} options={["", ...VOL_FREQ]} /></div>
             <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", marginBottom: 14 }}>
               <input type="checkbox" checked={!!v.bgCheck} onChange={(e) => setVol("bgCheck", e.target.checked)} style={{ width: 17, height: 17, accentColor: T.accent }} />
-              <span style={{ fontSize: 13.5, fontWeight: 600 }}>Background check / minimum qualifications on file</span>
+              <span style={{ fontSize: 14.5, fontWeight: 600 }}>Background check / minimum qualifications on file</span>
             </label>
             {v.bgCheck && (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "-4px 0 14px 27px" }}>
                 <div style={{ flex: "0 0 180px" }}><Field T={T} label="Checked on" value={v.bgCheckDate || ""} onChange={(x) => setVol("bgCheckDate", toISODate(x) || x)} type="date" /></div>
                 <div style={{ flex: "0 0 180px" }}><Field T={T} label="Renew by (optional)" value={v.bgCheckExpires || ""} onChange={(x) => setVol("bgCheckExpires", toISODate(x) || x)} type="date" /></div>
-                <div style={{ flex: "1 1 200px", fontSize: 11.5, color: T.textMuted, alignSelf: "flex-end", paddingBottom: 9 }}>With a renew-by date, the Dashboard warns 30 days ahead.</div>
+                <div style={{ flex: "1 1 200px", fontSize: 14, color: T.textMuted, alignSelf: "flex-end", paddingBottom: 9 }}>With a renew-by date, the Dashboard warns 30 days ahead.</div>
               </div>
             )}
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
@@ -1614,32 +1616,32 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               <Field T={T} label="Emergency contact phone" value={v.emergencyPhone || ""} onChange={(x) => setVol("emergencyPhone", x)} />
             </div>
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Causes they feel strongly about</label>
-              <textarea value={v.causes || ""} onChange={(e) => setVol("causes", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical", boxSizing: "border-box" }} />
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Causes they feel strongly about</label>
+              <textarea value={v.causes || ""} onChange={(e) => setVol("causes", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical", boxSizing: "border-box" }} />
             </div>
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>How they want to help</label>
-              <textarea value={v.joy || ""} onChange={(e) => setVol("joy", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical", boxSizing: "border-box" }} />
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>How they want to help</label>
+              <textarea value={v.joy || ""} onChange={(e) => setVol("joy", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical", boxSizing: "border-box" }} />
             </div>
             <Field T={T} label="Buddy / team preference" value={v.buddy || ""} onChange={(x) => setVol("buddy", x)} />
             <div style={{ marginTop: 12 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Volunteer notes</label>
-              <textarea value={v.notes || ""} onChange={(e) => setVol("notes", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical", boxSizing: "border-box" }} />
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Volunteer notes</label>
+              <textarea value={v.notes || ""} onChange={(e) => setVol("notes", e.target.value)} rows={2} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical", boxSizing: "border-box" }} />
             </div>
           </Panel>
         );
       })()}
       {edTab === "connection" && (
         <Panel T={T} title="Connections">
-          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13.5, cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 14.5, cursor: "pointer" }}>
             <input data-is-connection type="checkbox" checked={isConnection(c)} onChange={(e) => { const nc = { ...c }; if (e.target.checked) nc.connection = { ...blankConnection(), ...(c.connection || {}) }; else delete nc.connection; setC(nc); }} style={{ width: 16, height: 16, accentColor: T.accent }} />
             Keep {fullName(c) || c.org || "this contact"} in Connections (people worth knowing: tradespeople, people at other organizations…)
           </label>
           {isConnection(c) && (() => { const k = c.connection; const setK = (f, v) => setC({ ...c, connection: { ...k, [f]: v } }); return (
             <div style={{ marginTop: 14 }}>
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 200px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>What they do</label>
-                  <input list="conn-kinds-ed" value={k.trade || ""} onChange={(e) => setK("trade", e.target.value)} placeholder="Electrician, plumber, county clerk…" style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
+                <div style={{ flex: "1 1 200px" }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>What they do</label>
+                  <input list="conn-kinds-ed" value={k.trade || ""} onChange={(e) => setK("trade", e.target.value)} placeholder="Electrician, plumber, county clerk…" style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none" }} />
                   <datalist id="conn-kinds-ed">{CONNECTION_KINDS.map((x) => <option key={x} value={x} />)}</datalist></div>
                 {c.type !== "Organization" && <div style={{ flex: "1 1 200px" }}><Field T={T} label="Company / organization" value={k.company || ""} onChange={(v) => setK("company", v)} /></div>}
                 <div style={{ flex: "1 1 200px" }}><Field T={T} label="Website" value={k.website || ""} onChange={(v) => setK("website", v)} /></div>
@@ -1647,10 +1649,10 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
                 <div style={{ flex: "2 1 260px" }}><Field T={T} label="How we know them" value={k.howKnown || ""} onChange={(v) => setK("howKnown", v)} /></div>
                 <div style={{ flex: "0 0 180px" }}><Field T={T} label="Last worked with them" type="date" value={k.lastUsed || ""} onChange={(v) => setK("lastUsed", v)} /></div>
-                <div><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Would use again</label>
+                <div><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Would use again</label>
                   <div style={{ display: "flex" }}>{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setK("rating", k.rating === n ? 0 : n)} aria-label={`${n} of 5`} style={{ background: "none", border: "none", fontSize: 20, color: n <= (k.rating || 0) ? T.orange : T.textDim, cursor: "pointer", padding: "0 2px" }}>{n <= (k.rating || 0) ? "★" : "☆"}</button>)}</div></div>
               </div>
-              <p style={{ fontSize: 11.5, color: T.textMuted, margin: "10px 0 0" }}>Tags and notes are on the Basics tab and are the same everywhere.</p>
+              <p style={{ fontSize: 14, color: T.textMuted, margin: "10px 0 0" }}>Tags and notes are on the Basics tab and are the same everywhere.</p>
             </div>); })()}
         </Panel>
       )}
@@ -1661,7 +1663,7 @@ function ContactEdit({ T, init, contactTags, contacts, onSave, onCancel, onCreat
               const val = (c.customData || {})[f.id] || "";
               const setVal = (v) => setC({ ...c, customData: { ...(c.customData || {}), [f.id]: v } });
               if (f.type === "select") return <Select key={f.id} T={T} label={f.label} value={val} onChange={setVal} options={["", ...(f.options || []).filter(Boolean)]} w={1} />;
-              if (f.type === "date") return <div key={f.id} style={{ flex: 1, minWidth: 140 }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{f.label}</label><input type="date" value={val} onChange={(e) => setVal(e.target.value)} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, boxSizing: "border-box" }} /></div>;
+              if (f.type === "date") return <div key={f.id} style={{ flex: 1, minWidth: 140 }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{f.label}</label><input type="date" value={val} onChange={(e) => setVal(e.target.value)} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, boxSizing: "border-box" }} /></div>;
               if (f.type === "number") return <Field key={f.id} T={T} label={f.label} value={val} onChange={setVal} type="number" w={1} />;
               return <Field key={f.id} T={T} label={f.label} value={val} onChange={setVal} w={1} />;
             })}

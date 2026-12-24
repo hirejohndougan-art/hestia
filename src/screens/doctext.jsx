@@ -43,7 +43,7 @@ function ScanFolderPanel({ T, onTaken }) {
   };
   const tone = info.dir && !info.exists ? T.red : info.enabled ? T.green : T.textMuted;
   return (
-    <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 12.5 }}>
+    <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 14 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ color: T.textMuted }}>Scan folder:</span>
         {info.dir ? (
@@ -85,7 +85,7 @@ function TextStatusBar({ T, status, unread, onReadAll }) {
   const st = status || {};
   if (!st.busy && !unread) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 12.5 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 14 }}>
       {st.busy ? (
         <span style={{ flex: 1, color: T.text }}>
           📖 Reading text{st.current ? <>: <strong>{st.current.name}</strong>{st.current.pages > 1 ? ` (page ${st.current.page} of ${st.current.pages})` : ""}</> : "…"}
@@ -101,7 +101,7 @@ function TextStatusBar({ T, status, unread, onReadAll }) {
 
 function TextBadge({ T, info }) {
   if (!info) return null;
-  const pill = (label, tone, title) => <span title={title} style={{ border: `1px solid ${tone}`, color: tone, borderRadius: 99, padding: "0 7px", fontSize: 10.5, fontWeight: 600 }}>{label}</span>;
+  const pill = (label, tone, title) => <span title={title} style={{ border: `1px solid ${tone}`, color: tone, borderRadius: 99, padding: "0 7px", fontSize: 12.5, fontWeight: 600 }}>{label}</span>;
   if (info.state === "reading") return pill(info.pages > 1 ? `reading ${info.page}/${info.pages}` : "reading…", T.accent, "Hestia is reading this document's words");
   if (info.state === "waiting") return pill("waiting to be read", T.textMuted, "In line to be read");
   if (info.state === "error") return pill("couldn't read", T.orange, info.error || "");
@@ -126,8 +126,8 @@ function Suggestions({ T, doc, docs, contacts, rules, folderPath, fullName, onAc
     return () => { live = false; };
   }, [key]);
 
-  if (state === "loading") return <div style={{ fontSize: 12, color: T.textMuted, margin: "4px 0 12px" }}>Looking for suggestions…</div>;
-  if (state === "unread") return <div style={{ fontSize: 12, color: T.textMuted, margin: "4px 0 12px" }}>Suggestions appear once Hestia has read this document's words.</div>;
+  if (state === "loading") return <div style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 12px" }}>Looking for suggestions…</div>;
+  if (state === "unread") return <div style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 12px" }}>Suggestions appear once Hestia has read this document's words.</div>;
   if (state !== "ready" || !res) return null;
   const items = [];
   if (res.date) items.push({ k: "date", label: `Date: ${fmtDate(res.date.iso)}`, why: `“${res.date.text}” is written in it`, patch: { docDate: res.date.iso } });
@@ -138,7 +138,7 @@ function Suggestions({ T, doc, docs, contacts, rules, folderPath, fullName, onAc
   for (const t of res.tags || []) items.push({ k: "tag:" + t.value, label: `Tag: ${t.value}`, why: ruleWhy(t, "like documents with this tag"), patch: { tags: [...new Set([...(doc.tags || []), t.value])] } });
   const linked = doc.linkRef && doc.linkRef.type === "contact";
   for (const c of (res.contacts || []).slice(0, linked ? 0 : 3)) items.push({ k: "contact:" + c.id, label: `Link to ${c.name}`, why: doc.linkRef ? "named in it (replaces the current link)" : "named in it", patch: { linkRef: { type: "contact", id: c.id } } });
-  if (!items.length) return <div style={{ fontSize: 12, color: T.textMuted, margin: "4px 0 12px" }}>No suggestions for this one. Suggestions get better as more documents are filed.</div>;
+  if (!items.length) return <div style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 12px" }}>No suggestions for this one. Suggestions get better as more documents are filed.</div>;
   const acceptAll = () => {
     const patch = {}; let tags = new Set(doc.tags || []);
     for (const it of items) { if (it.patch.tags) it.patch.tags.forEach((t) => tags.add(t)); else if (!(it.k.startsWith("contact:") && patch.linkRef)) Object.assign(patch, it.patch); }
@@ -148,14 +148,14 @@ function Suggestions({ T, doc, docs, contacts, rules, folderPath, fullName, onAc
   return (
     <div style={{ background: T.accentSoft, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 11px", margin: "2px 0 14px" }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: T.text, flex: 1 }}>Suggestions</span>
+        <span style={{ fontSize: 14, fontWeight: 700, color: T.text, flex: 1 }}>Suggestions</span>
         {items.length > 1 && <button onClick={acceptAll} style={btn(T, "secondary", "sm")}>Accept all</button>}
       </div>
       {items.map((it) => (
         <div key={it.k} style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 0" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ fontSize: 12.5, color: T.text, fontWeight: 600 }}>{it.label}</span>
-            <span style={{ fontSize: 11.5, color: T.textMuted }}> · {it.why}</span>
+            <span style={{ fontSize: 14, color: T.text, fontWeight: 600 }}>{it.label}</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}> · {it.why}</span>
           </div>
           <button onClick={() => onAccept(it.patch)} style={btn(T, "secondary", "sm")}>Accept</button>
         </div>
@@ -172,12 +172,12 @@ function TextViewer({ T, doc, onClose, onReread }) {
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "50px 20px", overflow: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 720, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 2 }}>Text in this document</div>
-        <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px" }}>{doc.name}{how ? " · " + how : ""}{rec && rec.note ? " " + rec.note : ""}</p>
-        {!rec ? <p style={{ fontSize: 13, color: T.textMuted }}>Loading…</p>
-          : !rec.ok ? <p style={{ fontSize: 13, color: T.textMuted }}>{rec.error}</p>
-          : rec.error ? <p style={{ fontSize: 13, color: T.orange }}>Couldn't read this file: {rec.error}</p>
-          : !(rec.text || "").trim() ? <p style={{ fontSize: 13, color: T.textMuted }}>No words were found in this file.</p>
-          : <textarea readOnly value={rec.text} style={{ width: "100%", boxSizing: "border-box", minHeight: 360, background: T.surfaceAlt, color: T.text, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 10, fontSize: 12.5, fontFamily: "ui-monospace, Consolas, monospace", lineHeight: 1.5, resize: "vertical" }} />}
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px" }}>{doc.name}{how ? " · " + how : ""}{rec && rec.note ? " " + rec.note : ""}</p>
+        {!rec ? <p style={{ fontSize: 14, color: T.textMuted }}>Loading…</p>
+          : !rec.ok ? <p style={{ fontSize: 14, color: T.textMuted }}>{rec.error}</p>
+          : rec.error ? <p style={{ fontSize: 14, color: T.orange }}>Couldn't read this file: {rec.error}</p>
+          : !(rec.text || "").trim() ? <p style={{ fontSize: 14, color: T.textMuted }}>No words were found in this file.</p>
+          : <textarea readOnly value={rec.text} style={{ width: "100%", boxSizing: "border-box", minHeight: 360, background: T.surfaceAlt, color: T.text, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 10, fontSize: 14, fontFamily: "ui-monospace, Consolas, monospace", lineHeight: 1.5, resize: "vertical" }} />}
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}>
           <button onClick={() => { onReread(); onClose(); }} style={btn(T, "secondary")} title="Read the file again, for example after replacing it">Read again</button>
           <button onClick={onClose} style={btn(T)}>Close</button>

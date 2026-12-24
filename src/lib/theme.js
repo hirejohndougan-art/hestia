@@ -1,6 +1,6 @@
 // ── moved verbatim from src/HestiaApp.jsx (dev/move.mjs). Code below is unchanged. ──
 const T_DARK = {
-  accent: "#3b82f6", accentSoft: "rgba(59,130,246,0.15)", accentBorder: "rgba(59,130,246,0.35)",
+  accent: "#3b82f6", accentFill: "#2f6fd6", accentSoft: "rgba(59,130,246,0.15)", accentBorder: "rgba(59,130,246,0.35)",
   green: "#22c55e", greenSoft: "rgba(34,197,94,0.15)",
   orange: "#fb923c", orangeSoft: "rgba(251,146,60,0.15)",
   purple: "#a78bfa", purpleSoft: "rgba(167,139,250,0.15)",
@@ -15,7 +15,7 @@ const T_DARK = {
   shadowMd: "0 4px 16px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.04)",
 };
 const T_LIGHT = {
-  accent: "#0F6CBD", accentSoft: "rgba(15,108,189,0.10)", accentBorder: "rgba(15,108,189,0.25)",
+  accent: "#0F6CBD", accentFill: "#0F6CBD", accentSoft: "rgba(15,108,189,0.10)", accentBorder: "rgba(15,108,189,0.25)",
   green: "#16a34a", greenSoft: "rgba(22,163,74,0.10)",
   orange: "#c2410c", orangeSoft: "rgba(194,65,12,0.10)",
   purple: "#7c3aed", purpleSoft: "rgba(124,58,237,0.10)",
@@ -30,11 +30,15 @@ const T_LIGHT = {
   shadowMd: "0 4px 16px rgba(15,23,42,0.10), 0 0 0 1px rgba(15,23,42,0.04)",
 };
 // Accent color themes — pick one, works with either light or dark mode. Every
-// component reads colors from T.accent/T.accentSoft/T.accentBorder, so
+// component reads colors from T.accent (text, links, icons), T.accentFill (behind white
+// text: buttons, counts), T.accentSoft and T.accentBorder, so
 // swapping just these three (derived from one hex per mode) recolors the
 // whole app without touching individual screens. 40 hue families at 9°
 // steps; each is paired with a base background variant by index (see buildTheme).
 const ACCENT_THEMES = [
+  // Hestia's own look since 0.9.122: blue for anything you can press, so red is left for problems and
+  // deleting. fill is the button shade; the others get theirs from fillFor().
+  { id: "hestia", label: "Hestia Blue", swatchDark: "#5b9bff", swatchLight: "#1f5fbf", dark: "#8fbcff", light: "#1f5fbf", fill: "#2f6fd6" },
   { id: "crimson", label: "Crimson", swatchDark: "#e05252", swatchLight: "#a11717", dark: "#e05252", light: "#a11717" },
   { id: "vermilion", label: "Vermilion", swatchDark: "#e06752", swatchLight: "#a12c17", dark: "#e06752", light: "#a12c17" },
   { id: "rust", label: "Rust", swatchDark: "#e07c52", swatchLight: "#a14017", dark: "#e07c52", light: "#a14017" },
@@ -87,7 +91,7 @@ const ACCENT_THEMES = [
 // assigned one of these 5 (cycling through), so variety in mood/brightness is
 // spread evenly across the whole list rather than living on a separate axis.
 const DARK_BASES = [
-  { label: "Midnight", bg: "#0f172a", surface: "#1e293b", surfaceAlt: "#334155", border: "#334155", borderMid: "#475569", text: "#f1f5f9", textMuted: "#94a3b8", textDim: "#64748b" },
+  { label: "Midnight", bg: "#0f172a", surface: "#1a2536", surfaceAlt: "#28374e", border: "#33435a", borderMid: "#4a5d78", text: "#f1f5f9", textMuted: "#a9b7cb", textDim: "#94a5bc" },
   { label: "Charcoal", bg: "#1c1c1e", surface: "#2c2c2e", surfaceAlt: "#3a3a3c", border: "#3a3a3c", borderMid: "#48484a", text: "#f2f2f7", textMuted: "#98989d", textDim: "#6e6e73" },
   { label: "Dimmed", bg: "#22272e", surface: "#2d333b", surfaceAlt: "#373e47", border: "#444c56", borderMid: "#545d68", text: "#cdd9e5", textMuted: "#909dab", textDim: "#768390" },
   { label: "True Black", bg: "#000000", surface: "#121212", surfaceAlt: "#1e1e1e", border: "#2a2a2a", borderMid: "#3a3a3a", text: "#f5f5f5", textMuted: "#a0a0a0", textDim: "#707070" },
@@ -105,21 +109,44 @@ const LIGHT_BASES = [
 // variety spreads evenly across all 40 rather than clustering). Falls back to
 // index 0 for an unrecognized/legacy saved id instead of rendering a blank or
 // mismatched theme.
+// Contrast (WCAG): small gray text and white-on-color buttons are nudged until they can be read.
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const hexOf = (a) => "#" + a.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+const lum = (h) => { const [r, g, b] = rgbOf(h).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+function towards(hex, target, against, ratio) {
+  let out = hex;
+  for (let i = 1; i <= 20 && contrast(out, against) < ratio; i++) { const a = rgbOf(hex), b = rgbOf(target); out = hexOf(a.map((v, k) => v + (b[k] - v) * (i / 20))); }
+  return out;
+}
+const fillFor = (th, hex) => th.fill || towards(hex, "#000000", "#ffffff", 4.5);
+// the background goes with the theme's place in the list; Hestia Blue is on the first one
+const baseIndex = (id) => { const i = ACCENT_THEMES.findIndex((t) => t.id === id); return i <= 0 ? 0 : (i - 1) % 5; };
+const built = new Map(); // a theme is built once, not on every draw
 function buildTheme(dark, accentId) {
+  const key = (dark ? "d:" : "l:") + accentId;
+  if (!built.has(key)) built.set(key, makeTheme(dark, accentId));
+  return built.get(key);
+}
+function makeTheme(dark, accentId) {
   let idx = ACCENT_THEMES.findIndex((t) => t.id === accentId);
   if (idx === -1) idx = 0;
   const th = ACCENT_THEMES[idx];
   const baseDefaults = dark ? T_DARK : T_LIGHT;
-  const variant = (dark ? DARK_BASES : LIGHT_BASES)[idx % 5];
+  const variant = (dark ? DARK_BASES : LIGHT_BASES)[baseIndex(th.id)];
   const hex = dark ? th.dark : th.light;
   const { label: _l, ...variantTokens } = variant;
-  return { ...baseDefaults, ...variantTokens, accent: hex, accentSoft: hex + "26", accentBorder: hex + "59" };
+  const v = variantTokens;
+  const textMuted = towards(v.textMuted, v.text, v.surfaceAlt, 4.7), textDim = towards(v.textDim, v.text, v.surface, 4.6);
+  return { ...baseDefaults, ...v, textMuted, textDim, accent: towards(hex, dark ? "#ffffff" : "#000000", v.surface, 4.5), accentFill: fillFor(th, hex), accentSoft: hex + "26", accentBorder: hex + "59" };
 }
 function baseVariantFor(dark, accentId) {
-  let idx = ACCENT_THEMES.findIndex((t) => t.id === accentId);
-  if (idx === -1) idx = 0;
-  return (dark ? DARK_BASES : LIGHT_BASES)[idx % 5];
+  return (dark ? DARK_BASES : LIGHT_BASES)[baseIndex(accentId)];
 }
 
+// Crimson was the starting theme until 0.9.122, so a saved "crimson" from before means nobody chose one.
+const LOOK = 2;
+const themeFromSettings = (s) => (s.accentTheme === "crimson" && !(s.look >= 2) ? "hestia" : s.accentTheme);
+
 // ── exports ──
-export { T_DARK, T_LIGHT, ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme, baseVariantFor };
+export { T_DARK, T_LIGHT, ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme, baseVariantFor, themeFromSettings, LOOK };

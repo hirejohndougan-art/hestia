@@ -146,7 +146,7 @@ function VisitorLog({ T }) {
     setRow(blankRow);
   };
   const prospects = (ctx.contacts || []).filter((c) => !c.deceased && !c.level && (c.tags || []).includes(PROSPECT)).length;
-  const chk = (k, label) => <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: T.text, cursor: "pointer" }}><input type="checkbox" checked={!!row[k]} onChange={(e) => setR(k, e.target.checked)} />{label}</label>;
+  const chk = (k, label) => <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: T.text, cursor: "pointer" }}><input type="checkbox" checked={!!row[k]} onChange={(e) => setR(k, e.target.checked)} />{label}</label>;
 
   return (
     <Page T={T} title="Visitor Log" help={HELP.visitors} sub="Daily museum attendance — the numbers grant applications and annual reports ask for." action={<><button onClick={printSheet} style={btn(T)}>Print sign-in sheet</button><button onClick={print} style={btn(T, "secondary")}>Print summary</button></>}>
@@ -171,15 +171,15 @@ function VisitorLog({ T }) {
       <Panel T={T} title="Member visit">
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: "0 0 200px" }}><Field T={T} label="Member # or scan card" value={mScan} onChange={setMScan} placeholder="then press Enter" onKeyDown={(e) => { if (e.key === "Enter") { const hit = findByMemberNo(ctx.contacts, mScan); if (hit) { setMId(hit.id); setMScan(""); } else if (mScan.trim()) appAlert(`No member has number ${mScan.trim()}.`); } }} /></div>
-          <div style={{ flex: "1 1 240px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>or find by name</label><MemberSearch T={T} contacts={(ctx.contacts || []).filter((c) => c.level && !c.deceased)} value={mId} onPick={setMId} /></div>
+          <div style={{ flex: "1 1 240px" }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>or find by name</label><MemberSearch T={T} contacts={(ctx.contacts || []).filter((c) => c.level && !c.deceased)} value={mId} onPick={setMId} /></div>
           <div style={{ flex: "0 0 110px" }}><Field T={T} label="Party size" value={mParty} onChange={(v) => setMParty(v.replace(/[^0-9]/g, ""))} placeholder="1" /></div>
           <button onClick={addMemberVisit} disabled={!mId} style={{ ...btn(T), opacity: mId ? 1 : 0.5 }}>Record visit</button>
         </div>
-        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || isLifetime(m); return <p style={{ fontSize: 12.5, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
+        {mId && (() => { const m = (ctx.contacts || []).find((c) => c.id === mId); if (!m) return null; const current = m.status === "active" || isLifetime(m); return <p style={{ fontSize: 14, margin: "8px 0 0", color: current ? T.green : T.orange }}>{current ? "\u2713 Current member" : `Membership ${m.status || "not current"}`}{m.renews && m.status !== "lifetime" ? ` \u00b7 valid through ${fmtAnyDate(m.renews)}` : ""}{m.level ? ` \u00b7 ${m.level}` : ""}</p>; })()}
         <p style={tiny(T)}>Counts in the day{"\u2019"}s totals like any other entry, and shows on the member{"\u2019"}s record {"\u2014"} handy for seeing whether members use their membership.</p>
       </Panel>
       <Panel T={T} title="Sign-in sheet">
-        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>A landscape sheet for the front desk: name, email, phone, ZIP, how many adults, children and seniors, first visit, member #, and boxes for membership information, the newsletter and volunteering — plus the school or tour group, how they heard about you, a staff notes line, and an invitation to join with your levels and dues.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>A landscape sheet for the front desk: name, email, phone, ZIP, how many adults, children and seniors, first visit, member #, and boxes for membership information, the newsletter and volunteering — plus the school or tour group, how they heard about you, a staff notes line, and an invitation to join with your levels and dues.</p>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 360px" }}><Field T={T} label="Message under “Become a member today”" value={sheetMsg} onChange={(v) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), visitorSheetMsg: v })} /></div>
           <div style={{ flex: "0 0 110px" }}><Field T={T} label="Lines" value={sheetRows} onChange={(v) => setSheetRows(v.replace(/[^0-9]/g, ""))} /></div>
@@ -188,7 +188,7 @@ function VisitorLog({ T }) {
       </Panel>
 
       <Panel T={T} title="Enter a sign-in sheet" head={prospects ? <Badge T={T} tone={T.accent}>{prospects} membership prospect{prospects === 1 ? "" : "s"}</Badge> : null}>
-        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Type in one line of a filled-in sheet at a time (the date above is used). Each person is matched to an existing contact by member #, email or exact name, or added as a new contact on the “Visitor” list; their party is counted in the day{"’"}s visitors.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Type in one line of a filled-in sheet at a time (the date above is used). Each person is matched to an existing contact by member #, email or exact name, or added as a new contact on the “Visitor” list; their party is counted in the day{"’"}s visitors.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 200px" }}><Field T={T} label="Name" value={row.name} onChange={(v) => setR("name", v)} /></div>
           <div style={{ flex: "1 1 200px" }}><Field T={T} label="Email" value={row.email} onChange={(v) => setR("email", v)} /></div>
@@ -204,13 +204,13 @@ function VisitorLog({ T }) {
           {chk("firstVisit", "First visit")}{chk("wantsInfo", "Send me membership info")}{chk("newsletter", "Email newsletter")}{chk("volunteer", "I’d like to volunteer")}
           <button onClick={addFromSheet} style={{ ...btn(T), marginLeft: "auto" }}>Add this line</button>
         </div>
-        {entered.length > 0 && <ul style={{ margin: "12px 0 0", paddingLeft: 18, fontSize: 12.5, color: T.textMuted, lineHeight: 1.6 }}>{entered.map((x) => <li key={x.key}>{x.text}</li>)}</ul>}
+        {entered.length > 0 && <ul style={{ margin: "12px 0 0", paddingLeft: 18, fontSize: 14, color: T.textMuted, lineHeight: 1.6 }}>{entered.map((x) => <li key={x.key}>{x.text}</li>)}</ul>}
         <p style={tiny(T)}>Ticked boxes put people on lists you can mail: “{PROSPECT}” (send them a membership letter from Letters, choosing that list), “Newsletter”, and “Volunteer” (they appear as prospective volunteers on the Volunteers page). Anyone already a member is recorded as a member visit.</p>
       </Panel>
 
       <Panel T={T} title="Recent entries">
-        {log.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No visitors recorded yet.</p> : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        {log.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No visitors recorded yet.</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Date", "Adults", "Children", "Seniors", "Group", "Total", "Notes", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>{log.slice(0, 60).map((v) => (<tr key={v.id} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{fmtAnyDate(v.date)}</Td><Td T={T}>{v.adults || ""}</Td><Td T={T}>{v.children || ""}</Td><Td T={T}>{v.seniors || ""}</Td><Td T={T}>{v.groupName ? `${v.groupName} (${v.groupSize || 0})` : (v.groupSize || "")}</Td><Td T={T}><strong>{visitorTotal(v)}</strong></Td><Td T={T}>{v.notes || ""}</Td><Td T={T}><button onClick={() => remove(v)} style={{ ...linkBtn(T), color: T.red }}>Delete</button></Td></tr>))}</tbody>
           </table>)}
@@ -238,7 +238,7 @@ function ResearchRequests({ T }) {
       <Page T={T} title={list.some((x) => x.id === r.id) ? "Research request" : "New research request"} back={() => setEditing(null)}
         action={<>{list.some((x) => x.id === r.id) && <button onClick={del} style={{ ...btn(T, "secondary"), color: T.red }}>Delete</button>}<button onClick={() => setEditing(null)} style={btn(T, "secondary")}>Cancel</button><button onClick={save} style={btn(T)}>Save</button></>}>
         <Panel T={T} title="Who’s asking">
-          <div style={{ marginBottom: 10 }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Existing contact (optional)</label>
+          <div style={{ marginBottom: 10 }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Existing contact (optional)</label>
             <MemberSearch T={T} contacts={ctx.contacts || []} value={r.contactId} onPick={(id) => { const c = (ctx.contacts || []).find((x) => x.id === id); setEditing((p) => ({ ...p, contactId: id, ...(c ? { requester: fullName(c), email: c.email || p.email, phone: c.cell || c.work || c.landline || p.phone } : {}) })); }} /></div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <Field T={T} label="Name" value={r.requester} onChange={(v) => set("requester", v)} />
@@ -253,16 +253,16 @@ function ResearchRequests({ T }) {
             <Field T={T} label="Assigned to" value={r.assignedTo} onChange={(v) => set("assignedTo", v)} placeholder="volunteer or staff" />
           </div>
           <div style={{ marginBottom: 10 }}><Field T={T} label="Topic" value={r.topic} onChange={(v) => set("topic", v)} placeholder="e.g. Family of Johann Mueller, Dickinson, 1890s" /></div>
-          <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Details</label>
-          <textarea value={r.details} onChange={(e) => set("details", e.target.value)} rows={4} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, fontFamily: T.fontBody }} />
+          <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Details</label>
+          <textarea value={r.details} onChange={(e) => set("details", e.target.value)} rows={4} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, fontFamily: T.fontBody }} />
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap", marginTop: 10 }}>
             <div style={{ flex: "0 0 140px" }}><Field T={T} label="Research fee ($)" value={String(r.fee || "")} onChange={(v) => set("fee", v.replace(/[^0-9.]/g, ""))} placeholder="0" /></div>
-            <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, paddingBottom: 9 }}><input type="checkbox" checked={!!r.feePaid} onChange={(e) => set("feePaid", e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent }} />Fee paid</label>
+            <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, paddingBottom: 9 }}><input type="checkbox" checked={!!r.feePaid} onChange={(e) => set("feePaid", e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent }} />Fee paid</label>
           </div>
           <p style={tiny(T)}>Ticking “Fee paid” only notes it here. To count the money in your reports, record it as a payment or gift too.</p>
         </Panel>
         <Panel T={T} title="What we found">
-          <textarea value={r.answer} onChange={(e) => set("answer", e.target.value)} rows={4} placeholder="Sources checked, what was sent, follow-ups" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, fontFamily: T.fontBody }} />
+          <textarea value={r.answer} onChange={(e) => set("answer", e.target.value)} rows={4} placeholder="Sources checked, what was sent, follow-ups" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, fontFamily: T.fontBody }} />
         </Panel>
       </Page>
     );
@@ -277,8 +277,8 @@ function ResearchRequests({ T }) {
       </div>
       <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}>{["Open", "All", ...RESEARCH_STATUSES].map((s) => <button key={s} onClick={() => setFilter(s)} style={btn(T, filter === s ? "primary" : "secondary", "sm")}>{s}</button>)}</div>
       <Panel T={T} pad={6}>
-        {shown.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 12 }}>No requests here.</p> : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        {shown.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 12 }}>No requests here.</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Received", "From", "Topic", "Status", "Assigned", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>{shown.map((r) => (<tr key={r.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => setEditing({ ...r })}>
               <Td T={T}>{fmtAnyDate(r.received)}</Td><Td T={T} name>{r.requester}</Td><Td T={T}>{r.topic}</Td><Td T={T}><Badge T={T} tone={["Answered", "Closed"].includes(r.status) ? T.green : r.status === "New" ? T.orange : T.accent}>{r.status}</Badge></Td><Td T={T}>{r.assignedTo || ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
@@ -309,8 +309,8 @@ function ObjectDonations({ T }) {
         <Stat T={T} n={missingAcc} l="No accession number" tone={missingAcc ? T.orange : undefined} onClick={() => setShow("noacc")} />
       </div>
       <Panel T={T} title={show === "nodeed" ? "Waiting for a signed deed of gift" : show === "noacc" ? "Waiting for an accession number" : "All object gifts"} head={show !== "all" ? <button onClick={() => setShow("all")} style={linkBtn(T)}>Show all</button> : null}>
-        {list.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>{all.length ? "Nothing waiting." : "No object gifts recorded yet."}</p> : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        {list.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>{all.length ? "Nothing waiting." : "No object gifts recorded yet."}</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Received", "Donor", "What was given", "Accession #", "Deed of gift", "Thanked", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>{list.map((d) => (
               <tr key={d.id} style={{ borderBottom: `1px solid ${T.border}` }}>

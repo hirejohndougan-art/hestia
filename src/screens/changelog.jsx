@@ -15,16 +15,16 @@ const fieldWord = (f) => FIELD_WORDS[f] || f.replace(/([a-z])([A-Z])/g, "$1 $2")
 
 function ChangeDetail({ T, c }) {
   const what = keyName(c.key);
-  if (c.outside) return <div style={{ fontSize: 12.5, color: T.textMuted }}>{what === "vault" ? "Password Vault" : what}: {c.kind} {c.name}{c.key === "vault" ? " (passwords themselves are never shown here)" : ""}</div>;
-  if (c.big) return <div style={{ fontSize: 12.5, color: T.textMuted }}>{c.kind} {what} {c.name} — {c.old ? "an older change; its details are no longer kept" : "too big to keep here (it holds a picture or file)"}</div>;
+  if (c.outside) return <div style={{ fontSize: 14, color: T.textMuted }}>{what === "vault" ? "Password Vault" : what}: {c.kind} {c.name}{c.key === "vault" ? " (passwords themselves are never shown here)" : ""}</div>;
+  if (c.big) return <div style={{ fontSize: 14, color: T.textMuted }}>{c.kind} {what} {c.name} — {c.old ? "an older change; its details are no longer kept" : "too big to keep here (it holds a picture or file)"}</div>;
   if (c.whole) {
-    return <div style={{ fontSize: 12.5 }}><strong>{what}</strong>{c.name === "order" ? " (order)" : ""}: <span style={{ color: T.textMuted }}>{fmtValue(c.before)}</span> → {fmtValue(c.after)}</div>;
+    return <div style={{ fontSize: 14 }}><strong>{what}</strong>{c.name === "order" ? " (order)" : ""}: <span style={{ color: T.textMuted }}>{fmtValue(c.before)}</span> → {fmtValue(c.after)}</div>;
   }
   const verb = c.before == null ? "Added" : c.after == null ? "Deleted" : "Changed";
   const fields = c.before && c.after ? fieldChanges(c.before, c.after).filter((f) => !/^(updated|modified|_)/.test(f.field)) : [];
   const shown = c.before == null ? Object.entries(c.after).filter(([k, v]) => v !== "" && v != null && k !== "id" && !(Array.isArray(v) && !v.length)).slice(0, 8) : [];
   return (
-    <div style={{ fontSize: 12.5, marginBottom: 6 }}>
+    <div style={{ fontSize: 14, marginBottom: 6 }}>
       <div><strong>{verb} {what}</strong> {c.name}</div>
       {fields.length > 0 && (
         <table style={{ borderCollapse: "collapse", marginTop: 3 }}><tbody>
@@ -54,7 +54,7 @@ function ChangeHistory({ T }) {
       && (!kind || e.changes.some((c) => c.key === kind))
       && (!ql || `${e.label} ${e.note || ""} ${e.changes.map((c) => c.name || "").join(" ")}`.toLowerCase().includes(ql)));
   }, [log, who, kind, q]);
-  const sel = { background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.text, borderRadius: T.radiusSm, padding: "7px 10px", fontSize: 13 };
+  const sel = { background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.text, borderRadius: T.radiusSm, padding: "7px 10px", fontSize: 14 };
   const doUndo = async (e, force) => {
     if (force && !await appConfirm(`Undo “${e.label}” anyway? The fields it changed go back to how they were before it, replacing the later changes to those same fields (you can undo this too).`)) return;
     const r = await ctx.undoFromLog(e.id, { force });
@@ -71,31 +71,31 @@ function ChangeHistory({ T }) {
         <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="What" style={sel}><option value="">Everything</option>{kinds.map((k) => <option key={k} value={k}>{keyName(k)}</option>)}</select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search changes (a name, a word…)" style={{ ...sel, flex: "1 1 220px" }} />
       </div>
-      {list.length === 0 ? <p style={{ fontSize: 13.5, color: T.textMuted }}>{log.length ? "No changes match." : "No changes yet. From now on every change to Hestia's data is listed here."}</p> : list.slice(0, shown).map((e) => {
+      {list.length === 0 ? <p style={{ fontSize: 14.5, color: T.textMuted }}>{log.length ? "No changes match." : "No changes yet. From now on every change to Hestia's data is listed here."}</p> : list.slice(0, shown).map((e) => {
         const day = dayOf(e.at); const head = day !== lastDay; lastDay = day;
         const isOpen = open.has(e.id);
         const m = msg && msg.id === e.id ? msg : null;
         return (
           <React.Fragment key={e.id}>
-            {head && <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 0.4, textTransform: "uppercase", color: T.textMuted, margin: "16px 0 6px" }}>{day}</div>}
+            {head && <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0.4, textTransform: "uppercase", color: T.textMuted, margin: "16px 0 6px" }}>{day}</div>}
             <div data-change={e.id} style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 6, opacity: e.undone ? 0.65 : 1 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, color: T.textMuted, width: 62 }}>{timeOf(e.at)}</span>
-                <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 99, background: e.by === "Claude" ? T.purpleSoft : T.surfaceAlt, color: e.by === "Claude" ? T.purple : T.textMuted }}>{e.by === "Claude" ? "Claude" : "You"}</span>
-                <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: 600 }}>{e.label}{e.undone ? <span style={{ marginLeft: 8, fontSize: 11.5, color: T.orange, fontWeight: 700 }}>Undone</span> : null}</span>
+                <span style={{ fontSize: 14, color: T.textMuted, width: 62 }}>{timeOf(e.at)}</span>
+                <span style={{ fontSize: 14, fontWeight: 800, padding: "2px 8px", borderRadius: 99, background: e.by === "Claude" ? T.purpleSoft : T.surfaceAlt, color: e.by === "Claude" ? T.purple : T.textMuted }}>{e.by === "Claude" ? "Claude" : "You"}</span>
+                <span style={{ flex: 1, minWidth: 180, fontSize: 14.5, fontWeight: 600 }}>{e.label}{e.undone ? <span style={{ marginLeft: 8, fontSize: 14, color: T.orange, fontWeight: 700 }}>Undone</span> : null}</span>
                 <button onClick={() => setOpen((s) => { const n = new Set(s); n.has(e.id) ? n.delete(e.id) : n.add(e.id); return n; })} style={linkBtn(T)}>{isOpen ? "Hide details" : "Details"}</button>
                 {canUndo(e) && <button onClick={() => doUndo(e, false)} style={btn(T, "secondary", "sm")}>Undo this change</button>}
               </div>
-              {e.note && <div style={{ fontSize: 12.5, color: T.textMuted, margin: "4px 0 0 72px" }}>{e.note}</div>}
+              {e.note && <div style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 0 72px" }}>{e.note}</div>}
               {isOpen && <div style={{ margin: "8px 0 0 72px" }}>{e.changes.map((c, i) => <ChangeDetail key={i} T={T} c={c} />)}</div>}
-              {m && (m.ok ? <div style={{ fontSize: 12.5, color: T.green, margin: "6px 0 0 72px" }}>Undone. {m.conflicts && m.conflicts.length ? `(${m.conflicts.join("; ")})` : ""} The undo is listed at the top, so it can be undone too.</div> : m.vaultLocked ? (
-                <form onSubmit={(ev) => { ev.preventDefault(); undoVault(e); }} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, color: T.orange, margin: "6px 0 0 72px" }}>
+              {m && (m.ok ? <div style={{ fontSize: 14, color: T.green, margin: "6px 0 0 72px" }}>Undone. {m.conflicts && m.conflicts.length ? `(${m.conflicts.join("; ")})` : ""} The undo is listed at the top, so it can be undone too.</div> : m.vaultLocked ? (
+                <form onSubmit={(ev) => { ev.preventDefault(); undoVault(e); }} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 14, color: T.orange, margin: "6px 0 0 72px" }}>
                   <span>{m.wrong ? "That password isn’t right. Enter the vault password to undo this:" : "Enter the vault password to undo this:"}</span>
                   <input type="password" autoFocus aria-label="Vault password" autoComplete="off" value={vaultPw} onChange={(ev) => setVaultPw(ev.target.value)} style={{ ...sel, padding: "5px 9px", width: 170 }} />
                   <button type="submit" disabled={!vaultPw} style={btn(T, "secondary", "sm")}>Undo</button>
                 </form>
               ) : (
-                <div style={{ fontSize: 12.5, color: T.orange, margin: "6px 0 0 72px" }}>
+                <div style={{ fontSize: 14, color: T.orange, margin: "6px 0 0 72px" }}>
                   Not undone: {m.conflicts.join("; ")}.{" "}
                   {canUndo(e) && <button onClick={() => doUndo(e, true)} style={{ ...linkBtn(T), color: T.orange }}>Undo anyway</button>}
                 </div>
@@ -105,7 +105,7 @@ function ChangeHistory({ T }) {
         );
       })}
       {list.length > shown && <div style={{ textAlign: "center", marginTop: 10 }}><button onClick={() => setShown(shown + 200)} style={btn(T, "secondary")}>Show older changes</button></div>}
-      <p style={{ fontSize: 12, color: T.textMuted, marginTop: 18 }}>Hestia keeps the last 2,000 changes (up to about 20 MB; past that, the oldest are listed but can’t be undone). Ctrl+Z / Ctrl+Y still undo and redo the most recent changes as you work.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, marginTop: 18 }}>Hestia keeps the last 2,000 changes (up to about 20 MB; past that, the oldest are listed but can’t be undone). Ctrl+Z / Ctrl+Y still undo and redo the most recent changes as you work.</p>
     </div>
   );
 }

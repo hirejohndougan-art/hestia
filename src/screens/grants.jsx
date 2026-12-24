@@ -131,9 +131,9 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
     return (
       <div key={g.id} onClick={() => setSel(g.id)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 8, cursor: "pointer", background: T.surface }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>{g.funder}{g.program ? ` — ${g.program}` : ""}</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{g.funder}{g.program ? ` — ${g.program}` : ""}</div>
           <div style={muted2(T)}>{isAwarded(g) && g.amountAwarded > 0 ? `${money(g.amountAwarded)} awarded` : g.amount > 0 ? `${money(g.amount)} requested` : "Amount TBD"}{nd ? ` · ${nd.label} in ${dleft}d` : ""}</div>
-          <div style={{ height: 5, background: T.surfaceAlt, borderRadius: 3, overflow: "hidden", marginTop: 6 }}><div style={{ width: `${pct}%`, height: "100%", background: pct === 100 ? T.green : T.accent }} /></div>
+          <div style={{ height: 5, background: T.surfaceAlt, borderRadius: 3, overflow: "hidden", marginTop: 6 }}><div style={{ width: `${pct}%`, height: "100%", background: pct === 100 ? T.green : T.accentFill }} /></div>
         </div>
         {tone && <Badge T={T} tone={tone}>{nd.label} soon</Badge>}
         <Badge T={T} tone={stageTone(T, sOf(g), g.stage)}>{g.stage}</Badge>
@@ -177,7 +177,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
         onImported={(next, steps) => { setOpps(next); const a = steps.filter((x) => x.kind === "new").length, u = steps.filter((x) => x.kind === "update").length; appAlert(`Imported: ${a} added, ${u} updated.`); }} />
       : view === "funders" ? <FundersList T={T} entries={fIndex} statsOf={statsOf} onOpen={setFunderSel} onAdd={() => setFunderSel("new")} />
       : gs.length === 0 ? (
-        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📜</div><div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No grants yet</div><div style={{ fontSize: 13, marginTop: 4 }}>Add a grant to start tracking it through the pipeline, or open the Grant library and choose Start application on an opportunity.</div></div></Panel>
+        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📜</div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No grants yet</div><div style={{ fontSize: 14, marginTop: 4 }}>Add a grant to start tracking it through the pipeline, or open the Grant library and choose Start application on an opportunity.</div></div></Panel>
       ) : (
         <>
           {/* Due Next strip */}
@@ -187,8 +187,8 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
                 <button key={i} onClick={() => setSel(t.grant.id)} style={{ flex: "1 1 200px", textAlign: "left", display: "flex", alignItems: "center", gap: 9, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "8px 11px", cursor: "pointer" }}>
                   <span style={{ width: 9, height: 9, borderRadius: "50%", background: dotColor(t.dleft), flexShrink: 0 }} />
                   <span style={{ minWidth: 0, flex: 1 }}>
-                    <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.label}</span>
-                    <span style={{ display: "block", fontSize: 11, color: T.textMuted }}>{t.grant.funder} · {t.dleft < 0 ? `${-t.dleft}d overdue` : t.dleft === 0 ? "due today" : `in ${t.dleft}d`}</span>
+                    <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.label}</span>
+                    <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{t.grant.funder} · {t.dleft < 0 ? `${-t.dleft}d overdue` : t.dleft === 0 ? "due today" : `in ${t.dleft}d`}</span>
                   </span>
                 </button>
               ))}
@@ -202,7 +202,7 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
                 <Stat T={T} n={money(pending)} l="Pending (with funders)" tone={pending ? T.accent : undefined} />
                 <Stat T={T} n={money(awarded)} l="Awarded" tone={awarded ? T.green : undefined} />
               </div>
-              <Panel T={T} title={`Active (${active.length})`}>{active.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No active grants.</p> : active.map(row)}</Panel>
+              <Panel T={T} title={`Active (${active.length})`}>{active.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No active grants.</p> : active.map(row)}</Panel>
               {closed.length > 0 && <Panel T={T} title={`Closed & declined (${closed.length})`}>{closed.map(row)}</Panel>}
             </>
           ) : (
@@ -215,16 +215,16 @@ function Grants({ T, grants, setGrants, boiler, setBoiler, cfg, setCfg, addPayme
               </div>
               <Panel T={T} title="Spending by grant">
                 {budgetRows.length === 0 ? (
-                  <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No grants with a budget yet. Add approved and spent amounts in a grant's Budget tab.</p>
+                  <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No grants with a budget yet. Add approved and spent amounts in a grant's Budget tab.</p>
                 ) : budgetRows.map((r) => (
                   <div key={r.g.id} onClick={() => setSel(r.g.id)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 14, padding: "11px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 8, cursor: "pointer", background: T.surface }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 700 }}>{r.g.funder}{r.g.program ? ` — ${r.g.program}` : ""}</div>
+                      <div style={{ fontSize: 14.5, fontWeight: 700 }}>{r.g.funder}{r.g.program ? ` — ${r.g.program}` : ""}</div>
                       <div style={{ height: 6, background: T.surfaceAlt, borderRadius: 3, overflow: "hidden", marginTop: 6 }}><div style={{ width: `${Math.min(100, r.pct)}%`, height: "100%", background: barColor(r.pct) }} /></div>
                     </div>
-                    <div style={{ textAlign: "right", flexShrink: 0, fontSize: 12.5 }}>
+                    <div style={{ textAlign: "right", flexShrink: 0, fontSize: 14 }}>
                       <div style={{ fontFamily: "ui-monospace,monospace", color: r.over ? T.red : T.text }}>{money(r.spent)} / {money(r.approved)}</div>
-                      <div style={{ fontSize: 11, color: r.over ? T.red : T.textMuted }}>{r.pct}%{r.over ? " · over" : ""}</div>
+                      <div style={{ fontSize: 14, color: r.over ? T.red : T.textMuted }}>{r.pct}%{r.over ? " · over" : ""}</div>
                     </div>
                   </div>
                 ))}
@@ -277,8 +277,8 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
           ))}
         </div>
         <div style={{ marginTop: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: T.textMuted, marginBottom: 5 }}><span>Checklist progress</span><span>{cstats.done} / {cstats.total} · {cstats.pct}%</span></div>
-          <div style={{ height: 7, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden" }}><div style={{ width: `${cstats.pct}%`, height: "100%", background: cstats.pct === 100 ? T.green : T.accent }} /></div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: T.textMuted, marginBottom: 5 }}><span>Checklist progress</span><span>{cstats.done} / {cstats.total} · {cstats.pct}%</span></div>
+          <div style={{ height: 7, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden" }}><div style={{ width: `${cstats.pct}%`, height: "100%", background: cstats.pct === 100 ? T.green : T.accentFill }} /></div>
         </div>
       </Panel>
 
@@ -318,11 +318,11 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
         <>
           {NAR.map((n) => (
             <Panel T={T} key={n.key} title={n.label}>
-              <p style={{ fontSize: 12, color: T.textDim, margin: "0 0 8px" }}>{n.hint}</p>
-              <textarea value={(g.narrative || {})[n.key] || ""} onChange={(e) => update({ narrative: { ...(g.narrative || {}), [n.key]: e.target.value } })} rows={6} style={{ width: "100%", minHeight: 140, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 13.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
+              <p style={{ fontSize: 14, color: T.textDim, margin: "0 0 8px" }}>{n.hint}</p>
+              <textarea value={(g.narrative || {})[n.key] || ""} onChange={(e) => update({ narrative: { ...(g.narrative || {}), [n.key]: e.target.value } })} rows={6} style={{ width: "100%", minHeight: 140, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 14.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
               {boiler && boiler.filter((b) => b.text).length > 0 && (
                 <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                  <span style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600 }}>Insert:</span>
+                  <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>Insert:</span>
                   {boiler.filter((b) => b.text).map((b) => <button key={b.id} onClick={() => update({ narrative: { ...(g.narrative || {}), [n.key]: ((g.narrative || {})[n.key] || "") + ((g.narrative || {})[n.key] ? "\n\n" : "") + b.text } })} style={btn(T, "secondary", "sm")}>+ {b.label}</button>)}
                 </div>
               )}
@@ -341,7 +341,7 @@ function GrantDetail({ T, grant: g, update, boiler, cfg, addPayment, onEdit, onB
 
       {tab === "notes" && (
         <Panel T={T} title="Notes">
-          <textarea value={g.notes || ""} onChange={(e) => update({ notes: e.target.value })} rows={8} style={{ width: "100%", minHeight: 180, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 13.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
+          <textarea value={g.notes || ""} onChange={(e) => update({ notes: e.target.value })} rows={8} style={{ width: "100%", minHeight: 180, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 14.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
         </Panel>
       )}
     </Page>
@@ -356,7 +356,7 @@ function GrantBudget({ T, g, update }) {
   const setBudget = (k, v) => update({ budget: { ...(g.budget || {}), [k]: v } });
   const addItem = () => setItems([...items, { id: "li" + Date.now(), category: "", desc: "", amount: 0, spent: 0, note: "" }]);
   const editItem = (id, patch) => setItems(items.map((l) => l.id === id ? { ...l, ...patch } : l));
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 8px", fontSize: 13, color: T.text, outline: "none", width: "100%", boxSizing: "border-box" };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 8px", fontSize: 14, color: T.text, outline: "none", width: "100%", boxSizing: "border-box" };
   const numInp = { ...inp, textAlign: "right", fontFamily: "ui-monospace,monospace" };
   const totApproved = items.reduce((a, l) => a + (Number(l.amount) || 0), 0);
   const totSpent = items.reduce((a, l) => a + (Number(l.spent) || 0), 0);
@@ -366,13 +366,13 @@ function GrantBudget({ T, g, update }) {
   return (
     <>
       {overBudget && (
-        <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, color: T.red, borderRadius: T.radiusMd, padding: "9px 13px", fontSize: 13, marginBottom: 12, fontWeight: 600 }}>
+        <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, color: T.red, borderRadius: T.radiusMd, padding: "9px 13px", fontSize: 14, marginBottom: 12, fontWeight: 600 }}>
           ⚠ Over budget by {money(totSpent - totApproved)} — spent {money(totSpent)} of {money(totApproved)} approved.
         </div>
       )}
       <Panel T={T} title="Budget line items" head={<button onClick={addItem} style={btn(T, "secondary", "sm")}>+ Add line</button>}>
-        {items.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No line items yet. Add the costs this grant would cover.</p> : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        {items.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No line items yet. Add the costs this grant would cover.</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Category", "Description", "Approved", "Spent", "Remaining", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {items.map((l) => {
@@ -402,10 +402,10 @@ function GrantBudget({ T, g, update }) {
       </Panel>
       <div className="two-col" style={two}>
         <Panel T={T} title="Other funding sources">
-          <textarea value={g.budget?.otherFunding || ""} onChange={(e) => setBudget("otherFunding", e.target.value)} rows={4} placeholder="Committed and pending funds from other sources…" style={{ width: "100%", minHeight: 100, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+          <textarea value={g.budget?.otherFunding || ""} onChange={(e) => setBudget("otherFunding", e.target.value)} rows={4} placeholder="Committed and pending funds from other sources…" style={{ width: "100%", minHeight: 100, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
         </Panel>
         <Panel T={T} title="Sustainability plan">
-          <textarea value={g.budget?.sustainability || ""} onChange={(e) => setBudget("sustainability", e.target.value)} rows={4} placeholder="How the work continues after the grant ends…" style={{ width: "100%", minHeight: 100, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+          <textarea value={g.budget?.sustainability || ""} onChange={(e) => setBudget("sustainability", e.target.value)} rows={4} placeholder="How the work continues after the grant ends…" style={{ width: "100%", minHeight: 100, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
         </Panel>
       </div>
     </>
@@ -424,16 +424,16 @@ function GrantChecklist({ T, g, update, onlySection }) {
       {sections.map((sec) => {
         const items = cl[sec] || []; const done = items.filter((i) => i.done).length;
         return (
-          <Panel T={T} key={sec} title={sec} head={<span style={{ fontSize: 12, color: T.textMuted }}>{done} / {items.length}</span>}>
+          <Panel T={T} key={sec} title={sec} head={<span style={{ fontSize: 14, color: T.textMuted }}>{done} / {items.length}</span>}>
             {items.map((it, idx) => (
               <div key={idx} className="hrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}` }}>
                 <input type="checkbox" checked={!!it.done} onChange={() => toggle(sec, idx)} style={{ width: 16, height: 16, accentColor: T.green }} />
-                <span style={{ flex: 1, fontSize: 13.5, color: it.done ? T.textDim : T.text, textDecoration: it.done ? "line-through" : "none" }}>{it.label}</span>
+                <span style={{ flex: 1, fontSize: 14.5, color: it.done ? T.textDim : T.text, textDecoration: it.done ? "line-through" : "none" }}>{it.label}</span>
                 {it.custom && <button onClick={() => removeItem(sec, idx)} style={{ ...linkBtn(T), color: T.red }}>✕</button>}
               </div>
             ))}
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-              <input value={adds[sec] || ""} onChange={(e) => setAdds({ ...adds, [sec]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addItem(sec)} placeholder="+ Add custom item" style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none" }} />
+              <input value={adds[sec] || ""} onChange={(e) => setAdds({ ...adds, [sec]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addItem(sec)} placeholder="+ Add custom item" style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14, color: T.text, outline: "none" }} />
               <button onClick={() => addItem(sec)} style={btn(T, "secondary", "sm")}>Add</button>
             </div>
           </Panel>
@@ -457,11 +457,11 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
   const narBox = (n) => {
     return (
       <Panel T={T} title={n.label}>
-        <p style={{ fontSize: 12, color: T.textDim, margin: "0 0 8px" }}>{n.hint}</p>
-        <textarea value={(g.narrative || {})[n.key] || ""} onChange={(e) => update({ narrative: { ...(g.narrative || {}), [n.key]: e.target.value } })} rows={6} style={{ width: "100%", minHeight: 130, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 13.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
+        <p style={{ fontSize: 14, color: T.textDim, margin: "0 0 8px" }}>{n.hint}</p>
+        <textarea value={(g.narrative || {})[n.key] || ""} onChange={(e) => update({ narrative: { ...(g.narrative || {}), [n.key]: e.target.value } })} rows={6} style={{ width: "100%", minHeight: 130, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "12px 14px", fontSize: 14.5, color: T.text, lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
         {boiler && boiler.filter((b) => b.text).length > 0 && (
           <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <span style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600 }}>Insert:</span>
+            <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>Insert:</span>
             {boiler.filter((b) => b.text).map((b) => <button key={b.id} onClick={() => update({ narrative: { ...(g.narrative || {}), [n.key]: ((g.narrative || {})[n.key] || "") + ((g.narrative || {})[n.key] ? "\n\n" : "") + b.text } })} style={btn(T, "secondary", "sm")}>+ {b.label}</button>)}
           </div>
         )}
@@ -475,8 +475,8 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
     body = (
       <>
         {n && narBox(n)}
-        {/eval/i.test(label) && <Panel T={T} title="Success metrics"><textarea value={g.metrics || ""} onChange={(e) => set("metrics", e.target.value)} rows={4} placeholder="What numbers/outcomes will you track and report?" style={{ width: "100%", minHeight: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} /></Panel>}
-        {/attach/i.test(label) && <Panel T={T} title="Documents"><p style={{ fontSize: 13, color: T.textMuted, margin: 0, lineHeight: 1.6 }}>Attach supporting documents (501(c)(3) letter, board list, financials) to the relevant contact under Contacts → Attachments, or keep them with your application files. Check off the items below as you gather them.</p></Panel>}
+        {/eval/i.test(label) && <Panel T={T} title="Success metrics"><textarea value={g.metrics || ""} onChange={(e) => set("metrics", e.target.value)} rows={4} placeholder="What numbers/outcomes will you track and report?" style={{ width: "100%", minHeight: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} /></Panel>}
+        {/attach/i.test(label) && <Panel T={T} title="Documents"><p style={{ fontSize: 14, color: T.textMuted, margin: 0, lineHeight: 1.6 }}>Attach supporting documents (501(c)(3) letter, board list, financials) to the relevant contact under Contacts → Attachments, or keep them with your application files. Check off the items below as you gather them.</p></Panel>}
         <GrantChecklist T={T} g={g} update={update} onlySection={label} />
       </>
     );
@@ -512,10 +512,10 @@ function GrantWizard({ T, grant: g, update, boiler, cfg, onExit, onFinish }) {
     <Page T={T} title={`Wizard: ${g.funder || "New grant"}`} sub={`Step ${step + 1} of ${steps.length} — ${label}`} back={onExit}
       action={<button onClick={onExit} style={btn(T, "secondary")}>Exit wizard</button>}>
       <Panel T={T}>
-        <div style={{ height: 7, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden", marginBottom: 12 }}><div style={{ width: `${Math.round(((step + 1) / steps.length) * 100)}%`, height: "100%", background: T.accent }} /></div>
+        <div style={{ height: 7, background: T.surfaceAlt, borderRadius: 4, overflow: "hidden", marginBottom: 12 }}><div style={{ width: `${Math.round(((step + 1) / steps.length) * 100)}%`, height: "100%", background: T.accentFill }} /></div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {steps.map((s, i) => (
-            <button key={i} onClick={() => setStep(i)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 12, fontWeight: i === step ? 800 : 600, color: i === step ? T.accent : i < step ? T.green : T.textDim }}>{s}{i < steps.length - 1 ? " ›" : ""}</button>
+            <button key={i} onClick={() => setStep(i)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 14, fontWeight: i === step ? 800 : 600, color: i === step ? T.accent : i < step ? T.green : T.textDim }}>{s}{i < steps.length - 1 ? " ›" : ""}</button>
           ))}
         </div>
       </Panel>
@@ -569,10 +569,10 @@ function GrantBoilerplate({ T, boiler, setBoiler, onBack }) {
       {boiler.map((b) => (
         <Panel T={T} key={b.id} title={null} head={null}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8 }}>
-            <input value={b.label} onChange={(e) => edit(b.id, { label: e.target.value })} style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, color: T.text, outline: "none" }} />
+            <input value={b.label} onChange={(e) => edit(b.id, { label: e.target.value })} style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, fontWeight: 700, color: T.text, outline: "none" }} />
             <button onClick={() => remove(b.id)} style={{ ...linkBtn(T), color: T.red }}>Remove</button>
           </div>
-          <textarea value={b.text} onChange={(e) => edit(b.id, { text: e.target.value })} rows={3} placeholder={`Your ${b.label.toLowerCase()}…`} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", lineHeight: 1.6, boxSizing: "border-box" }} />
+          <textarea value={b.text} onChange={(e) => edit(b.id, { text: e.target.value })} rows={3} placeholder={`Your ${b.label.toLowerCase()}…`} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", lineHeight: 1.6, boxSizing: "border-box" }} />
         </Panel>
       ))}
       <p style={tiny(T)}>These appear as insert buttons under a grant's narrative. Common sections: mission, EIN, organization history, annual budget, and board list.</p>
@@ -584,7 +584,7 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
   const [tab, setTab] = useState("stages");
   const C = cfg || DEFAULT_GRANT_CONFIG;
   const update = (patch) => setCfg({ ...C, ...patch });
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const TONES = ["orange", "green", "red", "accent", "purple", "muted"];
   const toneColor = (t) => TONE_MAP(T)[t] || T.orange;
 
@@ -707,7 +707,7 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
               </div>
               {s.items.map((it, ii) => (
                 <div key={ii} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-                  <span style={{ color: T.textDim, fontSize: 12 }}>•</span>
+                  <span style={{ color: T.textDim, fontSize: 14 }}>•</span>
                   <input value={it} onChange={(e) => editItem(si, ii, e.target.value)} style={{ ...inp, flex: 1 }} />
                   <button onClick={() => removeItem(si, ii)} style={{ ...linkBtn(T), color: T.red }}>✕</button>
                 </div>
@@ -737,7 +737,7 @@ function GrantSettings({ T, cfg, setCfg, onBack }) {
 function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
   const [tab, setTab] = useState("stages");
   const S = grantStructure(g, cfg || DEFAULT_GRANT_CONFIG); // an older grant without its own copy starts from YOUR default template (was: built-in defaults)
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const TONES = ["orange", "green", "red", "accent", "purple", "muted"];
   const toneColor = (t) => TONE_MAP(T)[t] || T.orange;
   // write a new structure; optionally reconcile grant data alongside
@@ -864,7 +864,7 @@ function GrantStructureEdit({ T, grant: g, cfg, update, onBack }) {
               </div>
               {s.items.map((it, ii) => (
                 <div key={ii} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-                  <span style={{ color: T.textDim, fontSize: 12 }}>•</span>
+                  <span style={{ color: T.textDim, fontSize: 14 }}>•</span>
                   <input value={it} onChange={(e) => editItem(si, ii, e.target.value)} style={{ ...inp, flex: 1 }} />
                   <button onClick={() => removeItem(si, ii)} style={{ ...linkBtn(T), color: T.red }}>✕</button>
                 </div>

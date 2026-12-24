@@ -72,7 +72,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
     printHTML(`Task report — ${parts}`, `<h1>Task report</h1><p style="color:#666;font-size:13px">${parts} · ${filtered.length} task${filtered.length === 1 ? "" : "s"} · ${fmtDate(todayISO())}</p><table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th>Task</th><th>Priority</th><th>Due</th><th>Assigned</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`);
   };
 
-  const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
+  const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
 
   if (editing) {
     // a task Claude or an older version made may have no repeat setting (this page then went blank)
@@ -142,7 +142,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
             <Badge T={T} tone={t.done ? T.green : T.textMuted}>{t.done ? "✓ Complete" : "Pending"}</Badge>
           </div>
           {t.description && <KV T={T} k="Description" v={t.description} />}
-          {t.contactId && (() => { const pc = (contacts || []).find((c) => c.id === t.contactId); return pc ? <KV T={T} k="About" v={<button onClick={() => tctx.openContact && tctx.openContact(pc.id)} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 13 }}>{fullName(pc)}</button>} /> : null; })()}
+          {t.contactId && (() => { const pc = (contacts || []).find((c) => c.id === t.contactId); return pc ? <KV T={T} k="About" v={<button onClick={() => tctx.openContact && tctx.openContact(pc.id)} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 14 }}>{fullName(pc)}</button>} /> : null; })()}
           {t.grantId && (() => { const g = (tctx.grants || []).find((x) => x.id === t.grantId); return g ? <KV T={T} k="Grant" v={<button data-task-grant onClick={() => tctx.openGrant && tctx.openGrant(g.id)} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: "inherit", fontWeight: 600 }}>{g.funder}{g.program ? " — " + g.program : ""}</button>} /> : null; })()}
           {t.contact && <KV T={T} k="Contact note" v={t.contact} />}
           {t.due && <KV T={T} k="Due" v={fmtDate(t.due)} />}
@@ -170,14 +170,14 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
         <div style={{ display: "flex", gap: 4, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 4 }}>
           {["All", ...PRIORITIES].map((p) => (
-            <button key={p} onClick={() => setPriTab(p)} style={{ padding: "6px 12px", borderRadius: T.radiusMd, border: "none", cursor: "pointer", background: priTab === p ? T.accent : "transparent", color: priTab === p ? "#fff" : T.textMuted, fontWeight: 700, fontSize: 12.5 }}>{p}</button>
+            <button key={p} onClick={() => setPriTab(p)} style={{ padding: "6px 12px", borderRadius: T.radiusMd, border: "none", cursor: "pointer", background: priTab === p ? T.accentFill : "transparent", color: priTab === p ? "#fff" : T.textMuted, fontWeight: 700, fontSize: 14 }}>{p}</button>
           ))}
         </div>
-        <select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text }}>
+        <select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14, color: T.text }}>
           <option value="">All people</option>
           {assignable.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
         </select>
-        <select value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13, color: T.text }}>
+        <select value={committeeFilter} onChange={(e) => setCommitteeFilter(e.target.value)} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14, color: T.text }}>
           <option value="">All committees</option>
           {(committees || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -186,7 +186,7 @@ function Tasks({ T, tasks, setTasks, contacts, committees, mainTeamUser, goRepor
 
       <Panel T={T} pad={0}>
         {filtered.length === 0 ? (
-          <p style={{ padding: 24, color: T.textMuted, fontSize: 13, textAlign: "center" }}>No {showDone ? "completed" : "open"} tasks{priTab !== "All" ? ` at ${priTab} priority` : ""}.</p>
+          <p style={{ padding: 24, color: T.textMuted, fontSize: 14, textAlign: "center" }}>No {showDone ? "completed" : "open"} tasks{priTab !== "All" ? ` at ${priTab} priority` : ""}.</p>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><Th T={T}>Task</Th><Th T={T}>Priority</Th><Th T={T}>Due</Th><Th T={T}>Assigned</Th><Th T={T}></Th></tr></thead>
@@ -289,7 +289,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
   // generator). setDeleteConfirm opens the modal; doDelete completes it.
   // the dialog promises tasks "lose their committee link" — actually clear it
   const doDelete = (id) => { setCommittees((prev) => prev.filter((x) => x.id !== id)); if (setTasks) setTasks((prev) => prev.map((t) => t.assignedToCommittee === id ? { ...t, assignedToCommittee: "" } : t)); setDetail(null); setDeleteConfirm(null); };
-  const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
+  const inputBase = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
 
   // ── task helpers ──
   // Save (create or update) a task, keeping the committee link intact.
@@ -394,20 +394,20 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
           {chosen.length > 0 ? (
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 10 }}>
               {chosen.map((p) => (
-                <span key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 8px 5px 12px", borderRadius: 20, border: `1.5px solid ${T.accent}`, background: T.accentSoft, color: T.accent, fontSize: 12.5, fontWeight: 600 }}>
+                <span key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 8px 5px 12px", borderRadius: 20, border: `1.5px solid ${T.accent}`, background: T.accentSoft, color: T.accent, fontSize: 14, fontWeight: 600 }}>
                   {fullName(p)}<button onClick={() => removeMember(p.id)} title="Remove from committee" style={{ border: "none", background: "none", color: T.accent, cursor: "pointer", fontSize: 16, lineHeight: 1, padding: 0 }}>×</button>
                 </span>
               ))}
             </div>
           ) : (
-            <div style={{ background: T.surfaceAlt, border: `1px dashed ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", fontSize: 12, color: T.textMuted, marginBottom: 10 }}>No members yet. Search below to add the first one.</div>
+            <div style={{ background: T.surfaceAlt, border: `1px dashed ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", fontSize: 14, color: T.textMuted, marginBottom: 10 }}>No members yet. Search below to add the first one.</div>
           )}
           <input value={memberQuery} onChange={(e) => setMemberQuery(e.target.value)} placeholder="Search contacts to add…" style={inputBase} />
           {matches.length > 0 && (
             <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginTop: 6, overflow: "hidden" }}>
               {matches.map((p) => (
-                <button key={p.id} onClick={() => addMember(p.id)} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", border: "none", borderBottom: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: 13, cursor: "pointer" }}>
-                  + {fullName(p)}{(p.tags || []).includes("Volunteer") ? "" : <span style={{ color: T.textDim, fontSize: 11.5 }}>  · will be tagged Volunteer</span>}
+                <button key={p.id} onClick={() => addMember(p.id)} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", border: "none", borderBottom: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: 14, cursor: "pointer" }}>
+                  + {fullName(p)}{(p.tags || []).includes("Volunteer") ? "" : <span style={{ color: T.textDim, fontSize: 14 }}>  · will be tagged Volunteer</span>}
                 </button>
               ))}
             </div>
@@ -503,7 +503,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
         </>}>
         <Panel T={T} title={`Members (${members.length})`}>
           {chair && (
-            <div style={{ marginBottom: 10, fontSize: 12.5, color: T.textMuted }}>
+            <div style={{ marginBottom: 10, fontSize: 14, color: T.textMuted }}>
               <strong style={{ color: T.text }}>Chair:</strong> <span style={{ color: T.accent, fontWeight: 600 }}>{fullName(chair)}</span>
             </div>
           )}
@@ -532,7 +532,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
                   <Td T={T}><input type="checkbox" checked={!!t.done} onChange={() => toggleDone(t.id)} style={{ accentColor: T.accent }} /></Td>
                   <Td T={T} name>
                     <div style={{ textDecoration: t.done ? "line-through" : "none", color: t.done ? T.textDim : T.text }}>{t.title || "(untitled)"}</div>
-                    {t.description && <div style={{ fontSize: 11.5, color: T.textDim, marginTop: 2 }}>{t.description}</div>}
+                    {t.description && <div style={{ fontSize: 14, color: T.textDim, marginTop: 2 }}>{t.description}</div>}
                   </Td>
                   <Td T={T}><Badge T={T} tone={priTone(T, t.priority)}>{t.priority}</Badge></Td>
                   <Td T={T}>{t.due ? fmtDate(t.due) : "—"}</Td>
@@ -561,10 +561,10 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
               return (
                 <div key={rem.id} style={{ padding: "8px 0", borderBottom: `1px solid ${T.border}`, opacity: rem.enabled ? 1 : 0.5 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{rem.title || "Untitled"}</span>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{rem.title || "Untitled"}</span>
                     {!rem.enabled && <Badge T={T} tone={T.textDim}>Paused</Badge>}
                   </div>
-                  <div style={{ fontSize: 12, color: T.textMuted }}>
+                  <div style={{ fontSize: 14, color: T.textMuted }}>
                     {freqLabel}{rem.frequency !== "once" && (rem.nextDate || rem.dayOfWeek) ? ` (${dayNames[dayStart(rem.nextDate) ? dayStart(rem.nextDate).getDay() : Number(rem.dayOfWeek)] || ""})` : ""} · {rem.time || "—"} · 📅 Calendar
                     {rem.nextDate ? ` · Next: ${fmtDate(nextMeetingDate(rem) || rem.nextDate)}` : ""}
                   </div>
@@ -606,10 +606,10 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
           <div onClick={() => setDeleteConfirm(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 100, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "80px 20px" }}>
             <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 440, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd || "0 8px 24px rgba(0,0,0,0.4)", padding: 22 }}>
               <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 6, color: T.red }}>Delete committee?</div>
-              <p style={{ fontSize: 13, color: T.text, margin: "0 0 6px", lineHeight: 1.55 }}>
+              <p style={{ fontSize: 14, color: T.text, margin: "0 0 6px", lineHeight: 1.55 }}>
                 <strong>{deleteConfirm.name}</strong> and its member list will be removed.
               </p>
-              <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 16px", lineHeight: 1.55 }}>
+              <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 16px", lineHeight: 1.55 }}>
                 Any tasks assigned to this committee stay in your Tasks list but lose their committee link. Members keep their Volunteer tag and their contact records.
               </p>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
@@ -627,7 +627,7 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
     <Page T={T} title="Committees" help={HELP.committees} sub="Group your volunteers into committees and track their work. Committee members are part of your volunteers."
       action={<button onClick={() => setEditing(blank())} style={btn(T)}>+ New committee</button>}>
       {(committees || []).length === 0 ? (
-        <Panel T={T}><p style={{ color: T.textMuted, fontSize: 13, textAlign: "center", padding: 20 }}>No committees yet. Create one to group your volunteers' work.</p></Panel>
+        <Panel T={T}><p style={{ color: T.textMuted, fontSize: 14, textAlign: "center", padding: 20 }}>No committees yet. Create one to group your volunteers' work.</p></Panel>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
           {committees.map((c) => {
@@ -637,9 +637,9 @@ function Committees({ T, committees, setCommittees, contacts, setContacts, conta
             return (
               <div key={c.id} onClick={() => setDetail(c)} style={{ cursor: "pointer", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 18 }}>
                 <div style={{ fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 16, marginBottom: 4 }}>{c.name}</div>
-                <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.5, minHeight: 34 }}>{c.description || "—"}</p>
-                {chair && <div style={{ fontSize: 11.5, color: T.orange, marginBottom: 8 }}>★ {fullName(chair)}</div>}
-                <div style={{ display: "flex", gap: 14, fontSize: 12.5, color: T.textMuted }}>
+                <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.5, minHeight: 34 }}>{c.description || "—"}</p>
+                {chair && <div style={{ fontSize: 14, color: T.orange, marginBottom: 8 }}>★ {fullName(chair)}</div>}
+                <div style={{ display: "flex", gap: 14, fontSize: 14, color: T.textMuted }}>
                   <span>{members} member{members === 1 ? "" : "s"}</span><span>{open} open task{open === 1 ? "" : "s"}</span>
                 </div>
               </div>
@@ -715,19 +715,19 @@ function CalendarAddChooser({ T, task, onDueDateOnly, onCreateEvent, onClose, in
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 100, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "80px 20px" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd || "0 8px 24px rgba(0,0,0,0.4)", padding: 22 }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Add to calendar</div>
-        <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 16px" }}>How should <strong style={{ color: T.text }}>{task.title || "this task"}</strong> appear on the calendar?</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 16px" }}>How should <strong style={{ color: T.text }}>{task.title || "this task"}</strong> appear on the calendar?</p>
         {task.due ? (
-          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", marginBottom: 12, fontSize: 12.5, color: T.textMuted }}>
+          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", marginBottom: 12, fontSize: 14, color: T.textMuted }}>
             ℹ This task already has a due date ({fmtDate(task.due)}), so it's already showing on the Calendar as a to-do dot.
           </div>
         ) : (
-          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", marginBottom: 12, fontSize: 12.5, color: T.textMuted }}>
+          <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "10px 12px", marginBottom: 12, fontSize: 14, color: T.textMuted }}>
             This task has no due date yet. Set one below to give it a slot on the calendar.
           </div>
         )}
         <label style={lblS(T)}>Date for the calendar entry</label>
         <input type="date" value={when} onChange={(e) => setWhen(e.target.value)} style={inputBase} />
-        <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 13, color: T.text, cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 14, color: T.text, cursor: "pointer" }}>
           <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} style={{ accentColor: T.accent }} />
           Give it a specific time (create as a scheduled meeting)
         </label>

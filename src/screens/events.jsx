@@ -33,11 +33,11 @@ function EventCheckIn({ T, event, contacts, onToggle, onBack }) {
             <button key={r.id} onClick={() => onToggle(r.id)} style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 18px", background: r.attended ? T.accentSoft : T.surfaceAlt, border: "1px solid " + (r.attended ? T.accent : T.border), borderRadius: T.radiusMd, cursor: "pointer", width: "100%", textAlign: "left" }}>
               <span style={{ fontSize: 22, flexShrink: 0 }}>{r.attended ? "✅" : "⬜"}</span>
               <span style={{ flex: 1, fontSize: 16, fontWeight: 600, color: T.text }}>{name}</span>
-              {r.attended && <span style={{ fontSize: 12, color: T.accent, fontWeight: 600 }}>Checked in</span>}
+              {r.attended && <span style={{ fontSize: 14, color: T.accent, fontWeight: 600 }}>Checked in</span>}
             </button>
           );
         })}
-        {filtered.length === 0 && <p style={{ fontSize: 14, color: T.textMuted }}>No registrations{q ? " matching “" + q + "”" : ""}.</p>}
+        {filtered.length === 0 && <p style={{ fontSize: 15, color: T.textMuted }}>No registrations{q ? " matching “" + q + "”" : ""}.</p>}
       </div>
     </Page>
   );
@@ -61,7 +61,7 @@ function EventAssignments({ T, ev, update, contacts, setContacts, contactTags, s
   const chosenVols = volunteerIds.map((id) => (contacts || []).find((c) => c.id === id)).filter(Boolean);
   const q = volQuery.trim().toLowerCase();
   const volMatches = q ? (contacts || []).filter((c) => !volunteerIds.includes(c.id) && fullName(c).toLowerCase().includes(q)).slice(0, 8) : [];
-  const inputBase = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const inputBase = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
 
   return (
     <Panel T={T} title="Assigned to this event" head={<span style={tiny(T)}>Who's running it</span>}>
@@ -72,7 +72,7 @@ function EventAssignments({ T, ev, update, contacts, setContacts, contactTags, s
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               {committees.map((c) => {
                 const on = committeeIds.includes(c.id);
-                return <button key={c.id} onClick={() => toggleCommittee(c.id)} style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${on ? T.accent : T.border}`, background: on ? T.accentSoft : T.surfaceAlt, color: on ? T.accent : T.textMuted, fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>{c.name}</button>;
+                return <button key={c.id} onClick={() => toggleCommittee(c.id)} style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${on ? T.accent : T.border}`, background: on ? T.accentSoft : T.surfaceAlt, color: on ? T.accent : T.textMuted, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>{c.name}</button>;
               })}
             </div>
           )}
@@ -83,7 +83,7 @@ function EventAssignments({ T, ev, update, contacts, setContacts, contactTags, s
           {chosenVols.length > 0 && (
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 10 }}>
               {chosenVols.map((p) => (
-                <span key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 8px 5px 12px", borderRadius: 20, border: `1.5px solid ${T.accent}`, background: T.accentSoft, color: T.accent, fontSize: 12.5, fontWeight: 600 }}>
+                <span key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 8px 5px 12px", borderRadius: 20, border: `1.5px solid ${T.accent}`, background: T.accentSoft, color: T.accent, fontSize: 14, fontWeight: 600 }}>
                   {fullName(p)}<button onClick={() => removeVolunteer(p.id)} style={{ border: "none", background: "none", color: T.accent, cursor: "pointer", fontSize: 15, lineHeight: 1, padding: 0 }}>×</button>
                 </span>
               ))}
@@ -93,8 +93,8 @@ function EventAssignments({ T, ev, update, contacts, setContacts, contactTags, s
           {volMatches.length > 0 && (
             <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginTop: 6, overflow: "hidden" }}>
               {volMatches.map((p) => (
-                <button key={p.id} onClick={() => addVolunteer(p.id)} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", border: "none", borderBottom: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: 13, cursor: "pointer" }}>
-                  {fullName(p)}{(p.tags || []).includes("Volunteer") ? "" : <span style={{ color: T.textDim, fontSize: 11.5 }}>  · will be tagged Volunteer</span>}
+                <button key={p.id} onClick={() => addVolunteer(p.id)} style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", border: "none", borderBottom: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: 14, cursor: "pointer" }}>
+                  {fullName(p)}{(p.tags || []).includes("Volunteer") ? "" : <span style={{ color: T.textDim, fontSize: 14 }}>  · will be tagged Volunteer</span>}
                 </button>
               ))}
             </div>
@@ -150,14 +150,14 @@ function PostcardPrinter({ T, contacts, orgInfo }) {
   return (
     <Page T={T} title="Postcards" help={HELP.postcards} sub="Print a postcard for a group of contacts — your message on the front, their address on the back.">
     <Panel T={T} title="Print postcards">
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>Each side prints on a separate page, so you can print double-sided or run the fronts and then the backs.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>Each side prints on a separate page, so you can print double-sided or run the fronts and then the backs.</p>
       <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
         <Select T={T} label="Size" value={size} onChange={setSize} options={[{ value: "4x6", label: '4×6"' }, { value: "5x7", label: '5×7"' }]} w={1} />
         <Field T={T} label="Heading" value={heading} onChange={setHeading} w={2} />
       </div>
       <div style={{ marginBottom: 12 }}>
-        <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
-        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, resize: "vertical", boxSizing: "border-box" }} />
+        <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
+        <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, resize: "vertical", boxSizing: "border-box" }} />
       </div>
       <div style={{ marginBottom: 12, maxWidth: 360 }}>
         <Select T={T} label="Send to" value={seg} onChange={setSeg} options={segs.map((x) => ({ value: x.id, label: `${x.label} (${contacts.filter(x.filter).length})` }))} />
@@ -275,7 +275,7 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
           {ev.ticket > 0 && <Stat T={T} n={money(revenue)} l="Ticket revenue" />}
         </div>
         {ev.ticket > 75 && (ev.fmvPerTicket === undefined || ev.fmvPerTicket === "") && (
-          <div style={{ background: T.orange + "1a", border: `1px solid ${T.orange}55`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 12.5, color: T.text, marginBottom: 12, lineHeight: 1.5 }}>
+          <div style={{ background: T.orange + "1a", border: `1px solid ${T.orange}55`, borderRadius: T.radiusMd, padding: "10px 14px", fontSize: 14, color: T.text, marginBottom: 12, lineHeight: 1.5 }}>
             Tickets are {money(ev.ticket)}. If attendees receive a meal or other benefit, the IRS requires a written statement of the deductible portion for payments over $75. Use <strong>Edit</strong> to enter the value of what attendees receive; each attendee’s <strong>Receipt</strong> will then state it.
           </div>
         )}
@@ -286,12 +286,12 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
           </Panel>
           {waitlist.length > 0 && (
             <Panel T={T} title={`Waitlist (${waitlist.length})`}>
-              <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>These people signed up after the event filled. No ticket payment has been taken. If a place opens, use “Give a place” — that registers them and takes payment if there's a ticket price.</p>
+              <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>These people signed up after the event filled. No ticket payment has been taken. If a place opens, use “Give a place” — that registers them and takes payment if there's a ticket price.</p>
               {waitlist.map((w, i) => (
                 <div key={w.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: i < waitlist.length - 1 ? `1px solid ${T.border}` : "none" }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text }}>{i + 1}. {w.name}</div>
-                    <div style={{ fontSize: 11.5, color: T.textMuted }}>Added {fmtDate(w.added)}</div>
+                    <div style={{ fontSize: 14.5, fontWeight: 600, color: T.text }}>{i + 1}. {w.name}</div>
+                    <div style={{ fontSize: 14, color: T.textMuted }}>Added {fmtDate(w.added)}</div>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                     <button onClick={() => ev.ticket > 0 ? setPromoting({ id: w.id, method: "Cash", checkNumber: "" }) : promoteFromWaitlist(w.id)} style={btn(T, "secondary", "sm")}>Give a place</button>
@@ -310,10 +310,10 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
             </Panel>
           )}
           <Panel T={T} title={`Registrations (${regs.length})`}>
-            {regs.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No one registered yet.</p> : regs.map((r) => (
+            {regs.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No one registered yet.</p> : regs.map((r) => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
                 <input type="checkbox" checked={!!r.attended} onChange={() => toggleAttend(r.id)} title="Attended" style={{ width: 16, height: 16, accentColor: T.green }} />
-                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600 }}>{r.name}</div>{r.paid > 0 && <div style={muted2(T)}>paid {money(r.paid)}{r.method ? ` · ${r.method}${r.checkNumber ? " #" + r.checkNumber : ""}` : ""}</div>}</div>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600 }}>{r.name}</div>{r.paid > 0 && <div style={muted2(T)}>paid {money(r.paid)}{r.method ? ` · ${r.method}${r.checkNumber ? " #" + r.checkNumber : ""}` : ""}</div>}</div>
                 {r.attended && <Badge T={T} tone={T.green}>here</Badge>}
                 {r.paid > 0 && <button onClick={() => printTicketReceipt(ev, r, r.contactId ? (contacts || []).find((c) => c.id === r.contactId) : null)} style={linkBtn(T)}>Receipt</button>}
                 <button onClick={() => removeReg(r.id)} style={{ ...linkBtn(T), color: T.red }}>Remove</button>
@@ -321,15 +321,15 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
             ))}
           </Panel>
         </div>
-        <Panel T={T} title="Financials" head={<span style={{ fontSize: 13, fontWeight: 700, color: netEvent >= 0 ? T.green : T.red }}>Net: {money(netEvent)}</span>}>
-          <div style={{ display: "flex", gap: 20, marginBottom: 12, fontSize: 13 }}>
+        <Panel T={T} title="Financials" head={<span style={{ fontSize: 14, fontWeight: 700, color: netEvent >= 0 ? T.green : T.red }}>Net: {money(netEvent)}</span>}>
+          <div style={{ display: "flex", gap: 20, marginBottom: 12, fontSize: 14 }}>
             <span>Ticket revenue: <strong>{money(revenue)}</strong></span>
             <span>Expenses: <strong>{money(totalExpenses)}</strong></span>
           </div>
           {expenses.map((e) => (
-            <div key={e.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
+            <div key={e.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
               <span>{e.desc}</span>
-              <span style={{ display: "flex", gap: 10, alignItems: "center" }}>{money(e.amount)}<button onClick={() => removeExpense(e.id)} style={{ ...linkBtn(T), color: T.red, fontSize: 11 }}>Remove</button></span>
+              <span style={{ display: "flex", gap: 10, alignItems: "center" }}>{money(e.amount)}<button onClick={() => removeExpense(e.id)} style={{ ...linkBtn(T), color: T.red, fontSize: 14 }}>Remove</button></span>
             </div>
           ))}
           <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "flex-end" }}>
@@ -351,21 +351,21 @@ function Events({ T, events, setEvents, contacts, setContacts, contactTags, setC
   const row = (e) => (
     <div key={e.id} onClick={() => setSel(e.id)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 8, cursor: "pointer", background: T.surface }}>
       <div style={{ textAlign: "center", minWidth: 46 }}>
-        <div style={{ fontSize: 11, color: T.textMuted, textTransform: "uppercase", fontWeight: 700 }}>{dayStart(e.date) ? dayStart(e.date).toLocaleDateString("en-US", { month: "short" }) : "No"}</div>
-        <div style={{ fontFamily: T.fontDisplay, fontSize: dayStart(e.date) ? 20 : 13, fontWeight: 800 }}>{dayStart(e.date) ? dayStart(e.date).getDate() : "date"}</div>
+        <div style={{ fontSize: 14, color: T.textMuted, textTransform: "uppercase", fontWeight: 700 }}>{dayStart(e.date) ? dayStart(e.date).toLocaleDateString("en-US", { month: "short" }) : "No"}</div>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: dayStart(e.date) ? 20 : 14, fontWeight: 800 }}>{dayStart(e.date) ? dayStart(e.date).getDate() : "date"}</div>
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 700 }}>{e.name}</div><div style={muted2(T)}>{e.time ? e.time + " · " : ""}{e.location || "No location"}{e.ticket > 0 ? " · " + money(e.ticket) : " · Free"}</div></div>
-      <div style={{ textAlign: "right" }}><div style={{ fontSize: 13, fontWeight: 700 }}>{(e.regs || []).length}{e.capacity > 0 ? `/${e.capacity}` : ""}</div><div style={muted2(T)}>registered</div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15, fontWeight: 700 }}>{e.name}</div><div style={muted2(T)}>{e.time ? e.time + " · " : ""}{e.location || "No location"}{e.ticket > 0 ? " · " + money(e.ticket) : " · Free"}</div></div>
+      <div style={{ textAlign: "right" }}><div style={{ fontSize: 14, fontWeight: 700 }}>{(e.regs || []).length}{e.capacity > 0 ? `/${e.capacity}` : ""}</div><div style={muted2(T)}>registered</div></div>
     </div>
   );
   return (
     <Page T={T} title="Events" help={HELP.events} sub="Lectures, tours, and fundraisers. Track registration, attendance, and ticket revenue."
       action={<button onClick={() => setEditing(blank())} style={btn(T)}>+ New event</button>}>
       {evs.length === 0 ? (
-        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📅</div><div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No events yet</div><div style={{ fontSize: 13, marginTop: 4 }}>Create your first event to start taking registrations.</div></div></Panel>
+        <Panel T={T}><div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}><div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>📅</div><div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No events yet</div><div style={{ fontSize: 14, marginTop: 4 }}>Create your first event to start taking registrations.</div></div></Panel>
       ) : (
         <>
-          <Panel T={T} title={`Upcoming (${upcoming.length})`}>{upcoming.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No upcoming events.</p> : upcoming.map(row)}</Panel>
+          <Panel T={T} title={`Upcoming (${upcoming.length})`}>{upcoming.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No upcoming events.</p> : upcoming.map(row)}</Panel>
           {past.length > 0 && <Panel T={T} title={`Past (${past.length})`}>{past.map(row)}</Panel>}
         </>
       )}
@@ -385,7 +385,7 @@ function EventRegister({ T, contacts, ticket, onAdd, atCapacity }) {
   };
   return (
     <>
-      {atCapacity && <div style={{ background: T.orange + "1a", border: `1px solid ${T.orange}55`, color: T.orange, borderRadius: T.radiusMd, padding: "8px 11px", fontSize: 12.5, fontWeight: 600, marginBottom: 12 }}>At capacity — registering adds to a waitlist.</div>}
+      {atCapacity && <div style={{ background: T.orange + "1a", border: `1px solid ${T.orange}55`, color: T.orange, borderRadius: T.radiusMd, padding: "8px 11px", fontSize: 14, fontWeight: 600, marginBottom: 12 }}>At capacity — registering adds to a waitlist.</div>}
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <button onClick={() => setMode("contact")} style={{ ...btn(T, mode === "contact" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
         <button onClick={() => setMode("guest")} style={{ ...btn(T, mode === "guest" ? "primary" : "secondary", "sm"), flex: 1 }}>Guest</button>
@@ -424,7 +424,7 @@ function EventEdit({ T, init, onSave, onCancel }) {
               <div style={{ flex: "0 0 220px" }}><Field T={T} label="Value of what each attendee receives ($)" value={e.fmvPerTicket === undefined ? "" : String(e.fmvPerTicket)} onChange={(v) => set("fmvPerTicket", v.replace(/[^0-9.]/g, ""))} placeholder="e.g. 40" /></div>
               <div style={{ flex: "1 1 220px" }}><Field T={T} label="What that is (optional)" value={e.fmvDesc || ""} onChange={(v) => set("fmvDesc", v)} placeholder="e.g. dinner and wine" /></div>
             </div>
-            <p style={{ fontSize: 11.5, color: T.textMuted, margin: "6px 0 0", lineHeight: 1.5 }}>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0", lineHeight: 1.5 }}>
               {e.fmvPerTicket !== undefined && e.fmvPerTicket !== ""
                 ? `Deductible portion per ticket: ${money(Math.max(0, Number(e.ticket) - (Number(e.fmvPerTicket) || 0)))}. Ticket receipts will state this.`
                 : "For a fundraiser, enter the value of the meal, drinks, or other benefits. Enter 0 if attendees receive nothing of value (the whole ticket is a gift). For a plain admission ticket, leave it blank."}
@@ -433,8 +433,8 @@ function EventEdit({ T, init, onSave, onCancel }) {
           </div>
         )}
         <div style={{ marginTop: 12 }}>
-          <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Notes</label>
-          <textarea value={e.notes} onChange={(ev) => set("notes", ev.target.value)} rows={3} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
+          <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Notes</label>
+          <textarea value={e.notes} onChange={(ev) => set("notes", ev.target.value)} rows={3} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
           <button onClick={onCancel} style={btn(T, "secondary")}>Cancel</button>

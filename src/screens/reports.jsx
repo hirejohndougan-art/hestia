@@ -133,9 +133,9 @@ function BoardPacket({ T, contacts, donations, payments, volHours, events, grant
   };
   return (
     <Panel T={T} title="Board Packet">
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>Generate a printable meeting-prep packet: membership status, finances, upcoming events, open tasks, and active grants.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>Generate a printable meeting-prep packet: membership status, finances, upcoming events, open tasks, and active grants.</p>
       <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
-        <div style={{ flex: "0 0 auto" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Meeting date</label><input type="date" value={meetingDate} onChange={(e) => setMeetingDate(e.target.value)} style={{ border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text }} /></div>
+        <div style={{ flex: "0 0 auto" }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Meeting date</label><input type="date" value={meetingDate} onChange={(e) => setMeetingDate(e.target.value)} style={{ border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text }} /></div>
         <button onClick={printIt} style={btn(T)}>Print packet</button>
       </div>
     </Panel>
@@ -182,12 +182,12 @@ function AnnualReport({ T, contacts, donations, payments, volHours, events, gran
   return (
     <Panel T={T} title="Annual Report">
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14 }}>
-        <select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 12px", fontSize: 13, color: T.text }}>
+        <select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} style={{ border: "1px solid " + T.border, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 12px", fontSize: 14, color: T.text }}>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
         <button onClick={printIt} style={btn(T)}>Print {selectedYear} report</button>
       </div>
-      <div style={{ fontSize: 13, color: T.textMuted }}>
+      <div style={{ fontSize: 14, color: T.textMuted }}>
         <p>Generates a printable one-page summary of membership, giving, volunteer hours, events, and grants for the selected year.</p>
       </div>
     </Panel>
@@ -227,7 +227,7 @@ function ReportsCenter({ T, salesHistory, setSalesHistory, addPayment, onCashRef
       background: cat === c.id ? T.accentSoft : "transparent", fontFamily: "inherit",
     }}>
       <span style={{ fontSize: 15, lineHeight: 1, width: 18, textAlign: "center" }}>{c.icon}</span>
-      <span style={{ fontSize: 13.5, fontWeight: cat === c.id ? 700 : 500, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
+      <span style={{ fontSize: 14.5, fontWeight: cat === c.id ? 700 : 500, color: cat === c.id ? T.accent : T.text }}>{c.label}</span>
     </button>
   );
 
@@ -264,13 +264,13 @@ function BadAddressReport({ T, contacts, saveContact }) {
   };
   return (
     <Panel T={T} title={null}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px" }}>Contacts marked with a bad address — from the ✉ button in the Contacts list, or the checkbox on their profile's mailing address. They're skipped by letters, labels, envelopes, and postcards until you uncheck it.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px" }}>Contacts marked with a bad address — from the ✉ button in the Contacts list, or the checkbox on their profile's mailing address. They're skipped by letters, labels, envelopes, and postcards until you uncheck it.</p>
       {flagged.length === 0 ? (
-        <p style={{ fontSize: 13, color: T.textDim, textAlign: "center", padding: "20px 0" }}>No one is currently flagged.</p>
+        <p style={{ fontSize: 14, color: T.textDim, textAlign: "center", padding: "20px 0" }}>No one is currently flagged.</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 11.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 14 }}>
               <th style={{ padding: "6px 8px" }}>Contact</th><th style={{ padding: "6px 8px" }}>Address on file</th><th style={{ padding: "6px 8px" }}>City / State / ZIP</th><th style={{ padding: "6px 8px" }}>Phone</th><th style={{ padding: "6px 8px" }}></th>
             </tr></thead>
             <tbody>
@@ -280,7 +280,7 @@ function BadAddressReport({ T, contacts, saveContact }) {
                   <td style={{ padding: "6px 8px" }}>{[c.addr1, c.addr2].filter(Boolean).join(" ")}</td>
                   <td style={{ padding: "6px 8px" }}>{[c.city, c.state, c.zip].filter(Boolean).join(", ")}</td>
                   <td style={{ padding: "6px 8px", color: T.textMuted }}>{c.phone1 || c.cell || c.landline || ""}</td>
-                  <td style={{ padding: "6px 8px" }}><button onClick={() => saveContact({ ...c, addressBad: false })} style={{ ...linkBtn(T), fontSize: 12 }}>Clear flag</button></td>
+                  <td style={{ padding: "6px 8px" }}><button onClick={() => saveContact({ ...c, addressBad: false })} style={{ ...linkBtn(T), fontSize: 14 }}>Clear flag</button></td>
                 </tr>
               ))}
             </tbody>
@@ -298,12 +298,12 @@ function GivingTiersEditor({ T, tiers, setTiers }) {
   const upd = (i, patch) => setTiers(list.map((t, x) => x === i ? { ...t, ...patch } : t));
   const add = () => setTiers([...list, { name: "New level", min: 0 }]);
   const del = (i) => appConfirm(`Remove the \u201c${list[i].name}\u201d giving level? Donors aren't affected \u2014 this only changes how they're grouped in reports.`).then((ok) => { if (ok) setTiers(list.filter((_, x) => x !== i)); });
-  const fs = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13.5, color: T.text, outline: "none" };
+  const fs = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 14.5, color: T.text, outline: "none" };
   return (
     <Panel T={T} title="Giving levels" head={<button onClick={add} style={btn(T, "secondary", "sm")}>+ Add level</button>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Recognition tiers based on how much someone gives in a year — used by the “Donors by giving level” report for donor walls and annual reports. These are separate from membership levels above, which are about dues.</p>
-      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
-        <thead><tr style={{ textAlign: "left", color: T.textMuted, fontSize: 11.5, borderBottom: `2px solid ${T.border}` }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Recognition tiers based on how much someone gives in a year — used by the “Donors by giving level” report for donor walls and annual reports. These are separate from membership levels above, which are about dues.</p>
+      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
+        <thead><tr style={{ textAlign: "left", color: T.textMuted, fontSize: 14, borderBottom: `2px solid ${T.border}` }}>
           <th style={{ padding: "6px 8px" }}>Level name</th><th style={{ padding: "6px 8px" }}>Given at least</th><th style={{ padding: "6px 8px", width: 70 }}></th>
         </tr></thead>
         <tbody>
@@ -371,34 +371,34 @@ function GivingTiersReport({ T, contacts, donations, givingTiers }) {
           <div style={{ flex: "1 1 150px" }}><Field T={T} label="From" type="date" value={from} onChange={setFrom} w={130} /></div>
           <div style={{ flex: "1 1 150px" }}><Field T={T} label="To" type="date" value={to} onChange={setTo} w={130} /></div>
         </>}
-        <div style={{ fontSize: 12.5, color: T.textMuted, paddingBottom: 8 }}>{totals.size} donor{totals.size === 1 ? "" : "s"} · {money(grandTotal)} total</div>
+        <div style={{ fontSize: 14, color: T.textMuted, paddingBottom: 8 }}>{totals.size} donor{totals.size === 1 ? "" : "s"} · {money(grandTotal)} total</div>
       </div>
-      <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>Tiers are set under Settings → Membership Levels. Someone's level here reflects what they gave in {periodLabel} only — it isn't their membership level.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>Tiers are set under Settings → Membership Levels. Someone's level here reflects what they gave in {periodLabel} only — it isn't their membership level.</p>
       {grouped.length === 0 ? (
-        <p style={{ fontSize: 13, color: T.textDim, textAlign: "center", padding: "20px 0" }}>No donations recorded in {periodLabel}.</p>
+        <p style={{ fontSize: 14, color: T.textDim, textAlign: "center", padding: "20px 0" }}>No donations recorded in {periodLabel}.</p>
       ) : grouped.map((g) => (
         <div key={g.tier.name} style={{ marginBottom: 16 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6, paddingBottom: 4, borderBottom: `2px solid ${T.border}` }}>
             <span style={{ fontFamily: T.fontDisplay, fontSize: 14.5, fontWeight: 800, color: T.text }}>{g.tier.name}</span>
-            <span style={{ fontSize: 11.5, color: T.textMuted }}>{money(g.tier.min)}+ · {g.donors.length} donor{g.donors.length === 1 ? "" : "s"}</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>{money(g.tier.min)}+ · {g.donors.length} donor{g.donors.length === 1 ? "" : "s"}</span>
           </div>
           {g.donors.map(([n, amt, k]) => (
-            <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "5px 2px", fontSize: 13, borderBottom: `1px solid ${T.border}` }}>
+            <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "5px 2px", fontSize: 14, borderBottom: `1px solid ${T.border}` }}>
               <span style={{ color: T.text }}>{n}</span><span style={{ color: T.textMuted }}>{money(amt)}</span>
             </div>
           ))}
         </div>
       ))}
-      {anonCount > 0 && <p style={{ fontSize: 12, color: T.textMuted, marginTop: 4 }}>{anonCount} anonymous gift{anonCount === 1 ? "" : "s"} ({money(anonTotal)}) {anonCount === 1 ? "is" : "are"} in the total but never listed by name.</p>}
+      {anonCount > 0 && <p style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{anonCount} anonymous gift{anonCount === 1 ? "" : "s"} ({money(anonTotal)}) {anonCount === 1 ? "is" : "are"} in the total but never listed by name.</p>}
       {belowLowest.length > 0 && (
-        <p style={{ fontSize: 12, color: T.textMuted, marginTop: 4 }}>{belowLowest.length} donor{belowLowest.length === 1 ? "" : "s"} gave below the lowest tier and {belowLowest.length === 1 ? "isn't" : "aren't"} listed above.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{belowLowest.length} donor{belowLowest.length === 1 ? "" : "s"} gave below the lowest tier and {belowLowest.length === 1 ? "isn't" : "aren't"} listed above.</p>
       )}
       {softCredits.size > 0 && (
         <div style={{ marginTop: 18, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.text, marginBottom: 6 }}>Soft credits</div>
-          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.5 }}>Recognized for bringing in a gift. These amounts are already counted under the actual donor above — they are not added to the total.</p>
+          <div style={{ fontSize: 14, fontWeight: 700, color: T.text, marginBottom: 6 }}>Soft credits</div>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.5 }}>Recognized for bringing in a gift. These amounts are already counted under the actual donor above — they are not added to the total.</p>
           {Array.from(softCredits.entries()).sort((a, b) => compareNames(a[0], b[0])).map(([n, amt]) => (
-            <div key={n} style={{ display: "flex", justifyContent: "space-between", padding: "4px 2px", fontSize: 12.5 }}>
+            <div key={n} style={{ display: "flex", justifyContent: "space-between", padding: "4px 2px", fontSize: 14 }}>
               <span style={{ color: T.text }}>{n}</span><span style={{ color: T.textMuted }}>{money(amt)} influenced</span>
             </div>
           ))}
@@ -423,13 +423,13 @@ function WelcomeCalls({ T, contacts, donations, saveContact }) {
   const phone = (c) => c.cell || c.landline || c.work || "";
   return (
     <Panel T={T} title={null} head={<Badge T={T} tone={rows.length ? T.accent : undefined}>{rows.length}</Badge>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>A short thank-you call to a first-time donor or a new member is the single best way to see them again next year. Logging the call (or marking them welcomed another way) takes them off this list and off the Dashboard. It also appears on their communication log.</p>
-      {rows.length === 0 ? <p style={{ fontSize: 13, color: T.textDim }}>Everyone new has been welcomed.</p> : (
-        <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>A short thank-you call to a first-time donor or a new member is the single best way to see them again next year. Logging the call (or marking them welcomed another way) takes them off this list and off the Dashboard. It also appears on their communication log.</p>
+      {rows.length === 0 ? <p style={{ fontSize: 14, color: T.textDim }}>Everyone new has been welcomed.</p> : (
+        <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr>{["Name", "Why", "Date", "Amount", "Phone", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{rows.map(({ c, why, date, amount }) => (
             <tr key={c.id + why} style={{ borderBottom: `1px solid ${T.border}` }}>
-              <Td T={T} name><button onClick={() => ctx.openContact && ctx.openContact(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, cursor: "pointer", fontSize: 13 }}>{listName(c)}</button></Td>
+              <Td T={T} name><button onClick={() => ctx.openContact && ctx.openContact(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, cursor: "pointer", fontSize: 14 }}>{listName(c)}</button></Td>
               <Td T={T}>{why}</Td><Td T={T}>{fmtAnyDate(date)}</Td><Td T={T}>{amount ? money(amount) : ""}</Td><Td T={T}>{phone(c) || <span style={{ color: T.textDim }}>no phone</span>}</Td>
               <Td T={T}><span style={{ display: "flex", gap: 8 }}><button onClick={() => log(c, "call", "Welcome call")} style={btn(T, "secondary", "sm")}>Log call</button><button onClick={() => log(c, "note", "Welcomed (not by phone)")} style={linkBtn(T)}>Welcomed another way</button></span></Td>
             </tr>))}</tbody>
@@ -452,13 +452,13 @@ function TermRebuild({ T, contacts, payments, levels, saveContact }) {
   });
   return (
     <Panel T={T} title={null}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>From now on Hestia records a membership term each time you record or renew a membership. This fills in the years before that from each member{"\u2019"}s past dues payments: one term per payment, its level from the payment description, and whether it was a renewal, rejoin or upgrade from the gaps between them. A first payment within 45 days of the member{"\u2019"}s join date counts as their joining; otherwise it{"\u2019"}s marked <strong>Unknown</strong> rather than guessed. Nothing is saved until you choose Save.</p>
-      {saved ? <p style={{ fontSize: 13, color: T.green }}>Saved {saved} rebuilt term{saved === 1 ? "" : "s"}. The Membership activity and Renewal rate reports now include them.</p>
-        : !plan.length ? <p style={{ fontSize: 13, color: T.textDim }}>Nothing to rebuild {"\u2014"} every member either already has a history or has no past dues payments on file.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>From now on Hestia records a membership term each time you record or renew a membership. This fills in the years before that from each member{"\u2019"}s past dues payments: one term per payment, its level from the payment description, and whether it was a renewal, rejoin or upgrade from the gaps between them. A first payment within 45 days of the member{"\u2019"}s join date counts as their joining; otherwise it{"\u2019"}s marked <strong>Unknown</strong> rather than guessed. Nothing is saved until you choose Save.</p>
+      {saved ? <p style={{ fontSize: 14, color: T.green }}>Saved {saved} rebuilt term{saved === 1 ? "" : "s"}. The Membership activity and Renewal rate reports now include them.</p>
+        : !plan.length ? <p style={{ fontSize: 14, color: T.textDim }}>Nothing to rebuild {"\u2014"} every member either already has a history or has no past dues payments on file.</p>
         : <>
-          <p style={{ fontSize: 13, color: T.text, margin: "0 0 10px" }}><strong>{total}</strong> term{total === 1 ? "" : "s"} for <strong>{plan.length}</strong> member{plan.length === 1 ? "" : "s"}{unknown ? ` \u00b7 ${unknown} marked Unknown` : ""}.</p>
+          <p style={{ fontSize: 14, color: T.text, margin: "0 0 10px" }}><strong>{total}</strong> term{total === 1 ? "" : "s"} for <strong>{plan.length}</strong> member{plan.length === 1 ? "" : "s"}{unknown ? ` \u00b7 ${unknown} marked Unknown` : ""}.</p>
           <div style={{ maxHeight: 360, overflow: "auto", border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
-            <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead><tr>{["Member", "Paid", "Level", "Kind", "Term", "Amount"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
               <tbody>{plan.slice().sort((a, b) => byLastName(a.c, b.c)).flatMap(({ c, terms }) => terms.map((t, i) => (
                 <tr key={c.id + i} style={{ borderBottom: `1px solid ${T.border}` }}>
@@ -530,13 +530,13 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
   };
   const noLevelPanel = noLevel.length > 0 && (
     <div style={{ marginTop: 22, paddingTop: 16, borderTop: `1px solid ${T.border}` }}>
-      <div style={{ fontSize: 14, fontWeight: 700, color: T.text, marginBottom: 4 }}>Status but no membership level ({noLevel.length})</div>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>A status only means something with a level. These contacts have one without a level, so some counts treat them as members. Clear the status, or open the contact and pick a level if they really are a member.</p>
+      <div style={{ fontSize: 15, fontWeight: 700, color: T.text, marginBottom: 4 }}>Status but no membership level ({noLevel.length})</div>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>A status only means something with a level. These contacts have one without a level, so some counts treat them as members. Clear the status, or open the contact and pick a level if they really are a member.</p>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-        <span style={{ fontSize: 12.5, color: T.textMuted }}>{clearCount ? `${clearCount} selected` : ""}</span>
+        <span style={{ fontSize: 14, color: T.textMuted }}>{clearCount ? `${clearCount} selected` : ""}</span>
         <button onClick={() => setClearPick(clearCount === noLevel.length ? {} : Object.fromEntries(noLevel.map((c) => [c.id, true])))} style={linkBtn(T)}>{clearCount === noLevel.length ? "Clear selection" : "Select all"}</button>
       </div>
-      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead><tr>{["", "Contact", "Type", "Status now", "Tags"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
         <tbody>{noLevel.map((c) => (
           <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
@@ -550,30 +550,30 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
 
   return (
     <Panel T={T} title={null}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px", lineHeight: 1.55 }}>
         Hestia doesn't change anyone's status automatically — a renewal date passing could mean they lapsed, or just that they paid in person and it hasn't been recorded. This shows where a status and a renewal date disagree so you can decide.
       </p>
       <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 14, flexWrap: "wrap" }}>
         <div>
-          <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Grace period</label>
+          <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Grace period</label>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <input type="number" min="0" max="365" value={graceDays} onChange={(e) => setGraceDays(Math.max(0, Number(e.target.value) || 0))} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13.5, color: T.text, outline: "none" }} />
-            <span style={{ fontSize: 12.5, color: T.textMuted }}>days past renewal before counting someone lapsed (the same setting is under Settings {"\u2192"} Membership Levels, and decides renewal vs. rejoin)</span>
+            <input type="number" min="0" max="365" value={graceDays} onChange={(e) => setGraceDays(Math.max(0, Number(e.target.value) || 0))} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 14.5, color: T.text, outline: "none" }} />
+            <span style={{ fontSize: 14, color: T.textMuted }}>days past renewal before counting someone lapsed (the same setting is under Settings {"\u2192"} Membership Levels, and decides renewal vs. rejoin)</span>
           </div>
         </div>
       </div>
 
       {suggestions.length === 0 ? (
-        <p style={{ fontSize: 13, color: T.textDim, textAlign: "center", padding: "20px 0" }}>Every member's status matches their renewal date. Nothing to review.</p>
+        <p style={{ fontSize: 14, color: T.textDim, textAlign: "center", padding: "20px 0" }}>Every member's status matches their renewal date. Nothing to review.</p>
       ) : (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 10 }}>
-            <span style={{ fontSize: 12.5, color: T.textMuted }}><b style={{ color: T.text }}>{suggestions.length}</b> need review{pickedCount ? ` \u00b7 ${pickedCount} selected` : ""}</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}><b style={{ color: T.text }}>{suggestions.length}</b> need review{pickedCount ? ` \u00b7 ${pickedCount} selected` : ""}</span>
             <button onClick={() => setPicked(allPicked ? {} : Object.fromEntries(suggestions.map((sg) => [sg.c.id, true])))} style={linkBtn(T)}>{allPicked ? "Clear selection" : "Select all"}</button>
           </div>
           <div style={{ overflowX: "auto" }}>
-            <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 11.5 }}>
+            <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+              <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 14 }}>
                 <th style={{ padding: "6px 8px", width: 30 }}></th>
                 <th style={{ padding: "6px 8px" }}>Member</th><th style={{ padding: "6px 8px" }}>Level</th>
                 <th style={{ padding: "6px 8px" }}>Renewal</th><th style={{ padding: "6px 8px" }}>Now</th><th style={{ padding: "6px 8px" }}>Suggested</th><th style={{ padding: "6px 8px" }}>Why they lapsed (optional)</th>
@@ -584,10 +584,10 @@ function StatusReviewReport({ T, contacts, saveContact, levels }) {
                     <td style={{ padding: "6px 8px" }}><input type="checkbox" checked={!!picked[c.id]} onChange={(e) => setPicked((p) => ({ ...p, [c.id]: e.target.checked }))} style={{ width: 15, height: 15, accentColor: T.accent }} /></td>
                     <td style={{ padding: "6px 8px", fontWeight: 600 }}>{listName(c)}</td>
                     <td style={{ padding: "6px 8px" }}>{c.level}</td>
-                    <td style={{ padding: "6px 8px", color: T.textMuted }}>{fmtDate(c.renews) || "\u2014"}{dd != null && <span style={{ marginLeft: 6, fontSize: 11.5 }}>({dd < 0 ? `${-dd}d ago` : `in ${dd}d`})</span>}</td>
+                    <td style={{ padding: "6px 8px", color: T.textMuted }}>{fmtDate(c.renews) || "\u2014"}{dd != null && <span style={{ marginLeft: 6, fontSize: 14 }}>({dd < 0 ? `${-dd}d ago` : `in ${dd}d`})</span>}</td>
                     <td style={{ padding: "6px 8px", color: toneOf(c.status) }}>{label[c.status] || c.status}</td>
                     <td style={{ padding: "6px 8px", fontWeight: 700, color: toneOf(should) }}>{label[should]}</td>
-                    <td style={{ padding: "6px 8px" }}>{should === "lapsed" ? <select aria-label={`Why ${listName(c)} lapsed`} value={reasons[c.id] || ""} onChange={(e) => setReasons((x) => ({ ...x, [c.id]: e.target.value }))} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "4px 6px", fontSize: 12.5, color: T.text }}><option value="">Not known</option>{LAPSE_REASONS.map((x) => <option key={x}>{x}</option>)}</select> : null}</td>
+                    <td style={{ padding: "6px 8px" }}>{should === "lapsed" ? <select aria-label={`Why ${listName(c)} lapsed`} value={reasons[c.id] || ""} onChange={(e) => setReasons((x) => ({ ...x, [c.id]: e.target.value }))} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "4px 6px", fontSize: 14, color: T.text }}><option value="">Not known</option>{LAPSE_REASONS.map((x) => <option key={x}>{x}</option>)}</select> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -621,18 +621,18 @@ function UnreachableByMailReport({ T, contacts, startBatchEmail }) {
       <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
         <Select T={T} label="Scope" value={scope} onChange={setScope} options={[{ value: "members", label: "Members only" }, { value: "all", label: "All contacts" }]} w={170} />
       </div>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px" }}>Anyone with no street address on file, or one flagged bad, so every letter, label, envelope, and postcard mailing skips them automatically.</p>
-      <div style={{ display: "flex", gap: 14, marginBottom: 14, fontSize: 12.5, color: T.textMuted, flexWrap: "wrap" }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px" }}>Anyone with no street address on file, or one flagged bad, so every letter, label, envelope, and postcard mailing skips them automatically.</p>
+      <div style={{ display: "flex", gap: 14, marginBottom: 14, fontSize: 14, color: T.textMuted, flexWrap: "wrap" }}>
         <span><b style={{ color: T.text }}>{missed.length}</b> can't be reached by mail</span>
         <span><b style={{ color: T.accent }}>{withEmail.length}</b> reachable by email instead</span>
         {noWayToReach.length > 0 && <span><b style={{ color: T.red }}>{noWayToReach.length}</b> reachable by neither — needs a phone call or updated info</span>}
       </div>
       {missed.length === 0 ? (
-        <p style={{ fontSize: 13, color: T.textDim, textAlign: "center", padding: "20px 0" }}>Everyone in this scope has a usable mailing address.</p>
+        <p style={{ fontSize: 14, color: T.textDim, textAlign: "center", padding: "20px 0" }}>Everyone in this scope has a usable mailing address.</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 11.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 14 }}>
               <th style={{ padding: "6px 8px" }}>Contact</th><th style={{ padding: "6px 8px" }}>Level</th><th style={{ padding: "6px 8px" }}>Why excluded</th><th style={{ padding: "6px 8px" }}>Email</th><th style={{ padding: "6px 8px" }}>Phone</th>
             </tr></thead>
             <tbody>
@@ -736,15 +736,15 @@ function DuesPaidReport({ T, contacts, payments, levels, orgName }) {
           </>}
           <div style={{ flex: "1 1 160px" }}><Select T={T} label="Level" value={level} onChange={setLevel} options={[{ value: "", label: "All levels" }, ...levelOpts.map((l) => ({ value: l, label: l }))]} w={170} /></div>
         </div>
-        <div style={{ display: "flex", gap: 14, marginTop: 12, fontSize: 12.5, color: T.textMuted, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 14, marginTop: 12, fontSize: 14, color: T.textMuted, flexWrap: "wrap" }}>
           <span><b style={{ color: T.green }}>{paidCount}</b> paid</span>
           <span><b style={{ color: T.red }}>{unpaidCount}</b> not paid</span>
           <span>{yearLabel}{level ? " · " + level : ""}</span>
           {mode !== "unpaid" && <span><b style={{ color: T.text }}>{money(totalPaid)}</b> received</span>}
         </div>
         <div style={{ marginTop: 12, overflowX: "auto" }}>
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 11.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead><tr style={{ textAlign: "left", borderBottom: `2px solid ${T.border}`, color: T.textMuted, fontSize: 14 }}>
               <th style={{ padding: "6px 8px" }}>Member</th><th style={{ padding: "6px 8px" }}>Level</th><th style={{ padding: "6px 8px" }}>Paid on</th><th style={{ padding: "6px 8px", textAlign: "right" }}>Amount</th><th style={{ padding: "6px 8px" }}>Method</th><th style={{ padding: "6px 8px" }}>Ref</th>
             </tr></thead>
             <tbody>
@@ -794,8 +794,8 @@ function TaskReport({ T, tasks, contacts, committees }) {
     const body = rows.map((t) => `<tr${t.done ? ' style="opacity:.55"' : ""}><td><strong>${E(t.title)}</strong>${t.description ? `<br><span style="color:#888;font-size:12px">${E(t.description)}</span>` : ""}</td><td>${E(t.priority)}</td><td>${t.due ? fmtDate(t.due) : "—"}</td><td>${E(assignedLabel(t))}</td><td>${t.done ? "✓ Done" : "Pending"}</td></tr>`).join("");
     printHTML(`Task report — ${parts}`, `<h1>Task report</h1><p style="color:#666;font-size:13px">${parts} · ${rows.length} task${rows.length === 1 ? "" : "s"} · ${fmtDate(todayISO())}</p><table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr style="text-align:left;border-bottom:2px solid #ccc"><th>Task</th><th>Priority</th><th>Due</th><th>Assigned</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`);
   };
-  const sel = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
-  const lbl = (t) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{t}</label>;
+  const sel = { border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box", width: "100%" };
+  const lbl = (t) => <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{t}</label>;
   return (
     <>
       <Panel T={T} title="Report options">
@@ -808,8 +808,8 @@ function TaskReport({ T, tasks, contacts, committees }) {
         <div style={{ marginTop: 14 }}><button onClick={printReport} style={btn(T)} disabled={rows.length === 0}>Print report</button></div>
       </Panel>
       <Panel T={T} title={`Tasks — ${parts}`} head={<Badge T={T} tone={T.accent}>{rows.length}</Badge>}>
-        {rows.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No tasks match these filters.</p> : (
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        {rows.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No tasks match these filters.</p> : (
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Task", "Priority", "Due", "Assigned", "Status"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {rows.map((t) => (
@@ -845,8 +845,8 @@ function GrantReport({ T, grants, cfg }) {
         <Stat T={T} n={awardedCount} l="Awarded" />
       </div>
       <Panel T={T} title="Portfolio" head={gs.length > 0 ? <button onClick={printSummary} style={btn(T, "secondary", "sm")}>Print summary</button> : null}>
-        {gs.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No grants tracked yet. Add one on the Grants page.</p> : (
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        {gs.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No grants tracked yet. Add one on the Grants page.</p> : (
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Funder", "Program", "Stage", "Requested", "Awarded", ""].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {gs.slice().sort((a, b) => byText(a.funder, b.funder) || byText(a.program, b.program)).map((g) => (
@@ -1421,8 +1421,8 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
     const same = cur && String(cur.col).toLowerCase() === col.toLowerCase();
     setPreviewSort({ ...sortForColumn(previewHTML.raw, col), dir: same && cur.dir !== "desc" ? "desc" : "asc" });
   };
-  const selStyle = { border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text, outline: "none" };
-  const fLabel = (text) => <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>{text}</div>;
+  const selStyle = { border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14, color: T.text, outline: "none" };
+  const fLabel = (text) => <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>{text}</div>;
   const body = (
     <>
       {tabs}
@@ -1434,10 +1434,10 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
           <div key={label} style={{ marginBottom: 14 }}>
             {/* dark bar so each group stands out (0.9.103) — the theme's text colour as the
                 background and its page colour for the words, so it reads in light and dark themes */}
-            <div data-report-group={label} style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: T.bg, background: T.text, borderRadius: T.radiusSm, padding: "6px 10px", marginBottom: 4 }}>{label}</div>
+            <div data-report-group={label} style={{ fontSize: 14, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase", color: T.bg, background: T.text, borderRadius: T.radiusSm, padding: "6px 10px", marginBottom: 4 }}>{label}</div>
             {rs.map((r) => { const on = current && current.id === r.id; return (
               <button key={r.id} data-report={r.id} onClick={() => setReportId(r.id)} aria-current={on ? "page" : undefined}
-                style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "6px 10px", marginBottom: 1, border: "none", borderRadius: T.radiusSm, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, fontSize: 13, fontWeight: on ? 700 : 500 }}>
+                style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "6px 10px", marginBottom: 1, border: "none", borderRadius: T.radiusSm, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, fontSize: 14, fontWeight: on ? 700 : 500 }}>
                 <span style={{ width: 18, textAlign: "center", flexShrink: 0 }}>{r.icon}</span><span>{r.title}</span>
               </button>
             ); })}
@@ -1449,7 +1449,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
         <h2 style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, margin: 0, flex: "1 1 auto" }}>{current.title}</h2>
         {!current.special && <button onClick={() => previewHTML && printHTML(current.title, previewHTML.raw, undefined, undefined, { sort: previewHTML.sort })} style={btn(T, "primary", "sm")}>Print</button>}
       </div>}
-      {current && <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.5, margin: "0 0 14px", maxWidth: 720 }}>{current.desc}</p>}
+      {current && <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5, margin: "0 0 14px", maxWidth: 720 }}>{current.desc}</p>}
 
       {/* 2. only the filters this report uses */}
       {(uses.length > 0 || (current && current.id === "memroster")) && (
@@ -1474,7 +1474,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
             <option>All lists</option>
             {allLists.map((l) => <option key={l}>{l}</option>)}
           </select></div>}
-          {current && current.id === "memroster" && <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: T.text, cursor: "pointer", paddingBottom: 8 }}><input type="checkbox" checked={rosterNeedsAddress} onChange={(e) => setRosterNeedsAddress(e.target.checked)} />Only members with an address</label>}
+          {current && current.id === "memroster" && <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, color: T.text, cursor: "pointer", paddingBottom: 8 }}><input type="checkbox" checked={rosterNeedsAddress} onChange={(e) => setRosterNeedsAddress(e.target.checked)} />Only members with an address</label>}
           {(filtersActive || listFilter !== "All lists") && <button onClick={() => { clearFilters(); setListFilter("All lists"); }} style={{ ...linkBtn(T), paddingBottom: 9 }}>Clear filters</button>}
         </div>
       )}
@@ -1506,7 +1506,7 @@ function Reports({ T, contacts, saveContact, donations, stock, payments, levels,
             .row .k{color:#64748b;} .tot{font-weight:800;border-bottom:none;border-top:2px solid #e2e8f0;margin-top:4px;}
           </style>${safeHTML(markRecordLinks(markSortHeaders(previewHTML.sorted, previewHTML.sort)))}` }} onClick={onPreviewClick} />
         </div>
-        <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>Click a column heading to sort by it; click again to reverse. Print keeps the order shown. Click a person to open them; Back on their page brings you here again.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0 0" }}>Click a column heading to sort by it; click again to reverse. Print keeps the order shown. Click a person to open them; Back on their page brings you here again.</p>
       </Panel>}
       </div>
       </div>
@@ -1567,9 +1567,9 @@ function BankDeposits({ T, payments, donations }) {
   return (
     <>
       <Panel T={T} title="Not yet deposited" head={<Badge T={T} tone={pending.length ? T.orange : T.green}>{pending.length} item{pending.length === 1 ? "" : "s"}</Badge>}>
-        <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Cash and checks received (dues, gifts, event tickets, shop sales, grants) that aren’t in a recorded deposit yet. Tick what’s going to the bank, then record it — the slip prints and those items drop off this list. Card and online payments go straight to the bank, so they aren’t listed.</p>
-        {pending.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Everything received in cash or check has been deposited.</p> : (
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>Cash and checks received (dues, gifts, event tickets, shop sales, grants) that aren’t in a recorded deposit yet. Tick what’s going to the bank, then record it — the slip prints and those items drop off this list. Card and online payments go straight to the bank, so they aren’t listed.</p>
+        {pending.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Everything received in cash or check has been deposited.</p> : (
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["", "Date", "From", "For", "Method", "Check #", "Amount"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>{pending.map((r) => { const k = r.kind + ":" + r.id; return (
               <tr key={k} style={{ borderBottom: `1px solid ${T.border}` }}>
@@ -1583,15 +1583,15 @@ function BankDeposits({ T, payments, donations }) {
           <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginTop: 14 }}>
             <div style={{ flex: "0 0 170px" }}><Field T={T} label="Deposit date" value={date} onChange={setDate} type="date" /></div>
             <div style={{ flex: "1 1 200px" }}><Field T={T} label="Note (optional)" value={note} onChange={setNote} placeholder="e.g. First Bank, slip #" /></div>
-            <div style={{ fontSize: 13, color: T.textMuted, paddingBottom: 9 }}>{checks.length} check{checks.length === 1 ? "" : "s"} {money(checkTotal)} · cash {money(cash)} · <strong style={{ color: T.text }}>{money(cash + checkTotal)}</strong></div>
+            <div style={{ fontSize: 14, color: T.textMuted, paddingBottom: 9 }}>{checks.length} check{checks.length === 1 ? "" : "s"} {money(checkTotal)} · cash {money(cash)} · <strong style={{ color: T.text }}>{money(cash + checkTotal)}</strong></div>
             <button onClick={record} disabled={!chosen.length} style={btn(T)}>Record deposit & print slip</button>
           </div>
         )}
       </Panel>
       <Panel T={T} title="Deposit history">
-        {deposits.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No deposits recorded yet.</p> : deposits.map((d) => (
+        {deposits.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No deposits recorded yet.</p> : deposits.map((d) => (
           <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-            <div><div style={{ fontSize: 13.5, fontWeight: 700 }}>{fmtAnyDate(d.date)} · {money(d.total)}</div><div style={{ fontSize: 12, color: T.textMuted }}>{(d.items || []).length} items · checks {money(d.checks)} · cash {money(d.cash)}{d.note ? " · " + d.note : ""}</div></div>
+            <div><div style={{ fontSize: 14.5, fontWeight: 700 }}>{fmtAnyDate(d.date)} · {money(d.total)}</div><div style={{ fontSize: 14, color: T.textMuted }}>{(d.items || []).length} items · checks {money(d.checks)} · cash {money(d.cash)}{d.note ? " · " + d.note : ""}</div></div>
             <div style={{ display: "flex", gap: 10 }}><button onClick={() => printSlip(d)} style={linkBtn(T)}>Print slip</button><button onClick={() => undo(d)} style={{ ...linkBtn(T), color: T.red }}>Undo</button></div>
           </div>
         ))}
@@ -1613,11 +1613,11 @@ function AccountingExport({ T, payments, donations, inDateRange, filterFrom, fil
   };
   return (
     <Panel T={T} title={null}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>Every income item in the date range above as a spreadsheet: date, category, fund, who, method, check number, and amount. Open it in Excel, hand it to your bookkeeper, or import it into QuickBooks (map “Income category” to your income accounts). Uses the same rules as the Treasurer’s report, so the totals match.</p>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 12, cursor: "pointer" }}><input type="checkbox" checked={withInkind} onChange={(e) => setWithInkind(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent }} />Include in-kind (donated goods) rows, marked non-cash</label>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>Every income item in the date range above as a spreadsheet: date, category, fund, who, method, check number, and amount. Open it in Excel, hand it to your bookkeeper, or import it into QuickBooks (map “Income category” to your income accounts). Uses the same rules as the Treasurer’s report, so the totals match.</p>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, marginBottom: 12, cursor: "pointer" }}><input type="checkbox" checked={withInkind} onChange={(e) => setWithInkind(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent }} />Include in-kind (donated goods) rows, marked non-cash</label>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <button onClick={download} disabled={!rows.length} style={btn(T)}>Download CSV ({rows.length} rows)</button>
-        <span style={{ fontSize: 13, color: T.textMuted }}>Cash total {money(total)}</span>
+        <span style={{ fontSize: 14, color: T.textMuted }}>Cash total {money(total)}</span>
       </div>
     </Panel>
   );
@@ -1634,8 +1634,8 @@ function AppealsReport({ T, donations, inDateRange }) {
     </tbody></table>`);
   return (
     <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>How much each letter, event, or campaign brought in. Add appeals on the Giving page, then pick one when you record a gift. Date filters apply.</p>
-      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.5 }}>How much each letter, event, or campaign brought in. Add appeals on the Giving page, then pick one when you record a gift. Date filters apply.</p>
+      <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead><tr>{["Appeal", "Sent", "Gifts", "Donors", "Raised", "Cost", "Net"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
         <tbody>{rows.map(({ a, g }) => { const raised = g.reduce((s, d) => s + (Number(d.amount) || 0), 0); const cost = Number(a.cost) || 0; return (
           <tr key={a.id || "none"} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{a.name}</Td><Td T={T}>{a.date ? fmtAnyDate(a.date) : ""}</Td><Td T={T}>{g.length}</Td><Td T={T}>{new Set(g.map((d) => d.contactId || d.contact)).size}</Td><Td T={T}>{money(raised)}</Td><Td T={T}>{cost ? money(cost) : ""}</Td><Td T={T}>{cost ? money(raised - cost) : ""}</Td></tr>); })}</tbody>
@@ -1683,8 +1683,8 @@ function RetentionReport({ T, contacts, donations }) {
     if (ctx.setContactTags) ctx.setContactTags((prev) => (prev || []).includes(name) ? prev : [...(prev || []), name]);
     appAlert(`Added ${ids.length} contact(s) to “${name}”.`);
   };
-  const table = (rows) => rows.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>None.</p> : (
-    <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+  const table = (rows) => rows.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>None.</p> : (
+    <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
       <thead><tr>{["Donor", "Last gift", "Amount", "Lifetime", "Years given"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
       <tbody>{rows.map((r) => (<tr key={r.key} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{listName(r.name)}</Td><Td T={T}>{r.last ? fmtAnyDate(r.last.date) : ""}</Td><Td T={T}>{r.last ? money(r.last.amount) : ""}</Td><Td T={T}>{money(r.total)}</Td><Td T={T}>{[...r.years].sort().map(label).join(", ")}</Td></tr>))}</tbody>
     </SortTable>);
@@ -1695,7 +1695,7 @@ function RetentionReport({ T, contacts, donations }) {
         <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: "0 0 200px" }}><Select T={T} label="Year" value={String(year)} onChange={(v) => setYear(Number(v))} options={years.map((y) => ({ value: String(y), label: label(y) }))} /></div>
           <div style={{ flex: "0 0 240px" }}><Field T={T} label="List name for “Add to list”" value={listLabel} onChange={setListLabel} placeholder={`e.g. LYBUNT ${label(year)}`} /></div>
-          <div style={{ fontSize: 13, color: T.textMuted, paddingBottom: 9 }}>Retention: <strong style={{ color: T.text }}>{lastYearDonors ? Math.round((retained / lastYearDonors) * 100) : 0}%</strong> ({retained} of {lastYearDonors} donors from {label(year - 1)} gave again in {label(year)})</div>
+          <div style={{ fontSize: 14, color: T.textMuted, paddingBottom: 9 }}>Retention: <strong style={{ color: T.text }}>{lastYearDonors ? Math.round((retained / lastYearDonors) * 100) : 0}%</strong> ({retained} of {lastYearDonors} donors from {label(year - 1)} gave again in {label(year)})</div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }} data-testid="retention-split">
           {[["New donors kept", `${pctOf(keptNew, newLY.length)}`, `${keptNew} of ${newLY.length} who first gave in ${label(year - 1)}`],
@@ -1703,9 +1703,9 @@ function RetentionReport({ T, contacts, donations }) {
             ["Recaptured", String(recaptured), `gave in ${label(year)} after skipping ${label(year - 1)}`],
             ["First-time donors", String(brandNew), `first gift in ${label(year)}`]].map(([k, v, sub]) => (
             <div key={k} style={{ flex: "1 1 170px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", background: T.surfaceAlt }}>
-              <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600 }}>{k}</div>
+              <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>{k}</div>
               <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, color: T.text }}>{v}</div>
-              <div style={{ fontSize: 11, color: T.textMuted }}>{sub}</div>
+              <div style={{ fontSize: 14, color: T.textMuted }}>{sub}</div>
             </div>))}
         </div>
         <p style={{ ...tiny(T), marginTop: 8 }}>Nationally, first-time donors are far less likely to give again than repeat donors (Fundraising Effectiveness Project) {"\u2014"} which is why first gifts get a welcome and a call (see the Dashboard).</p>
@@ -1748,9 +1748,9 @@ function YearOverYearReport({ T, contacts, donations, payments }) {
     ${metrics.map(([n, f]) => `<tr><td>${n}</td>${years.map((y) => `<td style="text-align:right">${f(y)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
   return (
     <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>The last five {fiscalStartMonth() === 1 ? "calendar" : "fiscal"} years side by side. The current year is still in progress.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>The last five {fiscalStartMonth() === 1 ? "calendar" : "fiscal"} years side by side. The current year is still in progress.</p>
       <div style={{ background: "#fff", borderRadius: T.radiusMd, padding: "6px 12px", marginBottom: 12, overflowX: "auto" }} dangerouslySetInnerHTML={{ __html: safeHTML(yoyChart) }} />
-      <div style={{ overflowX: "auto" }}><SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <div style={{ overflowX: "auto" }}><SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead><tr><Th T={T}></Th>{years.map((y) => <Th key={y} T={T}>{label(y)}{y === now ? " (so far)" : ""}</Th>)}</tr></thead>
         <tbody>{metrics.map(([n, f]) => (<tr key={n} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{n}</Td>{years.map((y) => <Td key={y} T={T}>{f(y)}</Td>)}</tr>))}</tbody>
       </SortTable></div>
@@ -1808,24 +1808,24 @@ function ComparePeriodsReport({ T, contacts, donations, payments }) {
     ${ROWS.map(([label, k, isMoney]) => `<tr><td>${escHtml(label)}</td><td style="text-align:right">${show(ma[k], isMoney)}</td><td style="text-align:right">${show(mb[k], isMoney)}</td><td style="text-align:right">${change(ma[k] || 0, mb[k] || 0)}</td></tr>`).join("")}</tbody></table>`;
   const print = () => printHTML("Compare two periods", `<h1>Compare two periods</h1><div class="sub">${escHtml(aName)} vs ${escHtml(bName)}</div>${chart}${tableHTML}
     <p style="font-size:12px;color:#64748b;margin-top:10px">Members at the end counts membership-history terms covering the last day of each period (or today). Dues and gifts are cash and checks; donated items are left out.</p>`);
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 12.5 };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 14 };
   const rangeBox = (label, r, set) => (
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, width: 62 }}>{label}</span>
+      <span style={{ fontSize: 14, fontWeight: 700, color: T.textMuted, width: 62 }}>{label}</span>
       <input type="date" aria-label={`${label} from`} value={r.from} onChange={(e) => { setPreset("custom"); set({ ...r, from: e.target.value }); }} style={inp} />
       <span style={{ color: T.textDim }}>to</span>
       <input type="date" aria-label={`${label} to`} value={r.to} onChange={(e) => { setPreset("custom"); set({ ...r, to: e.target.value }); }} style={inp} />
     </div>);
   return (
     <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>Two periods side by side: members, renewals, dues and giving. Pick a preset or set any two date ranges.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>Two periods side by side: members, renewals, dues and giving. Pick a preset or set any two date ranges.</p>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
         {PRESETS.map(([k, label]) => <button key={k} onClick={() => choose(k)} style={{ ...btn(T, preset === k ? undefined : "secondary", "sm") }}>{label}</button>)}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>{rangeBox("Earlier", a, setA)}{rangeBox("Later", b, setB)}</div>
-      {!hasTerms && <p style={{ fontSize: 12, color: T.orange, margin: "0 0 8px" }}>No membership history yet, so member counts at the end of each period are left out. Reports {"\u2192"} Rebuild membership history fills it in from dues records.</p>}
+      {!hasTerms && <p style={{ fontSize: 14, color: T.orange, margin: "0 0 8px" }}>No membership history yet, so member counts at the end of each period are left out. Reports {"\u2192"} Rebuild membership history fills it in from dues records.</p>}
       <div style={{ background: "#fff", borderRadius: T.radiusMd, padding: "6px 12px", overflowX: "auto" }} dangerouslySetInnerHTML={{ __html: safeHTML(chart) }} />
-      <div style={{ overflowX: "auto", marginTop: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <div style={{ overflowX: "auto", marginTop: 12 }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead><tr><Th T={T}></Th><Th T={T}>{aName}</Th><Th T={T}>{bName}</Th><Th T={T}>Change</Th></tr></thead>
         <tbody>{ROWS.map(([label, k, isMoney]) => (<tr key={k} style={{ borderBottom: `1px solid ${T.border}` }}><Td T={T} name>{label}</Td><Td T={T}>{show(ma[k], isMoney)}</Td><Td T={T}>{show(mb[k], isMoney)}</Td><Td T={T}>{change(ma[k] || 0, mb[k] || 0)}</Td></tr>))}</tbody>
       </table></div>
@@ -1840,9 +1840,9 @@ function PlannedGivingReport({ T, contacts }) {
     ${rows.map((c) => `<tr><td>${escHtml(listName(c))}</td><td>${escHtml(c.planned.status)}</td><td>${escHtml(c.planned.type || "")}</td><td>${c.planned.legacySociety ? "Yes" : ""}</td><td>${Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</td><td>${escHtml(c.planned.notes || "")}</td></tr>`).join("")}</tbody></table>`);
   return (
     <Panel T={T} title={null} head={<button onClick={print} style={btn(T, "secondary", "sm")}>Print</button>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>People who have told you they plan to remember the society in a will or other estate plan. Record it on the contact’s Edit page under Membership & preferences.</p>
-      {rows.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No planned gifts recorded yet.</p> : (
-        <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>People who have told you they plan to remember the society in a will or other estate plan. Record it on the contact’s Edit page under Membership & preferences.</p>
+      {rows.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No planned gifts recorded yet.</p> : (
+        <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr>{["Name", "Status", "Type", "Legacy society", "Est. amount", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{rows.map((c) => (<tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => ctx.openContact && ctx.openContact(c.id)}>
             <Td T={T} name>{listName(c)}</Td><Td T={T}>{c.planned.status}</Td><Td T={T}>{c.planned.type || ""}</Td><Td T={T}>{c.planned.legacySociety ? "Yes" : ""}</Td><Td T={T}>{Number(c.planned.amount) > 0 ? money(c.planned.amount) : ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>
@@ -1857,9 +1857,9 @@ function BackgroundChecksReport({ T, contacts }) {
   const lbl = (s) => s.state === "expired" ? <Badge T={T} tone={T.red}>expired {-s.days}d ago</Badge> : s.state === "soon" ? <Badge T={T} tone={T.orange}>expires in {s.days}d</Badge> : s.state === "none" ? <Badge T={T} tone={T.textMuted}>none on file</Badge> : <Badge T={T} tone={T.green}>on file</Badge>;
   return (
     <Panel T={T} title={null}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>Active and prospective volunteers, alphabetical by last name; the Status column shows expired and expiring checks. Set check and renewal dates on the contact’s Edit page → Volunteer tab.</p>
-      {rows.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No volunteers yet.</p> : (
-        <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>Active and prospective volunteers, alphabetical by last name; the Status column shows expired and expiring checks. Set check and renewal dates on the contact’s Edit page → Volunteer tab.</p>
+      {rows.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No volunteers yet.</p> : (
+        <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr>{["Volunteer", "Status", "Checked", "Renew by", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{rows.map(({ c, s }) => (<tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: "pointer" }} onClick={() => ctx.openContact && ctx.openContact(c.id)}>
             <Td T={T} name>{listName(c)}</Td><Td T={T}>{lbl(s)}</Td><Td T={T}>{c.vol && c.vol.bgCheckDate ? fmtDate(c.vol.bgCheckDate) : ""}</Td><Td T={T}>{c.vol && c.vol.bgCheckExpires ? fmtDate(c.vol.bgCheckExpires) : ""}</Td><Td T={T}><span style={{ color: T.textDim }}>›</span></Td></tr>))}</tbody>

@@ -96,9 +96,9 @@ function UndoNote({ T, u }) {
   if (!u.note) return null;
   const act = u.note.action === "undo" ? (u.canUndo ? ["Undo", u.undo] : null) : u.note.action === "redo" ? (u.canRedo ? ["Redo", u.redo] : null) : null;
   return (
-    <div role="status" style={{ position: "fixed", left: 16, bottom: 16, zIndex: 58, maxWidth: 460, display: "flex", alignItems: "center", gap: 12, background: T.text, color: T.bg, borderRadius: T.radiusMd, padding: "9px 12px 9px 14px", fontSize: 13, boxShadow: T.shadowMd }}>
+    <div role="status" style={{ position: "fixed", left: 16, bottom: 16, zIndex: 58, maxWidth: 460, display: "flex", alignItems: "center", gap: 12, background: T.text, color: T.bg, borderRadius: T.radiusMd, padding: "9px 12px 9px 14px", fontSize: 14, boxShadow: T.shadowMd }}>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={u.note.text}>{u.note.text}</span>
-      {act && <button onClick={() => { act[1](); }} style={{ background: "transparent", border: `1px solid ${T.bg}55`, color: T.bg, borderRadius: T.radiusSm, padding: "3px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{act[0]}</button>}
+      {act && <button onClick={() => { act[1](); }} style={{ background: "transparent", border: `1px solid ${T.bg}55`, color: T.bg, borderRadius: T.radiusSm, padding: "3px 10px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>{act[0]}</button>}
       <button onClick={u.dismissNote} aria-label="Dismiss" style={{ background: "transparent", border: "none", color: T.bg, opacity: 0.7, fontSize: 15, cursor: "pointer", padding: "0 2px" }}>×</button>
     </div>
   );
@@ -106,7 +106,7 @@ function UndoNote({ T, u }) {
 
 // Undo / Redo buttons
 function UndoButtons({ T, u, compact, onHistory }) {
-  const b = (on) => ({ flex: 1, background: T.surfaceAlt, border: `1px solid ${T.border}`, color: on ? T.text : T.textDim, padding: compact ? "8px 0" : "6px 8px", borderRadius: T.radiusSm, fontSize: compact ? 14 : 12, fontWeight: 600, cursor: on ? "pointer" : "default", opacity: on ? 1 : 0.5 });
+  const b = (on) => ({ flex: 1, background: T.surfaceAlt, border: `1px solid ${T.border}`, color: on ? T.text : T.textDim, padding: compact ? "8px 0" : "6px 8px", borderRadius: T.radiusSm, fontSize: compact ? 15 : 14, fontWeight: 600, cursor: on ? "pointer" : "default", opacity: on ? 1 : 0.5 });
   return (
     <div style={{ display: "flex", gap: 6, width: "100%", flexDirection: compact ? "column" : "row" }}>
       <button onClick={u.undo} disabled={!u.canUndo} title={u.canUndo ? `Undo ${u.undoLabel} (Ctrl+Z)` : "Nothing to undo"} style={b(u.canUndo)}>{compact ? "↶" : "↶ Undo"}</button>

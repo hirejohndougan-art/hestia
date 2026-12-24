@@ -31,13 +31,13 @@ function TagPicker({ T, value, onChange, allTags, placeholder, suggestMax = 40 }
   const pool = (allTags || []).filter((t) => !has(t));
   const suggestions = (q ? pool.filter((t) => t.toLowerCase().includes(q)) : pool).slice(0, suggestMax);
   const exact = q && (allTags || []).some((t) => t.toLowerCase() === q);
-  const chip = (on) => ({ border: `1px solid ${on ? T.accent : T.border}`, background: on ? T.accentSoft : T.surfaceAlt, color: on ? T.accent : T.textMuted, padding: "5px 11px", borderRadius: 99, fontSize: 12.5, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 });
+  const chip = (on) => ({ border: `1px solid ${on ? T.accent : T.border}`, background: on ? T.accentSoft : T.surfaceAlt, color: on ? T.accent : T.textMuted, padding: "5px 11px", borderRadius: 99, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 });
   return (
     <div data-tagpicker>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "6px 8px", minHeight: 40 }}>
         {tags.map((t) => (
           <span key={t} data-tag-chip={t} style={chip(true)}>{t}
-            <button type="button" onClick={() => remove(t)} aria-label={`Remove tag ${t}`} title="Remove this tag" style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 14, lineHeight: 1 }}>×</button>
+            <button type="button" onClick={() => remove(t)} aria-label={`Remove tag ${t}`} title="Remove this tag" style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", padding: 0, fontSize: 15, lineHeight: 1 }}>×</button>
           </span>
         ))}
         <input data-tag-input value={draft} placeholder={tags.length ? "Add another tag…" : (placeholder || "Type a tag and press Enter")}
@@ -47,11 +47,11 @@ function TagPicker({ T, value, onChange, allTags, placeholder, suggestMax = 40 }
             else if (e.key === "Backspace" && !draft && tags.length) remove(tags[tags.length - 1]);
           }}
           onBlur={() => { if (draft.trim()) add(draft); }}
-          style={{ flex: "1 1 160px", minWidth: 140, border: "none", background: "transparent", outline: "none", fontSize: 13.5, color: T.text, padding: "4px 2px" }} />
+          style={{ flex: "1 1 160px", minWidth: 140, border: "none", background: "transparent", outline: "none", fontSize: 14.5, color: T.text, padding: "4px 2px" }} />
       </div>
       {(suggestions.length > 0 || (q && !exact)) && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, alignItems: "center" }}>
-          <span style={{ fontSize: 11.5, color: T.textDim }}>{q ? "Matching:" : "Existing tags:"}</span>
+          <span style={{ fontSize: 14, color: T.textDim }}>{q ? "Matching:" : "Existing tags:"}</span>
           {suggestions.map((t) => <button type="button" key={t} data-tag-suggest={t} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} style={chip(false)}>+ {t}</button>)}
           {q && !exact && <button type="button" data-tag-new onMouseDown={(e) => e.preventDefault()} onClick={() => add(draft)} style={{ ...chip(false), borderStyle: "dashed" }}>+ New tag “{draft.trim()}”</button>}
         </div>
@@ -67,10 +67,10 @@ function TagFilter({ T, counts, selected, onChange, label = "Tags" }) {
   if (!counts.length) return null;
   return (
     <div data-tagfilter style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-      <span style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, marginRight: 2 }}>{label}:</span>
+      <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginRight: 2 }}>{label}:</span>
       {counts.map(([t, n]) => { const on = sel.includes(t); return (
-        <button type="button" key={t} data-tag-filter={t} onClick={() => toggle(t)} style={{ border: `1px solid ${on ? T.accent : T.border}`, background: on ? T.accent : T.surface, color: on ? T.bg : T.text, padding: "4px 10px", borderRadius: 99, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{t} <span style={{ opacity: 0.7, fontWeight: 400 }}>{n}</span></button>); })}
-      {sel.length > 0 && <button type="button" onClick={() => onChange([])} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", fontSize: 12, textDecoration: "underline" }}>Clear</button>}
+        <button type="button" key={t} data-tag-filter={t} onClick={() => toggle(t)} style={{ border: `1px solid ${on ? T.accent : T.border}`, background: on ? T.accentFill : T.surface, color: on ? T.bg : T.text, padding: "4px 10px", borderRadius: 99, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>{t} <span style={{ opacity: 0.7, fontWeight: 400 }}>{n}</span></button>); })}
+      {sel.length > 0 && <button type="button" onClick={() => onChange([])} style={{ background: "none", border: "none", color: T.accent, cursor: "pointer", fontSize: 14, textDecoration: "underline" }}>Clear</button>}
     </div>
   );
 }

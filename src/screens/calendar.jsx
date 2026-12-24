@@ -65,7 +65,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     : "Agenda — next 30 days";
 
   const chip = (it) => (
-    <div key={it.id} onClick={(e) => { e.stopPropagation(); openItem(it); }} title={it.title} style={{ display: "flex", alignItems: "center", gap: 4, background: it.color + "22", borderLeft: `3px solid ${it.color}`, borderRadius: 4, padding: "2px 5px", fontSize: 11, color: T.text, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 2 }}>
+    <div key={it.id} onClick={(e) => { e.stopPropagation(); openItem(it); }} title={it.title} style={{ display: "flex", alignItems: "center", gap: 4, background: it.color + "22", borderLeft: `3px solid ${it.color}`, borderRadius: 4, padding: "2px 5px", fontSize: 14, color: T.text, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 2 }}>
       {it.repeat && it.repeat !== "none" ? "↻ " : ""}{!it.allDay && it.time ? fmtTime12(it.time) + " " : ""}{it.title}
     </div>
   );
@@ -80,8 +80,8 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     for (let d = 1; d <= days; d++) cells.push(new Date(cursor.getFullYear(), cursor.getMonth(), d));
     return (
       <div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", background: T.accent, borderTopLeftRadius: T.radiusMd, borderTopRightRadius: T.radiusMd, overflow: "hidden" }}>
-          {DOW.map((d) => <div key={d} style={{ padding: "7px 0", textAlign: "center", color: "#fff", fontSize: 11, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>{d}</div>)}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", background: T.accentFill, borderTopLeftRadius: T.radiusMd, borderTopRightRadius: T.radiusMd, overflow: "hidden" }}>
+          {DOW.map((d) => <div key={d} style={{ padding: "7px 0", textAlign: "center", color: "#fff", fontSize: 14, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>{d}</div>)}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 1, background: T.border }}>
           {cells.map((d, i) => {
@@ -89,9 +89,9 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
             const dayItems = itemsOn(d); const isToday = sameDayD(d, today);
             return (
               <div key={i} onClick={() => newOn(d)} style={{ minHeight: 104, background: T.surface, padding: 6, cursor: "pointer", overflow: "hidden" }}>
-                <div style={{ width: 22, height: 22, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700, marginBottom: 4, background: isToday ? T.accent : "transparent", color: isToday ? "#fff" : T.text }}>{d.getDate()}</div>
+                <div style={{ width: 22, height: 22, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 14, fontWeight: 700, marginBottom: 4, background: isToday ? T.accentFill : "transparent", color: isToday ? "#fff" : T.text }}>{d.getDate()}</div>
                 {dayItems.slice(0, 3).map(chip)}
-                {dayItems.length > 3 && <div style={{ fontSize: 10.5, color: T.textMuted, fontWeight: 600 }}>+{dayItems.length - 3} more</div>}
+                {dayItems.length > 3 && <div style={{ fontSize: 12.5, color: T.textMuted, fontWeight: 600 }}>+{dayItems.length - 3} more</div>}
               </div>
             );
           })}
@@ -108,12 +108,12 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
     <div style={{ maxHeight: 540, overflow: "auto", border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
       {/* all-day row */}
       <div style={{ display: "grid", gridTemplateColumns: `56px repeat(${cols.length},1fr)`, borderBottom: `1px solid ${T.border}`, background: T.surfaceAlt }}>
-        <div style={{ padding: "6px 4px", fontSize: 10, color: T.textDim, textAlign: "right" }}>all day</div>
+        <div style={{ padding: "6px 4px", fontSize: 12.5, color: T.textDim, textAlign: "right" }}>all day</div>
         {cols.map((d, i) => <div key={i} style={{ padding: 4, borderLeft: `1px solid ${T.border}`, background: sameDayD(d, today) ? T.accentSoft : "transparent" }}>{itemsOn(d).filter((it) => it.allDay || !it.time).map(chip)}</div>)}
       </div>
       {HOURS.map((h) => (
         <div key={h} style={{ display: "grid", gridTemplateColumns: `56px repeat(${cols.length},1fr)`, borderBottom: `1px solid ${T.border}`, minHeight: 40 }}>
-          <div style={{ padding: "4px 6px", fontSize: 10.5, color: T.textDim, textAlign: "right" }}>{hourLabel(h)}</div>
+          <div style={{ padding: "4px 6px", fontSize: 12.5, color: T.textDim, textAlign: "right" }}>{hourLabel(h)}</div>
           {cols.map((d, i) => (
             <div key={i} onClick={() => { const ev = { id: "ce" + Date.now(), title: "", type: "Meeting", date: ymd(d), allDay: false, start: `${String(h).padStart(2, "0")}:00`, end: "", repeat: "none", repeatUntil: "", notes: "" }; setModal(ev); }} style={{ borderLeft: `1px solid ${T.border}`, padding: 2, cursor: "pointer", background: sameDayD(d, today) ? T.accentSoft + "55" : "transparent" }}>
               {itemsOn(d).filter((it) => !it.allDay && it.time && parseInt(it.time, 10) === h).map(chip)}
@@ -138,8 +138,8 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
         {byDay[d].map((it) => (
           <div key={it.id} onClick={() => openItem(it)} className="hrow" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}`, cursor: "pointer" }}>
             <span style={{ width: 10, height: 10, borderRadius: "50%", background: it.color, flexShrink: 0 }} />
-            <span style={{ flex: 1, fontSize: 13.5 }}>{it.title}</span>
-            <span style={{ fontSize: 12, color: T.textMuted }}>{it.allDay || !it.time ? "All day" : fmtTime12(it.time)}</span>
+            <span style={{ flex: 1, fontSize: 14.5 }}>{it.title}</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>{it.allDay || !it.time ? "All day" : fmtTime12(it.time)}</span>
           </div>
         ))}
       </Panel>
@@ -163,7 +163,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
         </div>
       )}
       {/* legend */}
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 14, fontSize: 11.5, color: T.textMuted }}>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 14, fontSize: 14, color: T.textMuted }}>
         {[["user", "My events"], ["task", "Tasks"], ["event", "Society events"], ["grant", "Grant deadlines"], ["report", "Grant reports"], ["renewal", "Renewals"]].map(([k, l]) => (
           <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 2, background: CAL_COLORS[k] }} />{l}</span>
         ))}
@@ -180,7 +180,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
         <div onClick={() => setShowExport(false)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "80px 20px" }}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Export calendar</div>
-            <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 18px" }}>Download an .ics file of everything currently shown ({items.length} item{items.length === 1 ? "" : "s"}). Import it into Outlook, Google Calendar, or Apple Calendar.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 18px" }}>Download an .ics file of everything currently shown ({items.length} item{items.length === 1 ? "" : "s"}). Import it into Outlook, Google Calendar, or Apple Calendar.</p>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setShowExport(false)} style={btn(T, "secondary")}>Cancel</button>
               <button onClick={exportICS} style={btn(T)}>Download .ics</button>
@@ -194,7 +194,7 @@ function Calendar({ T, calEvents, setCalEvents, events, grants, grantOpps, conta
 function CalEventModal({ T, init, onSave, onClose, onDelete }) {
   const [e, setE] = useState(init);
   const set = (k, v) => setE({ ...e, [k]: v });
-  const inp = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 11px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const inp = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 11px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
       <div className="modal-card" onClick={(ev) => ev.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
@@ -205,7 +205,7 @@ function CalEventModal({ T, init, onSave, onClose, onDelete }) {
           <div style={{ flex: 1 }}><label style={lblS(T)}>Date</label><input type="date" value={e.date} onChange={(ev) => set("date", ev.target.value)} style={inp} /></div>
           <div style={{ flex: 1 }}><label style={lblS(T)}>Repeat</label><select value={e.repeat} onChange={(ev) => set("repeat", ev.target.value)} style={inp}>{CAL_REPEAT.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></div>
         </div>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 12, cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, marginBottom: 12, cursor: "pointer" }}>
           <input type="checkbox" checked={e.allDay} onChange={(ev) => set("allDay", ev.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} /> All day
         </label>
         {!e.allDay && (
@@ -241,7 +241,7 @@ function CalTaskModal({ T, init, contacts, committees, onSave, onClose }) {
   const [t, setT] = useState(init);
   const set = (k, v) => setT({ ...t, [k]: v });
   const assignable = (contacts || []).filter((c) => (c.tags || []).includes("Volunteer")).sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const save = () => { if (!t.title.trim()) { appAlert("Give the task a title."); return; } onSave(t); };
   return (
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
@@ -299,11 +299,11 @@ function CalDetail({ T, it, go, onClose, onEdit, onDelete }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <span style={{ width: 11, height: 11, borderRadius: 3, background: it.color }} />
           {it.repeat && it.repeat !== "none" && <Badge T={T} tone={it.color}>↻ Recurring</Badge>}
-          {srcHint && <span style={{ fontSize: 12, color: T.textMuted }}>{srcHint}</span>}
+          {srcHint && <span style={{ fontSize: 14, color: T.textMuted }}>{srcHint}</span>}
         </div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, marginBottom: 6 }}>{it.title}</div>
-        <div style={{ fontSize: 13.5, color: T.textMuted, marginBottom: 14 }}>{parseYMD(it.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}{it.allDay || !it.time ? " · All day" : ` · ${fmtTime12(it.time)}${it.end ? "–" + fmtTime12(it.end) : ""}`}</div>
-        {it.notes && <p style={{ fontSize: 13.5, color: T.text, lineHeight: 1.6, margin: "0 0 14px" }}>{it.notes}</p>}
+        <div style={{ fontSize: 14.5, color: T.textMuted, marginBottom: 14 }}>{parseYMD(it.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}{it.allDay || !it.time ? " · All day" : ` · ${fmtTime12(it.time)}${it.end ? "–" + fmtTime12(it.end) : ""}`}</div>
+        {it.notes && <p style={{ fontSize: 14.5, color: T.text, lineHeight: 1.6, margin: "0 0 14px" }}>{it.notes}</p>}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
           {it.source && it.source !== "user" && <button onClick={goTo} style={btn(T, "secondary")}>Open record</button>}
           {it.source === "user" && <><button onClick={onDelete} style={{ ...btn(T, "secondary"), color: T.red }}>Delete</button><button onClick={onEdit} style={btn(T, "secondary")}>Edit</button></>}

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { tiny, lblS, btn } from "./style.jsx";
+import { ChevronDown, Undo2, Redo2 } from "lucide-react";
+import { tiny, lblS, btn, useViewport } from "./style.jsx";
 import { Panel } from "./primitives.jsx";
 import { HELP } from "../lib/help.js";
 import { NotificationBell } from "../screens/notifications.jsx";
@@ -55,20 +56,20 @@ function GlobalSearch({ T, search, onJump, setPage, width, full, focusReq }) {
   return (
         <div style={{ position: "relative", width: full ? "100%" : undefined }} onClick={(e) => e.stopPropagation()}>
         <input ref={inputRef} value={gq} onChange={(e) => setGq(e.target.value)} onKeyDown={onKeyDown} placeholder={`Search everything\u2026 (${mac ? "\u2318" : "Ctrl+"}K)`} aria-label="Search everything"
-          style={{ width: full ? "100%" : width || 200, boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 11px", fontSize: 13, color: T.text, outline: "none" }} />
+          style={{ width: full ? "100%" : width || 200, boxSizing: "border-box", background: T.bg, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 14, color: T.text, outline: "none" }} />
         {gq.trim().length >= 2 && (
           <div style={{ position: "absolute", top: "100%", ...(full ? { left: 0 } : { right: 0 }), marginTop: 4, width: 320, maxHeight: 420, overflow: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowLg, padding: 5, zIndex: 250 }}>
             {results.length === 0 ? (
-              <div style={{ padding: "14px 12px", fontSize: 13, color: T.textMuted, textAlign: "center" }}>No matches for "{gq.trim()}".</div>
+              <div style={{ padding: "14px 12px", fontSize: 14, color: T.textMuted, textAlign: "center" }}>No matches for "{gq.trim()}".</div>
             ) : results.map((r, i) => (
               <button key={i} onClick={() => jump(r)} onMouseEnter={() => setHi(i)}
-                style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", borderRadius: T.radiusSm, border: "none", background: i === hi ? T.surfaceAlt : "transparent", color: T.text, fontSize: 13, cursor: "pointer", textAlign: "left" }}>
-                <span style={{ width: 18, textAlign: "center", flexShrink: 0 }}>{r.icon}</span>
+                style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", borderRadius: T.radiusSm, border: "none", background: i === hi ? T.surfaceAlt : "transparent", color: T.text, fontSize: 14, cursor: "pointer", textAlign: "left" }}>
+                <span style={{ width: 18, display: "flex", justifyContent: "center", flexShrink: 0, color: T.textMuted }}><NavIcon id={r.page} emoji={r.icon} size={16} /></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span>
-                  {r.sub ? <span style={{ display: "block", fontSize: 11, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span> : null}
+                  {r.sub ? <span style={{ display: "block", fontSize: 14, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span> : null}
                 </span>
-                <span style={{ fontSize: 10.5, color: T.textDim, flexShrink: 0 }}>{r.type}</span>
+                <span style={{ fontSize: 12.5, color: T.textDim, flexShrink: 0 }}>{r.type}</span>
               </button>
             ))}
           </div>
@@ -76,7 +77,7 @@ function GlobalSearch({ T, search, onJump, setPage, width, full, focusReq }) {
         </div>
   );
 }
-function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dark, setDark }) {
+function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, undo }) {
   const [openMenu, setOpenMenu] = useState(null);
   const hoverTimer = React.useRef(null);
   // The bell and its list live in screens/notifications.jsx (NotificationBell) since 0.9.93.
@@ -96,45 +97,42 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
   const isActiveGroup = (g) => allIds(g).includes(page);
 
 
+  const { w } = useViewport();
+  const bar = (on) => ({ display: "flex", alignItems: "center", gap: 6, height: 42, padding: w < 1340 ? "0 9px" : "0 11px", borderRadius: T.radiusMd, border: "none", background: on ? T.accentSoft : "transparent", color: T.text, fontSize: 14.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 });
+  const icon = (on, dim) => ({ width: 38, height: 42, display: "grid", placeItems: "center", padding: 0, border: "none", borderRadius: T.radiusMd, background: on ? T.accentSoft : "transparent", color: T.text, opacity: dim ? 0.4 : 1, cursor: dim ? "default" : "pointer" });
+
   return (
-    <div style={{ minHeight: 52, flexShrink: 0, background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: 4, padding: "0 12px", position: "sticky", top: 0, zIndex: 200, flexWrap: "wrap" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 9, paddingRight: 14, marginRight: 4, borderRight: `1px solid ${T.border}`, flexShrink: 0 }}>
-        <div style={{ width: 30, height: 30, borderRadius: T.radiusSm, background: T.accent, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 16, display: "grid", placeItems: "center" }}>H</div>
-        <div style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 800 }}>Hestia</div>
+    <div style={{ minHeight: 60, flexShrink: 0, background: T.surface, borderBottom: `1px solid ${T.border}`, display: "flex", alignItems: "center", gap: 2, padding: "0 14px", position: "sticky", top: 0, zIndex: 200, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginRight: 10, flexShrink: 0 }}>
+        <div style={{ width: 32, height: 32, borderRadius: 8, background: T.accentFill, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 17, display: "grid", placeItems: "center" }}>H</div>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>Hestia</div>
       </div>
       {groups.filter((g) => !g.utility).map((g) => { // the utility group (notifications, history, settings, help) is the icons at the right
-        // standalone (single unlabeled item) → direct button
-        if (!g.label && g.items.length === 1) {
+        // One page, or a group with a landing page that reaches the rest (Mail & print, Museum) → direct button
+        if (g.landing || (!g.label && g.items.length === 1)) {
           const it = g.items[0];
-          const active = page === it.id || (it.prefix && String(page).startsWith(it.prefix));
-          return (
-            <button key={g.id} onClick={() => setPage(it.id)}
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: T.radiusMd, border: "none", background: active ? T.accentSoft : "transparent", color: active ? T.accent : T.text, fontSize: 13.5, fontWeight: active ? 700 : 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
-              <span>{it.label}</span>
-            </button>
-          );
+          const active = isActiveGroup(g) || (it.prefix && String(page).startsWith(it.prefix));
+          return <button key={g.id} onClick={() => setPage(g.landing || it.id)} aria-current={active ? "page" : undefined} style={bar(active)}><span>{g.label || it.label}</span></button>;
         }
         // grouped → dropdown
         const open = openMenu === g.id;
         const activeG = isActiveGroup(g);
         return (
           <div key={g.id} onMouseEnter={() => hoverOpen(g.id)} onMouseLeave={hoverClose} style={{ position: "relative", flexShrink: 0 }}>
-            <button onClick={(e) => { e.stopPropagation(); const keep = byHover.current === g.id; byHover.current = null; setOpenMenu(open && !keep ? null : g.id); }}
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: T.radiusMd, border: "none", background: activeG ? T.accentSoft : "transparent", color: activeG ? T.accent : T.text, fontSize: 13.5, fontWeight: activeG ? 700 : 600, cursor: "pointer", whiteSpace: "nowrap" }}>
-              <span>{g.label}</span>
-              <span style={{ fontSize: 9, color: T.textDim }}>▼</span>
+            <button aria-expanded={open} onClick={(e) => { e.stopPropagation(); const keep = byHover.current === g.id; byHover.current = null; setOpenMenu(open && !keep ? null : g.id); }} style={bar(activeG)}>
+              <span>{g.label}</span><ChevronDown aria-hidden="true" size={14} strokeWidth={2.2} />
             </button>
             {open && (
-              <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, minWidth: 190, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, boxShadow: T.shadowLg, padding: 5, zIndex: 250 }}>
+              <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, minWidth: 220, background: T.surface, border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, boxShadow: T.shadowMd, padding: 6, zIndex: 250 }}>
                 {g.items.map((it) => {
                   const active = page === it.id;
                   const badge = it.badge && badges && badges[it.badge];
                   return (
                     <button key={it.id} onClick={() => { setPage(it.id); setOpenMenu(null); }}
-                      style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", borderRadius: T.radiusSm, border: "none", background: active ? T.accentSoft : "transparent", color: active ? T.accent : T.text, fontSize: 13.5, fontWeight: active ? 700 : 500, cursor: "pointer", textAlign: "left" }}>
-                      <span style={{ width: 18, display: "flex", justifyContent: "center" }}><NavIcon id={it.id} emoji={it.icon} size={16} /></span>
+                      style={{ width: "100%", minHeight: 42, display: "flex", alignItems: "center", gap: 10, padding: "8px 11px", borderRadius: T.radiusSm, border: "none", background: active ? T.accentSoft : "transparent", color: T.text, fontSize: 14.5, fontWeight: active ? 700 : 500, cursor: "pointer", textAlign: "left" }}>
+                      <span style={{ width: 18, display: "flex", justifyContent: "center", color: T.textMuted }}><NavIcon id={it.id} emoji={it.icon} size={17} /></span>
                       <span style={{ flex: 1 }}>{it.label}</span>
-                      {badge ? <span style={{ fontSize: 11, fontWeight: 700, background: T.accent, color: "#fff", borderRadius: 99, padding: "1px 7px" }}>{badge}</span> : null}
+                      {badge ? <span style={{ fontSize: 12.5, fontWeight: 700, background: T.accentFill, color: "#fff", borderRadius: 99, padding: "1px 7px" }}>{badge}</span> : null}
                     </button>
                   );
                 })}
@@ -143,25 +141,16 @@ function TopNav({ T, groups, page, setPage, orgInfo, badges, search, onJump, dar
           </div>
         );
       })}
-      <div onClick={(e) => e.stopPropagation()} style={{ marginLeft: "auto", position: "relative", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ marginLeft: "auto", position: "relative", flexShrink: 0, display: "flex", alignItems: "center", gap: 2 }}>
+        {/* Undo and Redo were a box floating over the bottom right corner of every page (0.9.122) */}
+        {undo && <>
+          <button onClick={undo.undo} disabled={!undo.canUndo} aria-label="Undo" title={undo.canUndo ? `Undo ${undo.undoLabel} (Ctrl+Z)` : "Nothing to undo"} style={icon(false, !undo.canUndo)}><Undo2 aria-hidden="true" size={19} /></button>
+          <button onClick={undo.redo} disabled={!undo.canRedo} aria-label="Redo" title={undo.canRedo ? `Redo ${undo.redoLabel} (Ctrl+Y)` : "Nothing to redo"} style={icon(false, !undo.canRedo)}><Redo2 aria-hidden="true" size={19} /></button>
+        </>}
+        <div style={{ margin: "0 6px" }}><GlobalSearch T={T} search={search} onJump={onJump} setPage={setPage} width={w < 1340 ? 150 : w < 1500 ? 180 : 240} /></div>
         <NotificationBell T={T} onJump={onJump} goAll={() => setPage("notifications")} />
-        {/* Change history lives in the sidebar's Notifications group, which this menu leaves out (0.9.115) */}
-        <button onClick={() => setPage("history")} title="Change history" aria-label="Change history"
-          style={{ background: page === "history" ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === "history" ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>
-          <NavIcon id="history" emoji={"\u{1F558}"} size={15} />
-        </button>
-        {[["settings", "Settings", "\u2699\uFE0F"], ["help", "Help", "?"]].map(([id, label, icon]) => (
-          <button key={id} onClick={() => setPage(id)} title={label} aria-label={label}
-            style={{ background: page === id ? T.accentSoft || T.surfaceAlt : T.surfaceAlt, border: `1px solid ${T.border}`, color: page === id ? T.accent : T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, fontWeight: 700, cursor: "pointer", lineHeight: 1 }}>
-            <NavIcon id={id} emoji={icon} size={15} />
-          </button>))}
-        {setDark && (
-          <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
-            style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: "7px 10px", borderRadius: T.radiusMd, fontSize: 13, cursor: "pointer", lineHeight: 1 }}>
-            {dark ? "☀" : "🌙"}
-          </button>
-        )}
-        <GlobalSearch T={T} search={search} onJump={onJump} setPage={setPage} width={200} />
+        {[["history", "Change history", "\u{1F558}"], ["settings", "Settings", "\u2699\uFE0F"], ["help", "Help", "?"]].map(([id, label, emoji]) => (
+          <button key={id} onClick={() => setPage(id)} title={label} aria-label={label} style={icon(page === id)}><NavIcon id={id} emoji={emoji} size={19} /></button>))}
       </div>
     </div>
   );
@@ -185,17 +174,17 @@ function AboutContent({ T, iconURL, buildInfo }) {
       <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 18 }}>
         {iconURL
           ? <img src={iconURL} alt="Hestia" width={72} height={72} style={{ display: "block", flexShrink: 0 }} />
-          : <div style={{ width: 72, height: 72, borderRadius: T.radiusMd, background: T.accent, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 34, display: "grid", placeItems: "center" }}>H</div>}
+          : <div style={{ width: 72, height: 72, borderRadius: T.radiusMd, background: T.accentFill, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 34, display: "grid", placeItems: "center" }}>H</div>}
         <div>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 22, fontWeight: 800, letterSpacing: 0.3 }}>Hestia</div>
-          <div style={{ fontSize: 13, color: T.textMuted, marginTop: 2 }}>Membership CRM, correspondence, and offline records for the Dickinson Historical Society.</div>
+          <div style={{ fontSize: 14, color: T.textMuted, marginTop: 2 }}>Membership CRM, correspondence, and offline records for the Dickinson Historical Society.</div>
         </div>
       </div>
       <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, overflow: "hidden" }}>
         {rows.map(([label, value], i) => (
           <div key={label} style={{ display: "flex", padding: "9px 14px", background: i % 2 ? T.surfaceAlt : "transparent", borderBottom: i < rows.length - 1 ? `1px solid ${T.border}` : "none" }}>
-            <div style={{ width: 150, fontSize: 12, color: T.textMuted, fontWeight: 600 }}>{label}</div>
-            <div style={{ flex: 1, fontSize: 12.5, color: T.text, fontFamily: label === "Build" ? "ui-monospace, Menlo, Consolas, monospace" : "inherit", wordBreak: "break-word" }}>{value}</div>
+            <div style={{ width: 150, fontSize: 14, color: T.textMuted, fontWeight: 600 }}>{label}</div>
+            <div style={{ flex: 1, fontSize: 14, color: T.text, fontFamily: label === "Build" ? "ui-monospace, Menlo, Consolas, monospace" : "inherit", wordBreak: "break-word" }}>{value}</div>
           </div>
         ))}
       </div>
@@ -236,15 +225,15 @@ function HelpOverview({ T }) {
   const current = query ? (visible[0] || null) : picked;
   const h = current && current !== "overview" ? HELP[current] : null;
 
-  const inputBase = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "11px 13px", fontSize: 14, color: T.text, outline: "none", boxSizing: "border-box" };
+  const inputBase = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "11px 13px", fontSize: 15, color: T.text, outline: "none", boxSizing: "border-box" };
 
   const Landing = () => (
     <div>
-      <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 16px" }}>
+      <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 16px" }}>
         Welcome to Hestia's help. Pick a page from the menu above to see how it works, or search for a word like “labels,” “backup,” or “volunteer.” Every page in Hestia also has its own <strong style={{ color: T.text }}>“?”</strong> button in its header.
       </p>
-      <div style={{ fontSize: 13, fontWeight: 800, color: T.text, marginBottom: 8 }}>How Hestia fits together</div>
-      <div style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.65 }}>
+      <div style={{ fontSize: 14, fontWeight: 800, color: T.text, marginBottom: 8 }}>How Hestia fits together</div>
+      <div style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.65 }}>
         <p style={{ margin: "0 0 10px" }}><strong style={{ color: T.text }}>Contacts</strong> are everyone you deal with. <strong style={{ color: T.text }}>Lists</strong> (tags like Member, Donor, Volunteer) sort them; a contact can be on several.</p>
         <p style={{ margin: "0 0 10px" }}><strong style={{ color: T.text }}>Volunteers</strong> are contacts with the Volunteer tag. Putting someone on a <strong style={{ color: T.text }}>committee</strong> or assigning them to an <strong style={{ color: T.text }}>event</strong> tags them automatically, and only volunteers can be assigned <strong style={{ color: T.text }}>tasks</strong>.</p>
         <p style={{ margin: "0 0 10px" }}>The <strong style={{ color: T.text }}>Calendar</strong> gathers deadlines, events, renewals, and open tasks in one place. <strong style={{ color: T.text }}>Labels</strong> and <strong style={{ color: T.text }}>Letters</strong> print to a group or to one person from their page.</p>
@@ -261,7 +250,7 @@ function HelpOverview({ T }) {
       </div>
 
       {query && visible.length === 0 ? (
-        <p style={{ fontSize: 13, color: T.textMuted, padding: "8px 0" }}>No help matches “{q}”. Try a simpler word.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, padding: "8px 0" }}>No help matches “{q}”. Try a simpler word.</p>
       ) : (
         <>
           <label style={lblS(T)}>{query ? `Showing the best match (${visible.length} found)` : "Choose a page"}</label>
@@ -272,13 +261,13 @@ function HelpOverview({ T }) {
 
           {current === "overview" ? <Landing /> : h && (
             <div>
-              {h.intro && <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>{h.intro}</p>}
+              {h.intro && <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>{h.intro}</p>}
               {(h.sections || []).map((s, i) => (
                 <div key={i} style={{ marginBottom: 14 }}>
-                  {s.heading && <div style={{ fontSize: 13, fontWeight: 800, color: T.text, marginBottom: 6 }}>{s.heading}</div>}
+                  {s.heading && <div style={{ fontSize: 14, fontWeight: 800, color: T.text, marginBottom: 6 }}>{s.heading}</div>}
                   {Array.isArray(s.body)
-                    ? <ul style={{ margin: 0, paddingLeft: 18 }}>{s.body.map((b, j) => <li key={j} style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, marginBottom: 4 }}>{b}</li>)}</ul>
-                    : <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>{s.body}</p>}
+                    ? <ul style={{ margin: 0, paddingLeft: 18 }}>{s.body.map((b, j) => <li key={j} style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, marginBottom: 4 }}>{b}</li>)}</ul>
+                    : <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>{s.body}</p>}
                 </div>
               ))}
             </div>
@@ -304,9 +293,9 @@ function DataLocationProblem({ T, dir }) {
       <div style={{ maxWidth: 520, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28 }}>
         <div style={{ fontSize: 30, marginBottom: 6 }}>🔌</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Can’t reach Hestia’s data folder</div>
-        <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>This computer is set to use the shared folder:</p>
-        <div style={{ fontFamily: "monospace", fontSize: 12.5, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "7px 10px", marginBottom: 12, wordBreak: "break-all" }}>{dir}</div>
-        <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 18px" }}>It isn’t available right now — the network may be down, or the drive unplugged. Hestia hasn’t opened anything, so nothing can be overwritten. Reconnect and try again.</p>
+        <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>This computer is set to use the shared folder:</p>
+        <div style={{ fontFamily: "monospace", fontSize: 14, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "7px 10px", marginBottom: 12, wordBreak: "break-all" }}>{dir}</div>
+        <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 18px" }}>It isn’t available right now — the network may be down, or the drive unplugged. Hestia hasn’t opened anything, so nothing can be overwritten. Reconnect and try again.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={() => window.location.reload()} style={btn(T)}>Try again</button>
           <button onClick={useLocal} disabled={busy} style={btn(T, "secondary")}>Use this computer’s copy instead</button>
@@ -329,24 +318,24 @@ function DataReadProblem({ T, info }) {
     const r = await window.hestia.replaceDataFromBackup(b.name).catch((e) => ({ ok: false, error: String(e) }));
     if (r && r.ok) window.location.reload(); else { setBusy(false); appAlert("Couldn’t use that backup: " + ((r && r.error) || "unknown error")); }
   };
-  const mono = { fontFamily: "monospace", fontSize: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", marginBottom: 10, wordBreak: "break-all" };
+  const mono = { fontFamily: "monospace", fontSize: 14, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", marginBottom: 10, wordBreak: "break-all" };
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
       <div style={{ maxWidth: 560, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28 }}>
         <div style={{ fontSize: 30, marginBottom: 6 }}>⚠️</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Hestia can’t read its data file</div>
         <div style={mono}>{info.file}</div>
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>{info.error}</p>
-        <p style={{ fontSize: 13.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>Hestia hasn’t opened anything and won’t save over this file.{info.copy ? " An untouched copy was kept here:" : ""}</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>{info.error}</p>
+        <p style={{ fontSize: 14.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>Hestia hasn’t opened anything and won’t save over this file.{info.copy ? " An untouched copy was kept here:" : ""}</p>
         {info.copy && <div style={mono}>{info.copy}</div>}
-        <div style={{ fontSize: 13, fontWeight: 700, margin: "14px 0 6px" }}>Use an automatic backup instead</div>
-        {backups === null ? <div style={{ fontSize: 12.5, color: T.textDim }}>Looking for backups…</div>
-          : backups.length === 0 ? <div style={{ fontSize: 12.5, color: T.textDim }}>No automatic backups on this computer. If you have a backup file elsewhere, ask for help putting it in place, or try again after fixing the file.</div>
+        <div style={{ fontSize: 14, fontWeight: 700, margin: "14px 0 6px" }}>Use an automatic backup instead</div>
+        {backups === null ? <div style={{ fontSize: 14, color: T.textDim }}>Looking for backups…</div>
+          : backups.length === 0 ? <div style={{ fontSize: 14, color: T.textDim }}>No automatic backups on this computer. If you have a backup file elsewhere, ask for help putting it in place, or try again after fixing the file.</div>
           : <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 220, overflowY: "auto", marginBottom: 6 }}>
               {backups.slice(0, 10).map((b) => (
-                <div key={b.name} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+                <div key={b.name} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}>
                   <span style={{ flex: 1 }}>{new Date(b.time).toLocaleString()}</span>
-                  <button onClick={() => takeBackup(b)} disabled={busy} style={{ ...btn(T, "secondary"), padding: "4px 12px", fontSize: 12 }}>Use this backup</button>
+                  <button onClick={() => takeBackup(b)} disabled={busy} style={{ ...btn(T, "secondary"), padding: "4px 12px", fontSize: 14 }}>Use this backup</button>
                 </div>))}
             </div>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
@@ -360,7 +349,7 @@ function DataReadProblem({ T, info }) {
 // ── autosave didn't reach the disk ──
 function SaveFailedBanner({ T, info }) {
   return (
-    <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 16, zIndex: 60, maxWidth: 640, background: T.red || "#b91c1c", color: "#fff", borderRadius: T.radiusMd, padding: "10px 16px", fontSize: 13, lineHeight: 1.5, boxShadow: T.shadowMd }}>
+    <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 16, zIndex: 60, maxWidth: 640, background: T.red || "#b91c1c", color: "#fff", borderRadius: T.radiusMd, padding: "10px 16px", fontSize: 14, lineHeight: 1.5, boxShadow: T.shadowMd }}>
       <b>Your changes aren’t being saved.</b> Hestia couldn’t write its data file ({info.error}). Keep Hestia open — it tries again every few seconds and with every change. If the data is on a shared folder, check the network or drive; otherwise make a backup from Settings → Backup &amp; Restore.
     </div>
   );
@@ -378,12 +367,12 @@ function LockScreen({ T, orgName, onUnlock }) {
   return (
     <div data-lockscreen style={{ minHeight: "100vh", background: T.bg, color: T.text, display: "grid", placeItems: "center", padding: 20, fontFamily: T.fontBody }}>
       <form onSubmit={go} style={{ width: "min(380px, 100%)", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 28, textAlign: "center" }}>
-        <div style={{ width: 52, height: 52, borderRadius: 14, background: T.accent, color: "#fff", display: "grid", placeItems: "center", fontSize: 26, fontWeight: 800, margin: "0 auto 12px" }}>H</div>
+        <div style={{ width: 52, height: 52, borderRadius: 14, background: T.accentFill, color: "#fff", display: "grid", placeItems: "center", fontSize: 26, fontWeight: 800, margin: "0 auto 12px" }}>H</div>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800 }}>Hestia is locked</div>
-        {orgName && <div style={{ fontSize: 12.5, color: T.textMuted, marginTop: 2 }}>{orgName}</div>}
+        {orgName && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 2 }}>{orgName}</div>}
         <input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password" aria-label="Password"
-          style={{ width: "100%", marginTop: 18, border: `1px solid ${err ? T.red : T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14, color: T.text, outline: "none" }} />
-        {err && <div style={{ fontSize: 12.5, color: T.red, marginTop: 8 }}>{err}</div>}
+          style={{ width: "100%", marginTop: 18, border: `1px solid ${err ? T.red : T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 15, color: T.text, outline: "none" }} />
+        {err && <div style={{ fontSize: 14, color: T.red, marginTop: 8 }}>{err}</div>}
         <button type="submit" disabled={busy || !pw} style={{ ...btn(T), width: "100%", marginTop: 14 }}>{busy ? "Checking…" : "Unlock"}</button>
       </form>
     </div>
@@ -408,11 +397,11 @@ function ReadOnlyBanner({ T, owner }) {
     return () => clearInterval(t);
   }, []);
   if (freed) return (
-    <div role="status" style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 70, background: T.green, color: "#fff", borderRadius: T.radiusMd, padding: "10px 14px", boxShadow: T.shadowMd, fontSize: 13 }}>
+    <div role="status" style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 70, background: T.green, color: "#fff", borderRadius: T.radiusMd, padding: "10px 14px", boxShadow: T.shadowMd, fontSize: 14 }}>
       <strong>The data file is free again.</strong> Reloading so your changes save{"\u2026"}
     </div>);
   return (
-    <div style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 70, background: T.orange, color: "#111", borderRadius: T.radiusMd, padding: "10px 14px", boxShadow: T.shadowMd, display: "flex", gap: 12, alignItems: "center", maxWidth: "calc(100vw - 32px)", fontSize: 13 }}>
+    <div style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 70, background: T.orange, color: "#111", borderRadius: T.radiusMd, padding: "10px 14px", boxShadow: T.shadowMd, display: "flex", gap: 12, alignItems: "center", maxWidth: "calc(100vw - 32px)", fontSize: 14 }}>
       <span><strong>Read-only.</strong> Hestia is open on <strong>{(owner && owner.host) || "another computer"}</strong>{owner && owner.user ? ` (${owner.user})` : ""}{since ? ` since ${since}` : ""}. Changes you make here won’t be saved. Hestia checks again every minute.</span>
       <button onClick={retry} disabled={busy} style={{ ...btn(T, "secondary", "sm"), background: "#fff", color: "#111", whiteSpace: "nowrap" }}>Check again</button>
     </div>

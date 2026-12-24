@@ -26,14 +26,15 @@ const NAV_GROUPS = [
     { id: "pos", label: "Register", icon: "🧾" },
     { id: "catalog", label: "Shop Catalog", icon: "🏷️" },
   ] },
-  { id: "mail", label: "Mail & print", items: [
+  { id: "mail", label: "Mail & print", landing: "mailing", items: [ // landing: the top menu goes straight there, and that page reaches the rest
+    { id: "mailing", label: "New mailing", icon: "📮" },
     { id: "letters", label: "Letters", icon: "📝" },
     { id: "envelopes", label: "Envelopes", icon: "✉️" },
     { id: "mailings", label: "Labels", icon: "🏷️" },
     { id: "postcards", label: "Postcards", icon: "📬" },
     { id: "batchemail", label: "Batch email", icon: "📧" },
   ] },
-  { id: "museum", label: "Museum", items: [
+  { id: "museum", label: "Museum", landing: "visitors", items: [
     { id: "visitors", label: "Visitor Log", icon: "🚪" },
     { id: "research", label: "Research Requests", icon: "🔎" },
     { id: "objects", label: "Object donations", icon: "🏺" },

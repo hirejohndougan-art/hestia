@@ -51,7 +51,7 @@ function Inventory({ T, inventory, setInventory }) {
         <div className="two-col" style={two}>
           <Panel T={T} title="Photo">
             {(it.photo || it.photoFile) ? <AttImg file={it.photoFile} inline={it.photo} alt={it.name} style={{ width: "100%", borderRadius: T.radiusMd, border: `1px solid ${T.border}` }} />
-              : <div style={{ aspectRatio: "4/3", borderRadius: T.radiusMd, border: `1px dashed ${T.borderMid}`, display: "grid", placeItems: "center", color: T.textDim, fontSize: 13, background: T.surfaceAlt }}>No photo</div>}
+              : <div style={{ aspectRatio: "4/3", borderRadius: T.radiusMd, border: `1px dashed ${T.borderMid}`, display: "grid", placeItems: "center", color: T.textDim, fontSize: 14, background: T.surfaceAlt }}>No photo</div>}
           </Panel>
           <div>
             <Panel T={T} title="Details">
@@ -84,9 +84,9 @@ function Inventory({ T, inventory, setInventory }) {
         <Stat T={T} n={inventory.filter((it) => !it.receipt).length} l="Missing a receipt" tone={inventory.some((it) => !it.receipt) ? T.orange : undefined} />
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 14, marginBottom: 14, flexWrap: "wrap" }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search inventory" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 14, color: T.text, outline: "none" }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search inventory" style={{ flex: 1, minWidth: 220, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 15, color: T.text, outline: "none" }} />
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-          {cats.map((c) => <button key={c} onClick={() => setCat(c)} style={{ border: `1px solid ${cat === c ? T.accent : T.border}`, background: cat === c ? T.accentSoft : T.surface, color: cat === c ? T.accent : T.textMuted, padding: "7px 14px", borderRadius: 99, fontSize: 12.5, fontWeight: 600 }}>{c}</button>)}
+          {cats.map((c) => <button key={c} onClick={() => setCat(c)} style={{ border: `1px solid ${cat === c ? T.accent : T.border}`, background: cat === c ? T.accentSoft : T.surface, color: cat === c ? T.accent : T.textMuted, padding: "7px 14px", borderRadius: 99, fontSize: 14, fontWeight: 600 }}>{c}</button>)}
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 14 }}>
@@ -97,11 +97,11 @@ function Inventory({ T, inventory, setInventory }) {
             </div>
             <div style={{ padding: 13 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.3 }}>{it.name}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3 }}>{it.name}</div>
                 <Badge T={T} tone={it.receipt ? T.green : T.orange}>{it.receipt ? "📄" : "no rcpt"}</Badge>
               </div>
-              <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>{[it.cat, it.location].filter(Boolean).join(" · ")}</div>
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 12.5 }}>
+              <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{[it.cat, it.location].filter(Boolean).join(" · ")}</div>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 14 }}>
                 <span style={{ color: T.textMuted }}>Qty <strong style={{ color: T.text }}>{it.qty}</strong></span>
                 <span style={{ fontFamily: T.fontDisplay, fontWeight: 800 }}>{money(nz(it.value) * nz(it.qty))}</span>
               </div>
@@ -134,7 +134,7 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
       <div className="two-col" style={two}>
         <Panel T={T} title="Photo">
           <div style={{ aspectRatio: "4/3", borderRadius: T.radiusMd, border: `1px ${hasPhoto ? "solid" : "dashed"} ${hasPhoto ? T.border : T.borderMid}`, overflow: "hidden", display: "grid", placeItems: "center", background: T.surfaceAlt, marginBottom: 12 }}>
-            {busy === "photo" ? <span style={{ color: T.textDim, fontSize: 13 }}>Saving photo…</span> : hasPhoto ? (photoSrc ? <img src={photoSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 13 }}>Photo file not found</span>) : <span style={{ color: T.textDim, fontSize: 13, textAlign: "center" }}>No photo yet</span>}
+            {busy === "photo" ? <span style={{ color: T.textDim, fontSize: 14 }}>Saving photo…</span> : hasPhoto ? (photoSrc ? <img src={photoSrc} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 14 }}>Photo file not found</span>) : <span style={{ color: T.textDim, fontSize: 14, textAlign: "center" }}>No photo yet</span>}
           </div>
           <div style={{ display: "flex", gap: 9 }}>
             <label style={{ ...btn(T, "primary"), flex: 1, textAlign: "center", cursor: "pointer" }}>
@@ -173,11 +173,11 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <div style={{ width: 160, flexShrink: 0 }}>
             <div style={{ aspectRatio: "3/4", borderRadius: T.radiusMd, border: `1px ${hasReceipt ? "solid" : "dashed"} ${hasReceipt ? T.border : T.borderMid}`, overflow: "hidden", display: "grid", placeItems: "center", background: T.surfaceAlt }}>
-              {busy === "receipt" ? <span style={{ color: T.textDim, fontSize: 12 }}>Saving…</span> : hasReceipt ? (isPdfRef(it.receiptFile, it.receiptImg) ? <span style={{ color: T.text, fontSize: 12.5, textAlign: "center", padding: 8 }}>📄 PDF receipt attached</span> : receiptSrc ? <img src={receiptSrc} alt="receipt" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 12 }}>Receipt file not found</span>) : <span style={{ color: T.textDim, fontSize: 12 }}>No receipt</span>}
+              {busy === "receipt" ? <span style={{ color: T.textDim, fontSize: 14 }}>Saving…</span> : hasReceipt ? (isPdfRef(it.receiptFile, it.receiptImg) ? <span style={{ color: T.text, fontSize: 14, textAlign: "center", padding: 8 }}>📄 PDF receipt attached</span> : receiptSrc ? <img src={receiptSrc} alt="receipt" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: T.textDim, fontSize: 14 }}>Receipt file not found</span>) : <span style={{ color: T.textDim, fontSize: 14 }}>No receipt</span>}
             </div>
           </div>
           <div style={{ flex: 1 }}>
-            <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Attach a photo or scan of the receipt for purchases. Useful for insurance, audits, and grant reporting.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Attach a photo or scan of the receipt for purchases. Useful for insurance, audits, and grant reporting.</p>
             <div style={{ display: "flex", gap: 9 }}>
               <label style={{ ...btn(T, "primary"), cursor: "pointer" }}>📷 Photograph receipt<input type="file" accept="image/*" capture="environment" onChange={onReceipt} style={{ display: "none" }} /></label>
               <label style={{ ...btn(T, "secondary"), cursor: "pointer" }}>Upload file<input type="file" accept="image/*,application/pdf" onChange={onReceipt} style={{ display: "none" }} /></label>
@@ -188,7 +188,7 @@ function InventoryEdit({ T, init, onSave, onCancel }) {
       </Panel>
 
       <Panel T={T} title="Notes">
-        <textarea value={it.notes} onChange={(e) => set("notes", e.target.value)} rows={2} placeholder="Condition, serial number, anything worth recording" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical" }} />
+        <textarea value={it.notes} onChange={(e) => set("notes", e.target.value)} rows={2} placeholder="Condition, serial number, anything worth recording" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", fontFamily: T.fontBody, resize: "vertical" }} />
       </Panel>
 
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>

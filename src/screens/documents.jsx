@@ -307,7 +307,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
     setFolderAction(null);
   };
 
-  const selStyle = { background: T.surface, color: T.text, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "8px 10px", fontSize: 13, fontFamily: "inherit" };
+  const selStyle = { background: T.surface, color: T.text, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "8px 10px", fontSize: 14, fontFamily: "inherit" };
   // Folder counts, computed once per data change instead of re-scanning every
   // document for every folder row on every render (was O(folders × docs × folders)).
   // One pass over docs for direct counts, one tree walk to roll subtotals up.
@@ -331,12 +331,12 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
   const renderFolderRows = (parent, depth) => childFolders(parent).flatMap((f) => {
     const isActive = activeFolder === f.id;
     return [
-      <div key={f.id} onClick={() => setActiveFolder(f.id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", paddingLeft: 8 + depth * 14, borderRadius: T.radiusSm, cursor: "pointer", background: isActive ? T.accentSoft : "transparent", color: isActive ? T.accent : T.text, fontSize: 13 }}>
+      <div key={f.id} onClick={() => setActiveFolder(f.id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", paddingLeft: 8 + depth * 14, borderRadius: T.radiusSm, cursor: "pointer", background: isActive ? T.accentSoft : "transparent", color: isActive ? T.accent : T.text, fontSize: 14 }}>
         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📁 {f.name}</span>
-        <span style={{ fontSize: 11, color: T.textMuted }}>{countIn(f.id)}</span>
-        <span onClick={(e) => { e.stopPropagation(); setNewFolderFor(f.id); }} title="Add sub-folder" style={{ cursor: "pointer", color: T.textMuted, fontSize: 13 }}>+</span>
-        <span onClick={(e) => { e.stopPropagation(); renameFolder(f.id); }} title="Rename" style={{ cursor: "pointer", color: T.textMuted, fontSize: 12 }}>✎</span>
-        <span onClick={(e) => { e.stopPropagation(); deleteFolder(f.id); }} title="Delete folder" style={{ cursor: "pointer", color: T.textDim, fontSize: 13 }}>✕</span>
+        <span style={{ fontSize: 14, color: T.textMuted }}>{countIn(f.id)}</span>
+        <span onClick={(e) => { e.stopPropagation(); setNewFolderFor(f.id); }} title="Add sub-folder" style={{ cursor: "pointer", color: T.textMuted, fontSize: 14 }}>+</span>
+        <span onClick={(e) => { e.stopPropagation(); renameFolder(f.id); }} title="Rename" style={{ cursor: "pointer", color: T.textMuted, fontSize: 14 }}>✎</span>
+        <span onClick={(e) => { e.stopPropagation(); deleteFolder(f.id); }} title="Delete folder" style={{ cursor: "pointer", color: T.textDim, fontSize: 14 }}>✕</span>
       </div>,
       ...renderFolderRows(f.id, depth + 1),
     ];
@@ -357,10 +357,10 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         <button onClick={addDocs} disabled={busy} style={{ ...btn(T), opacity: busy ? 0.6 : 1 }}>{busy ? "Adding…" : "+ Add document"}</button>
       </>}>
 
-      {err && <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, color: T.red, borderRadius: T.radiusMd, padding: "9px 13px", fontSize: 13, marginBottom: 12 }}>{err}</div>}
+      {err && <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, color: T.red, borderRadius: T.radiusMd, padding: "9px 13px", fontSize: 14, marginBottom: 12 }}>{err}</div>}
 
       {root && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 12.5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 12px", marginBottom: 12, fontSize: 14 }}>
           <span style={{ color: T.textMuted }}>Stored in:</span>
           <span style={{ color: T.text, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{root.dir}{root.shared ? "  (beside the shared data)" : root.isDefault ? "  (default)" : ""}</span>
           <button onClick={chooseFolder} style={btn(T, "secondary", "sm")}>Choose folder…</button>
@@ -380,7 +380,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         {[...(inboxCount ? [{ label: "In the Inbox", value: inboxCount, tone: T.accent }] : []), { label: "Documents", value: docs.length }, { label: "Folders", value: FOLDERS.length }, { label: "Total size", value: humanBytes(totalBytes) || "0 B" }, { label: "Expiring ≤30d", value: expirySoon, tone: expirySoon > 0 ? T.orange : undefined }].map((s, i) => (
           <div key={i} style={{ flex: "1 1 110px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 13px" }}>
-            <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600 }}>{s.label}</div>
+            <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>{s.label}</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, lineHeight: 1.1, color: s.tone || T.text }}>{s.value}</div>
           </div>
         ))}
@@ -390,25 +390,25 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         {/* folder sidebar */}
         <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: 10 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Folders</span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Folders</span>
             <button onClick={() => setNewFolderFor(null)} title="New top-level folder" style={{ ...btn(T, "secondary", "sm"), padding: "2px 8px" }}>+</button>
           </div>
           {[...(inboxCount > 0 || hasIntake() ? [["inbox", "Inbox"]] : []), ["all", "All documents"], ["unfiled", "Unfiled"]].map(([id, label]) => (
-            <div key={id} onClick={() => setActiveFolder(id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", borderRadius: T.radiusSm, cursor: "pointer", background: activeFolder === id ? T.accentSoft : "transparent", color: activeFolder === id ? T.accent : T.text, fontSize: 13 }}>
+            <div key={id} onClick={() => setActiveFolder(id)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", borderRadius: T.radiusSm, cursor: "pointer", background: activeFolder === id ? T.accentSoft : "transparent", color: activeFolder === id ? T.accent : T.text, fontSize: 14 }}>
               <span style={{ flex: 1, fontWeight: id === "inbox" && inboxCount ? 700 : undefined }}>{id === "all" ? "🗂️" : id === "inbox" ? "📥" : "📭"} {label}</span>
-              <span style={{ fontSize: 11, color: T.textMuted }}>{countIn(id)}</span>
+              <span style={{ fontSize: 14, color: T.textMuted }}>{countIn(id)}</span>
             </div>
           ))}
           <div style={{ height: 1, background: T.border, margin: "6px 0" }} />
           {renderFolderRows(null, 0)}
-          {FOLDERS.length === 0 && <p style={{ fontSize: 11.5, color: T.textMuted, padding: "4px 8px", margin: 0 }}>No folders yet. Use + to add one.</p>}
+          {FOLDERS.length === 0 && <p style={{ fontSize: 14, color: T.textMuted, padding: "4px 8px", margin: 0 }}>No folders yet. Use + to add one.</p>}
           {VIEWS.length > 0 && (
             <>
-              <div style={{ fontSize: 12, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "12px 0 4px" }}>Saved views</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: T.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "12px 0 4px" }}>Saved views</div>
               {VIEWS.map((v) => (
-                <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 8px", borderRadius: T.radiusSm, fontSize: 13 }}>
+                <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 8px", borderRadius: T.radiusSm, fontSize: 14 }}>
                   <span onClick={() => applyView(v)} title="Show this view" style={{ flex: 1, cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🔖 {v.name}</span>
-                  <button onClick={() => setViews(VIEWS.filter((x) => x.id !== v.id))} title="Forget this view" style={{ ...linkBtn(T), fontSize: 11, color: T.textMuted }}>✕</button>
+                  <button onClick={() => setViews(VIEWS.filter((x) => x.id !== v.id))} title="Forget this view" style={{ ...linkBtn(T), fontSize: 14, color: T.textMuted }}>✕</button>
                 </div>
               ))}
             </>
@@ -416,7 +416,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
 
           {newFolderFor !== undefined && (
             <div style={{ marginTop: 8, padding: 8, background: T.surfaceAlt, borderRadius: T.radiusSm }}>
-              <div style={{ fontSize: 11, color: T.textMuted, marginBottom: 4 }}>{newFolderFor === null ? "New folder" : "New sub-folder in " + (folderName(newFolderFor) || "")}</div>
+              <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 4 }}>{newFolderFor === null ? "New folder" : "New sub-folder in " + (folderName(newFolderFor) || "")}</div>
               <input autoFocus value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addFolder(); if (e.key === "Escape") { setNewFolderFor(undefined); setNewFolderName(""); } }} placeholder="Folder name" style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 6 }} />
               <div style={{ display: "flex", gap: 6 }}>
                 <button onClick={addFolder} style={{ ...btn(T, "primary", "sm"), flex: 1 }}>Add</button>
@@ -448,7 +448,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
             {setViews && <button onClick={() => setNaming({ kind: "view", value: "" })} title="Keep these filters as a saved view in the sidebar" style={btn(T, "secondary", "sm")}>Save view</button>}
           </div>
           {more && (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10, fontSize: 12.5 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10, fontSize: 14 }}>
               <select value={fFrom} onChange={(e) => setFFrom(e.target.value)} style={{ ...selStyle, flex: "1 1 150px" }} aria-label="From">
                 <option value="">From: anyone</option>
                 {fromChoices.map((f) => <option key={f} value={f}>From: {f}</option>)}
@@ -475,14 +475,14 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
           )}
           {naming && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "7px 10px" }}>
-              <span style={{ fontSize: 12.5, color: T.textMuted }}>{naming.kind === "view" ? "Name this view:" : "Name the combined PDF:"}</span>
+              <span style={{ fontSize: 14, color: T.textMuted }}>{naming.kind === "view" ? "Name this view:" : "Name the combined PDF:"}</span>
               <input autoFocus value={naming.value} onChange={(e) => setNaming({ ...naming, value: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.nextSibling.click(); if (e.key === "Escape") setNaming(null); }} style={{ ...selStyle, flex: 1 }} placeholder={naming.kind === "view" ? "e.g. Deeds before 1930" : "Combined.pdf"} />
               <button onClick={() => { const v = naming.value.trim(); if (!v) return; if (naming.kind === "view") saveView(v); else mergeSelected(v); setNaming(null); }} style={btn(T, "primary", "sm")}>{naming.kind === "view" ? "Save" : "Combine"}</button>
               <button onClick={() => setNaming(null)} style={btn(T, "secondary", "sm")}>Cancel</button>
             </div>
           )}
           {dups.length > 0 && (
-            <div style={{ background: T.surface, border: `1px solid ${T.orange}`, borderRadius: T.radiusMd, padding: "8px 12px", marginBottom: 10, fontSize: 12.5 }}>
+            <div style={{ background: T.surface, border: `1px solid ${T.orange}`, borderRadius: T.radiusMd, padding: "8px 12px", marginBottom: 10, fontSize: 14 }}>
               {dups.map((x) => (
                 <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}>
                   <span style={{ flex: 1 }}>⚠ <strong>{x.name}</strong> is the same file as <strong>{x.of}</strong>, which is already in the Document Center.</span>
@@ -495,9 +495,9 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
 
           {sel.size > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.accentSoft, border: `1px solid ${T.accent}`, borderRadius: T.radiusMd, padding: "8px 12px", marginBottom: 10 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: T.accent }}>{sel.size} selected</span>
-              <span style={{ fontSize: 12.5, color: T.textMuted }}>Move to:</span>
-              <select onChange={(e) => { if (e.target.value === "__unfiled") bulkMove(null); else if (e.target.value) bulkMove(e.target.value); e.target.value = ""; }} defaultValue="" style={{ ...selStyle, padding: "5px 8px", fontSize: 12.5 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: T.accent }}>{sel.size} selected</span>
+              <span style={{ fontSize: 14, color: T.textMuted }}>Move to:</span>
+              <select onChange={(e) => { if (e.target.value === "__unfiled") bulkMove(null); else if (e.target.value) bulkMove(e.target.value); e.target.value = ""; }} defaultValue="" style={{ ...selStyle, padding: "5px 8px", fontSize: 14 }}>
                 <option value="">Choose folder…</option>
                 <option value="__unfiled">Unfiled</option>
                 {folderOptions().map((f) => <option key={f.id} value={f.id}>{folderPath(f.id)}</option>)}
@@ -514,12 +514,12 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
             {filtered.length === 0 ? (
               <div style={{ padding: "34px 24px", textAlign: "center" }}>
                 <div style={{ fontSize: 26, marginBottom: 8 }}>📄</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{docs.length === 0 ? "No documents yet" : "Nothing here"}</div>
-                <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{docs.length === 0 ? "Add your first file to start the library." : activeFolder === "inbox" && !q ? "Nothing waiting. New files from the scan folder land here until you file them." : "Try another folder, tag, or search."}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: T.text }}>{docs.length === 0 ? "No documents yet" : "Nothing here"}</div>
+                <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{docs.length === 0 ? "Add your first file to start the library." : activeFolder === "inbox" && !q ? "Nothing waiting. New files from the scan folder land here until you file them." : "Try another folder, tag, or search."}</div>
               </div>
             ) : (
               <>
-                <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderBottom: `1px solid ${T.border}`, fontSize: 12, color: T.textMuted }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", borderBottom: `1px solid ${T.border}`, fontSize: 14, color: T.textMuted }}>
                   <input type="checkbox" checked={allShownSelected} onChange={toggleAll} style={{ width: 15, height: 15, accentColor: T.accent }} />
                   <span>{filtered.length} document{filtered.length === 1 ? "" : "s"}{activeFolder !== "all" ? " in " + (activeFolder === "unfiled" ? "Unfiled" : activeFolder === "inbox" ? "the Inbox" : folderName(activeFolder)) : ""}{contentHits && contentHits.size ? ` · words found inside ${[...filtered].filter((d) => contentHits.has(d.storedName)).length}` : ""}</span>
                 </div>
@@ -534,10 +534,10 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                       {hasPreview() ? <DocThumb T={T} url={thumbs[d.storedName]} icon={docIcon(d.ext)} title={canPreview(String(d.ext).toLowerCase()) ? "Preview" : "Open"} onClick={() => (canPreview(String(d.ext).toLowerCase()) ? setPreviewDoc(d) : openDoc(d.storedName))} />
                         : <span onClick={() => openDoc(d.storedName)} style={{ fontSize: 18, flexShrink: 0, cursor: "pointer" }} title="Open">{docIcon(d.ext)}</span>}
                       <div onClick={() => openDoc(d.storedName)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {d.name}{vers > 1 && <span style={{ fontSize: 11, color: T.accent, marginLeft: 7, fontWeight: 700 }}>v{vers}</span>}
+                        <div style={{ fontSize: 14.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {d.name}{vers > 1 && <span style={{ fontSize: 14, color: T.accent, marginLeft: 7, fontWeight: 700 }}>v{vers}</span>}
                         </div>
-                        <div style={{ fontSize: 11.5, color: T.textMuted, display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+                        <div style={{ fontSize: 14, color: T.textMuted, display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
                           <span>{d.sizeLabel || humanBytes(d.size)}</span>
                           {d.asn ? <span style={{ fontFamily: "ui-monospace, Consolas, monospace", fontWeight: 700, color: T.text }} title="Archive number">· {fmtAsn(d.asn)}</span> : null}
                           {d.inbox && <span style={{ color: T.accent, fontWeight: 700 }}>· In the Inbox</span>}
@@ -548,14 +548,14 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                           {hasHistory && <span>· {d.history.length + 1} versions</span>}
                           {linkLabel(d.linkRef) && <span>· 🔗 {linkLabel(d.linkRef)}</span>}
                           {exp != null && <span style={{ color: expTone }}>· ⏰ {exp < 0 ? `expired ${-exp}d ago` : exp === 0 ? "expires today" : `expires in ${exp}d`}</span>}
-                          {(d.tags || []).map((t) => <span key={t} style={{ background: T.surfaceAlt, borderRadius: 99, padding: "1px 8px", fontSize: 10.5 }}>{t}</span>)}
+                          {(d.tags || []).map((t) => <span key={t} style={{ background: T.surfaceAlt, borderRadius: 99, padding: "1px 8px", fontSize: 12.5 }}>{t}</span>)}
                           <TextBadge T={T} info={textInfo[d.storedName]} />
                         </div>
-                        {contentHits && contentHits.get(d.storedName) && <div style={{ fontSize: 12, color: T.textMuted, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Found inside the document">📝 {highlight(T, contentHits.get(d.storedName), q)}</div>}
+                        {contentHits && contentHits.get(d.storedName) && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title="Found inside the document">📝 {highlight(T, contentHits.get(d.storedName), q)}</div>}
                       </div>
                       {d.inbox && <button onClick={() => setEditDoc(d)} title="Review the suggestions and file this document" style={{ ...btn(T, "primary", "sm"), flexShrink: 0 }}>File it</button>}
-                      <button onClick={() => setEditDoc(d)} title="Details, rename, tags, link, expiry" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.text, cursor: "pointer", fontSize: 11.5, padding: "4px 9px" }}>Details</button>
-                      {hasHistory && <button onClick={() => setVersionsFor(d)} title="Version history" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.textMuted, cursor: "pointer", fontSize: 11, padding: "4px 7px" }}>History</button>}
+                      <button onClick={() => setEditDoc(d)} title="Details, rename, tags, link, expiry" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.text, cursor: "pointer", fontSize: 14, padding: "4px 9px" }}>Details</button>
+                      {hasHistory && <button onClick={() => setVersionsFor(d)} title="Version history" style={{ background: "transparent", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, color: T.textMuted, cursor: "pointer", fontSize: 14, padding: "4px 7px" }}>History</button>}
                       <button onClick={() => removeDoc(d)} title="Remove" style={{ background: "transparent", border: "none", color: T.textDim, cursor: "pointer", fontSize: 16, padding: 4 }}>✕</button>
                     </div>
                   );
@@ -566,7 +566,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         </div>
       </div>
 
-      {!hasBridge && <p style={{ fontSize: 12, color: T.textMuted, marginTop: 10 }}>Note: adding, opening, versioning, and choosing a folder work in the installed desktop app. This preview can't store real files.</p>}
+      {!hasBridge && <p style={{ fontSize: 14, color: T.textMuted, marginTop: 10 }}>Note: adding, opening, versioning, and choosing a folder work in the installed desktop app. This preview can't store real files.</p>}
 
       {/* details editor */}
       {editDoc && (() => {
@@ -586,7 +586,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
                   <input type="number" min="1" value={d.asn ?? ""} onChange={(e) => set({ asn: e.target.value === "" ? null : Math.max(1, Math.floor(Number(e.target.value))) })} placeholder="none" style={{ ...selStyle, width: "100%", boxSizing: "border-box" }} />
                 </div>
                 {!d.asn && <button onClick={() => set({ asn: nextAsn(docs) })} style={btn(T, "secondary", "sm")}>Give it the next number ({fmtAsn(nextAsn(docs))})</button>}
-                {d.asn && asnTaken(d.asn, d.id) ? <span style={{ fontSize: 12, color: T.orange }}>Another document already has {fmtAsn(d.asn)}.</span> : d.asn ? <span style={{ fontSize: 12, color: T.textMuted }}>Write {fmtAsn(d.asn)} on the paper original (or its sticker) to match.</span> : null}
+                {d.asn && asnTaken(d.asn, d.id) ? <span style={{ fontSize: 14, color: T.orange }}>Another document already has {fmtAsn(d.asn)}.</span> : d.asn ? <span style={{ fontSize: 14, color: T.textMuted }}>Write {fmtAsn(d.asn)} on the paper original (or its sticker) to match.</span> : null}
               </div>
               <FieldInputs T={T} fields={FIELDS} d={d} set={set} selStyle={selStyle} />
               <label style={lbl(T)}>Folder</label>
@@ -636,10 +636,10 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         <div onClick={() => setPanel("")} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "50px 20px", overflow: "auto" }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 620, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
             <div style={{ display: "flex", alignItems: "center" }}><div style={{ flex: 1, fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>Recently deleted documents</div><button onClick={() => setPanel("")} style={btn(T, "sm")}>Close</button></div>
-            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "4px 0 12px" }}>Deleted documents keep their files until they're deleted for good, here or in Settings › Recently deleted.</p>
-            {binDocs.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted }}>Nothing here.</p> : binDocs.map((e) => (
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 12px" }}>Deleted documents keep their files until they're deleted for good, here or in Settings › Recently deleted.</p>
+            {binDocs.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted }}>Nothing here.</p> : binDocs.map((e) => (
               <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
-                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600 }}>{docIcon(e.record && e.record.ext)} {e.label}</div><div style={{ fontSize: 12, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}</div></div>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 600 }}>{docIcon(e.record && e.record.ext)} {e.label}</div><div style={{ fontSize: 14, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}</div></div>
                 <button onClick={() => { const r = ctx.binRestore(e.id); if (r && !r.ok) appAlert(r.msg); }} style={btn(T, "secondary", "sm")}>Restore</button>
                 <button onClick={async () => { if (await appConfirm(`Delete "${e.label}" for good? Its file is removed from this computer.`)) ctx.binPurge(e.id); }} style={{ ...linkBtn(T), color: T.red }}>Delete for good</button>
               </div>
@@ -661,7 +661,7 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               {folderAction.mode === "rename" ? (
                 <>
                   <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Rename folder</div>
-                  <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 14px" }}>Give this folder a new name.</p>
+                  <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>Give this folder a new name.</p>
                   <input autoFocus value={folderAction.name} onChange={(e) => setFolderAction({ ...folderAction, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") commitRename(); if (e.key === "Escape") setFolderAction(null); }} style={{ ...selStyle, width: "100%", boxSizing: "border-box", marginBottom: 18 }} />
                   <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                     <button onClick={() => setFolderAction(null)} style={btn(T, "secondary")}>Cancel</button>
@@ -671,11 +671,11 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
               ) : (
                 <>
                   <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Delete folder?</div>
-                  <p style={{ fontSize: 13.5, color: T.text, margin: "0 0 10px", lineHeight: 1.55 }}>Delete the folder <strong>"{folderAction.name}"</strong>{subCount > 0 ? ` and its ${subCount} sub-folder${subCount === 1 ? "" : "s"}` : ""}?</p>
+                  <p style={{ fontSize: 14.5, color: T.text, margin: "0 0 10px", lineHeight: 1.55 }}>Delete the folder <strong>"{folderAction.name}"</strong>{subCount > 0 ? ` and its ${subCount} sub-folder${subCount === 1 ? "" : "s"}` : ""}?</p>
                   {affected > 0 ? (
-                    <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 18px", lineHeight: 1.55 }}>{affected} file{affected === 1 ? "" : "s"} {affected === 1 ? "is" : "are"} inside. {affected === 1 ? "It" : "They"} will move to <strong>Unfiled</strong> — your files are <strong>not</strong> deleted.</p>
+                    <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 18px", lineHeight: 1.55 }}>{affected} file{affected === 1 ? "" : "s"} {affected === 1 ? "is" : "are"} inside. {affected === 1 ? "It" : "They"} will move to <strong>Unfiled</strong> — your files are <strong>not</strong> deleted.</p>
                   ) : (
-                    <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 18px" }}>This folder is empty.</p>
+                    <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 18px" }}>This folder is empty.</p>
                   )}
                   <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                     <button onClick={() => setFolderAction(null)} style={btn(T, "secondary")}>Cancel</button>
@@ -693,18 +693,18 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         <div onClick={() => setVersionsFor(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 20px", overflow: "auto" }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 22 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 2 }}>Version history</div>
-            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 14px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{versionsFor.name}</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{versionsFor.name}</p>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
               <Badge T={T} tone={T.green}>Current</Badge>
-              <span style={{ flex: 1, fontSize: 13 }}>v{versionsFor.version || 1} · {versionsFor.sizeLabel || humanBytes(versionsFor.size)}</span>
-              <span style={{ fontSize: 11.5, color: T.textMuted }}>{versionsFor.added ? fmtDate((versionsFor.added || "").slice(0, 10)) : ""}</span>
+              <span style={{ flex: 1, fontSize: 14 }}>v{versionsFor.version || 1} · {versionsFor.sizeLabel || humanBytes(versionsFor.size)}</span>
+              <span style={{ fontSize: 14, color: T.textMuted }}>{versionsFor.added ? fmtDate((versionsFor.added || "").slice(0, 10)) : ""}</span>
               <button onClick={() => openDoc(versionsFor.storedName)} style={linkBtn(T)}>Open</button>
             </div>
             {(versionsFor.history || []).map((h, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-                <span style={{ width: 56, fontSize: 12, color: T.textMuted }}>v{h.version || (versionsFor.history.length - i)}</span>
-                <span style={{ flex: 1, fontSize: 12.5, color: T.textMuted }}>{h.sizeLabel || humanBytes(h.size)}</span>
-                <span style={{ fontSize: 11.5, color: T.textMuted }}>{h.added ? fmtDate((h.added || "").slice(0, 10)) : ""}</span>
+                <span style={{ width: 56, fontSize: 14, color: T.textMuted }}>v{h.version || (versionsFor.history.length - i)}</span>
+                <span style={{ flex: 1, fontSize: 14, color: T.textMuted }}>{h.sizeLabel || humanBytes(h.size)}</span>
+                <span style={{ fontSize: 14, color: T.textMuted }}>{h.added ? fmtDate((h.added || "").slice(0, 10)) : ""}</span>
                 <button onClick={() => openDoc(h.storedName)} style={linkBtn(T)}>Open</button>
               </div>
             ))}
@@ -721,17 +721,17 @@ function Documents({ T, documents, setDocuments, categories, setCategories, fold
         const ACTIVITY_ICONS = { renewal: "🔄", donation_deleted: "🗑️", donation_edited: "✏️", dues_deleted: "🗑️", dues_edited: "✏️" };
         const fmtTs = (ts) => { try { const d = new Date(ts); return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) + " " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); } catch { return ts || ""; } };
         return (
-          <Panel T={T} title="Activity log" head={<span style={{ fontSize: 12, color: T.textMuted }}>{log.length} event{log.length === 1 ? "" : "s"}</span>}>
+          <Panel T={T} title="Activity log" head={<span style={{ fontSize: 14, color: T.textMuted }}>{log.length} event{log.length === 1 ? "" : "s"}</span>}>
             {log.length === 0 ? (
-              <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No activity recorded yet. Renewals, dues edits, and donation changes will appear here.</p>
+              <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No activity recorded yet. Renewals, dues edits, and donation changes will appear here.</p>
             ) : log.slice(0, 200).map((e) => (
               <div key={e.id} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}`, alignItems: "flex-start" }}>
                 <span style={{ fontSize: 15, flexShrink: 0, marginTop: 1 }}>{ACTIVITY_ICONS[e.kind] || "📋"}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{e.who || "—"}</div>
-                  <div style={{ fontSize: 12.5, color: T.textMuted, marginTop: 1, lineHeight: 1.4 }}>{e.desc}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{e.who || "—"}</div>
+                  <div style={{ fontSize: 14, color: T.textMuted, marginTop: 1, lineHeight: 1.4 }}>{e.desc}</div>
                 </div>
-                <div style={{ fontSize: 11, color: T.textMuted, whiteSpace: "nowrap", flexShrink: 0 }}>{fmtTs(e.ts)}</div>
+                <div style={{ fontSize: 14, color: T.textMuted, whiteSpace: "nowrap", flexShrink: 0 }}>{fmtTs(e.ts)}</div>
               </div>
             ))}
           </Panel>

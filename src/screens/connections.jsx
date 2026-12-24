@@ -14,8 +14,8 @@ import { CONNECTION_KINDS, blankConnection, isConnection, connectionName, connec
 // (see lib/connections.js), so tags, notes and the full record are shared with Contacts.
 
 const stars = (v) => { const n = Math.min(5, Math.round(Number(v)) || 0); return (n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : ""); }; // a rating over 5 (from an import or Claude) crashed the page
-const area = (T) => ({ width: "100%", minHeight: 110, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, lineHeight: 1.55, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" });
-const lbl = (T) => ({ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 });
+const area = (T) => ({ width: "100%", minHeight: 110, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, lineHeight: 1.55, resize: "vertical", outline: "none", fontFamily: "inherit", boxSizing: "border-box" });
+const lbl = (T) => ({ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 });
 const webHref = (u) => (/^https?:\/\//i.test(u) ? u : "https://" + u);
 
 function Connections({ T }) {
@@ -71,7 +71,7 @@ function Connections({ T }) {
       action={<><button onClick={printList} disabled={!shown.length} style={btn(T, "secondary")}>Print list</button><button onClick={() => setPicking(true)} style={btn(T, "secondary")}>Add from Contacts</button><button data-add-connection onClick={() => setEditing(blank())} style={btn(T)}>+ Add connection</button></>}>
       <Panel T={T}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 10 }}>
-          <input data-conn-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, company, what they do, tags, notes, phone…" style={{ flex: "2 1 280px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 14, color: T.text, outline: "none" }} />
+          <input data-conn-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, company, what they do, tags, notes, phone…" style={{ flex: "2 1 280px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 15, color: T.text, outline: "none" }} />
           <div style={{ flex: "1 1 180px" }}><Select T={T} label="What they do" value={trade} onChange={setTrade} options={[{ value: "", label: "Anything" }, ...trades.map(([t, n]) => ({ value: t, label: `${t} (${n})` }))]} /></div>
         </div>
         <TagFilter T={T} counts={tCounts} selected={tagSel} onChange={setTagSel} />
@@ -80,19 +80,19 @@ function Connections({ T }) {
         <Panel T={T}><div style={{ textAlign: "center", padding: "28px 10px", color: T.textMuted }}>
           <div style={{ fontSize: 32, marginBottom: 8 }}>🤝</div>
           <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No connections yet</div>
-          <div style={{ fontSize: 13, marginTop: 4 }}>Add the electrician you trust, the county records clerk, the printer who does your newsletter. Tag them so you can find them later.</div>
+          <div style={{ fontSize: 14, marginTop: 4 }}>Add the electrician you trust, the county records clerk, the printer who does your newsletter. Tag them so you can find them later.</div>
         </div></Panel>
       ) : shown.length === 0 ? (
-        <Panel T={T}><p style={{ fontSize: 13, color: T.textMuted, margin: 0, textAlign: "center", padding: "18px 0" }}>Nobody matches. <button onClick={() => { setQ(""); setTagSel([]); setTrade(""); }} style={linkBtn(T)}>Clear the search</button></p></Panel>
+        <Panel T={T}><p style={{ fontSize: 14, color: T.textMuted, margin: 0, textAlign: "center", padding: "18px 0" }}>Nobody matches. <button onClick={() => { setQ(""); setTagSel([]); setTrade(""); }} style={linkBtn(T)}>Clear the search</button></p></Panel>
       ) : (
         <Panel T={T} title={`${shown.length} of ${conns.length}`}>
           {shown.map((c) => { const k = c.connection; const ph = bestPhone(c); return (
             <div key={c.id} data-conn={c.id} onClick={() => setSel(c.id)} className="hrow" style={{ display: "flex", gap: 14, alignItems: "center", padding: "10px 12px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 6, cursor: "pointer", flexWrap: "wrap" }}>
               <div style={{ flex: "2 1 220px", minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{connectionName(c)}{k.rating > 0 && <span style={{ color: T.orange, fontSize: 12, marginLeft: 8 }}>{stars(k.rating)}</span>}</div>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{connectionName(c)}{k.rating > 0 && <span style={{ color: T.orange, fontSize: 14, marginLeft: 8 }}>{stars(k.rating)}</span>}</div>
                 <div style={muted2(T)}>{[k.trade, connectionCompany(c), c.city].filter(Boolean).join(" · ") || " "}</div>
               </div>
-              <div style={{ flex: "1 1 180px", fontSize: 13 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ flex: "1 1 180px", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
                 {ph && <div><a href={`tel:${ph.replace(/[^0-9+]/g, "")}`} style={{ color: T.accent, textDecoration: "none" }}>{ph}</a></div>}
                 {c.email && <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><a href={`mailto:${c.email}`} style={{ color: T.accent, textDecoration: "none" }}>{c.email}</a></div>}
               </div>
@@ -119,7 +119,7 @@ function ConnectionDetail({ T, c, onBack, onEdit, onRemove, onOpenFull, onTag })
           {c.email && <KV T={T} k="Email" v={<a href={`mailto:${c.email}`} style={{ color: T.accent }}>{c.email}</a>} />}
           {k.website && <KV T={T} k="Website" v={<a href={webHref(k.website)} target="_blank" rel="noreferrer" style={{ color: T.accent, wordBreak: "break-all" }}>{k.website}</a>} />}
           {addr && <KV T={T} k="Address" v={addr} />}
-          {!c.cell && !c.work && !c.landline && !c.email && !k.website && !addr && <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No phone, email or address yet.</p>}
+          {!c.cell && !c.work && !c.landline && !c.email && !k.website && !addr && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No phone, email or address yet.</p>}
         </Panel>
         <Panel T={T} title="About them">
           <KV T={T} k="What they do" v={k.trade || "—"} />
@@ -130,7 +130,7 @@ function ConnectionDetail({ T, c, onBack, onEdit, onRemove, onOpenFull, onTag })
           <KV T={T} k="Tags" v={(c.tags || []).length ? <span style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>{c.tags.map((t) => <button key={t} onClick={() => onTag(t)} title={`Everyone tagged ${t}`} style={{ border: "none", background: "none", padding: 0, cursor: "pointer" }}><Badge T={T}>{t}</Badge></button>)}</span> : "—"} />
         </Panel>
       </div>
-      <Panel T={T} title="Notes">{c.notes ? <p style={{ fontSize: 13.5, margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.55 }}>{c.notes}</p> : <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No notes yet. Edit to add what they did for you, prices, who referred them.</p>}</Panel>
+      <Panel T={T} title="Notes">{c.notes ? <p style={{ fontSize: 14.5, margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.55 }}>{c.notes}</p> : <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No notes yet. Edit to add what they did for you, prices, who referred them.</p>}</Panel>
     </Page>
   );
 }
@@ -163,7 +163,7 @@ function ConnectionEdit({ T, init, allTags, onSave, onCancel }) {
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
           <div style={{ flex: "1 1 220px" }}>
             <label style={lbl(T)}>What they do</label>
-            <input data-conn-trade list="conn-kinds" value={c.connection.trade} onChange={(e) => setK("trade", e.target.value)} placeholder="Electrician, plumber, county clerk…" style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }} />
+            <input data-conn-trade list="conn-kinds" value={c.connection.trade} onChange={(e) => setK("trade", e.target.value)} placeholder="Electrician, plumber, county clerk…" style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none" }} />
             <datalist id="conn-kinds">{CONNECTION_KINDS.map((k) => <option key={k} value={k} />)}</datalist>
           </div>
           <div style={{ flex: "2 1 280px" }}><Field T={T} label="How we know them" value={c.connection.howKnown} onChange={(v) => setK("howKnown", v)} placeholder="Fixed the museum wiring in 2025; referred by Pat" /></div>
@@ -171,7 +171,7 @@ function ConnectionEdit({ T, init, allTags, onSave, onCancel }) {
       </Panel>
       <Panel T={T} title="Tags">
         <TagPicker T={T} value={c.tags || []} onChange={(t) => set("tags", t)} allTags={allTags} placeholder="Type a tag (e.g. Electrician, Galveston County, Recommended) and press Enter" />
-        <p style={{ fontSize: 11.5, color: T.textMuted, margin: "8px 0 0" }}>Tags are shared with Contacts: make up any you like, and search or filter by them anywhere.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0 0" }}>Tags are shared with Contacts: make up any you like, and search or filter by them anywhere.</p>
       </Panel>
       <Panel T={T} title="How to reach them">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>

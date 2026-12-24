@@ -75,16 +75,16 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
           </Panel>
           <div>
             <Panel T={T} title="Hours" head={<Badge T={T} tone={T.accent}>{hoursFor(v.id).toFixed(1)} total</Badge>}>
-              {myHours.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No hours logged yet.</p> : myHours.slice(0, 8).map((h) => (
-                <div key={h.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+              {myHours.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No hours logged yet.</p> : myHours.slice(0, 8).map((h) => (
+                <div key={h.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14 }}>
                   <span style={{ color: T.textMuted }}>{fmtDate(h.date)}{h.role ? " · " + h.role : ""}{h.taskId ? " · " + taskTitleFor(h.taskId) : ""}</span>
                   <strong style={{ color: T.text }}>{Number(h.hours).toFixed(1)} h</strong>
                 </div>
               ))}
             </Panel>
             <Panel T={T} title="Upcoming shifts">
-              {myShifts.filter((s) => s.date >= todayISO()).length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Not signed up for any upcoming shifts.</p> : myShifts.filter((s) => s.date >= todayISO()).map((s) => (
-                <div key={s.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13 }}>
+              {myShifts.filter((s) => s.date >= todayISO()).length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Not signed up for any upcoming shifts.</p> : myShifts.filter((s) => s.date >= todayISO()).map((s) => (
+                <div key={s.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14 }}>
                   <span style={{ color: T.textMuted }}>{fmtDate(s.date)} · {s.role}</span><span style={{ color: T.textDim }}>{s.start}–{s.end}</span>
                 </div>
               ))}
@@ -121,11 +121,11 @@ function Volunteers({ T, contacts, setContacts, shifts, setShifts, volHours, set
           {volunteers.length === 0 ? (
             <div style={{ textAlign: "center", padding: "36px 20px", color: T.textMuted }}>
               <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>🙋</div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>No volunteers yet</div>
-              <div style={{ fontSize: 13, marginTop: 4 }}>Tap “Add volunteer” to tag a contact as a volunteer and start tracking roles, schedules, and hours.</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: T.text }}>No volunteers yet</div>
+              <div style={{ fontSize: 14, marginTop: 4 }}>Tap “Add volunteer” to tag a contact as a volunteer and start tracking roles, schedules, and hours.</div>
             </div>
           ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
               <thead><tr>{["Name", "Status", "Roles", "Availability", "Hours", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
               <tbody>
                 {volunteers.map((v) => (
@@ -164,25 +164,25 @@ function AddVolunteerModal({ T, contacts, existing, onPick, onClose, go }) {
       <div onClick={(e) => e.stopPropagation()} style={{ background: T.surface, borderRadius: T.radiusLg, border: `1px solid ${T.border}`, width: "min(520px, 100%)", maxHeight: "80vh", display: "flex", flexDirection: "column", boxShadow: T.shadowLg }}>
         <div style={{ padding: "16px 18px", borderBottom: `1px solid ${T.border}` }}>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, color: T.text }}>Add a volunteer</div>
-          <div style={{ fontSize: 12.5, color: T.textMuted, marginTop: 3 }}>Pick a contact to tag as a volunteer. Fill in their roles, skills, and availability on their contact page afterward.</div>
+          <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3 }}>Pick a contact to tag as a volunteer. Fill in their roles, skills, and availability on their contact page afterward.</div>
         </div>
         <div style={{ padding: "12px 18px 6px" }}>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts by name or email…" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, boxSizing: "border-box" }} />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts by name or email…" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, boxSizing: "border-box" }} />
         </div>
         <div style={{ overflow: "auto", padding: "4px 10px 10px" }}>
           {matches.length === 0 ? (
-            <div style={{ padding: "20px 12px", textAlign: "center", color: T.textMuted, fontSize: 13 }}>
+            <div style={{ padding: "20px 12px", textAlign: "center", color: T.textMuted, fontSize: 14 }}>
               {pool.length === 0 ? "Every contact is already a volunteer." : "No matching contacts."}
             </div>
           ) : matches.map((c) => (
             <button key={c.id} onClick={() => onPick(c.id)} style={{ width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 12px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, marginBottom: 6, cursor: "pointer" }}>
-              <span><span style={{ fontSize: 13.5, fontWeight: 600, color: T.text }}>{fullName(c)}</span>{c.email ? <span style={{ fontSize: 12, color: T.textMuted, marginLeft: 8 }}>{c.email}</span> : null}</span>
-              <span style={{ color: T.accent, fontSize: 12.5, fontWeight: 700 }}>+ Add</span>
+              <span><span style={{ fontSize: 14.5, fontWeight: 600, color: T.text }}>{fullName(c)}</span>{c.email ? <span style={{ fontSize: 14, color: T.textMuted, marginLeft: 8 }}>{c.email}</span> : null}</span>
+              <span style={{ color: T.accent, fontSize: 14, fontWeight: 700 }}>+ Add</span>
             </button>
           ))}
         </div>
         <div style={{ padding: "10px 18px", borderTop: `1px solid ${T.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <button onClick={() => { onClose(); go && go("contacts"); }} style={{ ...linkBtn(T), fontSize: 12.5 }}>Need a new contact? Go to Contacts</button>
+          <button onClick={() => { onClose(); go && go("contacts"); }} style={{ ...linkBtn(T), fontSize: 14 }}>Need a new contact? Go to Contacts</button>
           <button onClick={onClose} style={btn(T, "secondary", "sm")}>Cancel</button>
         </div>
       </div>
@@ -219,14 +219,14 @@ function VolSchedule({ T, volunteers, shifts, setShifts, nameFor }) {
         </div>
         <div style={{ marginTop: 10 }}>
           {(x.signups || []).map((id) => (
-            <div key={id} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 99, padding: "4px 6px 4px 11px", fontSize: 12.5, marginRight: 6, marginBottom: 6 }}>
-              {nameFor(id)}<button onClick={() => dropOut(x.id, id)} style={{ ...linkBtn(T), color: T.red, fontSize: 14, lineHeight: 1 }}>×</button>
+            <div key={id} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 99, padding: "4px 6px 4px 11px", fontSize: 14, marginRight: 6, marginBottom: 6 }}>
+              {nameFor(id)}<button onClick={() => dropOut(x.id, id)} style={{ ...linkBtn(T), color: T.red, fontSize: 15, lineHeight: 1 }}>×</button>
             </div>
           ))}
           {open > 0 && volunteers.length > 0 && (
             <div style={{ display: "inline-flex", gap: 6, alignItems: "center", marginTop: 4 }}>
               <select value={assignTo[x.id] || ""} onChange={(e) => setAssignTo({ ...assignTo, [x.id]: e.target.value })}
-                style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 12.5, color: T.text }}>
+                style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 14, color: T.text }}>
                 <option value="">Add volunteer…</option>
                 {volunteers.filter((vv) => !(x.signups || []).includes(vv.id)).map((vv) => <option key={vv.id} value={vv.id}>{vv.name}</option>)}
               </select>
@@ -262,7 +262,7 @@ function VolSchedule({ T, volunteers, shifts, setShifts, nameFor }) {
         )}
       </div>
       <Panel T={T} title="Upcoming shifts">
-        {upcoming.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No upcoming shifts. Create one above.</p> : upcoming.map((x) => <ShiftCard key={x.id} x={x} />)}
+        {upcoming.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No upcoming shifts. Create one above.</p> : upcoming.map((x) => <ShiftCard key={x.id} x={x} />)}
       </Panel>
       {past.length > 0 && (
         <Panel T={T} title="Past shifts">
@@ -346,8 +346,8 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
     downloadText("volunteer-hours.csv", lines.join("\n"));
   };
 
-  const selStyle = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
-  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{text}</label>;
+  const selStyle = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>{text}</label>;
   const anyFilter = from || to || volFilter || taskFilter;
 
   return (
@@ -399,9 +399,9 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
 
       <Panel T={T} title={`Results — ${rangeLabel}`} head={<Badge T={T} tone={T.accent}>{total.toFixed(1)} hours</Badge>}>
         {rows.length === 0 ? (
-          <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No hours match these filters. Widen the date range or clear a filter.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No hours match these filters. Widen the date range or clear a filter.</p>
         ) : groups ? (
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{[groupBy === "volunteer" ? "Volunteer" : groupBy === "task" ? "Task" : "Role", "Entries", "Hours", "Share"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {groups.map((g) => (
@@ -416,7 +416,7 @@ function VolHoursReport({ T, volunteers, volHours, tasks, nameFor, taskTitleFor 
             <tfoot><tr style={{ borderTop: `2px solid ${T.border}` }}><Td T={T} name><strong>Total</strong></Td><Td T={T}>{rows.length}</Td><Td T={T}><strong style={{ color: T.text }}>{total.toFixed(1)}</strong></Td><Td T={T}>100%</Td></tr></tfoot>
           </SortTable>
         ) : (
-          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <SortTable style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Date", "Volunteer", "Task", "Role", "Hours"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {[...rows].sort(byVolThenDate).map((h) => (
@@ -459,14 +459,14 @@ function VolHoursLog({ T, volunteers, volHours, setVolHours, tasks, nameFor, hou
         {!adding && <button onClick={() => setAdding(true)} style={btn(T)} disabled={volunteers.length === 0}>+ Log hours</button>}
         <button onClick={printLog} style={btn(T, "secondary")} disabled={!volHours.length}>Print hours report</button>
       </div>
-      {volunteers.length === 0 && <Panel T={T}><p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Add a volunteer first, then you can log their hours here.</p></Panel>}
+      {volunteers.length === 0 && <Panel T={T}><p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Add a volunteer first, then you can log their hours here.</p></Panel>}
       {adding && (
         <Panel T={T} title="Log hours">
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Volunteer</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Volunteer</label>
               <select value={h.volId} onChange={(e) => setH({ ...h, volId: e.target.value })}
-                style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }}>
+                style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none" }}>
                 <option value="">Choose…</option>
                 {volunteers.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
@@ -477,9 +477,9 @@ function VolHoursLog({ T, volunteers, volHours, setVolHours, tasks, nameFor, hou
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <Select T={T} label="Role (optional)" value={h.role} onChange={(x) => setH({ ...h, role: x })} options={["", ...VOL_ROLES]} />
             <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Task (optional)</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Task (optional)</label>
               <select value={h.taskId} onChange={(e) => setH({ ...h, taskId: e.target.value })}
-                style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none" }}>
+                style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none" }}>
                 <option value="">— none —</option>
                 {openTasks.length > 0 && <optgroup label="Open tasks">{openTasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>}
                 {doneTasks.length > 0 && <optgroup label="Completed tasks">{doneTasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>}
@@ -495,7 +495,7 @@ function VolHoursLog({ T, volunteers, volHours, setVolHours, tasks, nameFor, hou
       )}
       <Panel T={T} title="Hours by volunteer">
         {volunteers.length === 0 ? null : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Volunteer", "Entries", "Total hours"].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {volunteers.map((v) => (
@@ -508,8 +508,8 @@ function VolHoursLog({ T, volunteers, volHours, setVolHours, tasks, nameFor, hou
         )}
       </Panel>
       <Panel T={T} title="Recent entries">
-        {sorted.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No hours logged yet.</p> : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        {sorted.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No hours logged yet.</p> : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
             <thead><tr>{["Date", "Volunteer", "Role", "Task", "Hours", ""].map((x) => <Th key={x} T={T}>{x}</Th>)}</tr></thead>
             <tbody>
               {sorted.slice(0, 30).map((x) => (

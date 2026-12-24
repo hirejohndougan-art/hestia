@@ -26,7 +26,7 @@ function Modal({ T, title, sub, onClose, children, width = 640 }) {
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>{title}</div>
-            {sub && <p style={{ fontSize: 12.5, color: T.textMuted, margin: "3px 0 14px", lineHeight: 1.5 }}>{sub}</p>}
+            {sub && <p style={{ fontSize: 14, color: T.textMuted, margin: "3px 0 14px", lineHeight: 1.5 }}>{sub}</p>}
           </div>
           <button onClick={onClose} style={btn(T, "sm")}>Close</button>
         </div>
@@ -75,11 +75,11 @@ function RulesManager({ T, rules, setRules, folders, folderPath, docs, selStyle,
     <Modal T={T} title="Matching rules" onClose={onClose} sub="Rules turn the words in a document into filing suggestions: for example, anything that says “County Clerk” is suggested Type Deed with the tag deeds. Rule suggestions appear first, marked with the rule's name, and still wait for you to accept them.">
       {!edit && (
         <>
-          {list.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted }}>No rules yet. Suggestions also learn from documents you've filed, so rules are only needed for things you always want.</p> : list.map((r) => (
+          {list.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted }}>No rules yet. Suggestions also learn from documents you've filed, so rules are only needed for things you always want.</p> : list.map((r) => (
             <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700 }}>{r.name}</div>
-                <div style={{ fontSize: 12, color: T.textMuted }}>If it has {HOW[r.how] || HOW.any}: “{r.words}” → {ruleSummary(r, folderPath)}</div>
+                <div style={{ fontSize: 14.5, fontWeight: 700 }}>{r.name}</div>
+                <div style={{ fontSize: 14, color: T.textMuted }}>If it has {HOW[r.how] || HOW.any}: “{r.words}” → {ruleSummary(r, folderPath)}</div>
               </div>
               <button onClick={() => start(r)} style={btn(T, "secondary", "sm")}>Edit</button>
               <button onClick={() => setRules(list.filter((x) => x.id !== r.id))} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
@@ -111,8 +111,8 @@ function RulesManager({ T, rules, setRules, folders, folderPath, docs, selStyle,
             </select>
             <input value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="Tags, separated by commas" aria-label="Tags" style={{ ...selStyle, flex: "1 1 200px" }} />
           </div>
-          {test && <p style={{ fontSize: 12.5, color: T.textMuted, margin: "8px 0" }}>{test.length ? `Matches ${test.length} document${test.length === 1 ? "" : "s"} you have: ${test.slice(0, 6).map((d) => d.name).join(", ")}${test.length > 6 ? "…" : ""}` : "Doesn't match any document you have yet."}</p>}
-          {problem && <p style={{ fontSize: 12.5, color: T.orange, margin: "8px 0" }}>{problem}</p>}
+          {test && <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0" }}>{test.length ? `Matches ${test.length} document${test.length === 1 ? "" : "s"} you have: ${test.slice(0, 6).map((d) => d.name).join(", ")}${test.length > 6 ? "…" : ""}` : "Doesn't match any document you have yet."}</p>}
+          {problem && <p style={{ fontSize: 14, color: T.orange, margin: "8px 0" }}>{problem}</p>}
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
             {bridge().docRuleTest && <button onClick={runTest} disabled={!String(edit.words).trim()} style={btn(T, "secondary")}>Test on my documents</button>}
             <button onClick={() => setEdit(null)} style={btn(T, "secondary")}>Cancel</button>
@@ -143,9 +143,9 @@ function FieldsManager({ T, fields, setFields, docs, setDocuments, selStyle, onC
   };
   return (
     <Modal T={T} title="Custom fields" onClose={onClose} sub="Extra details every document can have, like Box number, Shelf, Condition or Donor. They show in each document's details, are searched by the search box, and go into exports.">
-      {list.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted }}>No custom fields yet.</p> : list.map((f) => (
+      {list.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted }}>No custom fields yet.</p> : list.map((f) => (
         <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}` }}>
-          <div style={{ flex: 1 }}><strong style={{ fontSize: 13.5 }}>{f.name}</strong> <span style={{ fontSize: 12, color: T.textMuted }}>· {FIELD_TYPES[f.type] || f.type}{f.type === "choice" ? `: ${(f.options || []).join(", ")}` : ""} · used on {used(f.id)}</span></div>
+          <div style={{ flex: 1 }}><strong style={{ fontSize: 14.5 }}>{f.name}</strong> <span style={{ fontSize: 14, color: T.textMuted }}>· {FIELD_TYPES[f.type] || f.type}{f.type === "choice" ? `: ${(f.options || []).join(", ")}` : ""} · used on {used(f.id)}</span></div>
           <button onClick={() => remove(f)} style={{ ...linkBtn(T), color: T.red }}>Remove</button>
         </div>
       ))}
@@ -175,7 +175,7 @@ function FieldInputs({ T, fields, d, set, selStyle }) {
         <div key={f.id} style={{ flex: "1 1 150px" }}>
           <label style={lbl(T)}>{f.name}</label>
           {f.type === "check" ? (
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, paddingTop: 6 }}><input type="checkbox" checked={!!val(f.id)} onChange={(e) => put(f.id, e.target.checked)} /> Yes</label>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, paddingTop: 6 }}><input type="checkbox" checked={!!val(f.id)} onChange={(e) => put(f.id, e.target.checked)} /> Yes</label>
           ) : f.type === "choice" ? (
             <select value={val(f.id) || ""} onChange={(e) => put(f.id, e.target.value)} style={{ ...selStyle, width: "100%" }}><option value="">—</option>{(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
           ) : (
@@ -191,7 +191,7 @@ function FieldInputs({ T, fields, d, set, selStyle }) {
 function LanguagesPanel({ T, onReadAll, onClose }) {
   const [info, setInfo] = useState(null); const [msg, setMsg] = useState("");
   useEffect(() => { if (bridge().docTextSettings) bridge().docTextSettings().then((r) => r && r.ok && setInfo(r)).catch(() => {}); }, []);
-  if (!info) return <Modal T={T} title="Text reader languages" onClose={onClose}><p style={{ fontSize: 13, color: T.textMuted }}>Loading…</p></Modal>;
+  if (!info) return <Modal T={T} title="Text reader languages" onClose={onClose}><p style={{ fontSize: 14, color: T.textMuted }}>Loading…</p></Modal>;
   const toggle = async (code) => {
     const next = info.langs.includes(code) ? info.langs.filter((l) => l !== code) : [...info.langs, code];
     const r = await bridge().docTextSetLanguages(next); if (r && r.ok) { setInfo({ ...info, langs: r.langs }); setMsg("Saved. New documents are read with these languages."); }
@@ -199,11 +199,11 @@ function LanguagesPanel({ T, onReadAll, onClose }) {
   return (
     <Modal T={T} title="Text reader languages" width={520} onClose={onClose} sub="The text reader (OCR) knows English. Add the other languages your scanned records are written in, so their letters and accents are read correctly. Each extra language makes reading a little slower, so only add the ones you need.">
       {Object.entries(info.available || {}).map(([code, name]) => (
-        <label key={code} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", fontSize: 13.5 }}>
+        <label key={code} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", fontSize: 14.5 }}>
           <input type="checkbox" checked={info.langs.includes(code)} disabled={code === "eng"} onChange={() => toggle(code)} /> {name}{code === "eng" ? " (always on)" : ""}
         </label>
       ))}
-      {msg && <p style={{ fontSize: 12.5, color: T.textMuted, margin: "10px 0 0" }}>{msg} Documents already read keep their text; <button onClick={() => { onReadAll(); onClose(); }} style={linkBtn(T)}>read all scanned documents again</button> to use the new languages on them.</p>}
+      {msg && <p style={{ fontSize: 14, color: T.textMuted, margin: "10px 0 0" }}>{msg} Documents already read keep their text; <button onClick={() => { onReadAll(); onClose(); }} style={linkBtn(T)}>read all scanned documents again</button> to use the new languages on them.</p>}
     </Modal>
   );
 }
@@ -230,11 +230,11 @@ function ExportDialog({ T, shown, all, folderPath, fields, textInfo, linkLabel, 
   };
   return (
     <Modal T={T} title="Export documents" width={540} onClose={onClose} sub="Makes a folder with a copy of each file and a documents.csv (opens in Excel) listing every detail: archive number, folder, tags, From, Type, date, notes, links and custom fields. Your Document Center isn't changed.">
-      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, padding: "4px 0" }}><input type="radio" checked={which === "shown"} onChange={() => setWhich("shown")} /> The {shown.length} document{shown.length === 1 ? "" : "s"} in the list now (folder, search and filters)</label>
-      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, padding: "4px 0" }}><input type="radio" checked={which === "all"} onChange={() => setWhich("all")} /> All {all.length} documents</label>
-      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, padding: "10px 0 4px" }}><input type="checkbox" checked={keepFolders} onChange={(e) => setKeepFolders(e.target.checked)} /> Put the copies in folders like the Document Center's</label>
-      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, padding: "4px 0" }}><input type="checkbox" checked={withText} onChange={(e) => setWithText(e.target.checked)} /> Also save the words read from each document (a .txt beside it)</label>
-      {res && (res.ok ? <p style={{ fontSize: 13, color: T.green, margin: "12px 0 0" }}>Exported {res.copied} file{res.copied === 1 ? "" : "s"} to {res.dir}.{res.failed && res.failed.length ? ` ${res.failed.length} couldn't be copied: ${res.failed.slice(0, 3).join("; ")}` : ""}</p> : <p style={{ fontSize: 13, color: T.red, margin: "12px 0 0" }}>{res.error}</p>)}
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14.5, padding: "4px 0" }}><input type="radio" checked={which === "shown"} onChange={() => setWhich("shown")} /> The {shown.length} document{shown.length === 1 ? "" : "s"} in the list now (folder, search and filters)</label>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14.5, padding: "4px 0" }}><input type="radio" checked={which === "all"} onChange={() => setWhich("all")} /> All {all.length} documents</label>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14.5, padding: "10px 0 4px" }}><input type="checkbox" checked={keepFolders} onChange={(e) => setKeepFolders(e.target.checked)} /> Put the copies in folders like the Document Center's</label>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14.5, padding: "4px 0" }}><input type="checkbox" checked={withText} onChange={(e) => setWithText(e.target.checked)} /> Also save the words read from each document (a .txt beside it)</label>
+      {res && (res.ok ? <p style={{ fontSize: 14, color: T.green, margin: "12px 0 0" }}>Exported {res.copied} file{res.copied === 1 ? "" : "s"} to {res.dir}.{res.failed && res.failed.length ? ` ${res.failed.length} couldn't be copied: ${res.failed.slice(0, 3).join("; ")}` : ""}</p> : <p style={{ fontSize: 14, color: T.red, margin: "12px 0 0" }}>{res.error}</p>)}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
         <button onClick={onClose} style={btn(T, "secondary")}>Close</button>
         <button onClick={go} disabled={busy || !list.length} style={{ ...btn(T), opacity: busy ? 0.6 : 1 }}>{busy ? "Exporting…" : `Export ${list.length}…`}</button>

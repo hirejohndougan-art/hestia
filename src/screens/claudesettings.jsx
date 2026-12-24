@@ -33,8 +33,8 @@ function ClaudeSettings({ T, goHistory }) {
     const t = setInterval(() => { if (Date.now() > watchUntil) setWatchUntil(0); else refresh(); }, 3000);
     return () => clearInterval(t);
   }, [watchUntil, isIn]);
-  if (!has) return <Panel T={T} title="Claude"><p style={{ fontSize: 13, color: T.textMuted }}>The Claude connector works in the Hestia desktop app.</p></Panel>;
-  if (!st) return <Panel T={T} title="Claude"><p style={{ fontSize: 13, color: T.textMuted }}>Loading…</p></Panel>;
+  if (!has) return <Panel T={T} title="Claude"><p style={{ fontSize: 14, color: T.textMuted }}>The Claude connector works in the Hestia desktop app.</p></Panel>;
+  if (!st) return <Panel T={T} title="Claude"><p style={{ fontSize: 14, color: T.textMuted }}>Loading…</p></Panel>;
   const desk = st.desktop || {};
   // 0.9.113: Hestia is a Claude desktop extension (hestia.mcpb); Claude desktop installs it
   const connected = !!desk.installed && !!desk.current;
@@ -66,44 +66,44 @@ function ClaudeSettings({ T, goHistory }) {
   return (
     <>
       <Panel T={T} title="Claude">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px" }}>
           Let Claude, in the Claude desktop app on this computer, use Hestia for you: look things up, add and change records, renew members, record gifts, file documents, check the calendar, and more. Everything Claude changes is saved straight away, listed in <button onClick={goHistory} style={linkBtn(T)}>Change history</button> marked “Claude”, and can be undone there or with Ctrl+Z.
         </p>
-        <ul style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px", paddingLeft: 18 }}>
+        <ul style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 10px", paddingLeft: 18 }}>
           <li>Only Claude desktop on <strong>this computer</strong> can connect. Nothing is opened to the internet.</li>
           <li>Claude can't send email, ring up sales or change the cash drawer, and sees only the <em>names</em> of Password Vault logins, never the passwords.</li>
           <li>Claude desktop asks you before Claude uses each Hestia tool (you can allow a tool for the whole chat).</li>
         </ul>
         <div style={row}>
-          <strong style={{ fontSize: 13.5 }}>1.</strong>
-          <span style={{ fontSize: 13.5, flex: 1 }}>Claude connector: <strong style={{ color: st.enabled ? T.green : T.textMuted }}>{st.enabled ? (st.running ? "On" : "On (starting…)") : "Off"}</strong></span>
+          <strong style={{ fontSize: 14.5 }}>1.</strong>
+          <span style={{ fontSize: 14.5, flex: 1 }}>Claude connector: <strong style={{ color: st.enabled ? T.green : T.textMuted }}>{st.enabled ? (st.running ? "On" : "On (starting…)") : "Off"}</strong></span>
           <button onClick={toggle} disabled={busy} style={btn(T, st.enabled ? "secondary" : "primary")}>{st.enabled ? "Turn off" : "Turn on"}</button>
         </div>
         <div style={row}>
-          <strong style={{ fontSize: 13.5 }}>2.</strong>
-          <span style={{ fontSize: 13.5, flex: 1 }}>Claude desktop: {connected ? <strong style={{ color: T.green }}>Connected</strong> : outdated ? <strong style={{ color: T.orange }}>Needs updating</strong> : desk.found ? "Not connected yet" : "Not found on this computer (install Claude desktop, open it once, then come back)"}</span>
+          <strong style={{ fontSize: 14.5 }}>2.</strong>
+          <span style={{ fontSize: 14.5, flex: 1 }}>Claude desktop: {connected ? <strong style={{ color: T.green }}>Connected</strong> : outdated ? <strong style={{ color: T.orange }}>Needs updating</strong> : desk.found ? "Not connected yet" : "Not found on this computer (install Claude desktop, open it once, then come back)"}</span>
           {connected ? <button onClick={disconnect} disabled={busy} style={btn(T, "secondary")}>Disconnect</button> : <button onClick={connect} disabled={busy} style={btn(T)}>{outdated ? "Update in Claude desktop" : "Connect to Claude desktop"}</button>}
         </div>
-        {connected && desk.refreshed && <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.5 }}>Hestia updated its part of Claude desktop. If Claude desktop was open, quit it and open it again to get the new tools.</p>}
-        {msg && <p style={{ fontSize: 13, color: msg.bad ? T.red : T.green, lineHeight: 1.5 }}>{msg.text}</p>}
+        {connected && desk.refreshed && <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>Hestia updated its part of Claude desktop. If Claude desktop was open, quit it and open it again to get the new tools.</p>}
+        {msg && <p style={{ fontSize: 14, color: msg.bad ? T.red : T.green, lineHeight: 1.5 }}>{msg.text}</p>}
         <details style={{ marginTop: 10 }}>
-          <summary style={{ fontSize: 12.5, color: T.textMuted, cursor: "pointer" }}>Advanced</summary>
-          <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>Connecting makes a Claude desktop extension, hestia.mcpb, in Hestia's folder on this computer and opens it so Claude desktop can install it. If Claude desktop doesn't offer to install it, drag the file onto Claude desktop's Settings › Extensions page.</p>
+          <summary style={{ fontSize: 14, color: T.textMuted, cursor: "pointer" }}>Advanced</summary>
+          <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>Connecting makes a Claude desktop extension, hestia.mcpb, in Hestia's folder on this computer and opens it so Claude desktop can install it. If Claude desktop doesn't offer to install it, drag the file onto Claude desktop's Settings › Extensions page.</p>
           <button onClick={showFile} disabled={busy} style={btn(T, "secondary", "sm")}>Show the extension file</button>
-          <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>Or, instead of the extension, put this under "mcpServers" in Claude desktop's claude_desktop_config.json (Claude desktop › Settings › Developer › Edit Config). Use one or the other, not both.{(desk.legacy || []).length ? " Connecting removes the entry an earlier Hestia added there." : ""}</p>
-          <pre style={{ fontSize: 11.5, background: T.surfaceAlt, padding: 10, borderRadius: T.radiusSm, overflow: "auto", userSelect: "text" }}>{JSON.stringify({ hestia: desk.entry }, null, 2)}</pre>
+          <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>Or, instead of the extension, put this under "mcpServers" in Claude desktop's claude_desktop_config.json (Claude desktop › Settings › Developer › Edit Config). Use one or the other, not both.{(desk.legacy || []).length ? " Connecting removes the entry an earlier Hestia added there." : ""}</p>
+          <pre style={{ fontSize: 14, background: T.surfaceAlt, padding: 10, borderRadius: T.radiusSm, overflow: "auto", userSelect: "text" }}>{JSON.stringify({ hestia: desk.entry }, null, 2)}</pre>
           <button onClick={newKey} disabled={busy} style={btn(T, "secondary", "sm")}>Make a new secret key</button>
         </details>
       </Panel>
       <Panel T={T} title="What Claude did recently">
-        {(st.recent || []).length === 0 ? <p style={{ fontSize: 13, color: T.textMuted }}>Nothing yet{st.enabled ? "" : " (the connector is off)"}.</p> : (st.recent || []).map((a, i) => (
-          <div key={i} style={{ display: "flex", gap: 10, fontSize: 13, padding: "5px 0", borderBottom: `1px solid ${T.border}` }}>
+        {(st.recent || []).length === 0 ? <p style={{ fontSize: 14, color: T.textMuted }}>Nothing yet{st.enabled ? "" : " (the connector is off)"}.</p> : (st.recent || []).map((a, i) => (
+          <div key={i} style={{ display: "flex", gap: 10, fontSize: 14, padding: "5px 0", borderBottom: `1px solid ${T.border}` }}>
             <span style={{ color: T.textMuted, width: 80 }}>{new Date(a.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span>
             <span style={{ flex: 1 }}>{TOOL_WORDS[a.tool] || a.tool}{a.summary ? <span style={{ color: a.ok ? T.textMuted : T.red }}> — {a.summary}</span> : null}</span>
             {!a.ok && <span style={{ color: T.red, fontWeight: 700 }}>didn't work</span>}
           </div>
         ))}
-        <p style={{ fontSize: 12, color: T.textMuted, marginBottom: 0 }}>This list is since Hestia opened. Every change Claude made is kept in Change history.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, marginBottom: 0 }}>This list is since Hestia opened. Every change Claude made is kept in Change history.</p>
       </Panel>
     </>
   );

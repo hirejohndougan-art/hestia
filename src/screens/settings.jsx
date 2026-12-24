@@ -1,5 +1,5 @@
 import { ClaudeSettings } from "./claudesettings.jsx";
-import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme } from "../lib/theme.js";
+import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, buildTheme, baseVariantFor } from "../lib/theme.js";
 import { AboutPanel, HelpOverview } from "../ui/shell.jsx";
 import { GivingTiersEditor } from "./reports.jsx";
 import { HELP } from "../lib/help.js";
@@ -172,8 +172,8 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
     <Page T={T} title={isContacts ? "Import contacts from CSV" : "Import memberships from CSV"} sub="Choose your CSV, match the columns, review matches, then import. Hestia flags possible duplicates and never merges automatically." back={done}>
       <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
         {["Choose file", "Match columns", "Review", "Done"].map((s, i) => (
-          <div key={s} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 600, color: step >= i + 1 ? T.accent : T.textDim }}>
-            <span style={{ width: 22, height: 22, borderRadius: "50%", display: "grid", placeItems: "center", background: step >= i + 1 ? T.accentSoft : T.surfaceAlt, fontSize: 11 }}>{i + 1}</span>{s}
+          <div key={s} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: step >= i + 1 ? T.accent : T.textDim }}>
+            <span style={{ width: 22, height: 22, borderRadius: "50%", display: "grid", placeItems: "center", background: step >= i + 1 ? T.accentSoft : T.surfaceAlt, fontSize: 14 }}>{i + 1}</span>{s}
             {i < 3 && <span style={{ color: T.textDim, marginLeft: 2 }}>→</span>}
           </div>
         ))}
@@ -184,19 +184,19 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
           <label style={{ display: "block", border: `2px dashed ${T.borderMid}`, borderRadius: T.radiusLg, padding: "40px 20px", textAlign: "center", cursor: "pointer" }}>
             <div style={{ fontSize: 30, marginBottom: 8 }}>📄</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Choose a CSV file</div>
-            <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>One record per row, with a header row naming the columns.</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>One record per row, with a header row naming the columns.</div>
             <span style={btn(T)}>Browse for a file</span>
             <input type="file" accept=".csv,text/csv" onChange={onFile} style={{ display: "none" }} />
           </label>
-          {error && <p style={{ fontSize: 13, color: T.red, marginTop: 12 }}>{error}</p>}
+          {error && <p style={{ fontSize: 14, color: T.red, marginTop: 12 }}>{error}</p>}
           <p style={tiny(T)}>Accepted: a .csv exported from a spreadsheet, PastPerfect, or another membership system. Common column names are matched automatically; you can fix any that are off in the next step.</p>
         </Panel>
       )}
 
       {step === 2 && (
         <Panel T={T} title="Match columns" head={<Badge T={T}>{rawRows.length} rows in {fileName}</Badge>}>
-          <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px" }}>For each column in your file, choose which Hestia field it is. Columns set to "skip" are ignored.</p>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>For each column in your file, choose which Hestia field it is. Columns set to "skip" are ignored.</p>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["Your column", "First value", "→ Hestia field"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {headers.map((h, i) => (
@@ -205,7 +205,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
                   <Td T={T}>{(rawRows[0] && rawRows[0][i]) || <span style={{ color: T.textDim }}>—</span>}</Td>
                   <td style={{ padding: "8px 10px", width: 200 }}>
                     <select value={mapping[i] || "ignore"} onChange={(e) => setMapping({ ...mapping, [i]: e.target.value })}
-                      style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13, color: T.text }}>
+                      style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14, color: T.text }}>
                       {FIELDS.map((f) => <option key={f} value={f}>{FIELD_LABEL[f]}</option>)}
                     </select>
                   </td>
@@ -213,7 +213,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
               ))}
             </tbody>
           </table>
-          {!hasName && <p style={{ fontSize: 12.5, color: T.orange, marginTop: 12 }}>Map at least a name or organization column so records can be identified.</p>}
+          {!hasName && <p style={{ fontSize: 14, color: T.orange, marginTop: 12 }}>Map at least a name or organization column so records can be identified.</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
             <button onClick={() => setStep(1)} style={btn(T, "secondary")}>Back</button>
             <button onClick={() => setStep(3)} disabled={!hasName} style={{ ...btn(T), opacity: hasName ? 1 : 0.5 }}>Review matches</button>
@@ -228,42 +228,42 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
           <Stat T={T} n={records.length} l="Rows total" />
         </div>
         <Panel T={T} title={isContacts ? "Set status for imported contacts" : "Set status for imported members"} pad={14}>
-            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px" }}>By default, imported {isContacts ? "contacts" : "members"} come in as active. Optionally set them all to one of these instead:</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px" }}>By default, imported {isContacts ? "contacts" : "members"} come in as active. Optionally set them all to one of these instead:</p>
             <label style={{ display: "flex", alignItems: "center", gap: 11, cursor: "pointer", padding: "8px 0" }}>
               <input type="checkbox" checked={importStatus === "due"} onChange={(e) => setImportStatus(e.target.checked ? "due" : "active")} style={{ width: 17, height: 17, accentColor: T.accent }} />
               <span>
-                <span style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>Mark all as due</span>
-                <span style={{ display: "block", fontSize: 12, color: T.textMuted, marginTop: 2 }}>Current members who owe their dues payment. Shows under the "Due" count with a "Mark paid" action.</span>
+                <span style={{ fontSize: 14.5, fontWeight: 700, color: T.text }}>Mark all as due</span>
+                <span style={{ display: "block", fontSize: 14, color: T.textMuted, marginTop: 2 }}>Current members who owe their dues payment. Shows under the "Due" count with a "Mark paid" action.</span>
               </span>
             </label>
             <label style={{ display: "flex", alignItems: "center", gap: 11, cursor: "pointer", padding: "8px 0", borderTop: `1px solid ${T.border}` }}>
               <input type="checkbox" checked={importStatus === "lapsed"} onChange={(e) => setImportStatus(e.target.checked ? "lapsed" : "active")} style={{ width: 17, height: 17, accentColor: T.accent }} />
               <span>
-                <span style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>Mark all as lapsed</span>
-                <span style={{ display: "block", fontSize: 12, color: T.textMuted, marginTop: 2 }}>Memberships that have expired and need renewing. Shows under "Lapsed" with a "Renew now" action.</span>
+                <span style={{ fontSize: 14.5, fontWeight: 700, color: T.text }}>Mark all as lapsed</span>
+                <span style={{ display: "block", fontSize: 14, color: T.textMuted, marginTop: 2 }}>Memberships that have expired and need renewing. Shows under "Lapsed" with a "Renew now" action.</span>
               </span>
             </label>
             <p style={tiny(T)}>These two are exclusive, choosing one clears the other. Leave both unchecked to import as active.</p>
           </Panel>
         {badDates.length > 0 && (
           <Panel T={T} title="Dates Hestia can’t read" head={<Badge T={T} tone={T.orange}>{badDates.length}</Badge>}>
-            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>These are imported exactly as written, and Hestia treats them as if there were no date: no renewal reminders. Best to fix them in the spreadsheet first (12/31/2026 or 2026-12-31, with the full year), then choose the file again.</p>
-            <p style={{ fontSize: 13, margin: 0 }}>{badDates.slice(0, 6).map((x) => `${x.who}: ${x.what} “${x.v}”`).join("; ")}{badDates.length > 6 ? `; and ${badDates.length - 6} more` : ""}</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>These are imported exactly as written, and Hestia treats them as if there were no date: no renewal reminders. Best to fix them in the spreadsheet first (12/31/2026 or 2026-12-31, with the full year), then choose the file again.</p>
+            <p style={{ fontSize: 14, margin: 0 }}>{badDates.slice(0, 6).map((x) => `${x.who}: ${x.what} “${x.v}”`).join("; ")}{badDates.length > 6 ? `; and ${badDates.length - 6} more` : ""}</p>
           </Panel>
         )}
         {clashes.size > 0 && (
           <Panel T={T} title="Member numbers already in use" head={<Badge T={T} tone={T.orange}>{clashes.size}</Badge>}>
-            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>Someone else already has these numbers, so these people come in without one. Hestia gives them the next free number when they next renew, or you can type one on their record.</p>
-            <p style={{ fontSize: 13, margin: 0 }}>{[...clashes].slice(0, 12).map((r) => `${recName(r) || "(no name)"}: #${cleanNo(r)}`).join("; ")}{clashes.size > 12 ? `; and ${clashes.size - 12} more` : ""}</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 8px", lineHeight: 1.55 }}>Someone else already has these numbers, so these people come in without one. Hestia gives them the next free number when they next renew, or you can type one on their record.</p>
+            <p style={{ fontSize: 14, margin: 0 }}>{[...clashes].slice(0, 12).map((r) => `${recName(r) || "(no name)"}: #${cleanNo(r)}`).join("; ")}{clashes.size > 12 ? `; and ${clashes.size - 12} more` : ""}</p>
           </Panel>
         )}
         {dups.length > 0 && (
           <Panel T={T} title="Possible duplicates" head={<Badge T={T} tone={T.orange}>Needs your decision</Badge>}>
-            <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 12px" }}>These rows match a contact you already have. Nothing is merged automatically. Choose what to do with each.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px" }}>These rows match a contact you already have. Nothing is merged automatically. Choose what to do with each.</p>
             {dups.map((r, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: `1px solid ${T.border}` }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 700 }}>{recName(r) || "(no name)"}</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 700 }}>{recName(r) || "(no name)"}</div>
                   <div style={muted2(T)}>{r.email || "no email"} · matches an existing contact</div>
                 </div>
                 <button onClick={() => setDecisions({ ...decisions, [i]: "skip" })} style={{ ...btn(T, decisions[i] === "skip" || decisions[i] === undefined ? "primary" : "secondary", "sm") }}>Skip</button>
@@ -273,8 +273,8 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
           </Panel>
         )}
         <Panel T={T} title="New records" head={<Badge T={T} tone={T.green}>{fresh.length} will be added</Badge>}>
-          {fresh.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No new records. Everything in the file matches existing contacts.</p> : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          {fresh.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No new records. Everything in the file matches existing contacts.</p> : (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead><tr>{["Name", "Email", isContacts ? "City" : "Level"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
               <tbody>
                 {fresh.slice(0, 50).map((r, i) => (
@@ -299,7 +299,7 @@ function CSVImport({ T, mode = "members", contacts, contactTags, setContactTags,
           <div style={{ textAlign: "center", padding: "30px 20px" }}>
             <div style={{ width: 50, height: 50, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 26, margin: "0 auto 12px" }}>✓</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Import complete</div>
-            <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{addedCount} record{addedCount === 1 ? "" : "s"} added. {Object.values(decisions).filter((d) => d === "skip").length + (dups.length - Object.values(decisions).filter((d) => d === "new").length >= 0 ? dups.length - Object.values(decisions).filter((d) => d === "new").length : 0)} duplicate{dups.length === 1 ? "" : "s"} skipped.</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{addedCount} record{addedCount === 1 ? "" : "s"} added. {Object.values(decisions).filter((d) => d === "skip").length + (dups.length - Object.values(decisions).filter((d) => d === "new").length >= 0 ? dups.length - Object.values(decisions).filter((d) => d === "new").length : 0)} duplicate{dups.length === 1 ? "" : "s"} skipped.</div>
             <button onClick={done} style={{ ...btn(T), marginTop: 18 }}>Back</button>
           </div>
         </Panel>
@@ -318,11 +318,11 @@ function MemberWordPanel({ T, orgInfo, setOrgInfo }) {
     <button key={w} onClick={() => choose(w)} data-memberword={w} aria-pressed={word === w}
       style={{ flex: "1 1 240px", textAlign: "left", padding: "12px 14px", borderRadius: T.radiusMd, cursor: "pointer", border: `2px solid ${word === w ? T.accent : T.border}`, background: word === w ? T.accentSoft : T.surface, color: T.text }}>
       <div style={{ fontSize: 14.5, fontWeight: 800, color: word === w ? T.accent : T.text }}>{word === w ? "◉ " : "○ "}{title}</div>
-      <div style={{ fontSize: 12.5, color: T.textMuted, marginTop: 3, lineHeight: 1.45 }}>{sub}</div>
+      <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3, lineHeight: 1.45 }}>{sub}</div>
     </button>
   );
-  const h = { fontSize: 13, fontWeight: 800, color: T.text, margin: "14px 0 4px" };
-  const p = { fontSize: 12.5, color: T.textMuted, lineHeight: 1.6, margin: "0 0 6px" };
+  const h = { fontSize: 14, fontWeight: 800, color: T.text, margin: "14px 0 4px" };
+  const p = { fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 6px" };
   return (
     <div data-noterm>
     <Panel T={T} title="What to call the people who pay dues">
@@ -352,7 +352,7 @@ function OrgInfoEditor({ T, orgInfo, setOrgInfo }) {
   return (
     <>
       <Panel T={T} title="Organization">
-        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Your organization's details. These auto-fill your letterheads and appear on printed letters, invoices, and giving statements.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Your organization's details. These auto-fill your letterheads and appear on printed letters, invoices, and giving statements.</p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
           <Field T={T} label="Organization name" value={o.name} onChange={(v) => set("name", v)} placeholder="Enter organization name here" w={2} />
           <Field T={T} label="EIN / Tax ID" value={o.ein || ""} onChange={(v) => set("ein", v)} w={1} />
@@ -380,7 +380,7 @@ function OrgInfoEditor({ T, orgInfo, setOrgInfo }) {
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 12 }}>
           <Field T={T} label="Join / renew online page" value={o.renewUrl || ""} onChange={(v) => set("renewUrl", v.trim())} placeholder="e.g. dickinsonhistoricalsociety.org/join" w={1} />
         </div>
-        <p style={{ fontSize: 12, color: T.textMuted, margin: "6px 0 0" }}>Letters can print it with the {"{renew_url}"} field (the website is used when this is blank).</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "6px 0 0" }}>Letters can print it with the {"{renew_url}"} field (the website is used when this is blank).</p>
       </Panel>
       <Panel T={T} title="Social media">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -413,7 +413,7 @@ function DateFixups({ T, payments, setPayments, donations, setDonations, addActi
     setPreview(null);
   };
   const line = (label, s) => (
-    <div style={{ fontSize: 13, color: T.text, display: "flex", gap: 14, flexWrap: "wrap" }}>
+    <div style={{ fontSize: 14, color: T.text, display: "flex", gap: 14, flexWrap: "wrap" }}>
       <strong style={{ minWidth: 90 }}>{label}</strong>
       <span style={{ color: T.green }}>{s.ok} already standard</span>
       <span style={{ color: s.fixable ? T.orange : T.textMuted }}>{s.fixable} will be converted</span>
@@ -425,7 +425,7 @@ function DateFixups({ T, payments, setPayments, donations, setDonations, addActi
   const yearless = preview ? preview.pay.yearless + preview.don.yearless : 0;
   return (
     <Panel T={T} title="Fix payment & donation dates">
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, marginTop: 0 }}>Earlier versions saved some payment and donation dates as text like “Aug 12” or “Aug 12, 2026”, which kept those records out of date-filtered reports and year-end giving statements. This converts every date it can to the standard format. Records dated without a year can't be converted automatically — open them and re-enter the date by hand.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, marginTop: 0 }}>Earlier versions saved some payment and donation dates as text like “Aug 12” or “Aug 12, 2026”, which kept those records out of date-filtered reports and year-end giving statements. This converts every date it can to the standard format. Records dated without a year can't be converted automatically — open them and re-enter the date by hand.</p>
       {!preview && <button onClick={scan} style={btn(T, "secondary")}>Preview what would change</button>}
       {preview && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -435,7 +435,7 @@ function DateFixups({ T, payments, setPayments, donations, setDonations, addActi
             <button onClick={() => setPreview(null)} style={btn(T, "secondary")}>Cancel</button>
             <button onClick={apply} disabled={total === 0} style={{ ...btn(T), opacity: total === 0 ? 0.5 : 1 }}>{total === 0 ? "Nothing to convert" : `Convert ${total} date${total === 1 ? "" : "s"}`}</button>
           </div>
-          {yearless > 0 && <div style={{ fontSize: 12, color: T.textMuted }}>The {yearless} record{yearless === 1 ? "" : "s"} missing a year stay exactly as they are — nothing is guessed.</div>}
+          {yearless > 0 && <div style={{ fontSize: 14, color: T.textMuted }}>The {yearless} record{yearless === 1 ? "" : "s"} missing a year stay exactly as they are — nothing is guessed.</div>}
         </div>
       )}
     </Panel>
@@ -455,7 +455,7 @@ function CustomFieldsEditor({ T, fields, setFields }) {
   const remove = (id) => { const f = (fields || []).find((x) => x.id === id); appConfirm(`Delete the custom field \u201c${f ? f.label : ""}\u201d? It disappears from every contact's form. Values already entered stay in your data (and come back if you recreate the field), but they won't show.`).then((ok) => { if (ok) setFields((prev) => prev.filter((x) => x.id !== id)); }); };
   return (
     <Panel T={T} title="Custom Fields" head={<button onClick={() => setEditing(blank())} style={linkBtn(T)}>+ New field</button>}>
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>Define extra fields that appear on every contact. Changes apply immediately to the contact edit form.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 14px" }}>Define extra fields that appear on every contact. Changes apply immediately to the contact edit form.</p>
       {editing && (
         <div style={{ padding: 14, background: T.surfaceAlt, borderRadius: T.radiusMd, marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", gap: 10 }}>
@@ -464,8 +464,8 @@ function CustomFieldsEditor({ T, fields, setFields }) {
           </div>
           {editing.type === "select" && (
             <div>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Options (one per line)</label>
-              <textarea value={(editing.options || []).join("\n")} onChange={(e) => setEditing({ ...editing, options: e.target.value.split("\n") })} rows={3} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surface, padding: "8px 10px", fontSize: 13, color: T.text, resize: "vertical", boxSizing: "border-box" }} />
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Options (one per line)</label>
+              <textarea value={(editing.options || []).join("\n")} onChange={(e) => setEditing({ ...editing, options: e.target.value.split("\n") })} rows={3} style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surface, padding: "8px 10px", fontSize: 14, color: T.text, resize: "vertical", boxSizing: "border-box" }} />
             </div>
           )}
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
@@ -474,10 +474,10 @@ function CustomFieldsEditor({ T, fields, setFields }) {
           </div>
         </div>
       )}
-      {(fields || []).length === 0 && !editing && <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No custom fields defined yet.</p>}
+      {(fields || []).length === 0 && !editing && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No custom fields defined yet.</p>}
       {(fields || []).map((f) => (
         <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: "1px solid " + T.border }}>
-          <div><span style={{ fontWeight: 600, fontSize: 13.5 }}>{f.label}</span><span style={{ fontSize: 12, color: T.textMuted, marginLeft: 8 }}>{f.type}{f.type === "select" ? " (" + (f.options || []).filter(Boolean).length + " options)" : ""}</span></div>
+          <div><span style={{ fontWeight: 600, fontSize: 14.5 }}>{f.label}</span><span style={{ fontSize: 14, color: T.textMuted, marginLeft: 8 }}>{f.type}{f.type === "select" ? " (" + (f.options || []).filter(Boolean).length + " options)" : ""}</span></div>
           <div style={{ display: "flex", gap: 8 }}><button onClick={() => setEditing({ ...f })} style={linkBtn(T)}>Edit</button><button onClick={() => remove(f.id)} style={{ ...linkBtn(T), color: T.red }}>Delete</button></div>
         </div>
       ))}
@@ -488,7 +488,7 @@ function CustomFieldsEditor({ T, fields, setFields }) {
 // Clicking a card applies it at once (the whole app is then the full-size preview).
 function ThemeCard({ th, idx, dark, selected, onPick }) {
   const t = buildTheme(dark, th.id);
-  const base = (dark ? DARK_BASES : LIGHT_BASES)[idx % 5];
+  const base = baseVariantFor(dark, th.id);
   const bar = (w, c, h = 5) => <div style={{ width: w, height: h, borderRadius: 3, background: c }} />;
   return (
     <button type="button" onClick={onPick} aria-pressed={selected} title={`${th.label} — ${base.label}${selected ? " (in use)" : ""}`} data-theme={`${dark ? "dark" : "light"}:${th.id}`}
@@ -502,7 +502,7 @@ function ThemeCard({ th, idx, dark, selected, onPick }) {
           <div style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 6, padding: 6, display: "flex", flexDirection: "column", gap: 5 }}>
             {bar("70%", t.text, 6)}{bar("90%", t.textMuted, 4)}
             <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-              <div style={{ background: t.accent, borderRadius: 4, width: 30, height: 11 }} />
+              <div style={{ background: t.accentFill, borderRadius: 4, width: 30, height: 11 }} />
               <div style={{ background: t.accentSoft, border: `1px solid ${t.accentBorder}`, borderRadius: 8, width: 22, height: 9 }} />
             </div>
           </div>
@@ -511,10 +511,10 @@ function ThemeCard({ th, idx, dark, selected, onPick }) {
       </div>
       <div style={{ background: t.surface, borderTop: `1px solid ${t.border}`, padding: "7px 9px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
         <span style={{ minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: t.text }}>{th.label}</span>
-          <span style={{ display: "block", fontSize: 11, color: t.textMuted }}>{base.label}</span>
+          <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: t.text }}>{th.label}</span>
+          <span style={{ display: "block", fontSize: 14, color: t.textMuted }}>{base.label}</span>
         </span>
-        {selected && <span style={{ fontSize: 11, fontWeight: 700, color: t.accent, whiteSpace: "nowrap" }}>{"✓"} In use</span>}
+        {selected && <span style={{ fontSize: 14, fontWeight: 700, color: t.accent, whiteSpace: "nowrap" }}>{"✓"} In use</span>}
       </div>
     </button>
   );
@@ -525,14 +525,13 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
   const isDark = mode === "dark";
   const bases = isDark ? DARK_BASES : LIGHT_BASES;
   const current = ACCENT_THEMES.find((th) => th.id === accentTheme) || ACCENT_THEMES[0];
-  const currentIdx = ACCENT_THEMES.indexOf(current);
-  const shown = ACCENT_THEMES.map((th, i) => ({ th, i })).filter(({ i }) => style === "All" || bases[i % 5].label === style);
+  const shown = ACCENT_THEMES.map((th, i) => ({ th, i })).filter(({ th }) => style === "All" || baseVariantFor(isDark, th.id).label === style);
   const pick = (id) => { setDark && setDark(isDark); setAccentTheme && setAccentTheme(id); };
   return (
     <>
       <Panel T={T} title="Theme">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>
-          In use: <strong style={{ color: T.text }}>{current.label} {"\u2014"} {(dark ? DARK_BASES : LIGHT_BASES)[currentIdx % 5].label}</strong> ({dark ? "dark" : "light"}). Each card is a small picture of Hestia in that theme {"\u2014"} the menu, a panel, text, a button and the status colours. Click one to use it; the whole app changes straight away, and you can click another (or your old one) at any time.
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: "0 0 12px" }}>
+          In use: <strong style={{ color: T.text }}>{current.label} {"\u2014"} {baseVariantFor(dark, current.id).label}</strong> ({dark ? "dark" : "light"}). Each card is a small picture of Hestia in that theme {"\u2014"} the menu, a panel, text, a button and the status colours. Click one to use it; the whole app changes straight away, and you can click another (or your old one) at any time.
         </p>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
           <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Dark or light themes">
@@ -540,21 +539,21 @@ function ThemePicker({ T, dark, setDark, accentTheme, setAccentTheme, navMode, s
             <button onClick={() => { setMode("light"); setStyle("All"); }} style={btn(T, !isDark ? "primary" : "secondary", "sm")}>{"\u2600\uFE0F"} Light themes</button>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }} role="group" aria-label="Background style">
-            <span style={{ fontSize: 12, color: T.textMuted, fontWeight: 600 }}>Background:</span>
+            <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>Background:</span>
             {["All", ...bases.map((b) => b.label)].map((l) => <button key={l} onClick={() => setStyle(l)} style={btn(T, style === l ? "primary" : "secondary", "sm")}>{l}</button>)}
           </div>
         </div>
         <div data-testid="theme-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(178px, 1fr))", gap: 12 }}>
           {shown.map(({ th, i }) => <ThemeCard key={mode + th.id} th={th} idx={i} dark={isDark} selected={dark === isDark && current.id === th.id} onPick={() => pick(th.id)} />)}
         </div>
-        <p style={{ fontSize: 12, color: T.textMuted, margin: "12px 0 0", lineHeight: 1.5 }}>Background styles: a dim, low-glare look or true black for dark rooms and OLED screens; warm cream, sand or bright daylight if white feels too harsh or too grey on your monitor.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "12px 0 0", lineHeight: 1.5 }}>Background styles: a dim, low-glare look or true black for dark rooms and OLED screens; warm cream, sand or bright daylight if white feels too harsh or too grey on your monitor.</p>
       </Panel>
       <Panel T={T} title="Menu layout">
         <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
           <button onClick={() => setNavMode && setNavMode("side")} style={btn(T, navMode === "side" ? "primary" : "secondary", "sm")}>{"\u25E7"} Side menu</button>
           <button onClick={() => setNavMode && setNavMode("top")} style={btn(T, navMode === "top" ? "primary" : "secondary", "sm")}>{"\u25A4"} Top menu</button>
         </div>
-        <div style={{ fontSize: 12, color: T.textMuted }}>Choose whether the main navigation runs down the left side or across the top. (On narrow screens the menu is always a slide-out drawer.)</div>
+        <div style={{ fontSize: 14, color: T.textMuted }}>Choose whether the main navigation runs down the left side or across the top. (On narrow screens the menu is always a slide-out drawer.)</div>
       </Panel>
     </>
   );
@@ -583,10 +582,10 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
       <nav aria-label="Settings sections" data-settings-nav style={{ flex: "1 1 200px", maxWidth: 230, position: "sticky", top: 12 }}>
         {SETTINGS_GROUPS.map(([g, ids]) => (
           <div key={g} style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: 0.6, padding: "0 10px 4px" }}>{g}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: 0.6, padding: "0 10px 4px" }}>{g}</div>
             {ids.map((id) => { const t = tabs.find((x) => x[0] === id); if (!t) return null; const on = tab === id; return (
               <button key={id} onClick={() => setTab(id)} aria-current={on ? "page" : undefined}
-                style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderRadius: T.radiusSm, padding: "7px 10px", marginBottom: 1, fontSize: 13.5, fontWeight: on ? 700 : 500, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, cursor: "pointer", fontFamily: "inherit" }}>{t[1]}</button>); })}
+                style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderRadius: T.radiusSm, padding: "7px 10px", marginBottom: 1, fontSize: 14.5, fontWeight: on ? 700 : 500, background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.text, cursor: "pointer", fontFamily: "inherit" }}>{t[1]}</button>); })}
           </div>))}
       </nav>
       <div style={{ flex: "999 1 560px", minWidth: 0 }}>
@@ -605,7 +604,7 @@ function Settings({ T, contacts, setContacts, stock, setStock, inventory, setInv
       {tab === "letterheads" && (
         <>
           <Panel T={T} title="Letterheads">
-            <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>The header block printed at the top of letters, invoices, and giving statements. Details come from Settings → Organization; each letterhead chooses which of them to show. The same editor is also on the Letters page under “Headers”.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>The header block printed at the top of letters, invoices, and giving statements. Details come from Settings → Organization; each letterhead chooses which of them to show. The same editor is also on the Letters page under “Headers”.</p>
           </Panel>
           <LetterheadManager T={T} heads={letterheads || []} setLetterheads={setLetterheads} orgInfo={orgInfo} logo={letterLogo} setLogo={setLetterLogo} />
         </>
@@ -641,17 +640,17 @@ function RecentlyDeleted({ T }) {
   };
   return (
     <Panel T={T} title="Recently deleted" head={bin.length > 0 ? <button onClick={emptyAll} style={{ ...linkBtn(T), color: T.red }}>Empty</button> : null}>
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Deleted contacts, gifts, dues payments, events, and documents wait here until you restore them or empty this list. Nothing is cleared automatically. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse/family/organization links.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Deleted contacts, gifts, dues payments, events, and documents wait here until you restore them or empty this list. Nothing is cleared automatically. Restoring a contact also puts back their volunteer hours, shift sign-ups, event registrations, and spouse/family/organization links.</p>
       <div style={{ display: "flex", gap: 7, marginBottom: 12, flexWrap: "wrap" }}>
         {[["all", "All"], ["contact", "Contacts"], ["donation", "Gifts"], ["payment", "Payments"], ["event", "Events"], ["document", "Documents"]].map(([k, l]) => (
           <button key={k} onClick={() => setKind(k)} style={btn(T, kind === k ? "primary" : "secondary", "sm")}>{l} ({k === "all" ? bin.length : bin.filter((e) => e.kind === k).length})</button>
         ))}
       </div>
-      {shown.length === 0 ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Nothing here.</p> : shown.map((e) => (
+      {shown.length === 0 ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Nothing here.</p> : shown.map((e) => (
         <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: `1px solid ${T.border}` }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text }}>{icon[e.kind] || ""} {e.label}</div>
-            <div style={{ fontSize: 12, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}{e.kind === "contact" && e.related && (e.related.volHours || []).length ? ` · ${(e.related.volHours || []).length} volunteer-hour entries held` : ""}</div>
+            <div style={{ fontSize: 14.5, fontWeight: 600, color: T.text }}>{icon[e.kind] || ""} {e.label}</div>
+            <div style={{ fontSize: 14, color: T.textMuted }}>Deleted {new Date(e.deletedAt).toLocaleString()}{e.kind === "contact" && e.related && (e.related.volHours || []).length ? ` · ${(e.related.volHours || []).length} volunteer-hour entries held` : ""}</div>
           </div>
           <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
             <button onClick={() => restore(e)} style={btn(T, "secondary", "sm")}>Restore</button>
@@ -685,18 +684,18 @@ function NotificationsSettings({ T }) {
     const r = await window.hestia.notifRunNow();
     setMsg(r && r.new ? `Found ${r.new} new alert${r.new === 1 ? "" : "s"}.` : "Checked — nothing new.");
   };
-  if (!hasBridge) return <Panel T={T} title="Notifications"><p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Notifications and background running are available in the installed desktop app.</p></Panel>;
-  if (!settings) return <Panel T={T} title="Notifications"><p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>Loading…</p></Panel>;
+  if (!hasBridge) return <Panel T={T} title="Notifications"><p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Notifications and background running are available in the installed desktop app.</p></Panel>;
+  if (!settings) return <Panel T={T} title="Notifications"><p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Loading…</p></Panel>;
   const cat = (id, label, sub, hasLead) => (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: `1px solid ${T.border}` }}>
       <input type="checkbox" checked={!!settings[id]?.on} onChange={(e) => save({ [id]: { ...settings[id], on: e.target.checked } })} style={{ width: 16, height: 16, accentColor: T.accent }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, color: T.text, fontWeight: 600 }}>{label}</div>
-        <div style={{ fontSize: 11.5, color: T.textMuted }}>{sub}</div>
+        <div style={{ fontSize: 14, color: T.text, fontWeight: 600 }}>{label}</div>
+        <div style={{ fontSize: 14, color: T.textMuted }}>{sub}</div>
       </div>
       {hasLead && (
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textMuted }}>
-          <input type="number" min="0" max="365" value={settings[id]?.days ?? ""} onChange={(e) => save({ [id]: { ...settings[id], days: e.target.value === "" ? 0 : Number(e.target.value) } })} style={{ width: 56, background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.text, borderRadius: 4, padding: "4px 6px", fontSize: 12 }} disabled={!settings[id]?.on} />
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: T.textMuted }}>
+          <input type="number" min="0" max="365" value={settings[id]?.days ?? ""} onChange={(e) => save({ [id]: { ...settings[id], days: e.target.value === "" ? 0 : Number(e.target.value) } })} style={{ width: 56, background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.text, borderRadius: 4, padding: "4px 6px", fontSize: 14 }} disabled={!settings[id]?.on} />
           <span>day{(settings[id]?.days || 0) === 1 ? "" : "s"} ahead</span>
         </label>
       )}
@@ -709,8 +708,8 @@ function NotificationsSettings({ T }) {
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
             <input type="checkbox" checked={!!settings.enabled} onChange={(e) => save({ enabled: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 2 }} />
             <div>
-              <div style={{ fontSize: 13.5, color: T.text, fontWeight: 700 }}>Show Windows pop-up notifications</div>
-              <div style={{ fontSize: 12, color: T.textMuted }}>A desktop pop-up when something new needs your attention. The Notifications page and the count in the menu work either way.</div>
+              <div style={{ fontSize: 14.5, color: T.text, fontWeight: 700 }}>Show Windows pop-up notifications</div>
+              <div style={{ fontSize: 14, color: T.textMuted }}>A desktop pop-up when something new needs your attention. The Notifications page and the count in the menu work either way.</div>
             </div>
           </label>
         </div>
@@ -718,8 +717,8 @@ function NotificationsSettings({ T }) {
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
             <input type="checkbox" checked={!!settings.runInBackground} onChange={(e) => save({ runInBackground: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 2 }} />
             <div>
-              <div style={{ fontSize: 13.5, color: T.text, fontWeight: 700 }}>Keep Hestia running in the background when you close the window</div>
-              <div style={{ fontSize: 12, color: T.textMuted }}>Closing the window hides it to the system tray. To fully quit, right-click the tray icon and choose Quit.</div>
+              <div style={{ fontSize: 14.5, color: T.text, fontWeight: 700 }}>Keep Hestia running in the background when you close the window</div>
+              <div style={{ fontSize: 14, color: T.textMuted }}>Closing the window hides it to the system tray. To fully quit, right-click the tray icon and choose Quit.</div>
             </div>
           </label>
         </div>
@@ -727,12 +726,12 @@ function NotificationsSettings({ T }) {
           <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
             <input type="checkbox" checked={!!settings.autoStart} onChange={(e) => save({ autoStart: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 2 }} />
             <div>
-              <div style={{ fontSize: 13.5, color: T.text, fontWeight: 700 }}>Launch Hestia when Windows starts</div>
-              <div style={{ fontSize: 12, color: T.textMuted }}>Hestia opens minimized to the tray so notifications work without you having to remember to launch it.</div>
+              <div style={{ fontSize: 14.5, color: T.text, fontWeight: 700 }}>Launch Hestia when Windows starts</div>
+              <div style={{ fontSize: 14, color: T.textMuted }}>Hestia opens minimized to the tray so notifications work without you having to remember to launch it.</div>
             </div>
           </label>
         </div>
-        {busy && <div style={{ fontSize: 12, color: T.textMuted, marginTop: 8 }}>Saving…</div>}
+        {busy && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 8 }}>Saving…</div>}
       </Panel>
 
       <Panel T={T} title="What to notify about">
@@ -745,15 +744,15 @@ function NotificationsSettings({ T }) {
         {cat("committeeReminders", "Committee meeting reminders", "Desktop alerts for the meeting reminders set on each committee.", false)}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
           <button onClick={runNow} style={btn(T, "secondary", "sm")}>Check now</button>
-          {msg && <span style={{ fontSize: 12, color: T.textMuted }}>{msg}</span>}
+          {msg && <span style={{ fontSize: 14, color: T.textMuted }}>{msg}</span>}
         </div>
       </Panel>
 
       <Panel T={T} title="How this works">
-        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>While Hestia is open it checks shortly after startup, a few seconds after you change something, and every hour. Everything it finds is listed on the Notifications page (🔔 in the menu). With pop-ups on, new ones also appear as a Windows notification.</p>
-        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Snooze an alert for a day or a week (it comes back after the snooze), or dismiss it (that particular item won't nag again, but a new one will). Snoozed and dismissed alerts stay on their own tabs of the Notifications page, where you can bring them back.</p>
-        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Hestia also tells you there when an automatic backup, the copy to your second backup folder, or saving your changes fails. Those clear themselves once it works again.</p>
-        <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.65, margin: 0 }}>Nothing is sent anywhere — all the tracking happens on this computer.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>While Hestia is open it checks shortly after startup, a few seconds after you change something, and every hour. Everything it finds is listed on the Notifications page (🔔 in the menu). With pop-ups on, new ones also appear as a Windows notification.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Snooze an alert for a day or a week (it comes back after the snooze), or dismiss it (that particular item won't nag again, but a new one will). Snoozed and dismissed alerts stay on their own tabs of the Notifications page, where you can bring them back.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.65, margin: "0 0 8px" }}>Hestia also tells you there when an automatic backup, the copy to your second backup folder, or saving your changes fails. Those clear themselves once it works again.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.65, margin: 0 }}>Nothing is sent anywhere — all the tracking happens on this computer.</p>
       </Panel>
     </>
   );
@@ -787,21 +786,21 @@ function LevelsEditor({ T, levels, setLevels, contacts, setContacts }) {
   return (
     <>
       <Panel T={T} title="Membership levels" head={<button onClick={add} style={btn(T, "primary", "sm")}>+ Add level</button>}>
-        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Set the levels your society offers and the dues for each. Changes apply the next time you record or renew a membership.</p>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.55 }}>Set the levels your society offers and the dues for each. Changes apply the next time you record or renew a membership.</p>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
           <thead><tr>{["Level name", "Dues", "Benefits value", "Term", "Reciprocal program", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>
             {levels.map((l, i) => (
               <tr key={i} style={{ borderBottom: `1px solid ${T.border}` }}>
-                <td style={{ padding: "8px 10px" }}><input value={l.name} onFocus={() => onNameFocus(i)} onBlur={() => onNameBlur(i)} onChange={(e) => edit(i, { name: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></td>
-                <td style={{ padding: "8px 10px", width: 130 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" value={l.dues} onChange={(e) => edit(i, { dues: Number(e.target.value) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></span></td>
-                <td style={{ padding: "8px 10px", width: 130 }} title="What members get back at this level (admission, shop discount, gifts) — used for the IRS wording on dues letters. Leave blank if the benefits are only token privileges."><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" min="0" aria-label={`Benefits value for ${l.name}`} value={l.benefitValue ?? ""} placeholder="0" onChange={(e) => edit(i, { benefitValue: e.target.value === "" ? "" : Math.max(0, Number(e.target.value) || 0) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} /></span></td>
+                <td style={{ padding: "8px 10px" }}><input value={l.name} onFocus={() => onNameFocus(i)} onBlur={() => onNameBlur(i)} onChange={(e) => edit(i, { name: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14.5, color: T.text, outline: "none" }} /></td>
+                <td style={{ padding: "8px 10px", width: 130 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" value={l.dues} onChange={(e) => edit(i, { dues: Number(e.target.value) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14.5, color: T.text, outline: "none" }} /></span></td>
+                <td style={{ padding: "8px 10px", width: 130 }} title="What members get back at this level (admission, shop discount, gifts) — used for the IRS wording on dues letters. Leave blank if the benefits are only token privileges."><span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><span style={{ color: T.textDim }}>$</span><input type="number" min="0" aria-label={`Benefits value for ${l.name}`} value={l.benefitValue ?? ""} placeholder="0" onChange={(e) => edit(i, { benefitValue: e.target.value === "" ? "" : Math.max(0, Number(e.target.value) || 0) })} style={{ width: 90, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14.5, color: T.text, outline: "none" }} /></span></td>
                 <td style={{ padding: "8px 10px", width: 150 }}>
-                  <select value={l.term} onChange={(e) => edit(i, { term: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text }}>
+                  <select value={l.term} onChange={(e) => edit(i, { term: e.target.value })} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14.5, color: T.text }}>
                     <option value="1 year">1 year</option><option value="2 years">2 years</option><option value="lifetime">lifetime</option>
                   </select>
                 </td>
-                <td style={{ padding: "8px 10px", width: 140 }} title="If this level includes a reciprocal program (NARM, Time Travelers, ROAM…), type its name and it prints as a mark on this level's membership cards."><input aria-label={`Reciprocal program for ${l.name}`} value={l.reciprocal || ""} onChange={(e) => edit(i, { reciprocal: e.target.value })} placeholder="e.g. NARM" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} /></td>
+                <td style={{ padding: "8px 10px", width: 140 }} title="If this level includes a reciprocal program (NARM, Time Travelers, ROAM…), type its name and it prints as a mark on this level's membership cards."><input aria-label={`Reciprocal program for ${l.name}`} value={l.reciprocal || ""} onChange={(e) => edit(i, { reciprocal: e.target.value })} placeholder="e.g. NARM" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} /></td>
                 <td style={{ padding: "8px 10px", width: 80 }}><button onClick={() => remove(i)} style={{ ...linkBtn(T), color: T.red }}>Remove</button></td>
               </tr>
             ))}
@@ -828,7 +827,7 @@ function RenewalDatesEditor({ T, orgInfo, setOrgInfo, levels }) {
   const radio = (on, label, sub, click) => (
     <label onClick={click} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", border: `1px solid ${on ? T.accent : T.border}`, borderRadius: T.radiusMd, background: on ? T.accentSoft : "transparent", cursor: "pointer", marginBottom: 8 }}>
       <input type="radio" checked={on} onChange={click} style={{ marginTop: 3, accentColor: T.accent }} />
-      <span><span style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>{label}</span><br /><span style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>{sub}</span></span>
+      <span><span style={{ fontSize: 14.5, fontWeight: 700, color: T.text }}>{label}</span><br /><span style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>{sub}</span></span>
     </label>
   );
   return (
@@ -844,9 +843,9 @@ function RenewalDatesEditor({ T, orgInfo, setOrgInfo, levels }) {
       {ex && ex.r && <p style={{ ...tiny(T), marginTop: 10 }}>Example: a {lv.name} membership paid today renews {fmtDate(ex.r)}{ex.p ? `; prorated dues offered: ${money(ex.p.amount)} for ${ex.p.months} month${ex.p.months === 1 ? "" : "s"} (full ${money(ex.p.full)})` : ""}.</p>}
       <p style={tiny(T)}>This sets the suggested renewal date when you record or renew a membership (on a contact, the Membership page, or the register); you can always change the date before saving. Existing members’ renewal dates aren’t changed.</p>
       <div style={{ marginTop: 14, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
-        <label style={{ fontSize: 12, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }} htmlFor="grace-days">Grace period</label>
-        <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 13, color: T.text }}>
-          <input id="grace-days" type="number" min="0" max="365" value={o.graceDays ?? 30} onChange={(e) => set({ graceDays: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 13.5, color: T.text, outline: "none" }} />
+        <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }} htmlFor="grace-days">Grace period</label>
+        <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 14, color: T.text }}>
+          <input id="grace-days" type="number" min="0" max="365" value={o.graceDays ?? 30} onChange={(e) => set({ graceDays: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })} style={{ width: 70, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 10px", fontSize: 14.5, color: T.text, outline: "none" }} />
           days after the renewal date
         </span>
         <p style={tiny(T)}>Someone who pays within this many days of their renewal date has <strong>renewed</strong>; after it, they have <strong>rejoined</strong>. The Membership status review and the Dashboard use the same number to suggest when someone has lapsed. Statuses still never change on their own.</p>
@@ -891,18 +890,18 @@ function DonationImport({ T, contacts, done }) {
     const newFunds = Array.from(new Set(list.map((d) => d.fund))).filter((f) => !fundsOk.has(f));
     appAlert(`Imported ${list.length} gift${list.length === 1 ? "" : "s"}.${newFunds.length ? ` New fund name${newFunds.length === 1 ? "" : "s"} found: ${newFunds.join(", ")} \u2014 add ${newFunds.length === 1 ? "it" : "them"} under Giving \u2192 Funds if you want ${newFunds.length === 1 ? "it" : "them"} in the list.` : ""}`).then(done);
   });
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "5px 7px", fontSize: 12.5, color: T.text };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "5px 7px", fontSize: 14, color: T.text };
   return (
     <Panel T={T} title="Import donations" head={<button onClick={done} style={linkBtn(T)}>Cancel</button>}>
       {!rows ? <>
-        <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 10px" }}>Choose a CSV file with one gift per row. It needs at least an amount, a date, and a donor name or email.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>Choose a CSV file with one gift per row. It needs at least an amount, a date, and a donor name or email.</p>
         <input type="file" accept=".csv,text/csv" aria-label="Donations CSV file" onChange={onFile} />
       </> : <>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-          {FIELDS.map(([k, l]) => <label key={k} style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600 }}>{l}<br /><select aria-label={`Column for ${l}`} value={map[k] ?? ""} onChange={(e) => setMap({ ...map, [k]: e.target.value === "" ? "" : Number(e.target.value) })} style={inp}><option value="">(none)</option>{head.map((h, i) => <option key={i} value={i}>{h}</option>)}</select></label>)}
+          {FIELDS.map(([k, l]) => <label key={k} style={{ fontSize: 14, color: T.textMuted, fontWeight: 600 }}>{l}<br /><select aria-label={`Column for ${l}`} value={map[k] ?? ""} onChange={(e) => setMap({ ...map, [k]: e.target.value === "" ? "" : Number(e.target.value) })} style={inp}><option value="">(none)</option>{head.map((h, i) => <option key={i} value={i}>{h}</option>)}</select></label>)}
         </div>
         <div style={{ maxHeight: 380, overflow: "auto", border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["", "Date", "Amount", "In the file", "Contact", "Matched by"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>{parsed.map((x) => (
               <tr key={x.i} style={{ borderBottom: `1px solid ${T.border}`, opacity: x.ok && (!x.dup || include[x.i]) ? 1 : 0.55 }}>
@@ -914,7 +913,7 @@ function DonationImport({ T, contacts, done }) {
               </tr>))}</tbody>
           </table>
         </div>
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginTop: 10, color: T.text }}><input type="checkbox" checked={thanked} onChange={(e) => setThanked(e.target.checked)} /> These gifts were already thanked (keep them off the thank-you list)</label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, marginTop: 10, color: T.text }}><input type="checkbox" checked={thanked} onChange={(e) => setThanked(e.target.checked)} /> These gifts were already thanked (keep them off the thank-you list)</label>
         <div style={{ marginTop: 12 }}><button onClick={run} disabled={!toImport.length} style={{ ...btn(T), opacity: toImport.length ? 1 : 0.5 }}>Import {toImport.length} gift{toImport.length === 1 ? "" : "s"}</button></div>
       </>}
     </Panel>
@@ -966,7 +965,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
         </div>
       </div>
       <Panel T={T} title={<span style={{ display: "flex", alignItems: "center", gap: 9 }}><span style={{ fontSize: 20 }}>{k.icon}</span>{k.title}</span>}>
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>{k.desc}</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>{k.desc}</p>
         <div style={{ display: "flex", gap: 9 }}>
           {k.canImport && <button onClick={k.onImport} style={{ ...btn(T, "secondary"), flex: 1 }}>Import CSV</button>}
           <button onClick={k.onExport} style={{ ...btn(T), flex: k.canImport ? 1 : "0 0 auto" }}>Export CSV</button>
@@ -974,7 +973,7 @@ function DataIO({ T, contacts, setContacts, saveContact, stock, setStock, invent
         <p style={tiny(T)}>{k.note}</p>
       </Panel>
       <Panel T={T} title="About these files">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>Exports here are plain CSV you can open in any spreadsheet: contacts, memberships, catalog, and inventory. For donations and payments, use Reports → Financial → Accounting export, or Export CSV in any report's print preview. Settings → Backup & Restore makes a complete copy of everything.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>Exports here are plain CSV you can open in any spreadsheet: contacts, memberships, catalog, and inventory. For donations and payments, use Reports → Financial → Accounting export, or Export CSV in any report's print preview. Settings → Backup & Restore makes a complete copy of everything.</p>
       </Panel>
     </>
   );
@@ -1010,11 +1009,11 @@ function DataLocationPanel({ T }) {
   if (!loc) return null;
   return (
     <Panel T={T} title="Where your data lives" head={<span style={{ fontSize: 22 }}>🗂️</span>}>
-      <div style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55 }}>
+      <div style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55 }}>
         {loc.shared ? <>This computer uses a <strong style={{ color: T.text }}>shared data folder</strong>:</> : <>Data is stored on <strong style={{ color: T.text }}>this computer</strong>:</>}
-        <div style={{ fontFamily: "monospace", fontSize: 12, color: T.text, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", margin: "6px 0 10px", wordBreak: "break-all" }}>{loc.dir}</div>
+        <div style={{ fontFamily: "monospace", fontSize: 14, color: T.text, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: "6px 9px", margin: "6px 0 10px", wordBreak: "break-all" }}>{loc.dir}</div>
       </div>
-      <p style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.55, margin: "0 0 10px" }}>To use Hestia on two computers (front desk and office), put the data in a folder both can reach — a network share works best. Only one computer can make changes at a time; the other opens read-only and says who has it open. Stored documents and attachments go along, unless you chose a documents folder of your own in the Document Center.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 10px" }}>To use Hestia on two computers (front desk and office), put the data in a folder both can reach — a network share works best. Only one computer can make changes at a time; the other opens read-only and says who has it open. Stored documents and attachments go along, unless you chose a documents folder of your own in the Document Center.</p>
       <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
         <button onClick={switchTo} style={btn(T, "secondary")}>{loc.shared ? "Use a different folder…" : "Move data to a shared folder…"}</button>
         {loc.shared && <button onClick={backHome} style={btn(T, "secondary")}>Go back to this computer’s copy</button>}
@@ -1042,20 +1041,20 @@ function AppLockPanel({ T }) {
     setCur(""); setNw(""); setNw2(""); await refresh();
     setMsg(turnOff ? "Password removed. Hestia opens without one." : "Saved. Hestia will ask for this password every time it opens, and when you click Lock.");
   };
-  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none" };
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none" };
   return (
     <Panel T={T} title="Password to open Hestia" head={<Badge T={T} tone={enabled ? T.green : T.textMuted}>{enabled ? "On" : "Off"}</Badge>}>
-      <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Asks for a password when Hestia starts, so someone at a shared front-desk computer can’t browse donors and giving. Separate from the Password Vault’s own password.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>Asks for a password when Hestia starts, so someone at a shared front-desk computer can’t browse donors and giving. Separate from the Password Vault’s own password.</p>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", maxWidth: 640 }}>
-        {enabled && <div style={{ flex: "1 1 180px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Current password</label><input type="password" value={cur} onChange={(e) => setCur(e.target.value)} style={fs} /></div>}
-        <div style={{ flex: "1 1 180px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{enabled ? "New password" : "Password"}</label><input type="password" value={nw} onChange={(e) => setNw(e.target.value)} style={fs} /></div>
-        <div style={{ flex: "1 1 180px" }}><label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Type it again</label><input type="password" value={nw2} onChange={(e) => setNw2(e.target.value)} style={fs} /></div>
+        {enabled && <div style={{ flex: "1 1 180px" }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Current password</label><input type="password" value={cur} onChange={(e) => setCur(e.target.value)} style={fs} /></div>}
+        <div style={{ flex: "1 1 180px" }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{enabled ? "New password" : "Password"}</label><input type="password" value={nw} onChange={(e) => setNw(e.target.value)} style={fs} /></div>
+        <div style={{ flex: "1 1 180px" }}><label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Type it again</label><input type="password" value={nw2} onChange={(e) => setNw2(e.target.value)} style={fs} /></div>
       </div>
       <div style={{ display: "flex", gap: 9, marginTop: 12, flexWrap: "wrap" }}>
         <button onClick={() => save(false)} style={btn(T)}>{enabled ? "Change password" : "Turn on"}</button>
         {enabled && <button onClick={() => save(true)} style={btn(T, "secondary")}>Turn off (needs current password)</button>}
       </div>
-      {msg && <p style={{ fontSize: 12.5, color: T.textMuted, marginTop: 10 }}>{msg}</p>}
+      {msg && <p style={{ fontSize: 14, color: T.textMuted, marginTop: 10 }}>{msg}</p>}
       <p style={tiny(T)}>Forgotten password: it can’t be recovered from inside Hestia. Delete the file app-lock.json from Hestia’s folder in AppData\Roaming (Settings → Backup shows the folder) to remove it — your data is not affected. This screens the app; it doesn’t encrypt the data file, which Windows protects through your user account.</p>
     </Panel>
   );
@@ -1209,7 +1208,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
       <span style={{ width: 40, height: 22, borderRadius: 99, background: on ? T.green : T.surfaceAlt, border: `1px solid ${T.border}`, position: "relative", transition: "all .15s" }}>
         <span style={{ position: "absolute", top: 2, left: on ? 20 : 2, width: 16, height: 16, borderRadius: "50%", background: "#fff", transition: "all .15s" }} />
       </span>
-      <span style={{ fontSize: 13, fontWeight: 700, color: on ? T.green : T.textMuted }}>{on ? "On" : "Off"}</span>
+      <span style={{ fontSize: 14, fontWeight: 700, color: on ? T.green : T.textMuted }}>{on ? "On" : "Off"}</span>
     </button>
   );
 
@@ -1217,7 +1216,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
     <>
       <div className="two-col" style={two}>
         <Panel T={T} title="Back up now" head={<span style={{ fontSize: 22 }}>💾</span>}>
-          <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Save everything Hestia holds — contacts, memberships, donations, payments, catalog, inventory, documents, and your password vault — to a single file.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Save everything Hestia holds — contacts, memberships, donations, payments, catalog, inventory, documents, and your password vault — to a single file.</p>
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
             <button onClick={makeBackup} style={btn(T)}>Create backup file</button>
             <button onClick={offsiteCopy} style={btn(T, "secondary")}>Save off-site copy</button>
@@ -1225,7 +1224,7 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
           <p style={tiny(T)}>An off-site copy downloads a file you can move to a USB drive, an external disk, or a cloud folder (Google Drive, Dropbox). Keeping a copy off this computer protects you if the hard drive fails.</p>
         </Panel>
         <Panel T={T} title="Restore from backup" head={<span style={{ fontSize: 22 }}>↩️</span>}>
-          <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Load a backup file. Hestia shows you what's inside before changing anything, so you can confirm it's the right file.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 14px" }}>Load a backup file. Hestia shows you what's inside before changing anything, so you can confirm it's the right file.</p>
           <button onClick={chooseBackup} style={btn(T, "secondary")}>Choose backup file…</button>
           <input ref={fileRef} type="file" accept="application/json,.json" onChange={onFile} style={{ display: "none" }} />
           <p style={tiny(T)}>Nothing is replaced until you review the preview and confirm.</p>
@@ -1233,11 +1232,11 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
       </div>
 
       <Panel T={T} title="Automatic backups" head={toggle}>
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 16px" }}>Hestia saves a backup automatically on the schedule you set, so a current copy always exists without anyone remembering to make one. Backups are kept in Hestia's own folder on this computer.</p>
-        <div style={{ marginBottom: 14, padding: "10px 14px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, fontSize: 13, color: T.text, lineHeight: 1.6, opacity: on ? 1 : 0.5 }}>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 16px" }}>Hestia saves a backup automatically on the schedule you set, so a current copy always exists without anyone remembering to make one. Backups are kept in Hestia's own folder on this computer.</p>
+        <div style={{ marginBottom: 14, padding: "10px 14px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, fontSize: 14, color: T.text, lineHeight: 1.6, opacity: on ? 1 : 0.5 }}>
           <div><strong>Daily backups</strong> are kept for 30 days.</div>
           <div><strong>Milestone backups:</strong> every 30 days one is also saved as a milestone, kept for 2 years.</div>
-          <div style={{ color: T.textMuted, fontSize: 12.5 }}>Anything older is deleted automatically. The second backup folder follows the same rule.</div>
+          <div style={{ color: T.textMuted, fontSize: 14 }}>Anything older is deleted automatically. The second backup folder follows the same rule.</div>
         </div>
         <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
           <button onClick={backupNow} disabled={busy} style={btn(T)}>{busy ? "Backing up…" : "Back up now"}</button>
@@ -1245,12 +1244,12 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
           {desktop && autoBackups.length > 0 && <button onClick={clearAll} disabled={busy} style={{ ...btn(T, "secondary"), color: T.red, borderColor: T.red }}>Clear all backups</button>}
         </div>
         <div style={{ marginTop: 14, padding: "12px 14px", background: T.surfaceAlt, border: `1px solid ${c.offsiteDir ? (bstatus && bstatus.lastOffsite && !bstatus.lastOffsite.ok ? T.orange : T.green) : T.orange}`, borderRadius: T.radiusMd }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.text, marginBottom: 4 }}>Second copy, off this hard drive</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: T.text, marginBottom: 4 }}>Second copy, off this hard drive</div>
           {c.offsiteDir ? (
             <>
-              <div style={{ fontSize: 12.5, color: T.textMuted, wordBreak: "break-all" }}>Each automatic backup is also copied to <strong style={{ color: T.text }}>{c.offsiteDir}</strong></div>
-              {bstatus && bstatus.lastOffsite && !bstatus.lastOffsite.ok && <div style={{ fontSize: 12.5, color: T.orange, marginTop: 4 }}>Last copy failed ({fmtWhen(bstatus.lastOffsite.time)}): {bstatus.lastOffsite.error}</div>}
-              {bstatus && bstatus.lastOffsiteOk && <div style={{ fontSize: 12, color: T.textMuted, marginTop: 4 }}>Last successful copy: {fmtWhen(new Date(bstatus.lastOffsiteOk).getTime())}</div>}
+              <div style={{ fontSize: 14, color: T.textMuted, wordBreak: "break-all" }}>Each automatic backup is also copied to <strong style={{ color: T.text }}>{c.offsiteDir}</strong></div>
+              {bstatus && bstatus.lastOffsite && !bstatus.lastOffsite.ok && <div style={{ fontSize: 14, color: T.orange, marginTop: 4 }}>Last copy failed ({fmtWhen(bstatus.lastOffsite.time)}): {bstatus.lastOffsite.error}</div>}
+              {bstatus && bstatus.lastOffsiteOk && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>Last successful copy: {fmtWhen(new Date(bstatus.lastOffsiteOk).getTime())}</div>}
               <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
                 <button onClick={chooseOffsite} style={linkBtn(T)}>Change folder</button>
                 <button onClick={() => set({ offsiteDir: "" })} style={{ ...linkBtn(T), color: T.textMuted }}>Stop copying</button>
@@ -1258,12 +1257,12 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
             </>
           ) : (
             <>
-              <div style={{ fontSize: 12.5, color: T.textMuted, lineHeight: 1.5 }}>Right now every automatic backup sits on the same hard drive as your data. If that drive fails or the computer is lost, the backups go with it. Pick a USB drive, external disk, OneDrive/Google Drive folder, or network folder and Hestia will copy each backup there too.</div>
+              <div style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.5 }}>Right now every automatic backup sits on the same hard drive as your data. If that drive fails or the computer is lost, the backups go with it. Pick a USB drive, external disk, OneDrive/Google Drive folder, or network folder and Hestia will copy each backup there too.</div>
               {desktop && <button onClick={chooseOffsite} style={{ ...btn(T, "secondary", "sm"), marginTop: 8 }}>Choose a second backup folder…</button>}
             </>
           )}
         </div>
-        {msg && <p style={{ fontSize: 12.5, color: T.textMuted, marginTop: 10 }}>{msg}</p>}
+        {msg && <p style={{ fontSize: 14, color: T.textMuted, marginTop: 10 }}>{msg}</p>}
         <p style={tiny(T)}>A backup is made once a day while Hestia is open; it checks hourly and on launch, and catches up if a day was missed.</p>
       </Panel>
 
@@ -1272,11 +1271,11 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
 
       <Panel T={T} title="Recent automatic backups">
         {!desktop ? (
-          <div style={{ fontSize: 13.5, color: T.textMuted }}>Automatic backups run in the installed desktop app.</div>
+          <div style={{ fontSize: 14.5, color: T.textMuted }}>Automatic backups run in the installed desktop app.</div>
         ) : autoBackups.length === 0 ? (
-          <div style={{ fontSize: 13.5, color: T.textMuted }}>No automatic backups yet. They'll appear here once the schedule runs, or use "Back up now."</div>
+          <div style={{ fontSize: 14.5, color: T.textMuted }}>No automatic backups yet. They'll appear here once the schedule runs, or use "Back up now."</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr>{["When", "Kind", "File", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
             <tbody>
               {autoBackups.map((b) => (
@@ -1299,17 +1298,17 @@ function BackupRestore({ T, contacts, setContacts, stock, setStock, inventory, s
         <div onClick={() => setPreview(null)} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "70px 20px", overflow: "auto" }}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>Review this backup</div>
-            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 14px" }}>{preview.created ? `Created ${new Date(preview.created).toLocaleString()}` : "Backup file"}</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>{preview.created ? `Created ${new Date(preview.created).toLocaleString()}` : "Backup file"}</p>
             <div style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16 }}>
               {Object.entries(preview.counts).map(([k, v]) => (
-                <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
+                <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 14 }}>
                   <span style={{ color: T.textMuted, textTransform: "capitalize" }}>{k}</span><strong style={{ color: T.text }}>{v}</strong>
                 </div>
               ))}
-              {preview.res && preview.res.token && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}><span style={{ color: T.textMuted }}>Document files</span><strong style={{ color: T.text }}>{preview.docs}</strong></div>}
-              {preview.res && preview.res.token && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}><span style={{ color: T.textMuted }}>Password vault</span><strong style={{ color: T.text }}>{preview.hasVault ? "included — replaces this computer’s vault" : "not included"}</strong></div>}
+              {preview.res && preview.res.token && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 14 }}><span style={{ color: T.textMuted }}>Document files</span><strong style={{ color: T.text }}>{preview.docs}</strong></div>}
+              {preview.res && preview.res.token && <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 14 }}><span style={{ color: T.textMuted }}>Password vault</span><strong style={{ color: T.text }}>{preview.hasVault ? "included — replaces this computer’s vault" : "not included"}</strong></div>}
             </div>
-            <p style={{ fontSize: 13, color: T.red, lineHeight: 1.55, margin: "0 0 18px", fontWeight: 500 }}>Restoring replaces everything currently in Hestia with the contents above. {desktop ? "Your current data is saved as an automatic backup first, so you can go back if this was the wrong file." : "This cannot be undone."}</p>
+            <p style={{ fontSize: 14, color: T.red, lineHeight: 1.55, margin: "0 0 18px", fontWeight: 500 }}>Restoring replaces everything currently in Hestia with the contents above. {desktop ? "Your current data is saved as an automatic backup first, so you can go back if this was the wrong file." : "This cannot be undone."}</p>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setPreview(null)} style={btn(T, "secondary")}>Cancel</button>
               <button onClick={applyPreview} style={{ ...btn(T), background: T.red, border: `1px solid ${T.red}` }}>Replace and restore</button>

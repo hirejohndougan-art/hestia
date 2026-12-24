@@ -29,15 +29,15 @@ const hasBothPartners = (list) => { const ids = new Set(list.map((c) => c.id)); 
 // status "lifetime", so a test for "active" alone left them out of labels, envelopes and postcards.)
 const isActiveMember = (c) => !!c.level && (c.status === "active" || isLifetime(c));
 const SolicitToggle = ({ T, on, set, left }) => (
-  <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+  <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
     <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
-    <span>This mailing asks for money (renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{on && left > 0 ? <span style={{ display: "block", fontSize: 11.5, color: T.textMuted }}>{left} left out</span> : null}</span>
+    <span>This mailing asks for money (renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{on && left > 0 ? <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{left} left out</span> : null}</span>
   </label>
 );
 const HouseholdToggle = ({ T, on, set, merged }) => (
-  <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 10, fontSize: 13, color: T.text, cursor: "pointer" }}>
+  <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 10, fontSize: 14, color: T.text, cursor: "pointer" }}>
     <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
-    <span>One per household (couples get a single piece addressed to both){on && merged > 0 ? <span style={{ display: "block", fontSize: 11.5, color: T.textMuted }}>{merged} partner{merged === 1 ? "" : "s"} merged into a household</span> : null}</span>
+    <span>One per household (couples get a single piece addressed to both){on && merged > 0 ? <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{merged} partner{merged === 1 ? "" : "s"} merged into a household</span> : null}</span>
   </label>
 );
 function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clearLabelGroup, labelSettings, setLabelSettings }) {
@@ -77,13 +77,13 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
       action={<button onClick={() => printRef.current && printRef.current()} disabled={!canPrint} style={{ ...btn(T), opacity: canPrint ? 1 : 0.5, cursor: canPrint ? "pointer" : "not-allowed" }}>Print labels{canPrint ? ` (${canPrint})` : ""}</button>}>
       {labelTarget && seg === "one" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 13.5, color: T.text }}>Printing a label for <strong>{fullName(labelTarget)}</strong>. Pick a template on the right, then Print labels.</span>
+          <span style={{ fontSize: 14.5, color: T.text }}>Printing a label for <strong>{fullName(labelTarget)}</strong>. Pick a template on the right, then Print labels.</span>
           <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
         </div>
       )}
       {labelGroup && seg === "fromLetters" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 13.5, color: T.text }}>Printing labels for the <strong>{mailable.length}</strong> recipients from your letter run — same people, same order. Pick a template on the right, then Print labels.</span>
+          <span style={{ fontSize: 14.5, color: T.text }}>Printing labels for the <strong>{mailable.length}</strong> recipients from your letter run — same people, same order. Pick a template on the right, then Print labels.</span>
           <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
         </div>
       )}
@@ -92,7 +92,7 @@ function Mailings({ T, contacts, labelTarget, clearLabelTarget, labelGroup, clea
           {segs.map((s) => {
             const n = contacts.filter(s.filter).length;
             return (
-              <button key={s.id} onClick={() => pickGroup(s.id)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 13px", border: `1px solid ${seg === s.id ? T.accent : T.border}`, borderRadius: T.radiusMd, background: seg === s.id ? T.accentSoft : T.surfaceAlt, marginBottom: 8, fontSize: 13.5, color: T.text, fontWeight: 500 }}>
+              <button key={s.id} onClick={() => pickGroup(s.id)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 13px", border: `1px solid ${seg === s.id ? T.accent : T.border}`, borderRadius: T.radiusMd, background: seg === s.id ? T.accentSoft : T.surfaceAlt, marginBottom: 8, fontSize: 14.5, color: T.text, fontWeight: 500 }}>
                 <span>{s.label}</span><Badge T={T} tone={seg === s.id ? T.accent : undefined}>{n}</Badge>
               </button>
             );
@@ -286,7 +286,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
         {brands.map((b) => <button key={b} onClick={() => { setBrand(b); if (b !== "Custom") { const t = LABEL_TEMPLATES.find((t) => t.brand === b); if (t) setTplId(t.id); } }} style={{ ...btn(T, brand === b ? "primary" : "secondary", "sm") }}>{b}</button>)}
       </div>
       {brand !== "Custom" ? (
-        <select value={tplId} onChange={(e) => setTplId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, marginBottom: 14 }}>
+        <select value={tplId} onChange={(e) => setTplId(e.target.value)} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, marginBottom: 14 }}>
           {tpls.map((t) => <option key={t.id} value={t.id}>{t.brand} {t.name} — {t.cols}×{t.rows}, {t.w}" × {t.h}"</option>)}
         </select>
       ) : (
@@ -297,14 +297,14 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
             <Field T={T} label="Label W (in)" value={custom.w} onChange={(v) => setCustom({ ...custom, w: v })} type="number" />
             <Field T={T} label="Label H (in)" value={custom.h} onChange={(v) => setCustom({ ...custom, h: v })} type="number" />
           </div>
-          <div style={{ fontSize: 11, color: T.textDim, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, margin: "4px 0 7px" }}>Page margins (in)</div>
+          <div style={{ fontSize: 14, color: T.textDim, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, margin: "4px 0 7px" }}>Page margins (in)</div>
           <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
             <Field T={T} label="Top" value={custom.mT} onChange={(v) => setCustom({ ...custom, mT: v })} type="number" />
             <Field T={T} label="Bottom" value={custom.mB} onChange={(v) => setCustom({ ...custom, mB: v })} type="number" />
             <Field T={T} label="Left" value={custom.mL} onChange={(v) => setCustom({ ...custom, mL: v })} type="number" />
             <Field T={T} label="Right" value={custom.mR} onChange={(v) => setCustom({ ...custom, mR: v })} type="number" />
           </div>
-          <div style={{ fontSize: 11, color: T.textDim, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, margin: "4px 0 7px" }}>Gaps between labels (in)</div>
+          <div style={{ fontSize: 14, color: T.textDim, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, margin: "4px 0 7px" }}>Gaps between labels (in)</div>
           <div style={{ display: "flex", gap: 10 }}>
             <Field T={T} label="Between columns" value={custom.gx} onChange={(v) => setCustom({ ...custom, gx: v })} type="number" />
             <Field T={T} label="Between rows" value={custom.gy} onChange={(v) => setCustom({ ...custom, gy: v })} type="number" />
@@ -316,14 +316,14 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
       <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 240px" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Start on a partly-used sheet</div>
-            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>Already peeled some labels off the top? Set how many to skip, or click the first blank spot in the preview below.</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Start on a partly-used sheet</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 2 }}>Already peeled some labels off the top? Set how many to skip, or click the first blank spot in the preview below.</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 12.5, color: T.textMuted }}>Skip first</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>Skip first</span>
             <input type="number" min="0" max={perPage - 1} value={skip} onChange={(e) => setSkip(e.target.value)}
-              style={{ width: 64, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surface, padding: "7px 9px", fontSize: 13.5, color: T.text, textAlign: "center" }} />
-            <span style={{ fontSize: 12.5, color: T.textMuted }}>labels</span>
+              style={{ width: 64, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surface, padding: "7px 9px", fontSize: 14.5, color: T.text, textAlign: "center" }} />
+            <span style={{ fontSize: 14, color: T.textMuted }}>labels</span>
             {skipN > 0 && <button onClick={() => setSkip(0)} style={{ ...linkBtn(T), marginLeft: 4 }}>Reset</button>}
           </div>
         </div>
@@ -333,19 +333,19 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
       <div style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 240px" }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Printer alignment <span style={{ fontSize: 11, color: T.textMuted, fontWeight: 500 }}>· saved for {tpl.name}</span></div>
-            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>Nudge the whole sheet, or adjust each column on its own below. Right/down are positive. Print the test sheet on plain paper first. Settings are remembered per label type.</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Printer alignment <span style={{ fontSize: 14, color: T.textMuted, fontWeight: 500 }}>· saved for {tpl.name}</span></div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 2 }}>Nudge the whole sheet, or adjust each column on its own below. Right/down are positive. Print the test sheet on plain paper first. Settings are remembered per label type.</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 12, color: T.textMuted }}>Across</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>Across</span>
             <button onClick={() => setNudge("nudgeX", bump2(nudgeX, -0.02))} style={{ ...btn(T, "secondary", "sm") }}>←</button>
-            <span style={{ fontSize: 12.5, minWidth: 46, textAlign: "center", color: T.text }}>{(Number(nudgeX) || 0) >= 0 ? "+" : ""}{(Number(nudgeX) || 0).toFixed(2)}"</span>
+            <span style={{ fontSize: 14, minWidth: 46, textAlign: "center", color: T.text }}>{(Number(nudgeX) || 0) >= 0 ? "+" : ""}{(Number(nudgeX) || 0).toFixed(2)}"</span>
             <button onClick={() => setNudge("nudgeX", bump2(nudgeX, 0.02))} style={{ ...btn(T, "secondary", "sm") }}>→</button>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 12, color: T.textMuted }}>Down</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>Down</span>
             <button onClick={() => setNudge("nudgeY", bump2(nudgeY, -0.02))} style={{ ...btn(T, "secondary", "sm") }}>↑</button>
-            <span style={{ fontSize: 12.5, minWidth: 46, textAlign: "center", color: T.text }}>{(Number(nudgeY) || 0) >= 0 ? "+" : ""}{(Number(nudgeY) || 0).toFixed(2)}"</span>
+            <span style={{ fontSize: 14, minWidth: 46, textAlign: "center", color: T.text }}>{(Number(nudgeY) || 0) >= 0 ? "+" : ""}{(Number(nudgeY) || 0).toFixed(2)}"</span>
             <button onClick={() => setNudge("nudgeY", bump2(nudgeY, 0.02))} style={{ ...btn(T, "secondary", "sm") }}>↓</button>
           </div>
           <button onClick={printLabelAlignTest} style={{ ...btn(T, "secondary", "sm") }}>Print test sheet</button>
@@ -353,7 +353,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
 
         {/* per-column controls */}
         <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: T.text, marginBottom: 8 }}>Adjust individual columns</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: T.text, marginBottom: 8 }}>Adjust individual columns</div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {Array.from({ length: tpl.cols || 1 }).map((_, ci) => {
               const co = align.cols[ci] || { dx: 0, dy: 0, on: true };
@@ -361,28 +361,28 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
               return (
                 <div key={ci} style={{ flex: "1 1 150px", minWidth: 150, border: `1px solid ${on ? T.border : T.borderMid}`, borderRadius: T.radiusMd, padding: "9px 11px", background: on ? T.surface : T.surfaceAlt, opacity: on ? 1 : 0.7 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: T.text }}>Column {ci + 1}</span>
-                    <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: T.textMuted, cursor: "pointer" }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Column {ci + 1}</span>
+                    <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 14, color: T.textMuted, cursor: "pointer" }}>
                       <input type="checkbox" checked={on} onChange={(e) => setColField(ci, "on", e.target.checked)} /> Print
                     </label>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 5, opacity: on ? 1 : 0.5, pointerEvents: on ? "auto" : "none" }}>
-                    <span style={{ fontSize: 11, color: T.textMuted, width: 42 }}>Across</span>
+                    <span style={{ fontSize: 14, color: T.textMuted, width: 42 }}>Across</span>
                     <button onClick={() => setColField(ci, "dx", bump2(co.dx, -0.02))} style={{ ...btn(T, "secondary", "sm") }}>←</button>
-                    <span style={{ fontSize: 11.5, minWidth: 42, textAlign: "center", color: T.text }}>{(Number(co.dx) || 0) >= 0 ? "+" : ""}{(Number(co.dx) || 0).toFixed(2)}"</span>
+                    <span style={{ fontSize: 14, minWidth: 42, textAlign: "center", color: T.text }}>{(Number(co.dx) || 0) >= 0 ? "+" : ""}{(Number(co.dx) || 0).toFixed(2)}"</span>
                     <button onClick={() => setColField(ci, "dx", bump2(co.dx, 0.02))} style={{ ...btn(T, "secondary", "sm") }}>→</button>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 5, opacity: on ? 1 : 0.5, pointerEvents: on ? "auto" : "none" }}>
-                    <span style={{ fontSize: 11, color: T.textMuted, width: 42 }}>Down</span>
+                    <span style={{ fontSize: 14, color: T.textMuted, width: 42 }}>Down</span>
                     <button onClick={() => setColField(ci, "dy", bump2(co.dy, -0.02))} style={{ ...btn(T, "secondary", "sm") }}>↑</button>
-                    <span style={{ fontSize: 11.5, minWidth: 42, textAlign: "center", color: T.text }}>{(Number(co.dy) || 0) >= 0 ? "+" : ""}{(Number(co.dy) || 0).toFixed(2)}"</span>
+                    <span style={{ fontSize: 14, minWidth: 42, textAlign: "center", color: T.text }}>{(Number(co.dy) || 0) >= 0 ? "+" : ""}{(Number(co.dy) || 0).toFixed(2)}"</span>
                     <button onClick={() => setColField(ci, "dy", bump2(co.dy, 0.02))} style={{ ...btn(T, "secondary", "sm") }}>↓</button>
                   </div>
                 </div>
               );
             })}
           </div>
-          {activeCols.length === 0 && <div style={{ fontSize: 12, color: T.red, marginTop: 8 }}>All columns are turned off — turn at least one back on to print.</div>}
+          {activeCols.length === 0 && <div style={{ fontSize: 14, color: T.red, marginTop: 8 }}>All columns are turned off — turn at least one back on to print.</div>}
           {(nudgeX || nudgeY || Object.keys(align.cols).some((k) => { const c = align.cols[k]; return c.dx || c.dy || c.on === false; })) ?
             <button onClick={resetAlign} style={{ ...linkBtn(T), marginTop: 8 }}>Reset all alignment for {tpl.name}</button> : null}
         </div>
@@ -390,7 +390,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
 
 
       {/* visual sheet preview */}
-      <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 7 }}>How the first sheet will print ({activeCols.length} of {tpl.cols} column{tpl.cols === 1 ? "" : "s"} × {tpl.rows} = {perPage} per page){skipN > 0 ? ` — first ${skipN} skipped` : ""}. Click a cell to start there:</div>
+      <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 7 }}>How the first sheet will print ({activeCols.length} of {tpl.cols} column{tpl.cols === 1 ? "" : "s"} × {tpl.rows} = {perPage} per page){skipN > 0 ? ` — first ${skipN} skipped` : ""}. Click a cell to start there:</div>
       <div data-noterm style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
         <div style={{ width: 8.5 * scale, background: "#fff", boxShadow: T.shadow, paddingTop: ((tpl.mT ?? 0.5) + (Number(nudgeY) || 0)) * scale, paddingBottom: (tpl.mB ?? tpl.mT ?? 0.5) * scale, paddingLeft: ((tpl.mL ?? 0.21975) + (Number(nudgeX) || 0)) * scale, paddingRight: (tpl.mR ?? tpl.mL ?? 0.21975) * scale, borderRadius: 2 }}>
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${tpl.cols}, ${tpl.w * scale}px)`, columnGap: (tpl.gx || 0) * scale, rowGap: (tpl.gy || 0) * scale }}>
@@ -430,7 +430,7 @@ function LabelPicker({ T, recipients, nameFor = fullName, segLabel, totalRecip, 
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span style={{ fontSize: 12, color: T.textMuted }}>{recipients.length} labels across {pages} sheet{pages !== 1 ? "s" : ""}{skipN > 0 ? `, starting at position ${skipN + 1}` : ""}. {totalRecip - recipients.length > 0 && `${totalRecip - recipients.length} skipped (no address).`}</span>
+        <span style={{ fontSize: 14, color: T.textMuted }}>{recipients.length} labels across {pages} sheet{pages !== 1 ? "s" : ""}{skipN > 0 ? `, starting at position ${skipN + 1}` : ""}. {totalRecip - recipients.length > 0 && `${totalRecip - recipients.length} skipped (no address).`}</span>
       </div>
     </Panel>
   );
@@ -470,13 +470,13 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
       action={<button onClick={() => printRef.current && printRef.current()} disabled={!canPrint} style={{ ...btn(T), opacity: canPrint ? 1 : 0.5, cursor: canPrint ? "pointer" : "not-allowed" }}>Print envelopes{canPrint ? ` (${canPrint})` : ""}</button>}>
       {labelTarget && seg === "one" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 13.5, color: T.text }}>Printing an envelope for <strong>{fullName(labelTarget)}</strong>. Pick a size on the right, then Print envelopes.</span>
+          <span style={{ fontSize: 14.5, color: T.text }}>Printing an envelope for <strong>{fullName(labelTarget)}</strong>. Pick a size on the right, then Print envelopes.</span>
           <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
         </div>
       )}
       {labelGroup && seg === "fromLetters" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.accent}55`, borderRadius: T.radiusMd, padding: "10px 14px", marginBottom: 14 }}>
-          <span style={{ fontSize: 13.5, color: T.text }}>Printing envelopes for the <strong>{mailable.length}</strong> recipients from your letter run — same people, same order. Pick a size on the right, then Print envelopes.</span>
+          <span style={{ fontSize: 14.5, color: T.text }}>Printing envelopes for the <strong>{mailable.length}</strong> recipients from your letter run — same people, same order. Pick a size on the right, then Print envelopes.</span>
           <button onClick={() => pickGroup("all")} style={{ ...linkBtn(T), marginLeft: "auto" }}>Switch to a group</button>
         </div>
       )}
@@ -485,7 +485,7 @@ function Envelopes({ T, contacts, orgInfo, letterLogo, labelTarget, clearLabelTa
           {segs.map((s) => {
             const n = contacts.filter(s.filter).length;
             return (
-              <button key={s.id} onClick={() => pickGroup(s.id)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 13px", border: `1px solid ${seg === s.id ? T.accent : T.border}`, borderRadius: T.radiusMd, background: seg === s.id ? T.accentSoft : T.surfaceAlt, marginBottom: 8, fontSize: 13.5, color: T.text, fontWeight: 500 }}>
+              <button key={s.id} onClick={() => pickGroup(s.id)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 13px", border: `1px solid ${seg === s.id ? T.accent : T.border}`, borderRadius: T.radiusMd, background: seg === s.id ? T.accentSoft : T.surfaceAlt, marginBottom: 8, fontSize: 14.5, color: T.text, fontWeight: 500 }}>
                 <span>{s.label}</span><Badge T={T} tone={seg === s.id ? T.accent : undefined}>{n}</Badge>
               </button>
             );
@@ -602,13 +602,13 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
 
   const scale = 46;
   const sample = recipients[0];
-  const inputStyle = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, marginBottom: 14, boxSizing: "border-box" };
+  const inputStyle = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, marginBottom: 14, boxSizing: "border-box" };
   // preview uses the same rotation + offset math as print
   const pvW = e.portrait ? size.h : size.w, pvH = e.portrait ? size.w : size.h;
 
   const NudgePad = ({ label, xKey, yKey }) => (
     <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: `1px solid ${T.border}` }}>
-      <div style={{ flex: 1, fontSize: 13, color: T.text }}>{label}<div style={{ fontSize: 11, color: T.textMuted }}>{(Number(e[xKey]) || 0) >= 0 ? "+" : ""}{(Number(e[xKey]) || 0).toFixed(2)}" across · {(Number(e[yKey]) || 0) >= 0 ? "+" : ""}{(Number(e[yKey]) || 0).toFixed(2)}" down</div></div>
+      <div style={{ flex: 1, fontSize: 14, color: T.text }}>{label}<div style={{ fontSize: 14, color: T.textMuted }}>{(Number(e[xKey]) || 0) >= 0 ? "+" : ""}{(Number(e[xKey]) || 0).toFixed(2)}" across · {(Number(e[yKey]) || 0) >= 0 ? "+" : ""}{(Number(e[yKey]) || 0).toFixed(2)}" down</div></div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 26px)", gridTemplateRows: "repeat(3, 26px)", gap: 2 }}>
         <span></span><NB onClick={() => nudge(yKey, -0.05)}>↑</NB><span></span>
         <NB onClick={() => nudge(xKey, -0.05)}>←</NB><NB onClick={() => setEnv && setEnv({ ...e, [xKey]: 0, [yKey]: 0 })} title="Reset">•</NB><NB onClick={() => nudge(xKey, 0.05)}>→</NB>
@@ -617,7 +617,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
     </div>
   );
   const NB = ({ onClick, children, title }) => (
-    <button onClick={onClick} title={title} style={{ width: 26, height: 26, border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, fontSize: 13, cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>{children}</button>
+    <button onClick={onClick} title={title} style={{ width: 26, height: 26, border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, fontSize: 14, cursor: "pointer", display: "grid", placeItems: "center", padding: 0 }}>{children}</button>
   );
 
   return (
@@ -644,20 +644,20 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       {remit && <p style={{ ...tiny(T), marginTop: -6, marginBottom: 10 }}>Addressed to <strong>{o.name || "your organization"}</strong>; each member's own address prints in the return corner. Tuck one into a renewal or invoice mailing so sending money back is effortless.</p>}
       <label style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 10, cursor: "pointer" }}>
         <input type="checkbox" checked={showReturn} onChange={(e2) => setShowReturn(e2.target.checked)} style={{ width: 17, height: 17, accentColor: T.accent }} />
-        <span style={{ fontSize: 13.5, color: T.text }}>{remit ? "Print member's address in the return corner" : `Print return address ${returnLines.length ? "" : "(set it under Settings → Organization)"}`}</span>
+        <span style={{ fontSize: 14.5, color: T.text }}>{remit ? "Print member's address in the return corner" : `Print return address ${returnLines.length ? "" : "(set it under Settings → Organization)"}`}</span>
       </label>
       {!remit && (
         <label style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 10, cursor: logo ? "pointer" : "not-allowed", opacity: logo ? 1 : 0.55 }}>
           <input type="checkbox" disabled={!logo} checked={logoOn} onChange={(e2) => setShowLogo(e2.target.checked)} style={{ width: 17, height: 17, accentColor: T.accent }} />
-          <span style={{ fontSize: 13.5, color: T.text }}>Include the society logo in the return corner{logo ? "" : " (upload one under Letters → Headers)"}</span>
+          <span style={{ fontSize: 14.5, color: T.text }}>Include the society logo in the return corner{logo ? "" : " (upload one under Letters → Headers)"}</span>
         </label>
       )}
       <label style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 14, cursor: "pointer" }}>
         <input type="checkbox" checked={!!e.portrait} onChange={(e2) => setOne("portrait", e2.target.checked)} style={{ width: 17, height: 17, accentColor: T.accent }} />
-        <span style={{ fontSize: 13.5, color: T.text }}>Portrait feed (short edge first)</span>
+        <span style={{ fontSize: 14.5, color: T.text }}>Portrait feed (short edge first)</span>
       </label>
 
-      <div style={{ fontSize: 11.5, color: T.textMuted, marginBottom: 7 }}>Preview ({size.name}, {pvW}" × {pvH}"). One envelope per page:</div>
+      <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 7 }}>Preview ({size.name}, {pvW}" × {pvH}"). One envelope per page:</div>
       <div data-noterm style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: 12, display: "flex", justifyContent: "center", marginBottom: 12, overflow: "auto" }}>
         <div style={{ position: "relative", width: pvW * scale, height: pvH * scale, background: "#fff", boxShadow: T.shadow, borderRadius: 3, flexShrink: 0 }}>
           {showReturn && (remit ? !!sample : returnLines.length > 0) && (
@@ -681,7 +681,7 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
       </div>
 
       <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 10, marginBottom: 6 }}>
-        <button onClick={() => setShowAlign((s) => !s)} style={{ ...linkBtn(T), fontSize: 13 }}>{showAlign ? "▾" : "▸"} Printer alignment {(e.retX || e.retY || e.toX || e.toY) ? "(adjusted)" : ""}</button>
+        <button onClick={() => setShowAlign((s) => !s)} style={{ ...linkBtn(T), fontSize: 14 }}>{showAlign ? "▾" : "▸"} Printer alignment {(e.retX || e.retY || e.toX || e.toY) ? "(adjusted)" : ""}</button>
       </div>
       {showAlign && (
         <div style={{ background: T.surfaceAlt, borderRadius: T.radiusMd, padding: "4px 14px 14px", marginBottom: 12 }}>
@@ -689,11 +689,11 @@ function EnvelopePicker({ T, recipients, nameFor = fullName, orgInfo, logo, tota
           <button onClick={printAlignTest} style={{ ...btn(T, "secondary", "sm"), marginBottom: 6 }}>Print alignment test page</button>
           <NudgePad label="Return address" xKey="retX" yKey="retY" />
           <NudgePad label="Recipient address" xKey="toX" yKey="toY" />
-          <button onClick={() => setEnv && setEnv({ ...DEFAULT_ENV_SETTINGS, portrait: e.portrait })} style={{ ...linkBtn(T), fontSize: 12, marginTop: 8 }}>Reset all offsets</button>
+          <button onClick={() => setEnv && setEnv({ ...DEFAULT_ENV_SETTINGS, portrait: e.portrait })} style={{ ...linkBtn(T), fontSize: 14, marginTop: 8 }}>Reset all offsets</button>
         </div>
       )}
 
-      <div style={{ fontSize: 12, color: T.textMuted }}>
+      <div style={{ fontSize: 14, color: T.textMuted }}>
         {recipients.length} envelope{recipients.length === 1 ? "" : "s"}{totalRecip - recipients.length > 0 ? `, ${totalRecip - recipients.length} skipped (no address)` : ""}. Load envelopes into your printer's manual feed and set the printer's paper size to match. Print one as a test first.
       </div>
     </Panel>

@@ -18,7 +18,7 @@ function printHTML(title, bodyHTML, headerHTML, mailing, opts) {
   if (_printPreviewHandler) { _printPreviewHandler({ title, bodyHTML, headerHTML, sort: opts && opts.sort, mailing: mailing && ((mailing.ids || []).length || typeof mailing.onSent === "function") ? mailing : null }); return; }
   printNow(title, bodyHTML, headerHTML);
 }
-function printInkindReceipt(d, contact, onSent) {
+function inkindReceiptHTML(d, contact) {
   const e = escHtml;
   const o = ORG_INFO || {};
   const org = o.name || ORG_NAME || "The organization";
@@ -31,7 +31,7 @@ function printInkindReceipt(d, contact, onSent) {
   const quid = (d.quidDesc || "").trim();
   const quidVal = Number(d.quidValue) || 0;
   const row = (k, v) => `<tr><td style="padding:6px 10px 6px 0;color:#475569;vertical-align:top;white-space:nowrap;width:190px">${k}</td><td style="padding:6px 0;vertical-align:top">${v}</td></tr>`;
-  printHTML(`In-kind receipt, ${d.contact || ""}`, `
+  return `
     <div style="text-align:center;margin-bottom:14px">
       <div style="font-size:18px;font-weight:800">${e(org)}</div>
       ${orgAddr ? `<div style="font-size:12px;color:#475569">${e(orgAddr)}</div>` : ""}
@@ -57,7 +57,10 @@ function printInkindReceipt(d, contact, onSent) {
     <div style="margin-top:36px;display:flex;gap:40px">
       <div style="flex:1;border-top:1px solid #0f172a;padding-top:4px;font-size:12px;color:#475569">Authorized representative</div>
       <div style="flex:0 0 160px;border-top:1px solid #0f172a;padding-top:4px;font-size:12px;color:#475569">Date</div>
-    </div>`, undefined, onSent ? { kind: "ack", name: `In-kind receipt \u2014 ${d.desc ? String(d.desc).slice(0, 40) : "donated items"} (${fmtAnyDate(d.date)})`, template: "In-kind receipt", giftId: d.id, ids: contact && contact.id ? [contact.id] : [], onSent } : null);
+    </div>`;
+}
+function printInkindReceipt(d, contact, onSent) {
+  printHTML(`In-kind receipt, ${d.contact || ""}`, inkindReceiptHTML(d, contact), undefined, onSent ? { kind: "ack", name: `In-kind receipt \u2014 ${d.desc ? String(d.desc).slice(0, 40) : "donated items"} (${fmtAnyDate(d.date)})`, template: "In-kind receipt", giftId: d.id, ids: contact && contact.id ? [contact.id] : [], onSent } : null);
 }
 // ── Event ticket receipt with the quid-pro-quo disclosure ──
 // When a payment is partly a gift and partly a purchase (a $100 gala ticket that
@@ -225,4 +228,4 @@ function printTributeNotice(g, contact, onSent) {
       <p style="font-size:14px;line-height:1.7;margin-top:20px">${g.tribute === "memory" ? "With sympathy and gratitude" : "With gratitude"},<br>${e(ORG_NAME || "")}</p>`;
   printHTML(`Tribute notice \u2014 ${g.honoree}`, html, undefined, { kind: "tribute", name: `Tribute notice to ${g.notify || "the family"} (${g.tribute === "memory" ? "in memory of" : "in honor of"} ${g.honoree})`, giftId: g.id, ids: contact && contact.id ? [contact.id] : [], onSent: (entry) => { if (onSent) onSent(entry); } });
 }
-export { printHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice, duesAckHTML, printDuesAck };
+export { printHTML, inkindReceiptHTML, printInkindReceipt, printTicketReceipt, printMemberCards, printGiftAck, giftAckHTML, printTributeNotice, duesAckHTML, printDuesAck };

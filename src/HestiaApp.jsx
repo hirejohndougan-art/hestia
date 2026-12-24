@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import DOMPurify from "dompurify";
 import qrcode from "./vendor/qrcode.mjs";
-import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, baseVariantFor, buildTheme } from "./lib/theme.js";
+import { ACCENT_THEMES, DARK_BASES, LIGHT_BASES, baseVariantFor, buildTheme, themeFromSettings, LOOK } from "./lib/theme.js";
 import { addMonthsClamped, dayStart, decodeEntities, escHtml, fmtAnyDate, fmtDate, fmtPhone, fmtTime12, humanBytes, isStdPhone, looksLikeEmail, money, parseYMD, phoneNormalizable, sameDayD, toISODate, todayISO, ymd } from "./lib/format.js";
 import { syncFamilyMembers } from "./lib/contacts.js";
 import { VOL_DAYS, VOL_FREQ, VOL_ROLES, VOL_SKILLS, VOL_STATUS, addrCity, addrLine1, addrLine2, addrState, addrZip, bgCheckState, byLastName, committeeName, contactIssues, dedupeHouseholds, displayName, donationBelongsTo, findHouseholds, formalName, fullName, greetName, hasMailingAddress, householdName, householdSalutation, linkDonationsToContacts, migrateVolunteers, orgLinksOf, spouseOf, teamMemberName } from "./lib/contacts.js";
@@ -396,7 +396,7 @@ export default function HestiaApp() {
             if (Array.isArray(d.changeLog)) setChangeLog(d.changeLog);
             if (d.settings) {
               if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
-              if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
+              if (typeof d.settings.accentTheme === "string") setAccentTheme(themeFromSettings(d.settings));
               if (d.settings.backupCfg) setBackupCfg(d.settings.backupCfg);
               if (d.settings.openGroup !== undefined) setOpenGroup(d.settings.openGroup);
               if (typeof d.settings.navCollapsed === "boolean") setNavCollapsed(d.settings.navCollapsed);
@@ -417,7 +417,7 @@ export default function HestiaApp() {
   // ── Save whenever data changes (desktop only), after first load ──
   // Autosave, debounced: collect rapid changes and write once after a short pause,
   // instead of serializing-and-writing the whole dataset on every keystroke (which caused input lag).
-  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, drawer: till === null ? null : { till, sales: posSales, refunds: drawerRefunds }, settings: { dark, accentTheme, backupCfg, openGroup, navCollapsed, navMode, thankYousSeeded } } });
+  const buildSnapshot = () => ({ app: "Hestia", version: 1, saved: new Date().toISOString(), data: { contacts, catalog: stock, inventory, levels, givingTiers, donations, payments, drawerHistory, letterTemplates, contactTags, letterLogo, orgInfo, letterheads, volunteers, shifts, volHours, salesHistory, events, grants, grantBoiler, grantConfig, grantOpps, funders, calEvents, posSettings, discounts, tasks, committees, mainTeamUser, envSettings, labelSettings, documents, docCategories, docFolders, docViews, docRules, docFields, changeLog, activityLog, ackImages, customFields, deletedBin, appeals, visitorLog, researchRequests, deposits, mailLog, selections, drawer: till === null ? null : { till, sales: posSales, refunds: drawerRefunds }, settings: { dark, accentTheme, look: LOOK, backupCfg, openGroup, navCollapsed, navMode, thankYousSeeded } } });
   // keep the latest snapshot in a ref so a flush-on-close always has current data
   const snapshotRef = React.useRef(buildSnapshot);
   snapshotRef.current = buildSnapshot;
@@ -647,7 +647,7 @@ export default function HestiaApp() {
     setSelections(Array.isArray(d.selections) ? d.selections : []);
     if (d.settings) {
       if (typeof d.settings.dark === "boolean") setDark(d.settings.dark);
-      if (typeof d.settings.accentTheme === "string") setAccentTheme(d.settings.accentTheme);
+      if (typeof d.settings.accentTheme === "string") setAccentTheme(themeFromSettings(d.settings));
       if (d.settings.backupCfg) setBackupCfg(d.settings.backupCfg);
       if (d.settings.openGroup !== undefined) setOpenGroup(d.settings.openGroup);
       if (typeof d.settings.navCollapsed === "boolean") setNavCollapsed(d.settings.navCollapsed);
@@ -789,7 +789,7 @@ export default function HestiaApp() {
     setAppLockOn, // Settings turns the app password on or off: the Lock button, idle and tray locking follow at once
     deletedBin, binPut, binRestore, binPurge, binEmpty,
     appeals, setAppeals, visitorLog, setVisitorLog, researchRequests, setResearchRequests, deposits, setDeposits, mailLog, setMailLog, selections, setSelections,
-    contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
+    contacts, setContacts, donations, setDonations, payments, setPayments, inventory, setInventory, events, calEvents, committees, volHours, orgInfo, levels, addActivity, contactTags, setContactTags, letterTemplates, setOrgInfo, tasks, customFields,
     grants, setGrants, grantOpps, setGrantOpps, funders, setFunders, documents, setTasks, addPayment,
     openContact: (id) => { setSel(id); setPage("contacts"); }, setPage,
     openGrant: (id) => { setSel(id); setPage("grants"); },
@@ -808,13 +808,17 @@ export default function HestiaApp() {
     <HestiaCtx.Provider value={ctxValue}>
     {lockScreen}
     <div style={{ display: appLocked ? "none" : "flex", flexDirection: topNav ? "column" : "row", fontFamily: T.fontBody, background: T.bg, color: T.text, minHeight: "100vh" }}>
-      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={(p) => { setPage(p); setSel(null); }} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length /* as in the side menu; the old volunteers list is always empty */ }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} dark={dark} setDark={setDark} />}
+      {topNav && <TopNav T={T} groups={NAV_GROUPS} page={page} setPage={(p) => { setPage(p); setSel(null); }} orgInfo={orgInfo} badges={{ unreadMail: 0, volProspects: (contacts || []).filter((c) => (c.tags || []).includes("Volunteer") && c.vol && c.vol.status === "Prospective").length /* as in the side menu; the old volunteers list is always empty */ }} search={{ contacts, grants, documents, events, stock }} onJump={jumpTo} undo={undo} />}
       <style>{`
         /* Inter and Nunito come with the app now (src/fonts.css), not from Google (0.9.114) */
         * { box-sizing: border-box; }
         button { font-family: inherit; cursor: pointer; }
         button:disabled { cursor: default; opacity: .5; }
-        input::placeholder { color: ${T.textDim}; }
+        input::placeholder, textarea::placeholder { color: ${T.textDim}; }
+        /* boxes to type in are darker than the panel and have a clear edge (0.9.122) */
+        main input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]):not([data-plain]), main select, main textarea { background-color: ${T.bg} !important; border-color: ${T.borderMid} !important; color: ${T.text}; min-height: 38px; }
+        main input[type=checkbox], main input[type=radio] { width: 18px; height: 18px; accent-color: ${T.accentFill}; }
+        button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role=tab]:focus-visible { outline: 3px solid ${T.accent} !important; outline-offset: 2px; }
         input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
         ::-webkit-scrollbar { width: 10px; height: 10px; }
         ::-webkit-scrollbar-thumb { background: ${T.borderMid}; border-radius: 10px; }
@@ -856,7 +860,7 @@ export default function HestiaApp() {
           <button onClick={() => setDrawerOpen(true)} aria-label="Menu" style={{ background: "none", border: "none", fontSize: 22, color: T.text, padding: 4, lineHeight: 1 }}>☰</button>
           {appIconURL
             ? <img src={appIconURL} alt="" width={30} height={30} style={{ display: "block", flexShrink: 0 }} />
-            : <div style={{ width: 30, height: 30, borderRadius: T.radiusSm, background: T.accent, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 16, display: "grid", placeItems: "center" }}>H</div>}
+            : <div style={{ width: 30, height: 30, borderRadius: T.radiusSm, background: T.accentFill, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 16, display: "grid", placeItems: "center" }}>H</div>}
           <div style={{ fontFamily: T.fontDisplay, fontSize: 16, fontWeight: 800 }}>Hestia</div>
         </div>
       )}
@@ -869,14 +873,14 @@ export default function HestiaApp() {
         <div style={{ display: "flex", alignItems: "center", gap: 11, padding: navCollapsed && !isMobile ? "18px 0" : "18px 16px", justifyContent: navCollapsed && !isMobile ? "center" : "flex-start", borderBottom: `1px solid ${T.border}` }}>
           {appIconURL
             ? <img src={appIconURL} alt="" width={36} height={36} style={{ display: "block", flexShrink: 0 }} />
-            : <div style={{ width: 36, height: 36, flexShrink: 0, borderRadius: T.radiusMd, background: T.accent, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 20, display: "grid", placeItems: "center" }}>H</div>}
+            : <div style={{ width: 36, height: 36, flexShrink: 0, borderRadius: T.radiusMd, background: T.accentFill, color: "#fff", fontFamily: T.fontDisplay, fontWeight: 800, fontSize: 20, display: "grid", placeItems: "center" }}>H</div>}
           {(!navCollapsed || isMobile) && (
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, letterSpacing: 0.3 }}>Hestia</div>
-              {orgInfo && orgInfo.name ? <div style={{ fontSize: 11, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{orgInfo.name}</div> : null}
+              {orgInfo && orgInfo.name ? <div style={{ fontSize: 14, color: T.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{orgInfo.name}</div> : null}
               {buildInfo && (
                 <button onClick={() => setAboutOpen(true)} title="About Hestia"
-                  style={{ marginTop: 3, background: "transparent", border: "none", color: T.textDim, fontSize: 10.5, padding: 0, cursor: "pointer", fontWeight: 600 }}>
+                  style={{ marginTop: 3, background: "transparent", border: "none", color: T.textDim, fontSize: 12.5, padding: 0, cursor: "pointer", fontWeight: 600 }}>
                   v{buildInfo.version}
                 </button>
               )}
@@ -889,8 +893,8 @@ export default function HestiaApp() {
         {(!navCollapsed || isMobile) && <div style={{ padding: "10px 12px 6px" }}><GlobalSearch T={T} full focusReq={searchFocusReq} search={{ contacts, grants, documents, events, stock }} onJump={(p, id) => { jumpTo(p, id); if (isMobile) setDrawerOpen(false); }} setPage={setPage} /></div>}
         {/* collapse / expand toggle — desktop only */}
         {!isMobile && <button onClick={() => setNavCollapsed(!navCollapsed)} title={navCollapsed ? "Expand menu" : "Collapse menu"}
-          style={{ display: "flex", alignItems: "center", justifyContent: navCollapsed ? "center" : "flex-end", gap: 6, padding: navCollapsed ? "8px 0" : "8px 14px", border: "none", borderBottom: `1px solid ${T.border}`, background: "transparent", color: T.textDim, fontSize: 12, fontWeight: 600, cursor: "pointer", width: "100%" }}>
-          <span style={{ fontSize: 14, display: "inline-block" }}>{navCollapsed ? "»" : "«"}</span>
+          style={{ display: "flex", alignItems: "center", justifyContent: navCollapsed ? "center" : "flex-end", gap: 6, padding: navCollapsed ? "8px 0" : "8px 14px", border: "none", borderBottom: `1px solid ${T.border}`, background: "transparent", color: T.textDim, fontSize: 14, fontWeight: 600, cursor: "pointer", width: "100%" }}>
+          <span style={{ fontSize: 15, display: "inline-block" }}>{navCollapsed ? "»" : "«"}</span>
           {!navCollapsed && <span>Collapse</span>}
         </button>}
 
@@ -916,10 +920,10 @@ export default function HestiaApp() {
               }
               return (
                 <button key={n.id} onClick={() => { setPage(n.id); setSel(null); setDrawerOpen(false); }}
-                  style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "12px 11px" : "9px 11px", paddingLeft: n.sub ? (isMobile ? 34 : 30) : (isMobile ? 11 : 11), borderRadius: T.radiusMd, border: "none", background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.textMuted, fontSize: isMobile ? 15 : 13.5, fontWeight: on ? 700 : 500, textAlign: "left", width: "100%", cursor: "pointer" }}>
-                  <span style={{ fontSize: n.sub ? 12 : 14, width: 18, display: "flex", justifyContent: "center", opacity: on ? 1 : 0.85 }}><NavIcon id={n.id} emoji={n.icon} size={n.sub ? 14 : 17} /></span>
+                  style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "12px 11px" : "9px 11px", paddingLeft: n.sub ? (isMobile ? 34 : 30) : (isMobile ? 11 : 11), borderRadius: T.radiusMd, border: "none", background: on ? T.accentSoft : "transparent", color: on ? T.accent : T.textMuted, fontSize: isMobile ? 15 : 14.5, fontWeight: on ? 700 : 500, textAlign: "left", width: "100%", cursor: "pointer" }}>
+                  <span style={{ fontSize: n.sub ? 14 : 15, width: 18, display: "flex", justifyContent: "center", opacity: on ? 1 : 0.85 }}><NavIcon id={n.id} emoji={n.icon} size={n.sub ? 14 : 17} /></span>
                   <span style={{ flex: 1 }}>{n.label}</span>
-                  {count > 0 && <span style={{ minWidth: 18, height: 18, padding: "0 5px", borderRadius: 9, background: on ? T.accent : T.orange, color: "#fff", fontSize: 10.5, fontWeight: 800, display: "grid", placeItems: "center" }}>{count}</span>}
+                  {count > 0 && <span style={{ minWidth: 18, height: 18, padding: "0 5px", borderRadius: 9, background: on ? T.accentFill : T.orange, color: "#fff", fontSize: 12.5, fontWeight: 800, display: "grid", placeItems: "center" }}>{count}</span>}
                 </button>
               );
             };
@@ -938,7 +942,7 @@ export default function HestiaApp() {
               if (!g.label) return <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? (g.utility ? 14 : 8) : 0, ...(g.utility ? { paddingTop: 10, borderTop: `1px solid ${T.border}` } : {}) }}>{g.items.map(renderItem)}</div>;
               return (
                 <div key={g.id} role="group" aria-label={g.label} style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: gi > 0 ? 12 : 0 }}>
-                  <div style={{ padding: "2px 11px 4px", color: T.textDim, fontSize: 10.5, fontWeight: 800, letterSpacing: 0.7, textTransform: "uppercase" }}>{g.label}</div>
+                  <div style={{ padding: "2px 11px 4px", color: T.textDim, fontSize: 12.5, fontWeight: 800, letterSpacing: 0.7, textTransform: "uppercase" }}>{g.label}</div>
                   {g.items.map(renderItem)}
                 </div>
               );
@@ -947,17 +951,17 @@ export default function HestiaApp() {
         </div>
         <div style={{ padding: navCollapsed && !isMobile ? "12px 6px" : "12px 16px", borderTop: `1px solid ${T.border}`, display: "flex", flexDirection: "column", gap: 10, alignItems: navCollapsed && !isMobile ? "center" : "stretch" }}>
           {(!navCollapsed || isMobile) && orgInfo && orgInfo.name && (
-            <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11, color: T.textMuted }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, color: T.textMuted }}>
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.green }} />{orgInfo.name}
             </div>
           )}
           <UndoButtons T={T} u={undo} compact={navCollapsed && !isMobile} onHistory={() => setPage("history")} />
           <button onClick={() => setDark(!dark)} title={dark ? "Light theme" : "Dark theme"}
-            style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 11.5, fontWeight: 600, cursor: "pointer", width: "100%" }}>
+            style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: navCollapsed && !isMobile ? 15 : 14, fontWeight: 600, cursor: "pointer", width: "100%" }}>
             {navCollapsed && !isMobile ? (dark ? "☀" : "🌙") : (dark ? "☀ Light theme" : "🌙 Dark theme")}
           </button>
           {appLockOn && <button onClick={lockNow} title="Lock Hestia (asks for the password)"
-            style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: 12.5, width: "100%" }}>
+            style={{ background: T.surfaceAlt, border: `1px solid ${T.border}`, color: T.textMuted, padding: navCollapsed && !isMobile ? "8px 0" : "6px 10px", borderRadius: T.radiusSm, fontSize: 14, width: "100%" }}>
             {navCollapsed && !isMobile ? "🔒" : "🔒 Lock"}
           </button>}
         </div>
@@ -969,14 +973,14 @@ export default function HestiaApp() {
       <WordingRewriter on={supporterWord} />
       <ConfirmModal T={T} req={confirmReq} />
       <AlertModal T={T} req={alertReq} />
-      <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 52px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
+      <main ref={mainRef} style={{ flex: 1, minWidth: 0, overflow: "auto", height: topNav ? "calc(100vh - 60px)" : "100vh", paddingTop: isMobile ? 54 : 0, position: "relative", zIndex: 0 }}>
         {/* a page that hits an error shows it here; the menu, the other pages and saving go on (before, the whole window went blank) */}
         <ErrorBoundary key={page.startsWith("reports") ? "reports" : page}>
         {page === "dash" && <Dashboard T={T} payments={payments} go={goWith} contacts={contacts} donations={donations} stock={stock} grants={grants} tasks={tasks} documents={documents} startRenewals={() => { setLettersIntent({ view: "renewals" }); setPage("letters"); }} startNoAddressEmail={(ids, label) => { setBatchEmailIntent({ ids, label }); setPage("batchemail"); }} />}
         {page === "calendar" && <Calendar T={T} calEvents={calEvents} setCalEvents={setCalEvents} events={events} grants={grants} grantOpps={grantOpps} contacts={contacts} grantConfig={grantConfig} tasks={tasks} setTasks={setTasks} committees={committees} go={(p, id) => { if (id) setSel(id); setPage(p); }} />}
         {page === "contacts" && returnTo && (
-          <div data-return-bar style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 26px", background: T.accentSoft, borderBottom: `1px solid ${T.accentBorder || T.border}`, fontSize: 13, color: T.text }}>
-            <button onClick={() => setSel(null)} style={{ background: T.accent, color: "#fff", border: "none", borderRadius: T.radiusSm, padding: "5px 12px", fontSize: 13, fontWeight: 700 }}>{"\u2190"} Back to {returnTo.label} report</button>
+          <div data-return-bar style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "8px 26px", background: T.accentSoft, borderBottom: `1px solid ${T.accentBorder || T.border}`, fontSize: 14, color: T.text }}>
+            <button onClick={() => setSel(null)} style={{ background: T.accentFill, color: "#fff", border: "none", borderRadius: T.radiusSm, padding: "5px 12px", fontSize: 14, fontWeight: 700 }}>{"\u2190"} Back to {returnTo.label} report</button>
             <span style={{ color: T.textMuted }}>Opened from a report. Back, or saving an edit, takes you straight back to it.</span>
           </div>
         )}
@@ -1011,7 +1015,6 @@ export default function HestiaApp() {
         {page === "help" && <Page T={T} title="Help" sub="How Hestia works, page by page. Every page also has its own “?” button in the header."><HelpOverview T={T} /></Page>}
         </ErrorBoundary>
       </main>
-      {topNav && <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 57, width: 170, background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 6, boxShadow: T.shadowMd }}><UndoButtons T={T} u={undo} /></div>}
       <UndoNote T={T} u={undo} />
       {printJob && <PrintPreview T={T} job={printJob} onClose={() => setPrintJob(null)} />}
       {aboutOpen && <AboutModal T={T} iconURL={appIconURL} buildInfo={buildInfo} onClose={() => setAboutOpen(false)} />}

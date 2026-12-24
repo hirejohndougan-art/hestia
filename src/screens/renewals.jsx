@@ -38,7 +38,7 @@ function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, 
     if (ctx.setOrgInfo) ctx.setOrgInfo({ ...orgInfo, renewalStages: next });
   };
   const tplFor = (s) => (templates || []).find((t) => t.id === s.templateId) || guessStageTemplate(s, templates);
-  const selStyle = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13, color: T.text, outline: "none" };
+  const selStyle = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 14, color: T.text, outline: "none" };
   const numStyle = { ...selStyle, width: 64 };
 
   const printStage = (s, rows) => {
@@ -54,12 +54,12 @@ function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, 
   return (
     <Page T={T} title="Renewal run" back={onBack} sub="Send each renewal notice once, to the members who still need it.">
       <Panel T={T} title="How it works">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.6, margin: 0 }}>
           Each stage lists members whose renewal date falls in its window and who haven{"’"}t been sent that notice yet for this renewal. Print the letters, then choose <strong>Mark as sent</strong> {"—"} that{"’"}s what keeps them off the list next time. Anyone who renews drops off every list on their own. Covered family members, lifetime members, and anyone marked {"“"}No contact{"”"}, {"“"}No solicitations{"”"} or deceased are never included. Nothing here changes a status.
         </p>
         {lastBatch && (goLabels || goEnvelopes) && (
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 12, padding: "10px 12px", background: T.accentSoft, borderRadius: T.radiusMd }}>
-            <span style={{ fontSize: 13, color: T.text }}>Marked sent: <strong>{lastBatch.label}</strong>. Print the matching</span>
+            <span style={{ fontSize: 14, color: T.text }}>Marked sent: <strong>{lastBatch.label}</strong>. Print the matching</span>
             {goEnvelopes && <button onClick={() => goEnvelopes(lastBatch.ids, lastBatch.label)} style={btn(T, "secondary", "sm")}>Envelopes</button>}
             {goLabels && <button onClick={() => goLabels(lastBatch.ids, lastBatch.label)} style={btn(T, "secondary", "sm")}>Labels</button>}
           </div>
@@ -73,18 +73,18 @@ function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, 
         const tpl = tplFor(s);
         return (
           <Panel key={s.id} T={T} title={<span style={{ display: "flex", gap: 10, alignItems: "center" }}>{s.label}<Badge T={T} tone={mailable.length ? T.accent : undefined}>{mailable.length} to print</Badge></span>}
-            head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, color: T.textMuted }}><input type="checkbox" checked={s.enabled} onChange={(e) => saveStage(s.id, { enabled: e.target.checked })} style={{ accentColor: T.accent }} />Use this stage</label>}>
+            head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14, color: T.textMuted }}><input type="checkbox" checked={s.enabled} onChange={(e) => saveStage(s.id, { enabled: e.target.checked })} style={{ accentColor: T.accent }} />Use this stage</label>}>
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 10 }}>
               <div>
-                <div style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Window (days from the renewal date; minus = before)</div>
-                <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, color: T.text }}>
+                <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Window (days from the renewal date; minus = before)</div>
+                <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 14, color: T.text }}>
                   <DayField aria-label={`${s.label} from`} value={s.from} onSave={(v) => saveStage(s.id, { from: v })} style={numStyle} /> to
                   <DayField aria-label={`${s.label} to`} value={s.to} onSave={(v) => saveStage(s.id, { to: v })} style={numStyle} />
                 </span>
-                <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>{windowText(s)}{s.repeatDays ? `; again every ${s.repeatDays} days` : "; once per renewal"}</div>
+                <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{windowText(s)}{s.repeatDays ? `; again every ${s.repeatDays} days` : "; once per renewal"}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Letter</div>
+                <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, marginBottom: 4 }}>Letter</div>
                 <select aria-label={`${s.label} letter`} value={s.templateId || (tpl ? tpl.id : "")} onChange={(e) => saveStage(s.id, { templateId: e.target.value })} style={selStyle}>
                   {!tpl && <option value="">Choose a letter template…</option>}
                   {(templates || []).filter((t) => t.kind !== "email").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -95,7 +95,7 @@ function RenewalRun({ T, contacts, templates, mergeOpts, headerHTMLFor, onBack, 
             </div>
             {noAddr.length > 0 && <p style={tiny(T)}>{noAddr.length} more {noAddr.length === 1 ? "has" : "have"} no usable mailing address{noAddrEmail.length ? ` (${noAddrEmail.length} with email)` : ""}.{noAddrEmail.length > 0 && goBatchEmail ? <> <button onClick={() => goBatchEmail(noAddrEmail.map((r) => r.c.id), `${s.label} — no mailing address (${noAddrEmail.length})`)} style={linkBtn(T)}>Email them instead</button></> : null}</p>}
             {open === s.id && rows.length > 0 && (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
                 <thead><tr>{["Member", "Level", "Renewal date", "Last notice", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
                 <tbody>{rows.slice().sort((a, b) => byLastName(a.c, b.c)).map(({ c, last }) => (
                   <tr key={c.id} className="hrow" style={{ borderBottom: `1px solid ${T.border}`, cursor: ctx.openContact ? "pointer" : "default" }} onClick={() => ctx.openContact && ctx.openContact(c.id)}>

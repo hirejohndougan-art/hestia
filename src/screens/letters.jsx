@@ -157,8 +157,8 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
     <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, marginBottom: 8, background: T.surface }}>
       <span style={{ fontSize: 20 }}>{t.kind === "invoice" ? "🧾" : "📝"}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 700 }}>{t.name}</div>
-        <div style={{ fontSize: 12, color: T.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bodySnippet(t.body, 70)}</div>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>{t.name}</div>
+        <div style={{ fontSize: 14, color: T.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bodySnippet(t.body, 70)}</div>
       </div>
       <button onClick={() => { setGenFor(t); setView("generate"); }} style={btn(T, "primary", "sm")}>Generate</button>
       <button onClick={() => { setEditing(t); setView("edit"); }} style={btn(T, "secondary", "sm")}>Edit</button>
@@ -173,24 +173,24 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       <Tabs T={T} label="Letters" value={tab} onChange={setTab} tabs={[{ id: "letters", label: "Letter templates", count: letters.length }, { id: "invoices", label: "Invoice templates", count: invoices.length }, { id: "headers", label: "Headers", count: heads.length }]} />
       {tab === "letters" && (
         <Panel T={T} title="Letter templates">
-          {letters.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted, padding: "8px 0" }}>No letter templates yet. Use “+ Letter” above to add one.</div> : letters.map(card)}
+          {letters.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No letter templates yet. Use “+ Letter” above to add one.</div> : letters.map(card)}
         </Panel>
       )}
       {stmtYearDlg && (
         <div onClick={() => setStmtYearDlg(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: 24 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Year-end giving statements</div>
-            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 14px" }}>One statement per donor, listing every gift in the chosen year.{stmtYearDlg.years.length ? ` Years with donations: ${stmtYearDlg.years.join(", ")}.` : ""}</p>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Statement year</label>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>One statement per donor, listing every gift in the chosen year.{stmtYearDlg.years.length ? ` Years with donations: ${stmtYearDlg.years.join(", ")}.` : ""}</p>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Statement year</label>
             {stmtYearDlg.years.length > 0 ? (
               <select autoFocus value={stmtYearDlg.value} onChange={(e) => setStmtYearDlg((d) => ({ ...d, value: e.target.value }))}
-                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", marginBottom: 16 }}>
+                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", marginBottom: 16 }}>
                 {stmtYearDlg.years.map((y) => <option key={y} value={String(y)}>{y}</option>)}
               </select>
             ) : (
               <input autoFocus type="number" value={stmtYearDlg.value} onChange={(e) => setStmtYearDlg((d) => ({ ...d, value: e.target.value }))}
                 onKeyDown={(e) => { if (e.key === "Enter") runYearEndStatements(stmtYearDlg.value); if (e.key === "Escape") setStmtYearDlg(null); }}
-                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", marginBottom: 16 }} />
+                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", marginBottom: 16 }} />
             )}
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setStmtYearDlg(null)} style={btn(T, "secondary")}>Cancel</button>
@@ -201,7 +201,7 @@ function Letters({ T, contacts, donations, templates, setTemplates, logo, setLog
       )}
       {tab === "invoices" && (
         <Panel T={T} title="Invoice templates">
-          {invoices.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted, padding: "8px 0" }}>No invoice templates yet. Use “+ Invoice” above to add one for membership dues.</div> : invoices.map(card)}
+          {invoices.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted, padding: "8px 0" }}>No invoice templates yet. Use “+ Invoice” above to add one for membership dues.</div> : invoices.map(card)}
         </Panel>
       )}
       {tab === "headers" && (
@@ -239,11 +239,11 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
   return (
     <>
       <Panel T={T} title="Shared logo">
-        <p style={{ fontSize: 13, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>One logo is shared across all letterheads; each letterhead controls whether and how it's aligned. PNG or JPG, up to 2 MB.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, lineHeight: 1.55, margin: "0 0 12px" }}>One logo is shared across all letterheads; each letterhead controls whether and how it's aligned. PNG or JPG, up to 2 MB.</p>
         <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
           {logo ? (
             <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 10, background: "#fff", minWidth: 120, textAlign: "center" }}><img src={logo} alt="logo preview" style={{ maxHeight: 70, maxWidth: 220, objectFit: "contain" }} /></div>
-          ) : <div style={{ border: `1px dashed ${T.borderMid}`, borderRadius: T.radiusMd, padding: "22px 28px", color: T.textDim, fontSize: 13 }}>No logo set</div>}
+          ) : <div style={{ border: `1px dashed ${T.borderMid}`, borderRadius: T.radiusMd, padding: "22px 28px", color: T.textDim, fontSize: 14 }}>No logo set</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <label style={{ ...btn(T, "secondary"), display: "inline-block", textAlign: "center" }}>{logo ? "Replace logo" : "Upload logo"}<input type="file" accept="image/*" onChange={handleLogoFile} style={{ display: "none" }} /></label>
             {logo && <button onClick={() => { appConfirm("Remove the logo?").then((ok) => { if (ok) setLogo(""); }); }} style={{ ...btn(T, "secondary"), color: T.red }}>Remove logo</button>}
@@ -251,7 +251,7 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
         </div>
       </Panel>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "4px 0 10px" }}>
-        <div style={{ fontSize: 13, color: T.textMuted }}>Compose one or more letterheads. The default is used by any template that doesn't pick its own.</div>
+        <div style={{ fontSize: 14, color: T.textMuted }}>Compose one or more letterheads. The default is used by any template that doesn't pick its own.</div>
         <button onClick={addHead} style={btn(T)}>+ New letterhead</button>
       </div>
       {(!orgInfo || !orgInfo.addr1) && <p style={{ ...tiny(T), color: T.orange }}>Tip: fill in your organization's address and contact info under Settings → Organization so letterheads have something to show.</p>}
@@ -260,7 +260,7 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
           <div className="two-col" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
             <div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
-                <input value={h.name} onChange={(e) => update(h.id, { name: e.target.value })} style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14, fontWeight: 700, color: T.text, outline: "none" }} />
+                <input value={h.name} onChange={(e) => update(h.id, { name: e.target.value })} style={{ flex: 1, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 15, fontWeight: 700, color: T.text, outline: "none" }} />
                 {h.isDefault ? <Badge T={T} tone={T.accent}>default</Badge> : <button onClick={() => makeDefault(h.id)} style={btn(T, "secondary", "sm")}>Make default</button>}
               </div>
               <label style={lblS(T)}>Logo alignment</label>
@@ -269,12 +269,12 @@ function LetterheadManager({ T, heads, setLetterheads, orgInfo, logo, setLogo, o
               </div>
               <label style={lblS(T)}>Show on this letterhead</label>
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}><input type="checkbox" checked={h.showName !== false} onChange={(e) => update(h.id, { showName: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Organization name</label>
-                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}><input type="checkbox" checked={!!h.showTagline} onChange={(e) => update(h.id, { showTagline: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Tagline</label>
-                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}><input type="checkbox" checked={!!h.showAddress} onChange={(e) => update(h.id, { showAddress: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Address</label>
-                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}><input type="checkbox" checked={!!h.showContact} onChange={(e) => update(h.id, { showContact: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Phone / email / website</label>
-                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}><input type="checkbox" checked={!!h.showSocial} onChange={(e) => update(h.id, { showSocial: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Social media</label>
-                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}><input type="checkbox" checked={h.rule !== false} onChange={(e) => update(h.id, { rule: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Divider line under header</label>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={h.showName !== false} onChange={(e) => update(h.id, { showName: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Organization name</label>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={!!h.showTagline} onChange={(e) => update(h.id, { showTagline: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Tagline</label>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={!!h.showAddress} onChange={(e) => update(h.id, { showAddress: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Address</label>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={!!h.showContact} onChange={(e) => update(h.id, { showContact: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Phone / email / website</label>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={!!h.showSocial} onChange={(e) => update(h.id, { showSocial: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Social media</label>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={h.rule !== false} onChange={(e) => update(h.id, { rule: e.target.checked })} style={{ width: 16, height: 16, accentColor: T.accent }} />Divider line under header</label>
               </div>
               {heads.length > 1 && <button onClick={() => removeHead(h.id)} style={{ ...btn(T, "secondary", "sm"), color: T.red, marginTop: 14 }}>Delete letterhead</button>}
             </div>
@@ -347,7 +347,7 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
           <Panel T={T} title="Compose">
             <div style={{ marginBottom: 12 }}>
               <Select T={T} label="Send to" value={group} onChange={setGroup} options={groups} />
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
                 <input type="checkbox" checked={isAsk} onChange={(e) => setIsAsk(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
                 This email asks for money {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}
               </label>
@@ -356,23 +356,23 @@ function BatchEmail({ T, contacts, orgInfo, intent, clearIntent, onBack }) {
               <Field T={T} label="Subject" value={subject} onChange={setSubject} />
             </div>
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder="Write your message here. Use {first_name}, {full_name}, or {org_name} for simple merge fields." style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 14, color: T.text, resize: "vertical", fontFamily: T.fontBody, lineHeight: 1.6, boxSizing: "border-box" }} />
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Message</label>
+              <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} placeholder="Write your message here. Use {first_name}, {full_name}, or {org_name} for simple merge fields." style={{ width: "100%", border: "1px solid " + T.border, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 14px", fontSize: 15, color: T.text, resize: "vertical", fontFamily: T.fontBody, lineHeight: 1.6, boxSizing: "border-box" }} />
             </div>
-            <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 14px" }}>This hands each message to your computer's own email program, plain text, a batch at a time — you review and press send yourself over there.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>This hands each message to your computer's own email program, plain text, a batch at a time — you review and press send yourself over there.</p>
             <button onClick={() => setStep({ start: 0, batchSize: 10, subject, opened: new Set() })} disabled={!subject.trim() || !body.trim() || !recipients.length} style={{ ...btn(T), opacity: subject.trim() && body.trim() && recipients.length ? 1 : 0.5 }}>Start — {recipients.length} recipient{recipients.length === 1 ? "" : "s"}</button>
           </Panel>
         </div>
         <div style={{ flex: "0 0 260px", minWidth: 220 }}>
           <Panel T={T} title={"Recipients (" + recipients.length + ")"}>
             {recipients.slice(0, 20).map((c) => (
-              <div key={c.id} style={{ padding: "5px 0", borderBottom: "1px solid " + T.border, fontSize: 12.5 }}>
+              <div key={c.id} style={{ padding: "5px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
                 <div style={{ fontWeight: 600 }}>{fullName(c)}</div>
-                <div style={{ color: T.textMuted, fontSize: 11.5 }}>{c.email}</div>
+                <div style={{ color: T.textMuted, fontSize: 14 }}>{c.email}</div>
               </div>
             ))}
-            {recipients.length > 20 && <p style={{ fontSize: 12, color: T.textMuted, margin: "8px 0 0" }}>… and {recipients.length - 20} more</p>}
-            {recipients.length === 0 && <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>No contacts with email in this group.</p>}
+            {recipients.length > 20 && <p style={{ fontSize: 14, color: T.textMuted, margin: "8px 0 0" }}>… and {recipients.length - 20} more</p>}
+            {recipients.length === 0 && <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>No contacts with email in this group.</p>}
           </Panel>
         </div>
       </div>
@@ -469,46 +469,46 @@ function EmailStepper({ T, recipients, contacts, template, orgInfo, step, setSte
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 26, width: 560, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>Email in batches</div>
-          <div style={{ fontSize: 12.5, color: T.textMuted }}>{step.opened.size} of {total} opened</div>
+          <div style={{ fontSize: 14, color: T.textMuted }}>{step.opened.size} of {total} opened</div>
         </div>
-        <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 16px", lineHeight: 1.5 }}>Opens this whole batch in your computer's own email program — plain text, no letterhead. Go send each one over there, then come back and open the next batch.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 16px", lineHeight: 1.5 }}>Opens this whole batch in your computer's own email program — plain text, no letterhead. Go send each one over there, then come back and open the next batch.</p>
 
         <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 220px", minWidth: 180 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Subject (used for everyone)</label>
-            <input value={step.subject} onChange={(e) => setStep((s) => ({ ...s, subject: e.target.value }))} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Subject (used for everyone)</label>
+            <input value={step.subject} onChange={(e) => setStep((s) => ({ ...s, subject: e.target.value }))} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
           </div>
           <div style={{ width: 120 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Batch size</label>
-            <select value={batchSize} onChange={(e) => setBatchSize(Number(e.target.value))} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none" }}>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Batch size</label>
+            <select value={batchSize} onChange={(e) => setBatchSize(Number(e.target.value))} style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none" }}>
               {[5, 10, 15, 20].map((n) => <option key={n} value={n}>{n} at a time</option>)}
             </select>
           </div>
         </div>
 
-        <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 6, fontWeight: 600 }}>
+        <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 6, fontWeight: 600 }}>
           This batch: {start + 1}–{start + batch.length} of {total}
         </div>
         <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusMd, overflow: "hidden", marginBottom: 14, maxHeight: 260, overflowY: "auto" }}>
           {built.map(({ c, mailtoLen, lenTone }, idx) => (
             <div key={c.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "9px 12px", background: idx % 2 ? T.surfaceAlt : "transparent", borderBottom: idx < built.length - 1 ? `1px solid ${T.border}` : "none" }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{fullName(c)} {step.opened.has(c.id) && <span style={{ fontSize: 11, fontWeight: 600, color: T.green || "#16a34a", marginLeft: 6 }}>✓ opened</span>}</div>
-                <div style={{ fontSize: 11.5, color: T.textMuted }}>{c.email}</div>
+                <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{fullName(c)} {step.opened.has(c.id) && <span style={{ fontSize: 14, fontWeight: 600, color: T.green || "#16a34a", marginLeft: 6 }}>✓ opened</span>}</div>
+                <div style={{ fontSize: 14, color: T.textMuted }}>{c.email}</div>
               </div>
-              {lenTone !== "ok" && <span style={{ fontSize: 11, fontWeight: 700, color: lenTone === "bad" ? (T.red || "#dc2626") : (T.orange || "#c2410c"), flexShrink: 0 }} title={`${mailtoLen.toLocaleString()} characters`}>{lenTone === "bad" ? "too long" : "long"}</span>}
+              {lenTone !== "ok" && <span style={{ fontSize: 14, fontWeight: 700, color: lenTone === "bad" ? (T.red || "#dc2626") : (T.orange || "#c2410c"), flexShrink: 0 }} title={`${mailtoLen.toLocaleString()} characters`}>{lenTone === "bad" ? "too long" : "long"}</span>}
             </div>
           ))}
         </div>
 
         {(anyBad || anyWarn) && (
-          <div style={{ marginTop: -8, marginBottom: 14, padding: "9px 12px", background: (anyBad ? (T.red || "#dc2626") : (T.orange || "#c2410c")) + "1a", border: `1px solid ${(anyBad ? (T.red || "#dc2626") : (T.orange || "#c2410c"))}55`, borderRadius: T.radiusSm, fontSize: 12, color: T.text, lineHeight: 1.5 }}>
+          <div style={{ marginTop: -8, marginBottom: 14, padding: "9px 12px", background: (anyBad ? (T.red || "#dc2626") : (T.orange || "#c2410c")) + "1a", border: `1px solid ${(anyBad ? (T.red || "#dc2626") : (T.orange || "#c2410c"))}55`, borderRadius: T.radiusSm, fontSize: 14, color: T.text, lineHeight: 1.5 }}>
             {anyBad
               ? "One or more of these messages are over the length most email programs allow — they may arrive cut off partway through."
               : "One or more of these messages are getting long. A few email programs (Outlook especially) may truncate past about 2,000 characters."}
           </div>
         )}
-        {err && <div style={{ fontSize: 12.5, color: T.red, marginBottom: 12 }}>{err}</div>}
+        {err && <div style={{ fontSize: 14, color: T.red, marginBottom: 12 }}>{err}</div>}
 
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 8 }}>
@@ -646,66 +646,66 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
           </div>
           {scope === "one" ? (
             <>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Choose a contact</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Choose a contact</label>
               <MemberSearch T={T} contacts={cs} value={contactId} onPick={setContactId} />
             </>
           ) : scope === "queue" ? (
             <>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Add contacts to the batch</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Add contacts to the batch</label>
               <MemberSearch T={T} contacts={cs.filter((c) => !queue.some((x) => x.id === c.id))} value="" onPick={queueAdd} />
               {queue.length === 0 ? (
-                <p style={{ fontSize: 12.5, color: T.textDim, margin: "10px 0 0" }}>Type a name above and pick people — they collect here. Checked names print together in one batch.</p>
+                <p style={{ fontSize: 14, color: T.textDim, margin: "10px 0 0" }}>Type a name above and pick people — they collect here. Checked names print together in one batch.</p>
               ) : (
                 <div style={{ marginTop: 12, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, overflow: "hidden" }}>
                   {queue.map((x) => { const qc = cs.find((c) => c.id === x.id); if (!qc) return null; return (
                     <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderBottom: `1px solid ${T.border}`, background: x.checked ? T.surface : T.surfaceAlt }}>
                       <input type="checkbox" checked={x.checked} onChange={() => queueToggle(x.id)} style={{ width: 16, height: 16, accentColor: T.accent, flexShrink: 0 }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: x.checked ? T.text : T.textDim }}>{fullName(qc)}</div>
-                        <div style={{ fontSize: 11.5, color: T.textDim }}>{[qc.level, hasMailingAddress(qc) ? null : "no usable mailing address"].filter(Boolean).join(" · ")}</div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: x.checked ? T.text : T.textDim }}>{fullName(qc)}</div>
+                        <div style={{ fontSize: 14, color: T.textDim }}>{[qc.level, hasMailingAddress(qc) ? null : "no usable mailing address"].filter(Boolean).join(" · ")}</div>
                       </div>
-                      <button onClick={() => queueRemove(x.id)} style={{ ...linkBtn(T), color: T.red, fontSize: 11, flexShrink: 0 }}>Remove</button>
+                      <button onClick={() => queueRemove(x.id)} style={{ ...linkBtn(T), color: T.red, fontSize: 14, flexShrink: 0 }}>Remove</button>
                     </div>
                   ); })}
-                  <div style={{ padding: "7px 12px", fontSize: 12, color: T.textMuted }}>{queue.filter((x) => x.checked).length} of {queue.length} checked will print</div>
+                  <div style={{ padding: "7px 12px", fontSize: 14, color: T.textMuted }}>{queue.filter((x) => x.checked).length} of {queue.length} checked will print</div>
                 </div>
               )}
             </>
           ) : (
             <>
               <Select T={T} label="Send to" value={group} onChange={setGroup} options={groups.map((g) => ({ value: g.id, label: g.label }))} />
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 13, color: T.text, cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 14, color: T.text, cursor: "pointer" }}>
                 <input type="checkbox" checked={excludeNoAddr} onChange={(e) => setExcludeNoAddr(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
                 Skip contacts with no street address
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
                 <input type="checkbox" checked={onePerHousehold} onChange={(e) => setOnePerHousehold(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent }} />
                 One letter per household (couples get a single copy)
               </label>
-              <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 14, color: T.text, cursor: "pointer" }}>
                 <input type="checkbox" checked={isAsk} onChange={(e) => setIsAsk(e.target.checked)} style={{ width: 16, height: 16, accentColor: T.accent, marginTop: 1 }} />
-                <span>This letter asks for money (a renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{(() => { const n = cs.filter(selectedGroup.filter).filter((c) => c.noSolicit && c.commPref !== "No contact").length; return isAsk && n ? <span style={{ display: "block", fontSize: 11.5, color: T.textMuted }}>{n} left out</span> : null; })()}</span>
+                <span>This letter asks for money (a renewal or appeal) {"\u2014"} leave out anyone marked {"\u201c"}No solicitations{"\u201d"}{(() => { const n = cs.filter(selectedGroup.filter).filter((c) => c.noSolicit && c.commPref !== "No contact").length; return isAsk && n ? <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{n} left out</span> : null; })()}</span>
               </label>
-              {householdMerged > 0 && <div style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0 25px" }}>{householdMerged} partner{householdMerged === 1 ? "" : "s"} merged into {householdMerged === 1 ? "their household\u2019s" : "their households\u2019"} letter. Use {"{household_name}"} in the template to address both.</div>}
+              {householdMerged > 0 && <div style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0 25px" }}>{householdMerged} partner{householdMerged === 1 ? "" : "s"} merged into {householdMerged === 1 ? "their household\u2019s" : "their households\u2019"} letter. Use {"{household_name}"} in the template to address both.</div>}
               {breakdown && (
                 <div style={{ marginTop: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "11px 13px" }}>
-                  <div style={{ fontSize: 12, color: T.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>Who this reaches</div>
+                  <div style={{ fontSize: 14, color: T.textMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>Who this reaches</div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
                     <span style={{ fontFamily: T.fontDisplay, fontSize: 24, fontWeight: 800, color: T.text }}>{breakdown.mailMergeable}</span>
-                    <span style={{ fontSize: 13, color: T.textMuted }}>have an <strong style={{ color: T.text }}>email on file</strong> (not opted out) — usable with Email in batches</span>
+                    <span style={{ fontSize: 14, color: T.textMuted }}>have an <strong style={{ color: T.text }}>email on file</strong> (not opted out) — usable with Email in batches</span>
                   </div>
                   {(breakdown.noEmailWillPrint > 0 || breakdown.optedOut > 0) && (
                     <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
                       <span style={{ fontFamily: T.fontDisplay, fontSize: 24, fontWeight: 800, color: T.text }}>{breakdown.noEmailWillPrint + breakdown.optedOut}</span>
-                      <span style={{ fontSize: 13, color: T.textMuted }}>need to be <strong style={{ color: T.text }}>printed</strong>{breakdown.optedOut > 0 ? ` (incl. ${breakdown.optedOut} excluded from email sends)` : ""}</span>
+                      <span style={{ fontSize: 14, color: T.textMuted }}>need to be <strong style={{ color: T.text }}>printed</strong>{breakdown.optedOut > 0 ? ` (incl. ${breakdown.optedOut} excluded from email sends)` : ""}</span>
                     </div>
                   )}
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, borderTop: `1px solid ${T.border}`, paddingTop: 8, marginTop: 8 }}>
                     <span style={{ fontFamily: T.fontDisplay, fontSize: 15, fontWeight: 700, color: T.text }}>{breakdown.total}</span>
-                    <span style={{ fontSize: 12, color: T.textMuted }}>total in this send{breakdown.total !== breakdown.groupTotal ? ` · ${breakdown.groupTotal - breakdown.total} more matched the group but were excluded below` : ""}</span>
+                    <span style={{ fontSize: 14, color: T.textMuted }}>total in this send{breakdown.total !== breakdown.groupTotal ? ` · ${breakdown.groupTotal - breakdown.total} more matched the group but were excluded below` : ""}</span>
                   </div>
                   {(breakdown.noAddrSkipped > 0 || breakdown.noContactExcluded > 0) && (
-                    <div style={{ marginTop: 8, fontSize: 12, color: T.orange, lineHeight: 1.55 }}>
+                    <div style={{ marginTop: 8, fontSize: 14, color: T.orange, lineHeight: 1.55 }}>
                       Excluded: {[
                         breakdown.noAddrSkipped > 0 ? `${breakdown.noAddrSkipped} with no street address` : null,
                         breakdown.noContactExcluded > 0 ? `${breakdown.noContactExcluded} on "No contact" preference` : null,
@@ -714,7 +714,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
                   )}
                   {excludedWithEmail.length > 0 && goBatchEmail && (
                     <div style={{ marginTop: 10, padding: "10px 12px", background: T.accentSoft, border: `1px solid ${T.accentBorder}`, borderRadius: T.radiusSm, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 12.5, color: T.text }}>{excludedWithEmail.length} of those excluded {excludedWithEmail.length === 1 ? "has" : "have"} an email on file.</span>
+                      <span style={{ fontSize: 14, color: T.text }}>{excludedWithEmail.length} of those excluded {excludedWithEmail.length === 1 ? "has" : "have"} an email on file.</span>
                       <button onClick={() => goBatchEmail(excludedWithEmail.map((c) => c.id), `Couldn't mail — ${selectedGroup.label} (${excludedWithEmail.length})`)} style={btn(T, "secondary", "sm")}>Email them instead</button>
                     </div>
                   )}
@@ -729,7 +729,7 @@ function LetterGenerate({ T, template, mergeOpts, contacts, initialGroup, initia
         <div style={{ flex: 1, minWidth: 0 }}>
         <Panel T={T} title="Preview">
           {recipients.length === 0 ? (
-            <div style={{ fontSize: 13, color: T.textMuted, padding: "20px 0", textAlign: "center" }}>{scope === "one" ? "Pick a contact to preview." : scope === "queue" ? "Add and check at least one contact above." : "No one matches this group right now."}</div>
+            <div style={{ fontSize: 14, color: T.textMuted, padding: "20px 0", textAlign: "center" }}>{scope === "one" ? "Pick a contact to preview." : scope === "queue" ? "Add and check at least one contact above." : "No one matches this group right now."}</div>
           ) : (
             <>
               {/* Render the merged letter as an actual page, not raw text */}
@@ -982,12 +982,12 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
   const tb = (label, onClick, title, active) => (
     <button type="button" title={title}
       onMouseDown={(e) => { e.preventDefault(); onClick(); }}
-      style={{ minWidth: 28, height: 28, padding: "0 7px", fontSize: 13, border: `1px solid ${T.border}`, borderRadius: 4, background: active ? T.accentSoft || "#dbeafe" : T.surfaceAlt, color: active ? T.accent : T.text, cursor: "pointer", fontWeight: 600, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+      style={{ minWidth: 28, height: 28, padding: "0 7px", fontSize: 14, border: `1px solid ${T.border}`, borderRadius: 4, background: active ? T.accentSoft || "#dbeafe" : T.surfaceAlt, color: active ? T.accent : T.text, cursor: "pointer", fontWeight: 600, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
       {label}
     </button>
   );
   const tbSep = <span style={{ width: 1, height: 22, background: T.border, margin: "0 4px", flexShrink: 0 }} />;
-  const selStyle = { height: 28, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, fontSize: 12, padding: "0 4px", cursor: "pointer" };
+  const selStyle = { height: 28, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, fontSize: 14, padding: "0 4px", cursor: "pointer" };
   const heads = headers || [];
   const headerHTML = headerHTMLFor && headerId ? (headerHTMLFor({ headerId }) || "") : "";
 
@@ -1002,9 +1002,9 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
     <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: T.bg || T.surface, overflow: "hidden" }}>
       {/* ── Top meta bar ── */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", borderBottom: `1px solid ${T.border}`, background: T.surface, flexShrink: 0, flexWrap: "wrap" }}>
-        <button onMouseDown={(e) => { e.preventDefault(); const changed = (baseRef.current !== null && getHtml() !== baseRef.current) || name !== (initial?.name || "") || kind !== (initial?.kind || "letter") || headerId !== initialHeaderId.current; if (!changed) { onCancel(); return; } appConfirm("Leave without saving? Your changes to this template will be lost.").then((ok) => { if (ok) onCancel(); }); }} style={{ ...btn(T, "secondary"), padding: "5px 12px", fontSize: 12 }}>← Back</button>
+        <button onMouseDown={(e) => { e.preventDefault(); const changed = (baseRef.current !== null && getHtml() !== baseRef.current) || name !== (initial?.name || "") || kind !== (initial?.kind || "letter") || headerId !== initialHeaderId.current; if (!changed) { onCancel(); return; } appConfirm("Leave without saving? Your changes to this template will be lost.").then((ok) => { if (ok) onCancel(); }); }} style={{ ...btn(T, "secondary"), padding: "5px 12px", fontSize: 14 }}>← Back</button>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Template name…"
-          style={{ flex: "1 1 180px", minWidth: 120, height: 30, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, padding: "0 10px", fontSize: 13.5, outline: "none" }} />
+          style={{ flex: "1 1 180px", minWidth: 120, height: 30, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, color: T.text, padding: "0 10px", fontSize: 14.5, outline: "none" }} />
         {heads.length > 0 && (
           <select value={headerId} onChange={(e) => setHeaderId(e.target.value)} style={{ ...selStyle, minWidth: 120 }}>
             <option value="none">No letterhead</option>
@@ -1015,13 +1015,13 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
           <option value="letter">Letter</option>
           <option value="invoice">Invoice</option>
         </select>
-        <span style={{ fontSize: 12, color: pages > 1 ? T.orange || "#f59e0b" : T.textMuted, fontWeight: 600, marginLeft: 4 }}>
+        <span style={{ fontSize: 14, color: pages > 1 ? T.orange || "#f59e0b" : T.textMuted, fontWeight: 600, marginLeft: 4 }}>
           {pages} page{pages === 1 ? "" : "s"}
         </span>
         <button
           onMouseDown={(e) => { e.preventDefault(); const html = getHtml(); onSave({ id: initial?.id || "lt" + Date.now(), name: name.trim() || "Untitled letter", kind, headerId, body: html }); }}
           disabled={!hasContent}
-          style={{ ...btn(T), padding: "5px 16px", fontSize: 12, opacity: hasContent ? 1 : 0.5 }}>
+          style={{ ...btn(T), padding: "5px 16px", fontSize: 14, opacity: hasContent ? 1 : 0.5 }}>
           Save template
         </button>
       </div>
@@ -1051,11 +1051,11 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
         {tb(<i>I</i>, () => exec("italic"), "Italic (Ctrl+I)")}
         {tb(<u>U</u>, () => exec("underline"), "Underline (Ctrl+U)")}
         {tb(<s>S</s>, () => exec("strikeThrough"), "Strikethrough")}
-        <label title="Text color" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, cursor: "pointer", fontSize: 13, color: T.text, position: "relative" }}>
+        <label title="Text color" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, cursor: "pointer", fontSize: 14, color: T.text, position: "relative" }}>
           <span>A</span><span style={{ position: "absolute", bottom: 3, left: 4, right: 4, height: 3, background: "currentColor", borderRadius: 1 }} />
           <input type="color" onMouseDown={(e) => e.stopPropagation()} onChange={(e) => exec("foreColor", e.target.value)} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
         </label>
-        <label title="Highlight" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, cursor: "pointer", fontSize: 13 }}>
+        <label title="Highlight" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, border: `1px solid ${T.border}`, borderRadius: 4, background: T.surfaceAlt, cursor: "pointer", fontSize: 14 }}>
           🖍<input type="color" onMouseDown={(e) => e.stopPropagation()} onChange={(e) => exec("hiliteColor", e.target.value)} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
         </label>
         {tbSep}
@@ -1080,12 +1080,12 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
 
       {/* ── Merge fields row ── */}
       <div style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 12px", borderBottom: `1px solid ${T.border}`, background: T.accentSoft || "#eff6ff", flexShrink: 0, flexWrap: "wrap", rowGap: 4 }}>
-        <span style={{ fontSize: 11, color: T.accent || "#1d4ed8", fontWeight: 700, marginRight: 4, whiteSpace: "nowrap" }}>INSERT FIELD:</span>
+        <span style={{ fontSize: 14, color: T.accent || "#1d4ed8", fontWeight: 700, marginRight: 4, whiteSpace: "nowrap" }}>INSERT FIELD:</span>
         {[...LETTER_FIELDS, ...(((mergeOpts && mergeOpts.customFields) || []).map((cf) => ({ key: customKey(cf.label), label: cf.label })))].map((f) => (
           <button key={f.key} type="button"
             onMouseDown={(e) => { e.preventDefault(); insertField(f.key); }}
             title={`Insert {${f.key}}`}
-            style={{ height: 24, padding: "0 8px", fontSize: 11.5, border: `1px solid ${T.accent || "#1d4ed8"}44`, borderRadius: 4, background: "#fff", color: T.accent || "#1d4ed8", cursor: "pointer", fontFamily: "monospace", whiteSpace: "nowrap" }}>
+            style={{ height: 24, padding: "0 8px", fontSize: 14, border: `1px solid ${T.accent || "#1d4ed8"}44`, borderRadius: 4, background: "#fff", color: T.accent || "#1d4ed8", cursor: "pointer", fontFamily: "monospace", whiteSpace: "nowrap" }}>
             {"{" + f.key + "}"}
           </button>
         ))}
@@ -1125,7 +1125,7 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
               style={{
                 minHeight: Math.max(160, PAGE_H - lhH),
                 padding: headerHTML ? "10px 72px 48px" : "48px 72px",
-                fontSize: 14, lineHeight: 1.75, color: "#1e293b",
+                fontSize: 15, lineHeight: 1.75, color: "#1e293b",
                 outline: "none", fontFamily: "Georgia, serif",
               }} />
 
@@ -1152,16 +1152,16 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
                   {isSel && (
                     <div style={{ position: "absolute", top: -40, left: 0, background: "#fff", border: "1px solid #3b82f6", borderRadius: 5, boxShadow: "0 2px 8px rgba(0,0,0,.18)", padding: "4px 8px", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", zIndex: 30 }}
                       onMouseDown={(e) => e.stopPropagation()}>
-                      <span style={{ fontSize: 11, color: "#64748b", fontWeight: 700 }}>SIZE:</span>
+                      <span style={{ fontSize: 14, color: "#64748b", fontWeight: 700 }}>SIZE:</span>
                       {[["S", 80], ["M", 140], ["L", 240], ["XL", 380]].map(([lbl, sz]) => (
                         <button key={lbl} type="button"
                           onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setFloatingImgs((prev) => prev.map((f) => f.id === fi.id ? { ...f, w: sz, h: sz } : f)); }}
-                          style={{ padding: "2px 7px", fontSize: 11, border: "1px solid #cbd5e1", borderRadius: 3, background: "#f8fafc", cursor: "pointer" }}>{lbl}</button>
+                          style={{ padding: "2px 7px", fontSize: 14, border: "1px solid #cbd5e1", borderRadius: 3, background: "#f8fafc", cursor: "pointer" }}>{lbl}</button>
                       ))}
                       <span style={{ width: 1, height: 16, background: "#e2e8f0" }} />
                       <button type="button"
                         onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setFloatingImgs((prev) => prev.filter((f) => f.id !== fi.id)); setSelFlt(null); }}
-                        style={{ padding: "2px 7px", fontSize: 11, border: "1px solid #fca5a5", borderRadius: 3, background: "#fff", color: "#ef4444", cursor: "pointer" }}>✕ Delete</button>
+                        style={{ padding: "2px 7px", fontSize: 14, border: "1px solid #fca5a5", borderRadius: 3, background: "#fff", color: "#ef4444", cursor: "pointer" }}>✕ Delete</button>
                     </div>
                   )}
                 </div>
@@ -1180,10 +1180,10 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
             };
             const deleteImg = () => { const w = selImgRef.current; if (w && w.parentNode) w.parentNode.removeChild(w); setSelImg(null); selImgRef.current = null; schedulePreview(); };
             const cur = selImg.dataset.float || "left";
-            const btnS = (active) => ({ padding: "3px 9px", fontSize: 12, border: `1px solid ${active ? "#3b82f6" : "#cbd5e1"}`, borderRadius: 4, background: active ? "#3b82f6" : "#fff", color: active ? "#fff" : "#1e293b", cursor: "pointer" });
+            const btnS = (active) => ({ padding: "3px 9px", fontSize: 14, border: `1px solid ${active ? "#3b82f6" : "#cbd5e1"}`, borderRadius: 4, background: active ? "#3b82f6" : "#fff", color: active ? "#fff" : "#1e293b", cursor: "pointer" });
             return (
               <div style={{ position: "absolute", top: 4, left: 0, zIndex: 50, background: "#fff", border: "1px solid #3b82f6", borderRadius: 6, boxShadow: "0 2px 10px rgba(0,0,0,.2)", padding: "5px 8px", display: "flex", alignItems: "center", gap: 6, pointerEvents: "all" }}>
-                <span style={{ fontSize: 11, color: "#64748b", fontWeight: 700 }}>WRAP:</span>
+                <span style={{ fontSize: 14, color: "#64748b", fontWeight: 700 }}>WRAP:</span>
                 <button type="button" style={btnS(cur === "left")} onMouseDown={(e) => { e.preventDefault(); setFloat("left"); }}>← Left</button>
                 <button type="button" style={btnS(cur === "none")} onMouseDown={(e) => { e.preventDefault(); setFloat("none"); }}>Center</button>
                 <button type="button" style={btnS(cur === "right")} onMouseDown={(e) => { e.preventDefault(); setFloat("right"); }}>Right →</button>
@@ -1204,12 +1204,12 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
                 display: "flex", alignItems: "center", justifyContent: "space-between",
                 padding: "0 14px", boxSizing: "border-box",
               }}>
-              <span style={{ fontSize: 10, fontWeight: 700, color: "#475569", letterSpacing: ".04em" }}>END OF PAGE {i + 1}</span>
-              <span style={{ fontSize: 10, fontWeight: 700, color: "#475569", letterSpacing: ".04em" }}>PAGE {i + 2} STARTS</span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: "#475569", letterSpacing: ".04em" }}>END OF PAGE {i + 1}</span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: "#475569", letterSpacing: ".04em" }}>PAGE {i + 2} STARTS</span>
             </div>
           ))}
         </div>
-        <div style={{ textAlign: "center", marginTop: 12, fontSize: 12, color: "#64748b" }}>
+        <div style={{ textAlign: "center", marginTop: 12, fontSize: 14, color: "#64748b" }}>
           {pages === 1 ? "1 page" : `${pages} pages — each recipient prints on their own page(s)`}
           {floatingImgs.length > 0 && <span style={{ marginLeft: 10, color: "#f59e0b" }}>⚠️ {floatingImgs.length} floating image{floatingImgs.length > 1 ? "s" : ""} — positions are approximate on print</span>}
         </div>
@@ -1220,11 +1220,11 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
         <div onClick={() => setQrDialog(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: 24 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Insert QR code</div>
-            <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 14px" }}>Enter a URL or any short text. The QR code is generated offline and dropped into the letter. You can drag it to reposition it.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px" }}>Enter a URL or any short text. The QR code is generated offline and dropped into the letter. You can drag it to reposition it.</p>
             <input autoFocus value={qrDialog.text} onChange={(e) => setQrDialog({ text: e.target.value })}
               onKeyDown={(e) => { if (e.key === "Enter") commitQR(); if (e.key === "Escape") setQrDialog(null); }}
               placeholder="https://…"
-              style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 13, color: T.text, outline: "none", marginBottom: 16 }} />
+              style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 14, color: T.text, outline: "none", marginBottom: 16 }} />
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setQrDialog(null)} style={btn(T, "secondary")}>Cancel</button>
               <button onClick={commitQR} disabled={!qrDialog.text.trim()} style={{ ...btn(T), opacity: qrDialog.text.trim() ? 1 : 0.5 }}>Insert QR</button>
@@ -1239,17 +1239,17 @@ function LetterEditor({ T, initial, mergeOpts, onSave, onCancel, previewContact,
           <div onClick={(e) => e.stopPropagation()} style={{ width: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: 24 }}>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800, marginBottom: 14 }}>Insert hyperlink</div>
             <div style={{ marginBottom: 10 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>URL</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>URL</label>
               <input autoFocus value={linkDialog.url} onChange={(e) => setLinkDialog((d) => ({ ...d, url: e.target.value }))}
                 onKeyDown={(e) => { if (e.key === "Enter") commitLink(); if (e.key === "Escape") setLinkDialog(null); }}
                 placeholder="https://…"
-                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 13, color: T.text, outline: "none" }} />
+                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 14, color: T.text, outline: "none" }} />
             </div>
             <div style={{ marginBottom: 16 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Display text (leave blank to show URL)</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>Display text (leave blank to show URL)</label>
               <input value={linkDialog.text} onChange={(e) => setLinkDialog((d) => ({ ...d, text: e.target.value }))}
                 placeholder="Click here"
-                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 13, color: T.text, outline: "none" }} />
+                style={{ width: "100%", boxSizing: "border-box", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px", fontSize: 14, color: T.text, outline: "none" }} />
             </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setLinkDialog(null)} style={btn(T, "secondary")}>Cancel</button>
@@ -1276,11 +1276,11 @@ function LetterTemplates({ T, templates, setTemplates }) {
   if (editing) return <LetterEditor T={T} initial={editing.id ? editing : null} onSave={save} onCancel={() => setEditing(null)} />;
   return (
     <Panel T={T} title="Letter templates" head={<button onClick={() => setEditing({})} style={btn(T)}>+ New template</button>}>
-      <p style={{ fontSize: 13, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>Write reusable letters with fields like the recipient's name that fill in automatically. These are available in Mailings (mail-merge to a group) and on each contact (print one letter for that person).</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>Write reusable letters with fields like the recipient's name that fill in automatically. These are available in Mailings (mail-merge to a group) and on each contact (print one letter for that person).</p>
       {(templates || []).length === 0 ? (
-        <div style={{ fontSize: 13.5, color: T.textMuted, padding: "10px 0" }}>No templates yet. Create one to get started.</div>
+        <div style={{ fontSize: 14.5, color: T.textMuted, padding: "10px 0" }}>No templates yet. Create one to get started.</div>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
           <thead><tr>{["Template", "Preview", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>
             {templates.map((t) => (

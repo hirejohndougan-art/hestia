@@ -1,14 +1,15 @@
 import { appAlert, appConfirm, ORG_NAME, LEVELS } from "../lib/runtime.js";
 import { btn, lblS, tiny, linkBtn, two } from "../ui/style.jsx";
-import { fullName, syncFamilyMembers, nextMemberNo, byLastName } from "../lib/contacts.js";
+import { fullName, syncFamilyMembers, nextMemberNo, byLastName, hasMailingAddress } from "../lib/contacts.js";
 import { todayISO, money, toISODate, escHtml, fmtAnyDate, fmtDate, dayStart } from "../lib/format.js";
 import { packAck, unpackAck } from "../lib/ackcopy.js";
+import { ActionRow, HBars, VBars, Chips, RowMenu } from "../ui/blocks.jsx";
 import React, { useState } from "react";
 import { hasDuesOverride, DONATION_FUNDS, DONATION_METHODS, INKIND_CONDITIONS, isInkind, withReceipt, withDuesReceipt, duesAwaitingThanks, isCashDues, levelLabel, fundNames, fundCode } from "../lib/giving.js";
 import { pledgesOf, isOpen, pledgeId, pledgeStatus, recurringExpected } from "../lib/pledges.js";
 import { HestiaCtx, MemberSearch, Panel, Badge, Page, Field, Select, Td, Th, Tabs } from "../ui/primitives.jsx";
 import { HELP } from "../lib/help.js";
-import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, printTributeNotice, printDuesAck } from "../lib/receipts.js";
+import { printHTML, printInkindReceipt, printMemberCards, printGiftAck, giftAckHTML, inkindReceiptHTML, printTributeNotice, printDuesAck } from "../lib/receipts.js";
 import { duesForContact, fiscalYearRange, renewDateFor, proratedDuesFor, renewalPolicy, isLifetime } from "../lib/dues.js";
 import { addTerm, graceDays } from "../lib/terms.js";
 import { membershipIssues } from "../lib/memberchecks.js";
@@ -26,7 +27,7 @@ function PledgeModal({ T, contact, pledge, onSave, onClose }) {
   const [start, setStart] = useState(p && p.start ? p.start : todayISO());
   const [fund, setFund] = useState(p && p.fund ? p.fund : "General");
   const [note, setNote] = useState(p && p.note ? p.note : "");
-  const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const input = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "10px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
   const save = () => {
     const num = (v) => Number(String(v).replace(/[$,\s]/g, "")); // "1,000" is a thousand
     const amt = num(amount) || 0;
@@ -39,7 +40,7 @@ function PledgeModal({ T, contact, pledge, onSave, onClose }) {
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflowY: "auto" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{p ? "Edit pledge" : "New pledge"}</div>
-        <div style={{ fontSize: 13, color: T.textMuted, marginBottom: 16 }}>{fullName(contact)}</div>
+        <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>{fullName(contact)}</div>
         <div style={{ display: "flex", gap: 12 }}>
           <div style={{ flex: 1 }}><label style={lblS(T)}>{frequency === "once" ? "Amount pledged" : "Amount per payment"}</label>
             <input aria-label="Pledge amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="e.g. 25" autoFocus style={input} /></div>
@@ -103,8 +104,8 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
     setSaved({ payId, renews: end }); // stay open to offer the thank-you and the card (0.9.115)
   };
   const [saved, setSaved] = React.useState(null);
-  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
-  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 28, width: 380, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
@@ -112,20 +113,20 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
           <div style={{ textAlign: "center", padding: "10px 4px" }}>
             <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 23, margin: "0 auto 12px" }}>{"\u2713"}</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Membership renewed</div>
-            <div style={{ fontSize: 13, color: T.textMuted, margin: "4px 0 16px" }}>{fullName(rc)} {"\u00b7"} {money(amt)} {"\u00b7"} {saved.renews ? `renews ${fmtAnyDate(saved.renews)}` : "no renewal date"}</div>
+            <div style={{ fontSize: 14, color: T.textMuted, margin: "4px 0 16px" }}>{fullName(rc)} {"\u00b7"} {money(amt)} {"\u00b7"} {saved.renews ? `renews ${fmtAnyDate(saved.renews)}` : "no renewal date"}</div>
             <DuesThankActions T={T} paymentId={saved.payId} contactId={rc.id} />
-            <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 12 }}>Not now? It waits under Membership {"\u2192"} Dues to thank.</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 12 }}>Not now? It waits under Membership {"\u2192"} Dues to thank.</div>
             <button onClick={onClose} style={{ ...btn(T, "secondary"), marginTop: 14 }}>Done</button>
           </div>
         ) : <>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 2 }}>Renew membership</div>
-        <div style={{ fontSize: 13, color: T.textMuted, marginBottom: 18 }}>{fullName(rc)} · {rc.level}{levelDues ? ` — ${money(levelDues)}` : ""}{hasDuesOverride(rc) ? " (custom rate)" : ""}</div>
+        <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 18 }}>{fullName(rc)} · {rc.level}{levelDues ? ` — ${money(levelDues)}` : ""}{hasDuesOverride(rc) ? " (custom rate)" : ""}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
           <div>{lbl("Payment date")}<input type="date" value={rdDate} onChange={(e) => setRdDate(e.target.value)} style={fs} /></div>
           <div>{lbl("Dues amount")}<input value={rdAmt} onChange={(e) => setRdAmt(e.target.value)} inputMode="decimal" placeholder="0.00" style={{ ...fs, fontSize: 15, fontWeight: 700 }} />
-            {!levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>No dues on file for level “{rc.level}” — enter the amount paid.</div>}
-            {!!levelDues && amt > 0 && amt !== levelDues && <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>Different from their usual {money(levelDues)} — this payment only. <button type="button" onClick={() => setRdAmt(String(levelDues))} style={{ ...linkBtn(T), fontSize: 11.5 }}>Reset</button></div>}
-            {!!levelDues && (amt === levelDues || !amt) && <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Type a different amount to override it for this payment only.</div>}
+            {!levelDues && <div style={{ fontSize: 14, color: T.orange, marginTop: 4 }}>No dues on file for level “{rc.level}” — enter the amount paid.</div>}
+            {!!levelDues && amt > 0 && amt !== levelDues && <div style={{ fontSize: 14, color: T.orange, marginTop: 4 }}>Different from their usual {money(levelDues)} — this payment only. <button type="button" onClick={() => setRdAmt(String(levelDues))} style={{ ...linkBtn(T), fontSize: 14 }}>Reset</button></div>}
+            {!!levelDues && (amt === levelDues || !amt) && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3 }}>Type a different amount to override it for this payment only.</div>}
           </div>
           <div>{lbl("Payment method")}
             <select value={rdMethod} onChange={(e) => setRdMethod(e.target.value)} style={fs}>
@@ -135,9 +136,9 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
           <div>{lbl("New renewal date")}
             <input type="date" value={rdNewRenews} onChange={(e) => setRdNewRenews(e.target.value)} style={fs} />
             {canContinue && (contFromOld
-              ? <div style={{ fontSize: 11.5, color: T.textMuted, marginTop: 4 }}>Continuing from their old renewal date ({fmtAnyDate(rc.renews)}). <button type="button" onClick={() => setRdNewRenews(newRenews || "")} style={{ ...linkBtn(T), fontSize: 11.5 }}>Start from the payment date instead</button></div>
-              : <div style={{ fontSize: 11.5, color: T.orange, marginTop: 4 }}>Paid {lateDays} day{lateDays === 1 ? "" : "s"} after their renewal date. <button type="button" onClick={() => setRdNewRenews(fromOld)} style={{ ...linkBtn(T), fontSize: 11.5 }}>Continue from the old renewal date ({fmtAnyDate(rc.renews)}) {"\u2192"} renews {fmtAnyDate(fromOld)}</button></div>)}
-            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>{renewalPolicy().shared ? "Defaults to your shared renewal date (Settings → Membership Levels)." : "Defaults to one term from today, or from their current renewal date if that’s later."} Edit if needed.</div>
+              ? <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>Continuing from their old renewal date ({fmtAnyDate(rc.renews)}). <button type="button" onClick={() => setRdNewRenews(newRenews || "")} style={{ ...linkBtn(T), fontSize: 14 }}>Start from the payment date instead</button></div>
+              : <div style={{ fontSize: 14, color: T.orange, marginTop: 4 }}>Paid {lateDays} day{lateDays === 1 ? "" : "s"} after their renewal date. <button type="button" onClick={() => setRdNewRenews(fromOld)} style={{ ...linkBtn(T), fontSize: 14 }}>Continue from the old renewal date ({fmtAnyDate(rc.renews)}) {"\u2192"} renews {fmtAnyDate(fromOld)}</button></div>)}
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3 }}>{renewalPolicy().shared ? "Defaults to your shared renewal date (Settings → Membership Levels)." : "Defaults to one term from today, or from their current renewal date if that’s later."} Edit if needed.</div>
             {(() => {
               // Proration is offered, never applied silently: if the renewal date
               // is set short of a full term (a mid-cycle join on a shared renewal
@@ -145,15 +146,15 @@ function RenewModal({ T, contact: rc, duesOf, nextRenewDate, proratedDues, saveC
               const pr = proratedDues && rdNewRenews ? proratedDues(rc.level, rdNewRenews, levelDues, contFromOld ? rc.renews : undefined) : null; // continuing from the old date is a full term, not a short one
               if (!pr || pr.amount === amt) return null;
               return (
-                <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: T.textMuted }}>
+                <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 14, color: T.textMuted }}>
                   <span>Short of a full term — pro-rated for {pr.months} month{pr.months === 1 ? "" : "s"}: <b style={{ color: T.text }}>{money(pr.amount)}</b> (full: {money(pr.full)})</span>
-                  <button type="button" onClick={() => setRdAmt(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 11.5 }}>Use pro-rated amount</button>
+                  <button type="button" onClick={() => setRdAmt(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 14 }}>Use pro-rated amount</button>
                 </div>
               );
             })()}
           </div>
           <div>{lbl("Check number")}<input value={rdCheckNum} onChange={(e) => setRdCheckNum(e.target.value)} placeholder="e.g. 1042" style={fs} />
-            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Always here, no matter which payment method is picked above — so a check number entered by mistake under "Cash" is never lost.</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3 }}>Always here, no matter which payment method is picked above — so a check number entered by mistake under "Cash" is never lost.</div>
           </div>
           <div>{lbl("Note (optional)")}<input value={rdNote} onChange={(e) => setRdNote(e.target.value)} placeholder="Any other remarks…" style={fs} /></div>
         </div>
@@ -186,8 +187,8 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
     }
     onClose();
   };
-  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
-  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: 28, width: 380, maxWidth: "95vw", maxHeight: "90vh", overflowY: "auto" }}>
@@ -203,7 +204,7 @@ function TxnEditModal({ T, kind, rec, setDonations, setPayments, addActivity, on
             </select>
           </div>
           {!isDonation && <div>{lbl("Check number")}<input value={draft.checkNumber || ""} onChange={(e) => patch("checkNumber", e.target.value)} placeholder="e.g. 1042" style={fs} />
-            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3 }}>Always available here regardless of the payment method selected above.</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 3 }}>Always available here regardless of the payment method selected above.</div>
           </div>}
           <div>{lbl("Note")}<input value={draft.note || draft.ref || ""} onChange={(e) => patch("note", e.target.value)} placeholder={isDonation ? "Memo…" : "Any other remarks…"} style={fs} /></div>
         </div>
@@ -351,13 +352,13 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
           <div style={{ textAlign: "center", padding: "20px 10px" }}>
             <div style={{ width: 46, height: 46, borderRadius: "50%", background: T.green, color: "#fff", display: "grid", placeItems: "center", fontSize: 23, margin: "0 auto 12px" }}>✓</div>
             <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800 }}>Membership recorded</div>
-            <div style={{ fontSize: 13, color: T.textMuted, marginTop: 4 }}>{level} membership, {summary}.{renew && ` Renews ${fmtDate(renew)}.`}</div>
+            <div style={{ fontSize: 14, color: T.textMuted, marginTop: 4 }}>{level} membership, {summary}.{renew && ` Renews ${fmtDate(renew)}.`}</div>
             {savedPay.current && savedPay.current.contactId && <div style={{ marginTop: 16 }}><DuesThankActions T={T} paymentId={savedPay.current.id} contactId={savedPay.current.contactId} /></div>}
             <button onClick={onClose} style={{ ...btn(T, savedPay.current ? "secondary" : undefined), marginTop: 18 }}>Done</button>
           </div>
         ) : (<>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add membership to sale" : "Record membership"}</div>
-          <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "Dues are added to the current sale; the membership is recorded when the sale is completed." : "Add or renew a membership and record the dues payment."}</div>
+          <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "Dues are added to the current sale; the membership is recorded when the sale is completed." : "Add or renew a membership and record the dues payment."}</div>
 
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
             <button onClick={() => setMode("existing")} style={{ ...btn(T, mode === "existing" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
@@ -366,7 +367,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
 
           {mode === "existing" ? (
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search for a member</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search for a member</label>
               <MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} />
             </div>
           ) : (
@@ -378,35 +379,35 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
           <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
             <Select T={T} label="Level" value={level} onChange={setLevel} options={LEVELS.map((l) => ({ value: l.name, label: levelLabel(l) }))} w={1.6} />
             <div style={{ flex: 1 }}>
-              <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Dues</label>
+              <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Dues</label>
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}><span style={{ color: T.textDim, fontWeight: 700 }}>$</span>
                 <input value={amtStr === null ? String(rate) : amtStr} onChange={(e) => setAmtStr(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" aria-label="Dues amount"
                   style={{ width: "100%", border: `1px solid ${oneTime ? T.orange : T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "7px 10px", fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, color: T.text, outline: "none" }} />
               </div>
             </div>
           </div>
-          <div style={{ fontSize: 11.5, color: oneTime ? T.orange : T.textMuted, margin: "-4px 0 12px", lineHeight: 1.5 }}>
+          <div style={{ fontSize: 14, color: oneTime ? T.orange : T.textMuted, margin: "-4px 0 12px", lineHeight: 1.5 }}>
             {oneTime
-              ? <>One-time amount — usual {usesCustomRate ? "custom rate" : `${level} price`} is {money(rate)}. <button type="button" onClick={() => setAmtStr(null)} style={{ ...linkBtn(T), fontSize: 11.5 }}>Reset</button></>
+              ? <>One-time amount — usual {usesCustomRate ? "custom rate" : `${level} price`} is {money(rate)}. <button type="button" onClick={() => setAmtStr(null)} style={{ ...linkBtn(T), fontSize: 14 }}>Reset</button></>
               : usesCustomRate
                 ? <>{fullName(pickedC)} has a custom rate of {money(rate)} (the {level} price is {money(lvl ? lvl.dues : 0)}). Type over it to change this payment only.</>
                 : <>Type a different amount to override it for this payment only. A standing custom rate is set on the contact’s Edit page.</>}
           </div>
           {pr && dues !== pr.amount && (
-            <div style={{ fontSize: 12, color: T.textMuted, margin: "-6px 0 12px", lineHeight: 1.5, padding: "7px 10px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm }}>
+            <div style={{ fontSize: 14, color: T.textMuted, margin: "-6px 0 12px", lineHeight: 1.5, padding: "7px 10px", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusSm }}>
               Joining partway through the membership year (renews {fmtDate(renew)}) — prorated for {pr.months} month{pr.months === 1 ? "" : "s"}: <b style={{ color: T.text }}>{money(pr.amount)}</b> (full: {money(pr.full)}).{" "}
-              <button type="button" onClick={() => setAmtStr(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 12 }}>Use prorated amount</button>
+              <button type="button" onClick={() => setAmtStr(String(pr.amount))} style={{ ...linkBtn(T), fontSize: 14 }}>Use prorated amount</button>
             </div>
           )}
 
           {!registerMode && (
             <div style={{ marginBottom: 12, padding: "10px 12px", background: T.surfaceAlt, border: `1px solid ${isGift ? T.accent : T.border}`, borderRadius: T.radiusMd }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
                 <input type="checkbox" checked={isGift} onChange={(e) => { setIsGift(e.target.checked); if (!e.target.checked) setGiverId(""); }} style={{ width: 15, height: 15, accentColor: T.accent }} />
                 Gift membership — someone else is paying
               </label>
               {isGift && <div style={{ marginTop: 8 }}>
-                <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Paid for by</label>
+                <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Paid for by</label>
                 <MemberSearch T={T} contacts={contacts} value={giverId} onPick={setGiverId} />
                 <p style={{ ...tiny(T), marginTop: 6 }}>The payment is recorded under the giver (it shows in both people’s dues history); the member’s record notes who gave it.</p>
               </div>}
@@ -414,7 +415,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
           )}
           {!registerMode && (
           <div style={{ marginBottom: 16 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Dues paid by</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Dues paid by</label>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               {["Cash", "Credit card", "Check", "Comp", "In-kind", "Free period"].map((t) => (
                 <button key={t} onClick={() => setTender(t)} style={{ ...btn(T, tender === t ? "primary" : "secondary", "sm"), flex: "1 0 28%" }}>{t}</button>
@@ -436,7 +437,7 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
             )}
             {isNonCash && (
               <div style={{ marginTop: 12 }}>
-                <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>For how long</label>
+                <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>For how long</label>
                 <div style={{ display: "flex", gap: 7 }}>
                   {["1 year", "Set end date", "Permanent"].map((d) => (
                     <button key={d} onClick={() => setDuration(d)} style={{ ...btn(T, duration === d ? "primary" : "secondary", "sm"), flex: 1 }}>{d}</button>
@@ -455,12 +456,12 @@ function RecordMembership({ T, contacts, saveContact, addPayment, addDonation, o
           )}
 
           {registerMode && (
-            <div style={{ background: T.accentSoft, border: `1px solid ${T.accent}33`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16, fontSize: 13, color: T.text }}>
+            <div style={{ background: T.accentSoft, border: `1px solid ${T.accent}33`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16, fontSize: 14, color: T.text }}>
               Adds <strong>{money(dues)}</strong> to the current sale for {level} dues. Payment is taken with the rest of the sale at the register.
             </div>
           )}
 
-          <div style={{ fontSize: 12, color: T.textDim, marginBottom: 16 }}>
+          <div style={{ fontSize: 14, color: T.textDim, marginBottom: 16 }}>
             {(lvl.term === "lifetime" || isPermanent) ? "No renewal date." : renew ? `Renews ${fmtDate(renew)}.` : "No renewal date."}
           </div>
 
@@ -503,7 +504,7 @@ function DuesThankActions({ T, paymentId, contactId }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
       {p && p.ack !== true && <button onClick={() => ackDues(p, c, ctx)} style={btn(T)}>Print thank-you & receipt</button>}
-      {p && p.ack === true && <span style={{ fontSize: 12.5, color: T.green, alignSelf: "center" }}>{"\u2713"} Thanked {fmtAnyDate(p.ackDate)}</span>}
+      {p && p.ack === true && <span style={{ fontSize: 14, color: T.green, alignSelf: "center" }}>{"\u2713"} Thanked {fmtAnyDate(p.ackDate)}</span>}
       <button onClick={printCard} style={btn(T, "secondary")}>Print membership card</button>
     </div>
   );
@@ -512,23 +513,23 @@ function DuesThankActions({ T, paymentId, contactId }) {
 function DuesToThank({ T, contacts, payments }) {
   const ctx = React.useContext(HestiaCtx) || {};
   const rows = duesAwaitingThanks(payments).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-  if (!rows.length) return null;
+  if (!rows.length) return <Panel T={T} title="Every dues payment has been thanked"><p style={{ margin: 0, color: T.textMuted, fontSize: 14.5 }}>New ones show up here when you record a membership.</p></Panel>;
   const contactOf = (p) => (contacts || []).find((c) => c.id === p.contact);
   return (
-    <Panel T={T} title={`Dues to thank (${rows.length})`} head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: T.textMuted }}>Letter
-        <select aria-label="Dues thank-you letter" value={(ctx.orgInfo || {}).duesAckTemplateId || ""} onChange={(e) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), duesAckTemplateId: e.target.value })} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "4px 6px", fontSize: 12 }}>
+    <Panel T={T} title={`Dues to thank (${rows.length})`} head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14, color: T.textMuted }}>Letter
+        <select aria-label="Dues thank-you letter" value={(ctx.orgInfo || {}).duesAckTemplateId || ""} onChange={(e) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), duesAckTemplateId: e.target.value })} style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, color: T.text, padding: "4px 6px", fontSize: 14 }}>
           <option value="">{(() => { const t = duesAckTemplate({ ...ctx, orgInfo: { ...(ctx.orgInfo || {}), duesAckTemplateId: "" } }); return t ? `Automatic (${t.name})` : "Built-in letter"; })()}</option>
           {(ctx.letterTemplates || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select></label>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>Dues payments that haven{"\u2019"}t had a thank-you or receipt yet. Printing one asks {"\u201c"}Mark as sent?{"\u201d"} and then takes it off this list.</p>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px", lineHeight: 1.55 }}>Dues payments that haven{"\u2019"}t had a thank-you or receipt yet. Printing one asks {"\u201c"}Mark as sent?{"\u201d"} and then takes it off this list.</p>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead><tr>{["Date", "Member", "For", "Amount", "Receipt", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
         <tbody>{rows.map((p) => { const c = contactOf(p); return (
           <tr key={p.id} style={{ borderBottom: `1px solid ${T.border}` }}>
             <Td T={T}>{fmtAnyDate(p.date)}</Td>
-            <Td T={T} name>{c ? <button onClick={() => ctx.openContact && ctx.openContact(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, cursor: "pointer", fontSize: 13 }}>{fullName(c)}</button> : (p.who || "")}</Td>
+            <Td T={T} name>{c ? <button onClick={() => ctx.openContact && ctx.openContact(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, cursor: "pointer", fontSize: 14 }}>{fullName(c)}</button> : (p.who || "")}</Td>
             <Td T={T}>{p.what}</Td><Td T={T}>{money(Number(p.amt) || 0)}</Td>
-            <Td T={T}><span style={{ fontFamily: "monospace", fontSize: 12 }}>{p.receiptNo ? "#" + p.receiptNo : ""}</span></Td>
+            <Td T={T}><span style={{ fontFamily: "monospace", fontSize: 14 }}>{p.receiptNo ? "#" + p.receiptNo : ""}</span></Td>
             <Td T={T}><span style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button onClick={() => ackDues(p, c, ctx)} style={btn(T, "secondary", "sm")}>Print thank-you</button>
               <button onClick={() => markDuesThanked(p, ctx)} title="Thanked in person, by phone or by email" style={linkBtn(T)}>Mark thanked</button>
@@ -550,6 +551,24 @@ function ackGift(g, contact, ctx, setDonations) {
   if (isInkind(g)) printInkindReceipt(g, contact, (entry) => done(entry, null));
   else printGiftAck(g, contact, { template: tpl, mergeOpts: { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] }, onSent: done });
 }
+// Several thank-yous in one go (0.9.122): one letter to a page, each filled from its own gift, donated items
+// with their receipt. "Mark as sent" after printing marks every one of them thanked and keeps each copy.
+function ackGifts(list, contactOf, ctx, setDonations) {
+  if (list.length === 1) { ackGift(list[0], contactOf(list[0]), ctx, setDonations); return; }
+  const c = ctx || {};
+  const template = (c.letterTemplates || []).find((t) => t.id === (c.orgInfo || {}).ackTemplateId) || null;
+  const mergeOpts = { orgInfo: c.orgInfo, levels: c.levels, contacts: c.contacts, customFields: c.customFields || [] };
+  const made = list.map((g) => ({ g, html: isInkind(g) ? inkindReceiptHTML(g, contactOf(g)) : giftAckHTML(g, contactOf(g), { template, mergeOpts }) }));
+  printHTML(`Thank-you letters (${list.length})`, made.map((m) => `<div class="label-sheet">${m.html}</div>`).join(""), undefined, {
+    kind: "ack", name: `Thank-you letters for ${list.length} gifts`, template: (template && template.name) || "Built-in thank-you", templateId: template && template.id,
+    ids: Array.from(new Set(list.map((g) => (contactOf(g) || {}).id).filter(Boolean))),
+    onSent: (entry) => {
+      const done = new Map(); const images = {};
+      made.forEach(({ g, html }) => { const p = isInkind(g) ? null : packAck(html); if (p) Object.assign(images, p.images); done.set(g.id, { ack: true, ackDate: entry.date, ackTemplate: isInkind(g) ? "In-kind receipt" : (entry.template || ""), ...(p ? { ackCopy: c.setAckImages ? p.html : html } : {}) }); });
+      if (c.setAckImages && Object.keys(images).length) c.setAckImages((prev) => ({ ...(prev || {}), ...images }));
+      setDonations((prev) => prev.map((x) => done.has(x.id) ? { ...x, ...done.get(x.id) } : x));
+    } });
+}
 // ── Batch entry: a stack of checks typed in one go, totalled against the deposit slip ──
 function BatchGiftEntry({ T, contacts, onSave, onClose }) {
   const ctx = React.useContext(HestiaCtx) || {};
@@ -565,7 +584,7 @@ function BatchGiftEntry({ T, contacts, onSave, onClose }) {
   const total = ready.reduce((a, x) => a + (Number(x.amount) || 0), 0);
   const slipN = Number(slip) || 0; const diff = Math.round((slipN - total) * 100) / 100;
   const partial = rows.filter((x) => (x.contactId || x.amount) && !(x.contactId && Number(x.amount) > 0)).length;
-  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 13, color: T.text, outline: "none" };
+  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "7px 9px", fontSize: 14, color: T.text, outline: "none" };
   const save = () => {
     if (!ready.length) return;
     onSave(ready.map((x, i) => { const c = (contacts || []).find((y) => y.id === x.contactId); return { id: "d" + Date.now() + i + Math.random().toString(36).slice(2, 4), contact: fullName(c), contactId: c.id, anonymous: false, amount: Number(x.amount), fund, method, date, ack: false, ...(x.check.trim() ? { checkNumber: x.check.trim(), note: `Check #${x.check.trim()}` } : {}), ...(appealId ? { appealId } : {}) }; }));
@@ -574,7 +593,7 @@ function BatchGiftEntry({ T, contacts, onSave, onClose }) {
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 20px", overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 720, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 32px rgba(0,0,0,.35)", padding: 24 }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>Enter a batch of gifts</div>
-        <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 12px" }}>For a stack of checks: set what they have in common once, then type each donor and amount. A new line appears as you fill the last one.</p>
+        <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 12px" }}>For a stack of checks: set what they have in common once, then type each donor and amount. A new line appears as you fill the last one.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ flex: "0 0 150px" }}><label style={lblS(T)}>Date received</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inp} /></div>
           <div style={{ flex: "1 1 130px" }}><label style={lblS(T)}>Fund</label><select value={fund} onChange={(e) => setFund(e.target.value)} style={inp}>{fundNames(ctx.orgInfo).map((f) => <option key={f}>{f}</option>)}</select></div>
@@ -582,7 +601,7 @@ function BatchGiftEntry({ T, contacts, onSave, onClose }) {
           <div style={{ flex: "1 1 160px" }}><label style={lblS(T)}>Appeal (optional)</label><select value={appealId} onChange={(e) => setAppealId(e.target.value)} style={inp}><option value="">None</option>{(ctx.appeals || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
           <div style={{ flex: "0 0 140px" }}><label style={lblS(T)}>Deposit slip total</label><input aria-label="Deposit slip total" value={slip} onChange={(e) => setSlip(e.target.value)} inputMode="decimal" placeholder="optional" style={inp} /></div>
         </div>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr>{["Donor", "Amount", "Check #"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{rows.map((x, i) => (
             <tr key={x.k}>
@@ -592,9 +611,9 @@ function BatchGiftEntry({ T, contacts, onSave, onClose }) {
             </tr>))}</tbody>
         </table>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, flexWrap: "wrap", gap: 10 }}>
-          <div style={{ fontSize: 13.5, color: T.text }}><strong>{ready.length}</strong> gift{ready.length === 1 ? "" : "s"} {"\u00b7"} <strong>{money(total)}</strong>
+          <div style={{ fontSize: 14.5, color: T.text }}><strong>{ready.length}</strong> gift{ready.length === 1 ? "" : "s"} {"\u00b7"} <strong>{money(total)}</strong>
             {slipN > 0 && <span style={{ marginLeft: 8, color: diff === 0 ? T.green : T.orange, fontWeight: 700 }}>{diff === 0 ? "\u2713 matches the deposit slip" : `${money(Math.abs(diff))} ${diff > 0 ? "short of" : "over"} the deposit slip`}</span>}
-            {partial > 0 && <span style={{ display: "block", fontSize: 12, color: T.orange }}>{partial} line{partial === 1 ? " needs" : "s need"} both a donor and an amount</span>}</div>
+            {partial > 0 && <span style={{ display: "block", fontSize: 14, color: T.orange }}>{partial} line{partial === 1 ? " needs" : "s need"} both a donor and an amount</span>}</div>
           <div style={{ display: "flex", gap: 8 }}><button onClick={onClose} style={btn(T, "secondary")}>Cancel</button><button onClick={save} disabled={!ready.length || partial > 0} style={{ ...btn(T), opacity: ready.length && !partial ? 1 : 0.5 }}>Save {ready.length} gift{ready.length === 1 ? "" : "s"}</button></div>
         </div>
       </div>
@@ -621,11 +640,11 @@ function FundsEditor({ T, donations, setDonations }) {
   };
   const add = () => { const n = newName.trim(); if (!n) return; if (funds.some((f) => f.name.toLowerCase() === n.toLowerCase())) { appAlert(`There is already a fund named \u201c${n}\u201d.`); return; } save([...funds, { name: n, code: "" }]); setNewName(""); };
   const remove = (i) => { const n = count(funds[i].name); appConfirm(n ? `Remove \u201c${funds[i].name}\u201d from the list? Its ${n} gift${n === 1 ? " keeps" : "s keep"} the fund name; you just won\u2019t be able to pick it for new gifts.` : `Remove \u201c${funds[i].name}\u201d?`).then((ok) => { if (ok) save(funds.filter((_, j) => j !== i)); }); };
-  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 13, color: T.text, outline: "none" };
+  const inp = { border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "6px 9px", fontSize: 14, color: T.text, outline: "none" };
   return (
     <Panel T={T} title="Funds" head={<button onClick={() => setOpen(!open)} style={linkBtn(T)}>{open ? "Done" : "Edit funds"}</button>}>
-      {!open ? <p style={{ fontSize: 13, color: T.textMuted, margin: 0 }}>{funds.map((f) => f.name + (f.code ? ` (${f.code})` : "")).join(" \u00b7 ")}</p> : <>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      {!open ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>{funds.map((f) => f.name + (f.code ? ` (${f.code})` : "")).join(" \u00b7 ")}</p> : <>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr>{["Fund", "Account code", "Gifts", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
           <tbody>{funds.map((f, i) => (
             <tr key={f.name + i} style={{ borderBottom: `1px solid ${T.border}` }}>
@@ -643,17 +662,22 @@ function FundsEditor({ T, donations, setDonations }) {
 }
 function GivingPage({ T, contacts, donations, setDonations, addActivity, payments, intent }) {
   const ctx = React.useContext(HestiaCtx);
-  const [showEntry, setShowEntry] = useState(false);
+  const [showEntry, setShowEntry] = useState(!!(intent && intent.record));
   const [batchEntry, setBatchEntry] = useState(false); // quick entry for a stack of checks
   const [editRec, setEditRec] = useState(null);
   const [q, setQ] = useState("");
   const [fundFilter, setFundFilter] = useState("All");
   const SHOW = ["All gifts", "Needs a thank-you", "This year"];
   const [showFilter, setShowFilter] = useState(intent && SHOW.includes(intent.show) ? intent.show : "All gifts");
-  React.useEffect(() => { if (intent && SHOW.includes(intent.show)) setShowFilter(intent.show); }, [intent && intent.at]);
+  React.useEffect(() => { if (!intent) return; if (SHOW.includes(intent.show)) setShowFilter(intent.show); if (intent.record) setShowEntry(true); }, [intent && intent.at]);
 
-  const addDonation = (d) => {
-    setDonations((prev) => [withReceipt(d, prev, ctx.deletedBin), ...prev]);
+  const [tab, setTab] = useState("gifts");
+  const [ticked, setTicked] = useState(() => new Set());
+  const contactOf = (d) => d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact);
+  const addDonation = (d, then) => {
+    const rec = withReceipt(d, donations, ctx.deletedBin);
+    setDonations((prev) => [rec, ...prev]);
+    if (then === "thank") ackGift(rec, contactOf(rec), ctx, setDonations);
     if (addActivity) addActivity({ kind: "donation_added", who: d.contact, desc: `Recorded donation ${money(d.amount)} to ${d.fund} fund on ${d.date}${d.anonymous ? " (anonymous)" : ""}` });
     setShowEntry(false);
   };
@@ -675,8 +699,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   // thanked. Now prints the same acknowledgment letter the contact's own
   // Giving panel produces, then marks it acknowledged.
   const ackDonation = (d) => {
-    const contact = d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact);
-    ackGift(d, contact, ctx, setDonations);
+    ackGift(d, contactOf(d), ctx, setDonations);
   };
 
   const ds = donations || [];
@@ -708,54 +731,28 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
   const cashTotal = cashGifts.reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const inkindTotal = inkindGifts.reduce((a, d) => a + (Number(d.amount) || 0), 0);
   const byFund = fundList.map((f) => ({ fund: f, total: cashGifts.filter((d) => d.fund === f).reduce((a, d) => a + (Number(d.amount) || 0), 0) })).filter((f) => f.total > 0);
-  const unacked = ds.filter((d) => !d.ack && !d.anonymous && d.contact !== "Anonymous").length;
+  const toThank = (d) => !d.ack && !d.anonymous && d.contact !== "Anonymous";
+  const unacked = ds.filter(toThank).length;
+  const thisYear = String(new Date().getFullYear()); const inYear = (d) => (toISODate(d.date) || "").startsWith(thisYear);
+  const yearCash = cashGifts.filter(inYear);
+  const picked = filtered.filter((d) => ticked.has(d.id) && toThank(d)); // only what is on the list now
+  const waiting = filtered.filter(toThank);
+  const printList = picked.length ? picked : waiting;
+  const tick = (id) => setTicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const what = (d) => [d.tribute ? `${d.tribute === "memory" ? "In memory of" : "In honor of"} ${d.honoree}` : (d.fund || "General"), isInkind(d) ? `Donated items${d.desc ? `: ${d.desc}` : ""}` : "", d.softCredit ? `credit: ${d.softCredit}` : "", d.note || d.ref || ""].filter(Boolean).join(" \u00b7 ");
+  const recCount = new Set(ds.filter((d) => d.recurring).map((d) => d.contact || "Anonymous")).size;
 
-  const selStyle = { border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 10px", fontSize: 13, outline: "none" };
+  const selStyle = { border: `1px solid ${T.borderMid}`, borderRadius: T.radiusMd, background: T.bg, color: T.text, padding: "8px 11px", minHeight: 40, fontSize: 14.5 };
 
   return (
-    <Page T={T} help={HELP.giving} title="Giving" sub="Record donations, track funds, send acknowledgments."
-      action={<span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <label style={{ fontSize: 12, color: T.textMuted, display: "flex", alignItems: "center", gap: 6 }}>Thank-you letter
-          <select aria-label="Thank-you letter" value={(ctx.orgInfo || {}).ackTemplateId || ""} onChange={(e) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), ackTemplateId: e.target.value })} style={selStyle}>
-            <option value="">Built-in letter</option>
-            {(ctx.letterTemplates || []).filter((t) => t.kind !== "email").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
-        <button onClick={() => setBatchEntry(true)} style={btn(T, "secondary")}>Enter a batch</button>
-        <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button></span>}>
+    <Page T={T} help={HELP.giving} title="Giving" sub={ds.length === 0 ? "Gifts of money and donated items." : `${money(yearCash.reduce((a, d) => a + (Number(d.amount) || 0), 0))} from ${yearCash.length} gift${yearCash.length === 1 ? "" : "s"} in ${thisYear}. ${unacked ? `${unacked} still to thank.` : "Everyone has been thanked."}`}
+      action={<><button onClick={() => setBatchEntry(true)} style={btn(T, "secondary")}>Enter a stack of checks</button><button onClick={() => setShowEntry(true)} style={btn(T)}>Record gift</button></>}>
       {batchEntry && <BatchGiftEntry T={T} contacts={contacts} onSave={(list) => { setDonations((prev) => { let next = prev; list.forEach((d) => { next = [withReceipt(d, next, ctx.deletedBin), ...next]; }); return next; }); if (addActivity) addActivity({ kind: "donation_added", who: `${list.length} gifts`, desc: `Recorded a batch of ${list.length} gifts, ${money(list.reduce((a, d) => a + d.amount, 0))}` }); setBatchEntry(false); }} onClose={() => setBatchEntry(false)} />}
+      <Tabs T={T} label="Giving" value={tab} onChange={setTab} tabs={[{ id: "gifts", label: "Gifts" }, { id: "recurring", label: "Recurring donors", count: recCount || "" }, { id: "funds", label: "Funds and appeals" }]} />
 
-      {/* Stats row */}
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
-        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 140px" }}>
-          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: T.fontDisplay, color: T.text }}>{money(cashTotal)}</div>
-          <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>Cash giving ({cashGifts.length} gift{cashGifts.length === 1 ? "" : "s"})</div>
-        </div>
-        {inkindGifts.length > 0 && (
-          <div title="Donated goods. Values are the donors’ own estimates and are not money received." style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 140px" }}>
-            <div style={{ fontSize: 22, fontWeight: 800, fontFamily: T.fontDisplay, color: T.textMuted }}>{money(inkindTotal)}</div>
-            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>In-kind, donor-estimated ({inkindGifts.length} gift{inkindGifts.length === 1 ? "" : "s"})</div>
-          </div>
-        )}
-        {byFund.slice(0, 4).map(({ fund, total: t }) => (
-          <div key={fund} style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 120px" }}>
-            <div style={{ fontSize: 20, fontWeight: 800, fontFamily: T.fontDisplay, color: T.text }}>{money(t)}</div>
-            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>{fund}</div>
-          </div>
-        ))}
-        {unacked > 0 && (
-          <div style={{ background: T.surface, border: `1px solid ${T.orange || "#f59e0b"}`, borderRadius: T.radiusMd, padding: "14px 20px", flex: "1 1 120px" }}>
-            <div style={{ fontSize: 20, fontWeight: 800, fontFamily: T.fontDisplay, color: T.orange || "#f59e0b" }}>{unacked}</div>
-            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2 }}>Awaiting acknowledgment</div>
-          </div>
-        )}
-      </div>
-
-
-      {/* Recurring donors */}
-      {(() => {
+      {tab === "recurring" && (() => {
         const recDonors = ds.filter((d) => d.recurring);
-        if (!recDonors.length) return null;
+        if (!recDonors.length) return <Panel T={T} title="No recurring donors yet"><p style={{ margin: 0, color: T.textMuted, fontSize: 14.5 }}>Tick {"\u201c"}Recurring donation{"\u201d"} when you record a gift someone gives regularly, and Hestia tells you when the next one is late.</p></Panel>;
         const expected = recurringExpected(ds); // when each recurring donor's next gift is due (nothing is done about it on its own)
         const byDonor = new Map();
         recDonors.forEach((d) => {
@@ -768,7 +765,7 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
         return (
           <Panel T={T} title="Recurring donors" head={<Badge T={T} tone={T.accent}>{byDonor.size}</Badge>}>
             {[...byDonor.values()].map((r) => (
-              <div key={r.name} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 13 }}>
+              <div key={r.name} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid " + T.border, fontSize: 14 }}>
                 <span style={{ fontWeight: 600 }}>{r.name}</span>
                 <span style={{ color: T.textMuted }}>{money(r.amount)} {r.freq} · last {fmtAnyDate(r.lastDate)} · {r.count} gift{r.count === 1 ? "" : "s"}{(() => { const ex = expected.find((x) => x.name === r.name || x.contactId === r.contactId); return ex ? <span style={{ color: ex.overdue ? T.orange : T.textMuted, fontWeight: ex.overdue ? 700 : 400 }}> · {ex.overdue ? "overdue \u2014 expected" : "next expected"} {fmtAnyDate(ex.expected)}</span> : null; })()}</span>
               </div>
@@ -778,85 +775,80 @@ function GivingPage({ T, contacts, donations, setDonations, addActivity, payment
       })()}
 
 
-      {/* Filters */}
+      {tab === "gifts" && <>
       <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search donor, fund, date…"
-          style={{ ...selStyle, flex: "1 1 200px", minWidth: 160 }} />
-        <select value={fundFilter} onChange={(e) => setFundFilter(e.target.value)} style={selStyle}>
-          <option>All</option>
-          {fundList.map((f) => <option key={f}>{f}</option>)}
-        </select>
-        <select aria-label="Show" value={showFilter} onChange={(e) => setShowFilter(e.target.value)} style={selStyle}>
-          {SHOW.map((o) => <option key={o}>{o}</option>)}
-        </select>
-        {(q || fundFilter !== "All" || showFilter !== "All gifts") && (
-          <span style={{ fontSize: 12, color: T.textMuted }}>{filtered.length} of {ds.length} · {money(total)}</span>
-        )}
+        <Chips T={T} label="Show" value={showFilter} onChange={setShowFilter} options={[{ id: "Needs a thank-you", label: "To thank", n: unacked }, { id: "This year", label: thisYear, n: ds.filter(inYear).length }, { id: "All gifts", label: "All gifts", n: ds.length }]} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search donor, fund, date…" aria-label="Search gifts" style={{ ...selStyle, flex: "1 1 200px", minWidth: 160 }} />
+        {fundList.length > 1 && <select aria-label="Fund" value={fundFilter} onChange={(e) => setFundFilter(e.target.value)} style={selStyle}><option value="All">All funds</option>{fundList.map((f) => <option key={f}>{f}</option>)}</select>}
       </div>
-
-      {/* Donation list */}
-      <Panel T={T} title={`Donations${fundFilter !== "All" ? ` — ${fundFilter}` : ""}${showFilter !== "All gifts" ? ` — ${showFilter.toLowerCase()}` : ""}`}>
+      {waiting.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 14, padding: "12px 16px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg }}>
+          <button onClick={() => ackGifts(printList, contactOf, ctx, setDonations)} style={btn(T)}>{picked.length ? `Print ${picked.length} thank-you${picked.length === 1 ? "" : "s"}` : waiting.length === 1 ? "Print 1 thank-you" : `Print all ${waiting.length} thank-yous`}</button>
+          <label style={{ fontSize: 14.5, color: T.textMuted, display: "flex", alignItems: "center", gap: 8 }}>Letter
+            <select aria-label="Thank-you letter" value={(ctx.orgInfo || {}).ackTemplateId || ""} onChange={(e) => ctx.setOrgInfo && ctx.setOrgInfo({ ...(ctx.orgInfo || {}), ackTemplateId: e.target.value })} style={selStyle}>
+              <option value="">Built-in letter</option>
+              {(ctx.letterTemplates || []).filter((t) => t.kind !== "email").map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <span style={{ fontSize: 14, color: T.textMuted }}>{picked.length ? "" : "Tick gifts below to print only some."}</span>
+        </div>)}
+      <Panel T={T}>
+        {(q || fundFilter !== "All" || showFilter !== "All gifts") && <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 8 }}>{filtered.length} of {ds.length} \u00b7 {money(total)}</div>}
         {filtered.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "32px 0", color: T.textMuted }}>
-            <div style={{ fontSize: 32, marginBottom: 10 }}>🎁</div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>No donations recorded yet</div>
-            <div style={{ fontSize: 12.5, marginTop: 6, marginBottom: 16 }}>Record your first donation using the button above.</div>
-            <button onClick={() => setShowEntry(true)} style={btn(T)}>+ Record donation</button>
+          <div style={{ textAlign: "center", padding: "26px 0", color: T.textMuted }}>
+            <div style={{ fontSize: 18, fontWeight: 700, color: T.text }}>{ds.length === 0 ? "No gifts recorded yet" : showFilter === "Needs a thank-you" && !q && fundFilter === "All" ? "Everyone has been thanked" : "No gifts match"}</div>
+            {ds.length === 0 && <button onClick={() => setShowEntry(true)} style={{ ...btn(T), marginTop: 14 }}>Record gift</button>}
           </div>
-        ) : shownGifts.map((d) => (
-          <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "12px 0", borderBottom: `1px solid ${T.border}` }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontFamily: T.fontDisplay, fontSize: 17, fontWeight: 800 }}>{isInkind(d) && !(Number(d.amount) > 0) ? "In-kind gift" : money(Number(d.amount) || 0)}</span>
-                {isInkind(d) && <span title="Donated goods or services (non-cash)" style={{ fontSize: 11, background: T.accentSoft, color: T.accent, borderRadius: 4, padding: "1px 7px", fontWeight: 700 }}>In-kind{Number(d.amount) > 0 ? " · donor's value" : ""}</span>}
-                {d.receiptNo && <span title="Receipt number" style={{ fontSize: 11, fontFamily: "monospace", background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 7px", color: T.textMuted }}>#{d.receiptNo}</span>}
-                {d.softCredit && <span title="Soft credit — recognized for bringing in this gift; not counted twice" style={{ fontSize: 11, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 7px", color: T.textMuted }}>credit: {d.softCredit}</span>}
-                <span style={{ fontSize: 12, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 7px", color: T.textMuted }}>{d.fund || "General"}</span>
-                {d.anonymous && <span style={{ fontSize: 11, background: "#fef9c3", color: "#92400e", borderRadius: 4, padding: "1px 7px" }}>Anonymous</span>}
-                {d.tribute && <span style={{ fontSize: 11, background: T.accentSoft || "#dbeafe", color: T.accent || "#1d4ed8", borderRadius: 4, padding: "1px 7px" }}>{d.tribute === "memory" ? "In memory of" : "In honor of"} {d.honoree}</span>}
-              </div>
-              <div style={{ fontSize: 13, color: T.textMuted, marginTop: 3 }}>
-                {d.anonymous ? <span style={{ fontStyle: "italic" }}>Anonymous donor</span> : <span style={{ fontWeight: 600, color: T.text }}>{d.contact}</span>}
-                <span style={{ margin: "0 6px" }}>·</span>{fmtAnyDate(d.date)}
-                {d.method && <><span style={{ margin: "0 6px" }}>·</span>{d.method}</>}
-                {(d.note || d.ref) && <><span style={{ margin: "0 6px" }}>·</span><span style={{ color: T.textMuted }}>{d.note || d.ref}</span></>}
-              </div>
-              {isInkind(d) && d.desc && <div style={{ fontSize: 12.5, color: T.text, marginTop: 3 }}>{d.desc}{d.condition ? <span style={{ color: T.textMuted }}> · {d.condition}</span> : null}</div>}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, marginLeft: 12, flexShrink: 0 }}>
-              {d.ack ? (
-                <span style={{ fontSize: 11, color: T.green || "#16a34a", fontWeight: 600 }} title={d.ackTemplate ? `Letter: ${d.ackTemplate}` : undefined}>✓ {d.ackDate ? `Thanked ${fmtAnyDate(d.ackDate)}` : "Acknowledged"}</span>
-              ) : (
-                <button onClick={() => ackDonation(d)} style={{ ...btn(T, "secondary"), padding: "3px 10px", fontSize: 11 }}>{isInkind(d) ? "Print receipt" : "Send ack"}</button>
-              )}
-              {d.tribute && <button onClick={() => printTributeNotice(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : null, (entry) => setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, tributeNotified: entry.date } : x)))} title={d.tributeNotified ? `Family notified ${fmtAnyDate(d.tributeNotified)}` : (d.notify ? `Notify ${d.notify}` : "")} style={{ background: "none", border: "none", color: d.tributeNotified ? T.textMuted : T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>{d.tributeNotified ? `\u2713 Family notified ${fmtAnyDate(d.tributeNotified)}` : "Tribute notice"}</button>}
-              {!isInkind(d) && d.ack && d.ackCopy && <button onClick={() => printHTML(`Acknowledgment (copy), ${d.contact || ""}`, unpackAck(d.ackCopy, ctx.ackImages))} style={{ background: "none", border: "none", color: T.accent, fontSize: 11, cursor: "pointer", padding: 0 }}>Reprint letter</button>}
-              {isInkind(d) && d.ack && <button onClick={() => printInkindReceipt(d, d.contactId ? (contacts || []).find((c) => c.id === d.contactId) : (contacts || []).find((c) => fullName(c) === d.contact))} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Reprint receipt</button>}
-              <div style={{ display: "flex", gap: 6 }}>
-                <button onClick={() => setEditRec({ ...d })} style={{ background: "none", border: "none", color: T.accent, fontSize: 12, cursor: "pointer", padding: 0 }}>Edit</button>
-                <button onClick={() => deleteDonation(d)} style={{ background: "none", border: "none", color: T.red || "#ef4444", fontSize: 12, cursor: "pointer", padding: 0 }}>Delete</button>
-              </div>
-            </div>
-          </div>
-        ))}
+        ) : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
+            <thead><tr><th style={{ width: 34 }}><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Pick</span></th>{["Donor", "Amount", "Date", "For", "Thanked", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
+            <tbody>{shownGifts.map((d) => { const need = toThank(d); const copyOf = () => printHTML(`Acknowledgment (copy), ${d.contact || ""}`, unpackAck(d.ackCopy, ctx.ackImages)); return (
+              <tr key={d.id} data-gift={d.id} style={{ borderBottom: `1px solid ${T.border}` }}>
+                <td style={{ padding: "9px 0 9px 4px" }}>{need && <input type="checkbox" checked={ticked.has(d.id)} onChange={() => tick(d.id)} aria-label={`Pick the gift from ${d.contact}`} />}</td>
+                <Td T={T} name>{d.anonymous ? <span style={{ fontStyle: "italic", fontWeight: 500 }}>Anonymous donor</span> : contactOf(d) && ctx.openContact ? <button onClick={() => ctx.openContact(contactOf(d).id)} style={{ background: "none", border: "none", padding: 0, color: T.text, fontWeight: 600, fontSize: 14.5, textAlign: "left" }}>{d.contact}</button> : d.contact}</Td>
+                <Td T={T}>{isInkind(d) ? (Number(d.amount) > 0 ? <span title="Donated items: the donor's own estimate">{money(Number(d.amount))} est.</span> : "Items") : money(Number(d.amount) || 0)}</Td>
+                <Td T={T}><span style={{ whiteSpace: "nowrap" }}>{fmtAnyDate(d.date)}</span></Td>
+                <Td T={T}><span style={{ display: "block", maxWidth: 360 }}>{what(d)}</span></Td>
+                <Td T={T}>{d.ack ? <span title={d.ackTemplate ? `Letter: ${d.ackTemplate}` : undefined} style={{ whiteSpace: "nowrap" }}>{d.ackDate ? fmtAnyDate(d.ackDate) : "Yes"}</span> : need ? <strong style={{ color: T.orange }}>Not yet</strong> : <span style={{ color: T.textMuted }}>No name</span>}</Td>
+                <Td T={T}><span style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center" }}>
+                  {need && <button onClick={() => ackDonation(d)} style={{ ...btn(T, "secondary", "sm"), whiteSpace: "nowrap" }}>{isInkind(d) ? "Print receipt" : "Print thank-you"}</button>}
+                  <RowMenu T={T} label={`More for the gift from ${d.anonymous ? "an anonymous donor" : d.contact}`} items={[
+                    { label: "Edit", onClick: () => setEditRec({ ...d }) },
+                    need && { label: "Already thanked", onClick: () => setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, ack: true, ackDate: todayISO(), ackTemplate: "Thanked another way" } : x)) },
+                    d.anonymous && !d.ack && { label: isInkind(d) ? "Print receipt" : "Print thank-you", onClick: () => ackDonation(d) },
+                    d.ack && !isInkind(d) && d.ackCopy && { label: "Reprint letter", onClick: copyOf },
+                    d.ack && isInkind(d) && { label: "Reprint receipt", onClick: () => printInkindReceipt(d, contactOf(d)) },
+                    d.tribute && { label: d.tributeNotified ? `Tribute notice (sent ${fmtAnyDate(d.tributeNotified)})` : "Tribute notice", onClick: () => printTributeNotice(d, d.contactId ? contactOf(d) : null, (entry) => setDonations((prev) => prev.map((x) => x.id === d.id ? { ...x, tributeNotified: entry.date } : x))) },
+                    { label: "Delete", danger: true, onClick: () => deleteDonation(d) }]} />
+                </span></Td>
+              </tr>); })}</tbody>
+          </table>
+        )}
         {filtered.length > GIFTS_PER_PAGE && (
           <div data-gift-pager style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0 4px", marginTop: 6 }}>
-            <span style={{ fontSize: 12, color: T.textMuted }}>Showing {gp * GIFTS_PER_PAGE + 1}–{Math.min(gp * GIFTS_PER_PAGE + GIFTS_PER_PAGE, filtered.length)} of {filtered.length}</span>
+            <span style={{ fontSize: 14, color: T.textMuted }}>Showing {gp * GIFTS_PER_PAGE + 1}–{Math.min(gp * GIFTS_PER_PAGE + GIFTS_PER_PAGE, filtered.length)} of {filtered.length}</span>
             <span style={{ display: "flex", gap: 8 }}>
               <button onClick={() => setGiftPage(Math.max(0, gp - 1))} disabled={gp === 0} style={{ ...btn(T, "secondary", "sm"), opacity: gp === 0 ? 0.4 : 1 }}>‹ Prev</button>
-              <span style={{ fontSize: 12, color: T.textMuted, alignSelf: "center" }}>Page {gp + 1} of {giftPages}</span>
+              <span style={{ fontSize: 14, color: T.textMuted, alignSelf: "center" }}>Page {gp + 1} of {giftPages}</span>
               <button onClick={() => setGiftPage(Math.min(giftPages - 1, gp + 1))} disabled={gp >= giftPages - 1} style={{ ...btn(T, "secondary", "sm"), opacity: gp >= giftPages - 1 ? 0.4 : 1 }}>Next ›</button>
             </span>
           </div>
         )}
       </Panel>
 
-      {/* Setup lives under the list (0.9.116, build list 64): appeals and funds */}
-      <AppealsPanel T={T} donations={ds} />
-      <FundsEditor T={T} donations={donations} setDonations={setDonations} />
+      </>}
+      {tab === "funds" && <>
+        {(byFund.length > 0 || inkindGifts.length > 0) && <Panel T={T} title="Given to each fund, all years">
+          {byFund.map(({ fund, total: t }) => <div key={fund} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14.5 }}><span>{fund}</span><strong>{money(t)}</strong></div>)}
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", fontSize: 14.5 }}><span>All money gifts ({cashGifts.length})</span><strong>{money(cashTotal)}</strong></div>
+          {inkindGifts.length > 0 && <div title="Donated goods. Values are the donors’ own estimates and are not money received." style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", fontSize: 14.5, color: T.textMuted }}><span>Donated items ({inkindGifts.length}), donors{"\u2019"} own estimates</span><span>{money(inkindTotal)}</span></div>}
+        </Panel>}
+        <FundsEditor T={T} donations={donations} setDonations={setDonations} />
+        <AppealsPanel T={T} donations={ds} />
+      </>}
 
       {/* Entry modal */}
-      {showEntry && <DonationEntryModal T={T} contacts={contacts} onSave={addDonation} onClose={() => setShowEntry(false)} />}
+      {showEntry && <DonationEntryModal T={T} contacts={contacts} onSave={addDonation} canThank onClose={() => setShowEntry(false)} />}
       {editRec && <DonationEntryModal T={T} contacts={contacts} initial={editRec} onSave={updateDonation} onClose={() => setEditRec(null)} />}
     </Page>
   );
@@ -878,21 +870,21 @@ function AppealsPanel({ T, donations }) {
   };
   return (
     <Panel T={T} title="Appeals" head={<button onClick={() => setOpen(!open)} style={linkBtn(T)}>{open ? "Hide" : `Manage (${appeals.length})`}</button>}>
-      {!open ? <p style={{ fontSize: 12.5, color: T.textMuted, margin: 0 }}>Letters, events, and campaigns you credit gifts to. {appeals.length ? appeals.slice(-3).map((a) => `${a.name}: ${money(raised(a.id))}`).join(" · ") : "None yet."}</p> : (
+      {!open ? <p style={{ fontSize: 14, color: T.textMuted, margin: 0 }}>Letters, events, and campaigns you credit gifts to. {appeals.length ? appeals.slice(-3).map((a) => `${a.name}: ${money(raised(a.id))}`).join(" · ") : "None yet."}</p> : (
         <>
           {appeals.map((a) => (
             <div key={a.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${T.border}`, flexWrap: "wrap" }}>
-              <input value={a.name} onChange={(e) => edit(a.id, { name: e.target.value })} style={{ flex: "2 1 180px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 13 }} />
-              <input type="date" value={a.date || ""} onChange={(e) => edit(a.id, { date: e.target.value })} style={{ flex: "0 0 150px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 13 }} />
-              <input value={a.cost || ""} onChange={(e) => edit(a.id, { cost: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="cost $" style={{ flex: "0 0 90px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 13 }} />
-              <span style={{ fontSize: 12.5, color: T.textMuted, flex: "1 1 120px" }}>{count(a.id)} gifts · {money(raised(a.id))}</span>
+              <input value={a.name} onChange={(e) => edit(a.id, { name: e.target.value })} style={{ flex: "2 1 180px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 14 }} />
+              <input type="date" value={a.date || ""} onChange={(e) => edit(a.id, { date: e.target.value })} style={{ flex: "0 0 150px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 14 }} />
+              <input value={a.cost || ""} onChange={(e) => edit(a.id, { cost: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="cost $" style={{ flex: "0 0 90px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "6px 8px", fontSize: 14 }} />
+              <span style={{ fontSize: 14, color: T.textMuted, flex: "1 1 120px" }}>{count(a.id)} gifts · {money(raised(a.id))}</span>
               <button onClick={() => remove(a)} style={{ ...linkBtn(T), color: T.red }}>Delete</button>
             </div>
           ))}
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. 2026 year-end letter" style={{ flex: "2 1 180px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 13 }} />
-            <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} style={{ flex: "0 0 150px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 13 }} />
-            <input value={draft.cost} onChange={(e) => setDraft({ ...draft, cost: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="cost $ (optional)" style={{ flex: "0 0 120px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 13 }} />
+            <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. 2026 year-end letter" style={{ flex: "2 1 180px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 14 }} />
+            <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} style={{ flex: "0 0 150px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 14 }} />
+            <input value={draft.cost} onChange={(e) => setDraft({ ...draft, cost: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="cost $ (optional)" style={{ flex: "0 0 120px", border: `1px solid ${T.border}`, borderRadius: 6, background: T.surfaceAlt, color: T.text, padding: "7px 9px", fontSize: 14 }} />
             <button onClick={add} disabled={!draft.name.trim()} style={btn(T, "secondary", "sm")}>Add appeal</button>
           </div>
         </>
@@ -901,7 +893,7 @@ function AppealsPanel({ T, donations }) {
   );
 }
 // ── Donation entry / edit modal ──
-function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
+function DonationEntryModal({ T, contacts, initial, onSave, onClose, canThank }) {
   const ctx = React.useContext(HestiaCtx);
   const editing = !!(initial && initial.id); // a prefill (contact only, no id) is a NEW donation
   const [anonymous, setAnonymous] = useState(initial?.anonymous || false);
@@ -953,12 +945,15 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
   const [appealId, setAppealId] = useState(initial?.appealId || "");
   const [newAppeal, setNewAppeal] = useState("");
   const [addToSupplies, setAddToSupplies] = useState(false);
+  const [checkNumber, setCheckNumber] = useState(initial?.checkNumber ? String(initial.checkNumber) : "");
+  // what most gifts don't need is behind one button; it is open when this gift uses any of it
+  const [more, setMore] = useState(() => !!(initial && ((initial.fund && initial.fund !== "General") || initial.appealId || initial.softCredit || initial.recurring || initial.tribute || initial.note || initial.quidDesc)));
 
   const isAnon = mode === "anonymous";
   const donor = isAnon ? "Anonymous" : mode === "existing" ? (contactId ? fullName((contacts || []).find((c) => c.id === contactId)) || "" : "") : donorName.trim();
   const canSave = (isAnon || donor) && !!date && (inkind ? !!desc.trim() && !(Number(amount) < 0) : Number(amount) > 0) && (tribute === "none" || honoree.trim());
 
-  const save = () => {
+  const save = (then) => {
     const dateStr = toISODate(date) || date; // store ISO; screens format via fmtAnyDate
     // Opt-in: put donated equipment on the Supplies and Equipment list too.
     if (inkind && addToSupplies && !editing && ctx.setInventory) {
@@ -985,53 +980,33 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
       appealId: appealId || undefined,
       ...(inkind ? { inkind: true, desc: desc.trim(), condition: condition || undefined, quidDesc: quidDesc.trim() || undefined, quidValue: Number(quidValue) > 0 ? Number(quidValue) : undefined } : { inkind: undefined, desc: undefined, condition: undefined, quidDesc: undefined, quidValue: undefined }),
       ...(inkind && isObject ? { museumObject: true, accession: accession.trim() || undefined, deedDate: deedDate || undefined } : { museumObject: undefined, accession: undefined, deedDate: undefined }),
-    });
+      checkNumber: !inkind && method === "Check" && checkNumber.trim() ? checkNumber.trim() : undefined,
+    }, then === "thank" ? "thank" : undefined);
   };
 
-  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" };
-  const lbl = (text) => <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
+  const fs = { width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusSm, background: T.surfaceAlt, padding: "8px 10px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" };
+  const lbl = (text) => <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 4 }}>{text}</label>;
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 500, background: T.surface, borderRadius: T.radiusLg, boxShadow: "0 8px 32px rgba(0,0,0,.35)", padding: 26, maxHeight: "90vh", overflowY: "auto" }}>
-        <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{editing ? (inkind ? "Edit in-kind gift" : "Edit donation") : "Record donation"}</div>
-        <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>Connect to a contact, enter a name, or record as anonymous.</div>
+        <div style={{ fontFamily: T.fontDisplay, fontSize: 21, fontWeight: 800, marginBottom: 16 }}>{editing ? (inkind ? "Edit donated items" : "Edit gift") : "Record a gift"}</div>
 
-        {/* Gift type */}
-        <div style={{ display: "flex", gap: 6, marginBottom: 14, padding: 4, background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
-          {[["money", "Money"], ["inkind", "Donated items (in-kind)"]].map(([v, label]) => (
-            <button key={v} type="button" onClick={() => setKind(v)} style={{ ...btn(T, kind === v ? "primary" : "secondary", "sm"), flex: 1, fontSize: 12.5, border: "none" }}>{label}</button>
+        <div style={{ display: "flex", gap: 6, marginBottom: 16, padding: 4, background: T.bg, border: `1px solid ${T.border}`, borderRadius: T.radiusMd }}>
+          {[["money", "Money"], ["inkind", "Donated items"]].map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={kind === v} onClick={() => setKind(v)} style={{ flex: 1, minHeight: 36, borderRadius: T.radiusSm, border: "none", background: kind === v ? T.accentSoft : "transparent", color: T.text, fontWeight: kind === v ? 700 : 500, fontSize: 14.5 }}>{label}</button>
           ))}
         </div>
 
-        {/* Donor type tabs */}
-        <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
-          {[["existing", "Existing contact"], ["name", "Enter name"], ["anonymous", "Anonymous"]].map(([v, label]) => (
-            <button key={v} type="button" onClick={() => setMode(v)}
-              style={{ ...btn(T, mode === v ? "primary" : "secondary", "sm"), flex: 1, fontSize: 12 }}>
-              {label}
-            </button>
-          ))}
+        <div style={{ marginBottom: 14 }}>
+          {mode === "existing" && <>{lbl("Donor")}<MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} /></>}
+          {mode === "name" && <>{lbl("Donor name")}<input value={donorName} onChange={(e) => setDonorName(e.target.value)} placeholder="First Last or organization name" style={fs} /></>}
+          {isAnon && <div style={{ padding: "10px 14px", background: T.surfaceAlt, borderRadius: T.radiusMd, fontSize: 14.5 }}>This gift will be recorded with no donor name.</div>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 18px", alignItems: "center", marginTop: 8 }}>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14.5 }}><input type="checkbox" checked={isAnon} onChange={(e) => setMode(e.target.checked ? "anonymous" : contactId || !donorName ? "existing" : "name")} />Anonymous</label>
+            {!isAnon && <button type="button" onClick={() => setMode(mode === "name" ? "existing" : "name")} style={linkBtn(T)}>{mode === "name" ? "Pick a contact" : "Not in contacts? Type a name"}</button>}
+          </div>
         </div>
-
-        {/* Donor picker */}
-        {mode === "existing" && (
-          <div style={{ marginBottom: 14 }}>
-            {lbl("Donor")}
-            <MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} />
-          </div>
-        )}
-        {mode === "name" && (
-          <div style={{ marginBottom: 14 }}>
-            {lbl("Donor name")}
-            <input value={donorName} onChange={(e) => setDonorName(e.target.value)} placeholder="First Last or organization name" style={fs} />
-          </div>
-        )}
-        {mode === "anonymous" && (
-          <div style={{ marginBottom: 14, padding: "10px 14px", background: "#fef9c3", borderRadius: T.radiusMd, fontSize: 13, color: "#78350f" }}>
-            This donation will be recorded as anonymous — no donor name will be associated with it.
-          </div>
-        )}
 
         {inkind && (
           <div style={{ marginBottom: 14 }}>
@@ -1046,7 +1021,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
               </div>
               <div style={{ flex: 1 }} />
             </div>
-            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, marginTop: 10, cursor: "pointer" }}>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 14, marginTop: 10, cursor: "pointer" }}>
               <input type="checkbox" checked={isObject} onChange={(e) => setIsObject(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent, marginTop: 2 }} />
               <span>A museum object <span style={{ color: T.textMuted }}>{"\u2014"} for the collection (photographs, documents, artifacts); listed under Museum {"\u2192"} Object donations</span></span>
             </label>
@@ -1071,7 +1046,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
           </div>
         </div>
 
-        {inkind && <p style={{ fontSize: 11.5, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>The receipt shows this as the donor’s own estimate. The society describes what it received but doesn’t appraise it. Leave blank if the donor hasn’t given a figure.</p>}
+        {inkind && <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 14px", lineHeight: 1.5 }}>The receipt shows this as the donor’s own estimate. The society describes what it received but doesn’t appraise it. Leave blank if the donor hasn’t given a figure.</p>}
 
         {!inkind && openPledges.length > 0 && (
           <div style={{ marginBottom: 14 }}>
@@ -1082,20 +1057,22 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
             </select>
           </div>
         )}
-        {/* Fund + Method */}
-        <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
+        {!inkind && <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
-            {lbl("Fund")}
-            <select value={fund} onChange={(e) => setFund(e.target.value)} style={fs}>
-              {Array.from(new Set([...fundNames(ctx.orgInfo), ...(fund ? [fund] : [])])).map((f) => <option key={f}>{f}</option>)}
-            </select>
-          </div>
-          {!inkind && <div style={{ flex: 1 }}>
-            {lbl("Payment method")}
-            <select value={method} onChange={(e) => setMethod(e.target.value)} style={fs}>
+            {lbl("How they paid")}
+            <select aria-label="How they paid" value={method} onChange={(e) => setMethod(e.target.value)} style={fs}>
               {Array.from(new Set([...DONATION_METHODS, method])).filter((m) => m !== "In-kind").map((m) => <option key={m}>{m}</option>)}
             </select>
-          </div>}
+          </div>
+          <div style={{ flex: 1 }}>{method === "Check" && <>{lbl("Check number")}<input aria-label="Check number" value={checkNumber} onChange={(e) => setCheckNumber(e.target.value)} style={fs} /></>}</div>
+        </div>}
+        <button type="button" aria-expanded={more} onClick={() => setMore(!more)} style={{ ...btn(T, "secondary"), width: "100%", textAlign: "left", marginBottom: 14 }}>{more ? "\u25be" : "\u25b8"} Fund, appeal, tribute and more</button>
+        {more && <>
+        <div style={{ marginBottom: 14 }}>
+            {lbl("Fund")}
+            <select aria-label="Fund" value={fund} onChange={(e) => setFund(e.target.value)} style={fs}>
+              {Array.from(new Set([...fundNames(ctx.orgInfo), ...(fund ? [fund] : [])])).map((f) => <option key={f}>{f}</option>)}
+            </select>
         </div>
 
         {/* Appeal / source */}
@@ -1110,7 +1087,7 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
             <input value={newAppeal} onChange={(e) => setNewAppeal(e.target.value)} placeholder="or new appeal name" style={{ ...fs, flex: 1 }} />
             <button type="button" disabled={!newAppeal.trim()} onClick={() => { const ap = { id: "ap" + Date.now(), name: newAppeal.trim(), date: todayISO(), cost: "" }; ctx.setAppeals((prev) => [...(prev || []), ap]); setAppealId(ap.id); setNewAppeal(""); }} style={btn(T, "secondary", "sm")}>Add</button>
           </div>
-          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0" }}>Which letter, event, or campaign brought this gift in — see Reports → Giving by appeal.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0" }}>Which letter, event, or campaign brought this gift in — see Reports → Giving by appeal.</p>
         </div>
 
         {/* Soft credit */}
@@ -1118,17 +1095,17 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
           {lbl("Credit to (optional)")}
           <MemberSearch T={T} placeholder="Credit to a contact: type a name…" contacts={(contacts || []).filter((c) => c.id !== contactId)} value={softCreditId} onPick={(id) => { setSoftCreditId(id); const sc = (contacts || []).find((c) => c.id === id); setSoftCredit(sc ? fullName(sc) : ""); }} />
           {!softCreditId && <input value={softCredit} onChange={(e) => setSoftCredit(e.target.value)} placeholder="…or type a name that isn’t a contact" style={{ ...fs, marginTop: 6 }} />}
-          <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>The money still counts to the donor above — this just records who should also be recognized for bringing it in (a matching-gift employee, or the board member who asked). It never double-counts the amount.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>The money still counts to the donor above — this just records who should also be recognized for bringing it in (a matching-gift employee, or the board member who asked). It never double-counts the amount.</p>
         </div>
 
         {/* Note */}
         <div style={{ marginBottom: 14 }}>
-          {lbl("Note / check number (optional)")}
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Check #1234, receipt reference, etc." style={fs} />
+          {lbl("Note (optional)")}
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to remember about this gift" style={fs} />
         </div>
 
         {inkind && !editing && (
-          <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, marginBottom: 14, cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 14, marginBottom: 14, cursor: "pointer" }}>
             <input type="checkbox" checked={addToSupplies} onChange={(e) => setAddToSupplies(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent, marginTop: 2 }} />
             <span>Also add it to <strong>Supplies and Equipment</strong> <span style={{ color: T.textMuted }}>— for things the society will keep and use, like a TV or display cases</span></span>
           </label>
@@ -1140,13 +1117,13 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
               <input value={quidDesc} onChange={(e) => setQuidDesc(e.target.value)} placeholder="Leave blank if nothing — e.g. event tickets" style={{ ...fs, flex: 2 }} />
               <input value={quidValue} onChange={(e) => setQuidValue(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="Value $" style={{ ...fs, flex: 1 }} />
             </div>
-            <p style={{ fontSize: 11.5, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>If blank, the receipt states that no goods or services were provided in exchange.</p>
+            <p style={{ fontSize: 14, color: T.textMuted, margin: "5px 0 0", lineHeight: 1.5 }}>If blank, the receipt states that no goods or services were provided in exchange.</p>
           </div>
         )}
 
         {/* Recurring */}
         {!inkind && <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, cursor: "pointer" }}>
             <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} style={{ width: 15, height: 15, accentColor: T.accent }} />
             <span style={{ color: T.text }}>Recurring donation</span>
           </label>
@@ -1181,11 +1158,14 @@ function DonationEntryModal({ T, contacts, initial, onSave, onClose }) {
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+        </>}
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "flex-end" }}>
           <button onClick={onClose} style={btn(T, "secondary")}>Cancel</button>
-          <button onClick={save} disabled={!canSave} style={{ ...btn(T), opacity: canSave ? 1 : 0.5 }}>
-            {editing ? "Save changes" : inkind ? "Record in-kind gift" : `Record ${amount ? money(Number(amount)) : "donation"}`}
-          </button>
+          {(() => { const both = canThank && !editing && !isAnon; return <>
+            <button onClick={() => save()} disabled={!canSave} style={{ ...btn(T, both ? "secondary" : "primary"), opacity: canSave ? 1 : 0.5 }}>{editing ? "Save changes" : both ? "Save only" : "Save"}</button>
+            {both && <button onClick={() => save("thank")} disabled={!canSave} style={{ ...btn(T), opacity: canSave ? 1 : 0.5 }}>{inkind ? "Save and print receipt" : "Save and print thank-you"}</button>}
+          </>; })()}
         </div>
       </div>
     </div>
@@ -1226,14 +1206,14 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
     <div onClick={onClose} className="modal-wrap" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 50, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 20px", overflow: "auto" }}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: T.surface, borderRadius: T.radiusLg, boxShadow: T.shadowMd, padding: 24 }}>
         <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, marginBottom: 4 }}>{registerMode ? "Add donation to sale" : "Record donation"}</div>
-        <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "A one-time gift, added to the current sale and paid at the register." : "A one-time gift, separate from membership dues."}</div>
+        <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 16 }}>{registerMode ? "A one-time gift, added to the current sale and paid at the register." : "A one-time gift, separate from membership dues."}</div>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
           <button onClick={() => setMode("existing")} style={{ ...btn(T, mode === "existing" ? "primary" : "secondary", "sm"), flex: 1 }}>Existing contact</button>
           <button onClick={() => setMode("new")} style={{ ...btn(T, mode === "new" ? "primary" : "secondary", "sm"), flex: 1 }}>New donor</button>
         </div>
         {mode === "existing" ? (
           <div style={{ marginBottom: 12 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search for a donor</label>
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search for a donor</label>
             <MemberSearch T={T} contacts={contacts} value={contactId} onPick={setContactId} />
           </div>
         ) : (
@@ -1258,7 +1238,7 @@ function RecordDonation({ T, contacts, onSave, onAddToSale, onClose }) {
           </div>
         )}
         {registerMode && Number(amount) > 0 && (
-          <div style={{ background: T.accentSoft, border: `1px solid ${T.accent}33`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16, fontSize: 13, color: T.text }}>
+          <div style={{ background: T.accentSoft, border: `1px solid ${T.accent}33`, borderRadius: T.radiusMd, padding: "12px 14px", marginBottom: 16, fontSize: 14, color: T.text }}>
             Adds <strong>{money(Number(amount))}</strong> to the current sale for a {fund} fund gift. Paid with the rest of the sale at the register.
           </div>
         )}
@@ -1278,16 +1258,16 @@ function MembershipRenewals({ T, contacts, orgInfo, mailLog, renewingSoon, start
   const open = () => (startRenewals ? startRenewals() : setPage("letters"));
   return (<>
     <Panel T={T} title="Renewal run this month" head={<button onClick={open} style={btn(T)}>Open the renewal run</button>}>
-      <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 8px" }}>Each notice goes once per renewal cycle. Print and mark as sent in the renewal run; anyone who renews drops off on their own.</p>
+      <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 8px" }}>Each notice goes once per renewal cycle. Print and mark as sent in the renewal run; anyone who renews drops off on their own.</p>
       {rows.map(({ st, n }) => (
         <div key={st.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${T.border}` }}>
-          <div><div style={{ fontSize: 13.5, fontWeight: 600 }}>{st.label}</div><div style={{ fontSize: 12, color: T.textMuted }}>{st.from < 0 ? `${-st.from} to ${Math.max(1, -st.to)} days before` : `${st.from} to ${st.to} days after`} the renewal date{st.repeatDays ? `, every ${st.repeatDays} days` : ""}</div></div>
+          <div><div style={{ fontSize: 14.5, fontWeight: 600 }}>{st.label}</div><div style={{ fontSize: 14, color: T.textMuted }}>{st.from < 0 ? `${-st.from} to ${Math.max(1, -st.to)} days before` : `${st.from} to ${st.to} days after`} the renewal date{st.repeatDays ? `, every ${st.repeatDays} days` : ""}</div></div>
           <div style={{ fontFamily: T.fontDisplay, fontSize: 18, fontWeight: 800, color: n ? T.text : T.textMuted }}>{n == null ? "off" : `${n} ready`}</div>
         </div>))}
     </Panel>
     <Panel T={T} title={`Renew in the next 30 days (${renewingSoon.length})`}>
-      {renewingSoon.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted }}>Nobody renews in the next 30 days.</div> : renewingSoon.map((c) => (
-        <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13.5 }}>
+      {renewingSoon.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted }}>Nobody renews in the next 30 days.</div> : renewingSoon.map((c) => (
+        <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14.5 }}>
           <span><strong>{fullName(c)}</strong> <span style={{ color: T.textMuted }}>· {c.level} · renews {fmtDate(c.renews)}</span></span>
           <button onClick={() => openMember(c)} style={linkBtn(T)}>Open</button>
         </div>))}
@@ -1300,10 +1280,10 @@ function MembershipRenewals({ T, contacts, orgInfo, mailLog, renewingSoon, start
 function MembershipLapsed({ T, list, openMember, setPage }) {
   return (
     <Panel T={T} title={`Lapsed members (${list.length})`} head={<button onClick={() => setPage("reports-contact")} style={btn(T, "secondary", "sm")}>Lapsed members report</button>}>
-      {list.length === 0 ? <div style={{ fontSize: 13.5, color: T.textMuted }}>No lapsed members.</div> : (
+      {list.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted }}>No lapsed members.</div> : (
         <div style={{ maxHeight: 520, overflow: "auto" }}>
           {list.map((c) => (
-            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 13.5 }}>
+            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}`, fontSize: 14.5 }}>
               <span><strong>{fullName(c)}</strong> <span style={{ color: T.textMuted }}>· {c.level}{c.renews ? ` · lapsed after ${fmtDate(c.renews)}` : " · no renewal date on file"}</span></span>
               <button onClick={() => openMember(c)} style={linkBtn(T)}>Open</button>
             </div>))}
@@ -1314,7 +1294,7 @@ function MembershipLapsed({ T, list, openMember, setPage }) {
 }
 
 function Membership({ T, contacts, setContacts, saveContact, addPayment, addDonation, payments, levels, setPage, setSel, startRenewals, addActivity, orgInfo, intent }) {
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState(!!(intent && intent.record));
   const LV = (levels && levels.length ? levels : LEVELS);
   const members = (contacts || []).filter((c) => c.level && !c.deceased); // the deceased aren't counted, renewed, flagged or carded
   const [cardFamily, setCardFamily] = useState(true); // a family's covered members go on the primary's card
@@ -1328,7 +1308,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   // Membership home (79): one screen, tabs for each membership job. A jump with a filter opens Members.
   const tabFor = (it) => (it && it.tab) || (it && (it.status || it.renew) ? "members" : "overview");
   const [tab, setTab] = React.useState(tabFor(intent));
-  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); setTab(tabFor(intent)); }, [intent && intent.at]);
+  React.useEffect(() => { if (!intent) return; setStatusFilter(intent.status || "All"); setRenewFilter(intent.renew || "All"); setLevelFilter("All"); setTab(tabFor(intent)); if (intent.record) setRecording(true); }, [intent && intent.at]);
   const mctx = React.useContext(HestiaCtx) || {};
   const found = React.useMemo(() => {
     const ql = q.trim().toLowerCase();
@@ -1396,27 +1376,16 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const duesPayments = (payments || []).filter((p) => { const iso = toISODate(p.date); return isCashDues(p) && iso && iso >= fy.from && iso <= fy.to; });
   const ytdDues = duesPayments.reduce((s, p) => s + (Number(p.amt) || 0), 0);
 
-  const outstanding = members
-    .filter((c) => !c.deceased && !isLifetime(c) && (c.status === "due" || c.status === "lapsed"))
-    .reduce((s, c) => s + duesForContact(c, LV), 0);
-
-  const annualPotential = members
-    .filter((c) => duesForContact(c, LV) > 0 && (LV.find((x) => x.name === c.level) || {}).term !== "lifetime")
-    .reduce((s, c) => s + duesForContact(c, LV), 0);
-
-  const byLevel = LV.map((l) => {
-    const inLevel = members.filter((c) => c.level === l.name);
-    const paid = inLevel.filter((c) => c.status === "active" || isLifetime(c)).length;
-    return { name: l.name, dues: Number(l.dues) || 0, term: l.term, count: inLevel.length, paid, potential: inLevel.reduce((a, c) => a + duesForContact(c, LV), 0) };
-  }).filter((r) => r.count > 0).sort((a, b) => b.potential - a.potential);
-
-  const stat = (label, value, tone, sub) => (
-    <div style={{ flex: "1 1 130px", background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusMd, padding: "9px 12px" }}>
-      <div style={{ fontSize: 11, color: T.textMuted, fontWeight: 600, marginBottom: 2 }}>{label}</div>
-      <div style={{ fontFamily: T.fontDisplay, fontSize: 19, fontWeight: 800, color: tone || T.text, lineHeight: 1.1 }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: T.textMuted, marginTop: 1 }}>{sub}</div>}
-    </div>
-  );
+  const byLevel = LV.map((l) => ({ label: l.name, n: members.filter((c) => c.level === l.name && (c.status === "active" || isLifetime(c))).length, note: money(Number(l.dues) || 0).replace(/\.00$/, "") }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  // renewals by month, this month and the next 11, from the first month that has any to the last
+  const renewMonths = (() => {
+    const cols = Array.from({ length: 12 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); const key = todayISO(d).slice(0, 7);
+      return { label: d.toLocaleDateString("en-US", { month: "short" }) + (i === 0 || d.getMonth() === 0 ? ` ${d.getFullYear()}` : ""), parts: [{ n: payers.filter((c) => c.status !== "lapsed" && String(c.renews || "").startsWith(key)).length, color: T.accentFill }] }; });
+    const has = cols.map((c) => c.parts[0].n > 0); const a = has.indexOf(true); return a < 0 ? [] : cols.slice(a, has.lastIndexOf(true) + 1);
+  })();
+  const nextRenewal = payers.filter((c) => c.status !== "lapsed" && dayStart(c.renews) && dayStart(c.renews) >= today0).map((c) => c.renews).sort()[0];
+  const cardsWaiting = members.filter((c) => c.status !== "lapsed" && c.cardDue && !c.familyOf).length;
   const openMember = (c) => { if (setSel) setSel(c.id); setPage("contacts"); };
 
   // for the Lapsed and Checks tabs (79): the paying members whose membership has lapsed, newest first
@@ -1424,8 +1393,14 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
   const checks = membershipIssues(contacts, LV);
   const duesToThankCount = duesAwaitingThanks(payments, contacts).length;
   return (
-    <Page T={T} help={HELP.membership} title="Membership" sub="How your membership program is doing — dues revenue, who's current, and renewals coming due. Member records live under People."
-      action={<>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>+ Record membership</button>}</>}>
+    <Page T={T} help={HELP.membership} title="Membership" sub={`${current + lifetime} current member${current + lifetime === 1 ? "" : "s"}${lifetime ? ` (${lifetime} lifetime)` : ""} \u00b7 ${money(ytdDues)} in dues this year (${yr}) from ${duesPayments.length} payment${duesPayments.length === 1 ? "" : "s"}`}
+      action={<>{saveContact && <button onClick={() => setRecording(true)} style={btn(T)}>Record membership</button>}</>}>
+      {recording && <RecordMembership T={T} contacts={contacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} onClose={() => setRecording(false)} />}
+      <Tabs T={T} label="Membership" value={tab} onChange={setTab} tabs={[
+        { id: "overview", label: "Overview" }, { id: "members", label: "Members", count: members.length },
+        { id: "renewals", label: "Renewals" }, { id: "lapsed", label: "Lapsed", count: lapsedList.length || "" },
+        { id: "thanks", label: "Thank-yous", count: duesToThankCount || "" }, { id: "cards", label: "Cards", count: cardsWaiting || "" },
+        { id: "checks", label: "Checks", count: checks.length || "" }]} />
       {tab === "cards" && (() => {
         // Membership cards: print the ones waiting (new or renewed since their last card), or everyone current.
         // Mark as sent after printing clears "needs a card".
@@ -1438,7 +1413,7 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
           noNumber.slice().sort(byLastName).forEach((c) => saveContact({ ...c, memberNo: String(n++) }));
         });
         return (
-          <Panel T={T} title="Membership cards" head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, color: T.textMuted }}><input type="checkbox" checked={cardFamily} onChange={(e) => setCardFamily(e.target.checked)} style={{ accentColor: T.accent }} />One card per family (both names)</label>}>
+          <Panel T={T} title="Membership cards" head={<label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14, color: T.textMuted }}><input type="checkbox" checked={cardFamily} onChange={(e) => setCardFamily(e.target.checked)} style={{ accentColor: T.accent }} />One card per family (both names)</label>}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <button onClick={() => print(waiting)} disabled={!waiting.length} style={{ ...btn(T), opacity: waiting.length ? 1 : 0.5 }}>Print {waiting.length} waiting</button>
               <button onClick={() => print(current)} disabled={!current.length} style={{ ...btn(T, "secondary"), opacity: current.length ? 1 : 0.5 }}>Print all current ({current.filter((c) => !(cardFamily && c.familyOf)).length})</button>
@@ -1448,80 +1423,67 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
           </Panel>
         );
       })()}
-      {recording && <RecordMembership T={T} contacts={contacts} saveContact={saveContact} addPayment={addPayment} addDonation={addDonation} onClose={() => setRecording(false)} />}
-      <Tabs T={T} label="Membership" value={tab} onChange={setTab} tabs={[
-        { id: "overview", label: "Overview" }, { id: "members", label: "Members", count: members.length },
-        { id: "renewals", label: "Renewals" }, { id: "lapsed", label: "Lapsed", count: lapsedList.length || "" },
-        { id: "thanks", label: "Thank-yous", count: duesToThankCount || "" }, { id: "cards", label: "Cards" },
-        { id: "checks", label: "Checks", count: checks.length || "" }]} />
-      {tab === "overview" && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-        {stat("Dues revenue (" + yr + ")", money(ytdDues), T.green, duesPayments.length + " payment" + (duesPayments.length === 1 ? "" : "s"))}
-        {stat("Outstanding", money(outstanding), outstanding > 0 ? T.orange : T.text, (due + lapsed) + " member" + (due + lapsed === 1 ? "" : "s") + " owe dues")}
-        {stat("Annual potential", money(annualPotential), T.accent, "full roster, one term")}
-        {stat("Members", String(members.length), T.text, lifetime + " lifetime")}
-      </div>}
-
       {tab === "overview" && overdueActive.length > 0 && (
         <Panel T={T} title={`Renewals past due — needs review (${overdueActive.length})`} head={<button onClick={markAllDue} style={btn(T, "secondary", "sm")}>Mark all as due</button>}>
-          <p style={{ fontSize: 12.5, color: T.textMuted, margin: "0 0 10px" }}>These members are still marked <strong>active</strong> but their renewal date has passed. Hestia never changes a status on its own — confirm each one (or all at once) and they'll show as “Renewal due” everywhere.</p>
+          <p style={{ fontSize: 14, color: T.textMuted, margin: "0 0 10px" }}>These members are still marked <strong>active</strong> but their renewal date has passed. Hestia never changes a status on its own — confirm each one (or all at once) and they'll show as “Renewal due” everywhere.</p>
           {overdueActive.slice(0, 12).map((c) => (
             <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: `1px solid ${T.border}` }}>
-              <div style={{ flex: 1, minWidth: 0 }}><span style={{ fontSize: 13.5, fontWeight: 600, cursor: "pointer" }} onClick={() => { setSel(c.id); setPage("contacts"); }}>{fullName(c)}</span><span style={{ fontSize: 12, color: T.textMuted }}> · {c.level} · renewal was {fmtDate(c.renews)}</span></div>
+              <div style={{ flex: 1, minWidth: 0 }}><span style={{ fontSize: 14.5, fontWeight: 600, cursor: "pointer" }} onClick={() => { setSel(c.id); setPage("contacts"); }}>{fullName(c)}</span><span style={{ fontSize: 14, color: T.textMuted }}> · {c.level} · renewal was {fmtDate(c.renews)}</span></div>
               <button onClick={() => markDue(c)} style={btn(T, "secondary", "sm")}>Mark due</button>
             </div>
           ))}
-          {overdueActive.length > 12 && <div style={{ fontSize: 12, color: T.textMuted, marginTop: 8 }}>…and {overdueActive.length - 12} more — use “Mark all as due”, or filter below with “Renews within → Overdue”.</div>}
+          {overdueActive.length > 12 && <div style={{ fontSize: 14, color: T.textMuted, marginTop: 8 }}>…and {overdueActive.length - 12} more — use “Mark all as due”, or filter below with “Renews within → Overdue”.</div>}
         </Panel>
       )}
 
-      {tab === "overview" && <Panel T={T} title="Membership status">
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {[["Current", current, T.green], ["Renewal due", due, T.orange], ["Lapsed", lapsed, T.red], ["Lifetime", lifetime, T.purple]].map(([label, n, tone]) => (
-            <div key={label} style={{ flex: "1 1 100px", display: "flex", alignItems: "baseline", gap: 8, padding: "8px 12px", background: T.surfaceAlt, borderRadius: T.radiusMd }}>
-              <div style={{ fontFamily: T.fontDisplay, fontSize: 20, fontWeight: 800, color: tone }}>{n}</div>
-              <div style={{ fontSize: 12, color: T.textMuted }}>{label}</div>
-            </div>
-          ))}
+      {tab === "overview" && <>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0 20px", alignItems: "stretch" }}>
+          <div style={{ flex: "1 1 440px", minWidth: 0 }}><Panel T={T} title="Current members by level">
+            {byLevel.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted }}>No current members yet.</div> : <HBars T={T} rows={byLevel} />}
+          </Panel></div>
+          <div style={{ flex: "1 1 440px", minWidth: 0 }}><Panel T={T} title="When they renew">
+            {renewMonths.length === 0 ? <div style={{ fontSize: 14.5, color: T.textMuted }}>No renewal dates in the next 12 months.</div> : <VBars T={T} cols={renewMonths} height={110} />}
+          </Panel></div>
         </div>
-        {(due > 0 || lapsed > 0) && (
-          <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 14 }}>
-            <button onClick={() => startRenewals ? startRenewals() : setPage("letters")} style={btn(T)}>Send renewal letters</button>
-            <button onClick={() => setTab("members")} style={btn(T, "secondary")}>View member list</button>
-          </div>
-        )}
-      </Panel>}
+        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radiusLg, padding: "4px 20px" }}>
+          {due > 0 && <ActionRow T={T} n={due} warn title={`Renewal${due === 1 ? "" : "s"} due`} sub="Past their renewal date, not lapsed yet" action="Send renewal letters" onAction={() => startRenewals ? startRenewals() : setPage("letters")} primary />}
+          <ActionRow T={T} n={renewingSoon.length} title={renewingSoon.length === 1 ? "Renews in the next 30 days" : "Renew in the next 30 days"} sub={renewingSoon.length ? renewingSoon.slice(0, 4).map(fullName).join(", ") + (renewingSoon.length > 4 ? ` and ${renewingSoon.length - 4} more` : "") : nextRenewal ? `The next renewal is ${fmtDate(nextRenewal)}` : ""} action="See renewals" onAction={() => setTab("renewals")} />
+          <ActionRow T={T} n={cardsWaiting} title={cardsWaiting === 1 ? "Card to print" : "Cards to print"} sub="Joined or renewed since the last card" action="Cards" onAction={() => setTab("cards")} />
+          <ActionRow T={T} n={lapsed} title={lapsed === 1 ? "Lapsed member" : "Lapsed members"} sub={`${lapsedList.filter(hasMailingAddress).length} with an address, ${lapsedList.filter((c) => (c.email || "").trim() && !c.emailOptOut).length} with an email`} action="Write to them" onAction={() => (mctx.goWith ? mctx.goWith("mailing", { group: "lapsed" }) : setPage("mailing"))} last />
+        </div>
+      </>}
 
       {tab === "thanks" && <DuesToThank T={T} contacts={contacts} payments={payments} />}
 
       {tab === "members" && <Panel T={T} title="Find members" head={filtersActive ? <button onClick={clearFilters} style={linkBtn(T)}>Clear filters</button> : null}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
           <div style={{ flex: "2 1 240px", minWidth: 0 }}>
-            <label style={{ fontSize: 11.5, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search members</label>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email, or level" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 13.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
+            <label style={{ fontSize: 14, color: T.textMuted, fontWeight: 600, display: "block", marginBottom: 5 }}>Search members</label>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email, or level" style={{ width: "100%", border: `1px solid ${T.border}`, borderRadius: T.radiusMd, background: T.surfaceAlt, padding: "9px 12px", fontSize: 14.5, color: T.text, outline: "none", boxSizing: "border-box" }} />
           </div>
           <Select T={T} label="Status" value={statusFilter} onChange={setStatusFilter} options={["All", "Current", "Renewal due", "Lapsed", "Lifetime"]} w="1 1 130px" />
           <Select T={T} label="Level" value={levelFilter} onChange={setLevelFilter} options={["All", ...LV.map((l) => l.name)]} w="1 1 130px" />
           <Select T={T} label="Renews within" value={renewFilter} onChange={setRenewFilter} options={[{ value: "All", label: "Any time" }, { value: "30", label: "30 days" }, { value: "60", label: "60 days" }, { value: "90", label: "90 days" }, { value: "overdue", label: "Overdue" }]} w="1 1 130px" />
         </div>
-        <div style={{ fontSize: 12, color: T.textMuted, marginBottom: 10 }}>{found.length} of {members.length} member{members.length === 1 ? "" : "s"}{filtersActive ? " match" : ""}.</div>
+        <div style={{ fontSize: 14, color: T.textMuted, marginBottom: 10 }}>{found.length} of {members.length} member{members.length === 1 ? "" : "s"}{filtersActive ? " match" : ""}.</div>
         {found.length === 0 ? (
-          <div style={{ fontSize: 13.5, color: T.textMuted, padding: "10px 0" }}>No members match those filters.</div>
+          <div style={{ fontSize: 14.5, color: T.textMuted, padding: "10px 0" }}>No members match those filters.</div>
         ) : (
           <div style={{ maxHeight: 360, overflow: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
               <thead><tr>{["Member", "Level", "Status", "Renews", "Dues", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
               <tbody>
                 {found.map((c) => {
                   const isLife = isLifetime(c);
-                  const tone = isLife ? T.purple : c.status === "active" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.red : T.textMuted;
+                  const tone = isLife ? T.purple : c.status === "active" ? T.green : c.status === "due" ? T.orange : c.status === "lapsed" ? T.textMuted : T.textMuted;
                   const label = isLife ? "Lifetime" : c.status === "active" ? "Current" : c.status === "due" ? "Renewal due" : c.status === "lapsed" ? "Lapsed" : (c.status || "—");
                   return (
                     <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
-                      <Td T={T} name>{fullName(c)}{c.email && <span style={{ display: "block", fontSize: 11, color: T.textMuted }}>{c.email}</span>}</Td>
+                      <Td T={T} name>{fullName(c)}{c.email && <span style={{ display: "block", fontSize: 14, color: T.textMuted }}>{c.email}</span>}</Td>
                       <Td T={T}>{c.level}</Td>
                       <Td T={T}><Badge T={T} tone={tone}>{label}</Badge></Td>
                       <Td T={T}>{c.renews ? fmtDate(c.renews) : "—"}</Td>
-                      <Td T={T}>{c.familyOf ? <span style={{ fontSize: 12, color: T.textMuted }} title="Covered by a family membership">Family — {(() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return p ? fullName(p) : "covered"; })()}</span> : <>{money(duesForContact(c, LV))}{hasDuesOverride(c) && <span title="Custom rate" style={{ color: T.orange }}> *</span>}</>}</Td>
+                      <Td T={T}>{c.familyOf ? <span style={{ fontSize: 14, color: T.textMuted }} title="Covered by a family membership">Family — {(() => { const p = (contacts || []).find((x) => x.id === c.familyOf); return p ? fullName(p) : "covered"; })()}</span> : <>{money(duesForContact(c, LV))}{hasDuesOverride(c) && <span title="Custom rate" style={{ color: T.orange }}> *</span>}</>}</Td>
                       <Td T={T}><button onClick={() => { if (setSel) setSel(c.id); setPage("contacts"); }} style={linkBtn(T)}>Open</button></Td>
                     </tr>
                   );
@@ -1532,49 +1494,6 @@ function Membership({ T, contacts, setContacts, saveContact, addPayment, addDona
         )}
       </Panel>}
 
-      {tab === "overview" && <div className="two-col" style={two}>
-        <Panel T={T} title={`Renewals — next 30 days (${renewingSoon.length})`}>
-          {renewingSoon.length === 0 ? (
-            <div style={{ fontSize: 13.5, color: T.textMuted, padding: "6px 0" }}>No renewals due in the next 30 days.</div>
-          ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr>{["Member", "Level", "Renews", ""].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
-              <tbody>
-                {renewingSoon.slice(0, 12).map((c) => (
-                  <tr key={c.id} style={{ borderBottom: `1px solid ${T.border}` }}>
-                    <Td T={T} name>{fullName(c)}</Td>
-                    <Td T={T}>{c.level}</Td>
-                    <Td T={T}>{fmtDate(c.renews)}</Td>
-                    <Td T={T}><button onClick={() => openMember(c)} style={linkBtn(T)}>Open</button></Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {renewingSoon.length > 12 && <p style={tiny(T)}>Showing first 12 of {renewingSoon.length}. The full list is on the People page, sortable by renewal date.</p>}
-        </Panel>
-
-        <Panel T={T} title="By level">
-          {byLevel.length === 0 ? (
-            <div style={{ fontSize: 13.5, color: T.textMuted, padding: "6px 0" }}>No members with an assigned level yet.</div>
-          ) : (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr>{["Level", "Dues", "Members", "Potential"].map((h) => <Th key={h} T={T}>{h}</Th>)}</tr></thead>
-              <tbody>
-                {byLevel.map((r) => (
-                  <tr key={r.name} style={{ borderBottom: `1px solid ${T.border}` }}>
-                    <Td T={T} name>{r.name}{r.term === "lifetime" && <span style={{ fontSize: 11, color: T.textMuted, marginLeft: 6 }}>lifetime</span>}</Td>
-                    <Td T={T}>{money(r.dues)}</Td>
-                    <Td T={T}>{r.count}</Td>
-                    <Td T={T}>{money(r.potential)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <p style={tiny(T)}>"Potential" is every member at that level paying once. Lifetime levels are one-time, not annual.</p>
-        </Panel>
-      </div>}
       {tab === "renewals" && <MembershipRenewals T={T} contacts={contacts} orgInfo={orgInfo} mailLog={mctx.mailLog} renewingSoon={renewingSoon} startRenewals={startRenewals} setPage={setPage} openMember={openMember} />}
       {tab === "lapsed" && <MembershipLapsed T={T} list={lapsedList} openMember={openMember} setPage={setPage} />}
       {tab === "checks" && <MembershipChecks T={T} issues={checks} saveContact={saveContact} setContacts={setContacts} onEdit={Object.assign((c) => openMember(c), { label: "Open" })} />}
